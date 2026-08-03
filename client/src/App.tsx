@@ -1,0 +1,98 @@
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import './index.css';
+import { StudentLocaleProvider } from './i18n/StudentLocaleContext';
+import { TeacherLocaleProvider } from './i18n/TeacherLocaleContext';
+import { ToastProvider } from './components/ToastProvider';
+import { ConfirmProvider } from './components/ConfirmProvider';
+import { SidebarProvider } from './components/SidebarContext';
+import { useStudentDocumentLang } from './i18n/useStudentDocumentLang';
+import { useTeacherDocumentLang } from './i18n/useTeacherDocumentLang';
+import { useEffect } from 'react';
+
+function DocumentLangBridge() {
+  const { pathname } = useLocation();
+  useStudentDocumentLang(pathname);
+  useTeacherDocumentLang(pathname);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('translate', 'no');
+    document.documentElement.classList.add('notranslate');
+    document.body.classList.add('notranslate');
+    document.getElementById('root')?.classList.add('notranslate');
+
+    // Only block the context menu inside the exam flow (anti-cheat). Other
+    // surfaces keep the browser's native right-click behaviour.
+    const isExamSurface = pathname.startsWith('/student/exam/');
+    if (!isExamSurface) return;
+
+    const handleContextMenu = (event: MouseEvent) => {
+      event.preventDefault();
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+    };
+  }, [pathname]);
+
+  return null;
+}
+
+// Lazy-loaded Pages
+const HomePage = lazy(() => import('./pages/HomePage'));
+const StudentLogin = lazy(() => import('./pages/student/StudentLogin'));
+const StudentExams = lazy(() => import('./pages/student/StudentExams'));
+const StudentExamIntro = lazy(() => import('./pages/student/StudentExamIntro'));
+const ExamRoom = lazy(() => import('./pages/student/ExamRoom'));
+const WritingPracticeRoom = lazy(() => import('./pages/student/WritingPracticeRoom'));
+const StudentPracticeIntro = lazy(() => import('./pages/student/StudentPracticeIntro'));
+const ExamResult = lazy(() => import('./pages/student/ExamResult'));
+const TeacherLogin = lazy(() => import('./pages/teacher/TeacherLogin'));
+const TeacherDashboard = lazy(() => import('./pages/teacher/TeacherDashboard'));
+const ForgotPassword = lazy(() => import('./pages/teacher/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/teacher/ResetPassword'));
+
+function App() {
+  return (
+    <BrowserRouter>
+      <StudentLocaleProvider>
+        <TeacherLocaleProvider>
+          <ToastProvider>
+          <ConfirmProvider>
+          <SidebarProvider>
+          <DocumentLangBridge />
+          <Suspense fallback={<div className="flex items-center justify-center min-h-screen" role="status" aria-live="polite" aria-label="載入中…"><div className="spinner"></div></div>}>
+          <Routes>
+            {/* Public */}
+            <Route path="/" element={<HomePage />} />
+
+            {/* Student */}
+            <Route path="/student/login" element={<StudentLogin />} />
+            <Route path="/student/exams" element={<StudentExams />} />
+            <Route path="/student/exam/:examId/intro" element={<StudentExamIntro />} />
+            <Route path="/student/exam/:examId" element={<ExamRoom />} />
+            <Route path="/student/practice/:examId/intro" element={<StudentPracticeIntro />} />
+            <Route path="/student/practice/:examId" element={<WritingPracticeRoom />} />
+            <Route path="/student/result/:examId" element={<ExamResult />} />
+
+            {/* Teacher */}
+            <Route path="/teacher/login" element={<TeacherLogin />} />
+            <Route path="/teacher/forgot-password" element={<ForgotPassword />} />
+            <Route path="/teacher/reset-password" element={<ResetPassword />} />
+            <Route path="/teacher/*" element={<TeacherDashboard />} />
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+          </Suspense>
+          </SidebarProvider>
+          </ConfirmProvider>
+          </ToastProvider>
+        </TeacherLocaleProvider>
+      </StudentLocaleProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;

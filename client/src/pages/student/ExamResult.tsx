@@ -1,0 +1,370 @@
+import React from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, CheckCircle } from 'lucide-react';
+import Layout from '../../components/Layout';
+import { reviewApi, studentsApi } from '../../api';
+import { useStudentLocale } from '../../i18n/StudentLocaleContext';
+import { useToast } from '../../components/ToastProvider';
+import {
+  earnedPointsOnQuestion,
+  formatSessionTotalScore,
+} from '../../utils/sessionScore';
+import QuestionRichContent from '../../components/QuestionRichContent';
+import AiFeedbackDisplay from '../../components/AiFeedbackDisplay';
+import { parseStructuredWritingFeedback } from '../../utils/parseStructuredWritingFeedback';
+
+type AnswerRow = {
+  id: number;
+  content?: string | null;
+  aiScore?: number | null;
+  aiFeedback?: string | null;
+  aiModel?: string | null;
+  writingScore?: number | null;
+  cefrLevel?: string | null;
+  question?: {
+    id: number;
+    orderNum: number;
+    type: string;
+    content?: string | null;
+    contentHtml?: string | null;
+    maxPoints?: number | null;
+  } | null;
+};
+
+function resolveCefrLevel(answer: AnswerRow): string | null {
+  const direct = String(answer.cefrLevel ?? '').trim();
+  if (direct) return direct;
+  const parsed = parseStructuredWritingFeedback(answer.aiFeedback);
+  const fromFeedback = String(parsed?.cefrLevel ?? '').trim();
+  return fromFeedback || null;
+}
+
+function resolveWritingScore(answer: AnswerRow): number | null {
+  if (answer.writingScore !== null && answer.writingScore !== undefined) {
+    const n = Number(answer.writingScore);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+type StudentExamResultPayload = {
+  exam: {
+    id: number;
+    title: string;
+    questionCount: number;
+    timeLimit: number;
+  };
+  session: null | {
+    id: number;
+    status: string;
+    submittedAt?: string | null;
+    reviewRequestedAt?: string | null;
+    reviewResolvedAt?: string | null;
+    reviewStatus?: string | null;
+    overallFeedbackEn?: string | null;
+    overallFeedbackZh?: string | null;
+    hasAiQueued: boolean;
+    hasAiGrading: boolean;
+    hasPendingReview: boolean;
+    queueState: {
+      state: 'queued' | 'grading' | 'idle';
+      position: number | null;
+      total: number;
+      estimatedWaitSeconds: number | null;
+    };
+    answers: AnswerRow[];
+  };
+};
+
+function statusLabel(session: NonNullable<StudentExamResultPayload['session']>, t: (key: string, vars?: Record<string, string | number>) => string) {
+  if (session.hasPendingReview) return t('result.statusPendingReview');
+  if (session.hasAiGrading || session.queueState.state === 'grading') return t('result.statusGrading');
+  if (session.hasAiQueued || session.queueState.state === 'queued' || session.status === 'submitted') return t('result.statusQueued');
+  return t('result.statusDone');
+}
+
+const ExamResult: React.FC = () => {
+  const { examId } = useParams<{ examId: string }>();
+  const navigate = useNavigate();
+  const { t, locale } = useStudentLocale();
+  const { notify } = useToast();
+  const [result, setResult] = React.useState<StudentExamResultPayload | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState('');
+  const [reviewSubmitting, setReviewSubmitting] = React.useState(false);
+
+  const studentData = localStorage.getItem('student');
+  const student = studentData ? JSON.parse(studentData) : null;
+
+  const fetchResult = React.useCallback(async () => {
+    if (!student?.id || !examId) return;
+    try {
+      const response = await studentsApi.getExamResult(student.id, Number(examId));
+      if (!response.data) {
+        setError(t('result.error'));
+        return;
+      }
+      setResult(response.data);
+      setError('');
+    } catch {
+      setError(t('result.error'));
+    } finally {
+      setLoading(false);
+    }
+  }, [examId, student?.id, t]);
+
+  React.useEffect(() => {
+    if (!student) {
+      navigate('/student/login');
+      return;
+    }
+    if (!examId) {
+      navigate('/student/exams');
+      return;
+    }
+    void fetchResult();
+  }, [student, examId, navigate, fetchResult]);
+
+  React.useEffect(() => {
+    if (!result?.session) return;
+    const shouldPoll =
+      result.session.status === 'submitted' ||
+      result.session.hasAiQueued ||
+      result.session.hasAiGrading;
+    if (!shouldPoll) return;
+
+    const timer = window.setInterval(() => {
+      void fetchResult();
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [result, fetchResult]);
+
+  const sortedAnswers = React.useMemo(
+    () =>
+      [...(result?.session?.answers || [])].sort(
+        (a, b) => (a.question?.orderNum ?? 0) - (b.question?.orderNum ?? 0),
+      ),
+    [result?.session?.answers],
+  );
+
+  if (loading) {
+    return (
+      <Layout>
+        <div className="flex justify-center items-center" style={{ minHeight: '300px' }}>
+          <div className="spinner" />
+          <span className="text-secondary text-sm ml-sm">{t('result.loading')}</span>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (error || !result?.exam || !result.session) {
+    return (
+      <Layout>
+        <div className="card text-center py-3xl">
+          <p className="text-danger">{error || t('result.error')}</p>
+          <div className="card-actions justify-center">
+            <Link to="/student/exams" className="btn btn-primary">{t('result.backList')}</Link>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  const session = result.session;
+  const showQueueBlock =
+    session.status === 'submitted' ||
+    session.hasAiQueued ||
+    session.hasAiGrading;
+  const isFullyGraded = session.status === 'graded' && !session.hasAiQueued && !session.hasAiGrading;
+  const scoreAnswers = sortedAnswers.map((answer) => ({
+    aiScore: answer.aiScore,
+    question: answer.question ? { maxPoints: answer.question.maxPoints } : undefined,
+  }));
+  const totalScoreLabel = formatSessionTotalScore(scoreAnswers);
+  const estimatedMinutes =
+    session.queueState.estimatedWaitSeconds && session.queueState.estimatedWaitSeconds > 0
+      ? Math.max(1, Math.ceil(session.queueState.estimatedWaitSeconds / 60))
+      : null;
+  const handleReviewRequest = async () => {
+    if (!student?.id || !examId || reviewSubmitting || session.reviewStatus === 'open') return;
+    setReviewSubmitting(true);
+    try {
+      await reviewApi.requestExamReview(student.id, Number(examId));
+      await fetchResult();
+      notify(t('result.reviewRequested'), 'success');
+    } catch {
+      notify(t('result.reviewFailed'), 'error');
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  return (
+    <Layout>
+      <div className="flex flex-col gap-lg">
+        <div className="card">
+          <div className="flex justify-center text-success mb-lg">
+            <CheckCircle size={64} />
+          </div>
+          <h2 className="mb-lg text-center">{t('result.title')}</h2>
+
+          <div className="flex flex-col gap-sm text-sm mb-lg">
+            <div><span className="font-bold">{t('result.examTitle')}：</span>{result.exam.title}</div>
+            <div>
+              <span className="font-bold">{t('result.submittedAt')}：</span>
+              {result.session.submittedAt
+                ? new Date(result.session.submittedAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')
+                : '—'}
+            </div>
+            <div><span className="font-bold">{t('result.currentStatus')}：</span>{statusLabel(result.session, t)}</div>
+          </div>
+
+          {showQueueBlock ? (
+            <div className="card mb-lg" style={{ background: 'var(--color-bg-alt)' }}>
+              <h3 className="mb-sm">{t('result.queueTitle')}</h3>
+              {session.queueState.position && session.queueState.total ? (
+                <p className="text-lg font-bold mb-xs">
+                  {t('result.queueRank', {
+                    n: session.queueState.position,
+                    m: session.queueState.total,
+                  })}
+                </p>
+              ) : (
+                <p className="text-lg font-bold mb-xs">
+                  {session.hasAiGrading ? t('result.queueGrading') : t('result.queueNoPosition')}
+                </p>
+              )}
+              <p className="text-secondary mb-0">
+                {session.hasAiGrading ? t('result.queueGrading') : t('result.queuePending')}
+              </p>
+              {estimatedMinutes ? (
+                <p className="text-secondary text-sm mt-sm mb-0">
+                  {t('result.queueEstimate', { minutes: estimatedMinutes })}
+                </p>
+              ) : null}
+              <p className="text-secondary text-sm mt-sm mb-0">{t('result.waitingHint')}</p>
+            </div>
+          ) : null}
+
+          <div className="card mb-lg">
+            <div className="flex justify-between items-center gap-md flex-wrap">
+              <span className="font-bold">{t('result.scoreLabel')}</span>
+              <span className="text-2xl font-bold text-primary">
+                {isFullyGraded ? `${totalScoreLabel} ${t('result.pointsUnit')}` : '—'}
+              </span>
+            </div>
+          </div>
+
+          {(session.overallFeedbackZh || session.overallFeedbackEn) && (
+            <div className="card mb-lg exam-result-overall">
+              <h3 className="exam-result-block__label mb-sm">{t('result.overallFeedback')}</h3>
+              {session.overallFeedbackZh ? (
+                <p className="exam-result-overall__text mb-sm">{session.overallFeedbackZh}</p>
+              ) : null}
+              {session.overallFeedbackEn ? (
+                <p className="exam-result-overall__text exam-result-overall__text--secondary mb-0">
+                  {session.overallFeedbackEn}
+                </p>
+              ) : null}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-md exam-result-questions">
+            {sortedAnswers.map((answer, index) => {
+              const maxPoints = Math.max(1, Number(answer.question?.maxPoints) || 100);
+              const hasScore = answer.aiScore !== null && answer.aiScore !== undefined;
+              const earned = hasScore ? earnedPointsOnQuestion(answer.aiScore, answer.question?.maxPoints) : null;
+              const isWritingType = ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
+                String(answer.question?.type),
+              );
+              const writingScoreValue = resolveWritingScore(answer);
+              const cefrLevelValue = resolveCefrLevel(answer);
+              const feedbackPending = !answer.aiFeedback?.trim();
+              const answerText = answer.content?.trim() || t('result.noAnswer');
+              const writingScoreLabel =
+                writingScoreValue !== null
+                  ? `${writingScoreValue} / 5`
+                  : feedbackPending
+                    ? t('result.scorePending')
+                    : t('result.scoreUnavailable');
+              const cefrLabel =
+                cefrLevelValue ||
+                (feedbackPending ? t('result.scorePending') : t('result.scoreUnavailable'));
+
+              return (
+                <article key={answer.id} className="card exam-result-question">
+                  <header className="exam-result-question__header">
+                    <div className="exam-result-question__title-wrap">
+                      <h4 className="mb-0">
+                        {t('result.question', { n: answer.question?.orderNum ?? index + 1 })}
+                      </h4>
+                    </div>
+                    <div className="exam-result-question__score">
+                      <div className="exam-result-score-pill">
+                        {hasScore && earned !== null ? `${earned} / ${maxPoints}` : statusLabel(session, t)}
+                      </div>
+                    </div>
+                  </header>
+
+                  <section className="exam-result-block">
+                    <h5 className="exam-result-block__label">{t('exam.questionSection')}</h5>
+                    <QuestionRichContent
+                      content={answer.question?.content}
+                      contentHtml={answer.question?.contentHtml}
+                      className="text-secondary text-sm question-rich-content"
+                    />
+                  </section>
+
+                  <section className="exam-result-block">
+                    <h5 className="exam-result-block__label">{t('result.yourAnswer')}</h5>
+                    <div className="exam-result-answer">{answerText}</div>
+                  </section>
+
+                  {isWritingType ? (
+                    <div className="exam-result-metrics" aria-label={t('result.answerFeedback')}>
+                      <div className="exam-result-metric">
+                        <span className="exam-result-metric__label">{t('result.cefrLevel')}</span>
+                        <span className="exam-result-metric__value">{cefrLabel}</span>
+                      </div>
+                      <div className="exam-result-metric">
+                        <span className="exam-result-metric__label">{t('result.toeflScore')}</span>
+                        <span className="exam-result-metric__value">{writingScoreLabel}</span>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <section className="exam-result-block">
+                    <h5 className="exam-result-block__label">{t('result.answerFeedback')}</h5>
+                    <AiFeedbackDisplay
+                      feedback={answer.aiFeedback}
+                      locale={locale}
+                      pending={feedbackPending}
+                      pendingLabel={t('result.pendingFeedback')}
+                    />
+                  </section>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="card-actions justify-center mt-xl">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={reviewSubmitting || session.reviewStatus === 'open'}
+              onClick={handleReviewRequest}
+            >
+              <AlertCircle size={16} />
+              {session.reviewStatus === 'open' ? '已通知老師' : '有疑慮'}
+            </button>
+            <Link to="/student/exams" className="btn btn-primary">{t('result.backList')}</Link>
+            <Link to="/" className="btn btn-secondary">{t('result.home')}</Link>
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+};
+
+export default ExamResult;

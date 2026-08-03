@@ -1,0 +1,1909 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import OpenAI from 'openai';
+import { GoogleGenAI } from '@google/genai';
+import {
+  ensureClassAccess,
+  ensureExamAccess,
+  ensureStudentAccess,
+  type TeacherActor,
+} from '../auth/access';
+import {
+  buildPracticeRevisionPrompt,
+  buildWritingTypeScoreInstructions,
+} from './writing-prompts';
+import { parseQuestionContentMeta } from '../questions/question-content.util';
+
+/** 單題與集體批閱使用之 Gemini 模型；可於環境變數 GEMINI_MODEL 覆寫 */
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_OPENAI_MODEL = 'gpt-4o';
+const MAX_AI_REQUESTS_PER_MINUTE = 15;
+const MAX_WRITING_QUEUE_RETRIES = 3;
+const MAX_WRITING_SESSIONS_PER_BATCH = 5;
+const WRITING_BATCH_WAIT_MS = 8_000;
+const MAX_WRITING_BATCH_ESTIMATED_CHARS = 24_000;
+/** Practice revision / single-item JSON feedback (TC–GRA bilingual needs headroom). */
+const AI_SINGLE_MAX_OUTPUT_TOKENS = 2_500;
+const AI_BATCH_MAX_OUTPUT_TOKENS = 12_000;
+const AI_QUEUE_VIEWER_EMAIL = 'albertlin94821@gmail.com';
+
+interface ScoringResult {
+  score: number;
+  feedback: string;
+  model: string;
+}
+
+type WritingQuestionType =
+  | 'essay'
+  | 'general_paragraph_writing'
+  | 'paragraph_writing'
+  | 'email_writing'
+  | 'academic_discussion';
+const WRITING_QUESTION_TYPES: WritingQuestionType[] = [
+  'essay',
+  'general_paragraph_writing',
+  'paragraph_writing',
+  'email_writing',
+  'academic_discussion',
+];
+
+type ParagraphScoringResult = {
+  score: number;
+  cefrLevel: string;
+  report: string;
+};
+
+type WritingAnswerForAi = {
+  answerId: number;
+  questionId: number;
+  orderNum: number;
+  type: string;
+  maxPoints: number;
+  promptText: string | null;
+  suggestedWordCount: string | null;
+  word1: string | null;
+  word2: string | null;
+  studentAnswer: string | null;
+  writingDurationSeconds: number | null;
+  wordCount: number | null;
+};
+
+/** TC / CC / LR / GRA research rubric (0–5). Legacy keys still accepted when reading. */
+type RubricSubscoresPayload = {
+  taskCompletion: number | null;
+  coherenceCohesion: number | null;
+  lexicalResource: number | null;
+  grammaticalRangeAccuracy: number | null;
+};
+
+type ParsedWritingAiItem = {
+  answerId: number;
+  questionId: number;
+  aiScore: number;
+  aiFeedback: string;
+  writingScore?: number | null;
+  cefrLevel?: string | null;
+  rubricSubscores?: RubricSubscoresPayload | null;
+};
+
+type WritingSessionBatchPayload = {
+  sessionId: number;
+  items: WritingAnswerForAi[];
+};
+
+type ParsedWritingAiSession = {
+  sessionId: number;
+  items: ParsedWritingAiItem[];
+  overallFeedbackEn: string;
+  overallFeedbackZh: string;
+};
+
+type WritingQueueJob = {
+  sessionId: number;
+  answerIds: number[];
+  attempts: number;
+  queuedAt: number;
+  estimatedChars: number;
+};
+
+type WritingQueueSessionState = 'queued' | 'grading' | 'idle';
+
+function sanitizeAiFeedback(input: string): string {
+  return String(input || '')
+    .replace(/\[?用繁體中文說明具體問題，並直接告訴學生應如何修改。]?\s*/g, '')
+    .replace(/\[?接著用繁體中文提供一個簡潔的整體評語。內容需說明學生主要問題，以及最需要改進的方向。]?\s*/g, '')
+    .replace(/\[?State the exact problem and directly explain how the student should revise it in English\.]?\s*/g, '')
+    .replace(/\[?Provide one concise overall comment in English\. The comment should mention the main writing problem and one clear direction for improvement\.]?\s*/g, '')
+    .replace(/\[?Repeat the student's sentence and underline only the incorrect parts using <u>\.\.\.<\/u>\.]?\s*/g, '')
+    .replace(/\[?Provide feedback on the student’s academic writing structure[\s\S]*?concluding sentence\.]?\s*/g, '')
+    .replace(/\[?After identifying each problem, provide a clear revision example[\s\S]*?writing\.]?\s*/g, '')
+    .replace(/\[?Identify the most important specific language problems[\s\S]*?run-on sentences\.]?\s*/g, '')
+    .replace(/\[?For each mistake, briefly explain the problem[\s\S]*?repeated problems\.]?\s*/g, '')
+    .replace(/Now evaluate the following student's paragraph:[\s\S]*?Student Paragraph:\s*/gi, '')
+    .replace(/Topic:\s*\[Paste the writing topic here]\s*/gi, '')
+    .replace(/\[?Paste or quote the student's paragraph here]?\s*/g, '')
+    .replace(/\[?Paste the student's paragraph here]?\s*/g, '')
+    .replace(/\[?incorrect part]?\s*/g, '')
+    .replace(/\[?revision suggestion]?\s*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** 供測試與日誌分類：是否為配額／速率限制類錯誤 */
+export function classifyAiScoringError(err: unknown): 'rate_limit' | 'provider' | 'other' {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/429|RESOURCE_EXHAUSTED|quota|rate|limit: 0|too many requests/i.test(msg)) {
+    return 'rate_limit';
+  }
+  if (/500|502|503|504|INTERNAL|UNAVAILABLE|high demand|try again later/i.test(msg)) {
+    return 'provider';
+  }
+  return 'other';
+}
+
+/** 寫入答案欄給學生／老師看的失敗訊息，不可含 API 技術細節 */
+export function userSafeAiFailureFeedback(kind: ReturnType<typeof classifyAiScoringError>): string {
+  if (kind === 'rate_limit') {
+    return 'AI 評分服務目前忙碌或配額不足，已暫以 0 分記錄並標記為待人工複閱。請稍後由教師重新批改。';
+  }
+  return 'AI 評分暫時無法完成，已暫以 0 分記錄並標記為待人工複閱。請稍後由教師重新批改。';
+}
+
+@Injectable()
+export class ScoringService implements OnModuleInit {
+  private readonly logger = new Logger(ScoringService.name);
+  private openai: OpenAI | null = null;
+  private gemini: GoogleGenAI | null = null;
+  private readonly writingJobs: WritingQueueJob[] = [];
+  private readonly writingJobsBySession = new Map<number, WritingQueueJob>();
+  private readonly writingJobsInFlight = new Set<number>();
+  private writingQueueTimer: ReturnType<typeof setTimeout> | null = null;
+  private writingPumpActive = false;
+  private writingMinuteBucket = 0;
+  private writingRequestsStartedThisMinute = 0;
+
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+  ) {
+    const openaiKey = this.config.get<string>('OPENAI_API_KEY');
+    const geminiKey = this.config.get<string>('GEMINI_API_KEY');
+
+    if (openaiKey) {
+      this.openai = new OpenAI({ apiKey: openaiKey });
+    }
+    if (geminiKey) {
+      this.gemini = new GoogleGenAI({ apiKey: geminiKey });
+    }
+  }
+
+  async onModuleInit(): Promise<void> {
+    void this.recoverPersistedWritingQueue().catch((err) => {
+      this.logger.error(`Recover persisted AI writing queue failed: ${this.stringifyAiErr(err)}`);
+    });
+  }
+
+  private async recoverPersistedWritingQueue(): Promise<void> {
+    const sessions = await this.prisma.examSession.findMany({
+      where: {
+        answers: {
+          some: {
+            aiModel: { in: ['ai_queued', 'ai_grading'] },
+          },
+        },
+      },
+      include: {
+        answers: {
+          where: {
+            aiModel: { in: ['ai_queued', 'ai_grading'] },
+          },
+          select: {
+            id: true,
+            content: true,
+            question: { select: { content: true } },
+          },
+        },
+      },
+      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+    });
+
+    for (const session of sessions) {
+      const answerIds = session.answers.map((answer) => answer.id);
+      if (answerIds.length === 0) continue;
+      await this.markWritingAnswersQueued(answerIds, 0);
+      this.upsertWritingQueueJob(
+        session.id,
+        answerIds,
+        this.estimateWritingJobChars(
+          session.answers.map((answer) => ({
+            promptText: answer.question.content,
+            content: answer.content,
+          })),
+        ),
+      );
+    }
+
+    if (sessions.length > 0) {
+      this.logger.warn(`Recovered ${sessions.length} persisted AI writing queue session(s) after restart.`);
+      void this.pumpWritingQueue();
+    }
+  }
+
+  private resolveGeminiModel(): string {
+    return this.config.get<string>('GEMINI_MODEL', DEFAULT_GEMINI_MODEL);
+  }
+
+  private resolveOpenAiModel(): string {
+    const configured = this.config.get<string>('AI_MODEL');
+    if (configured && /^(gpt-|o\d)/i.test(configured)) {
+      return configured;
+    }
+    return DEFAULT_OPENAI_MODEL;
+  }
+
+  private usesOpenAiMaxCompletionTokens(model: string): boolean {
+    return /^(gpt-5|o\d)/i.test(model);
+  }
+
+  private supportsOpenAiCustomTemperature(model: string): boolean {
+    return !/^(gpt-5|o\d)/i.test(model);
+  }
+
+  private buildOpenAiChatRequest(
+    model: string,
+    prompt: string,
+    maxOutputTokens: number,
+    responseFormat: Record<string, unknown>,
+    temperature: number,
+  ): Record<string, unknown> {
+    const request: Record<string, unknown> = {
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      response_format: responseFormat,
+    };
+    if (this.usesOpenAiMaxCompletionTokens(model)) {
+      request.max_completion_tokens = maxOutputTokens;
+    } else {
+      request.max_tokens = maxOutputTokens;
+    }
+    if (this.supportsOpenAiCustomTemperature(model)) {
+      request.temperature = temperature;
+    }
+    return request;
+  }
+
+  private resolvePrimaryAiProvider(): 'openai' | 'gemini' {
+    const configured = this.config.get<string>('AI_MODEL');
+    if (configured) {
+      return /^(gpt-|o\d)/i.test(configured) ? 'openai' : 'gemini';
+    }
+    if (this.openai) {
+      return 'openai';
+    }
+    if (this.gemini) {
+      return 'gemini';
+    }
+    return 'openai';
+  }
+
+  private getCurrentMinuteBucket(): number {
+    return Math.floor(Date.now() / 60_000);
+  }
+
+  private resetWritingMinuteBucketIfNeeded(): void {
+    const bucket = this.getCurrentMinuteBucket();
+    if (this.writingMinuteBucket !== bucket) {
+      this.writingMinuteBucket = bucket;
+      this.writingRequestsStartedThisMinute = 0;
+    }
+  }
+
+  private msUntilNextMinute(): number {
+    const now = Date.now();
+    return Math.max(1_000, 60_000 - (now % 60_000) + 250);
+  }
+
+  private scheduleWritingPump(delayMs: number): void {
+    if (this.writingQueueTimer) {
+      return;
+    }
+    this.writingQueueTimer = setTimeout(() => {
+      this.writingQueueTimer = null;
+      void this.pumpWritingQueue();
+    }, delayMs);
+  }
+
+  private estimateWritingJobChars(items: Array<{
+    promptText?: string | null;
+    content?: string | null;
+  }>): number {
+    return items.reduce((sum, item) => {
+      return (
+        sum +
+        String(item.promptText ?? '').length +
+        String(item.content ?? '').length +
+        250
+      );
+    }, 0);
+  }
+
+  private async markWritingAnswersQueued(answerIds: number[], attempts: number): Promise<void> {
+    const feedback =
+      attempts > 0
+        ? 'AI 服務暫時忙碌，已重新排入佇列，系統將於下一分鐘繼續批改。'
+        : `已進入 AI 批改佇列，系統會依每分鐘 ${MAX_AI_REQUESTS_PER_MINUTE} 筆上限分批送出。`;
+    await this.prisma.answer.updateMany({
+      where: { id: { in: answerIds } },
+      data: {
+        aiScore: null,
+        aiFeedback: feedback,
+        aiModel: 'ai_queued',
+      },
+    });
+  }
+
+  private async markWritingAnswersGrading(answerIds: number[]): Promise<void> {
+    await this.prisma.answer.updateMany({
+      where: { id: { in: answerIds } },
+      data: {
+        aiScore: null,
+        aiFeedback: 'AI 批改中，請稍後重新整理。',
+        aiModel: 'ai_grading',
+      },
+    });
+  }
+
+  private upsertWritingQueueJob(
+    sessionId: number,
+    answerIds: number[],
+    estimatedChars: number,
+    attempts = 0,
+  ): void {
+    const existing = this.writingJobsBySession.get(sessionId);
+    if (existing) {
+      existing.answerIds = Array.from(new Set([...existing.answerIds, ...answerIds]));
+      existing.attempts = Math.max(existing.attempts, attempts);
+      existing.estimatedChars = Math.max(existing.estimatedChars, estimatedChars);
+      return;
+    }
+    if (this.writingJobsInFlight.has(sessionId)) {
+      return;
+    }
+    const job: WritingQueueJob = {
+      sessionId,
+      answerIds: Array.from(new Set(answerIds)),
+      attempts,
+      queuedAt: Date.now(),
+      estimatedChars,
+    };
+    this.writingJobs.push(job);
+    this.writingJobsBySession.set(sessionId, job);
+  }
+
+  getWritingQueueSessionState(sessionId: number): {
+    state: WritingQueueSessionState;
+    position: number | null;
+    total: number;
+    estimatedWaitSeconds: number | null;
+  } {
+    this.resetWritingMinuteBucketIfNeeded();
+    const inFlight = Array.from(this.writingJobsInFlight);
+    const queued = this.writingJobs
+      .map((job) => job.sessionId)
+      .filter((id, index, arr) => arr.indexOf(id) === index && !this.writingJobsInFlight.has(id));
+    const ordered = [...inFlight, ...queued.filter((id) => !inFlight.includes(id))];
+    const position = ordered.findIndex((id) => id === sessionId);
+    if (position >= 0) {
+      const state: WritingQueueSessionState = inFlight.includes(sessionId) ? 'grading' : 'queued';
+      const positionOneBased = position + 1;
+      const requestsNeeded = Math.max(1, Math.ceil(positionOneBased / MAX_WRITING_SESSIONS_PER_BATCH));
+      const requestsRemainingThisMinute = Math.max(
+        0,
+        MAX_AI_REQUESTS_PER_MINUTE - this.writingRequestsStartedThisMinute,
+      );
+      let estimatedWaitSeconds = 30;
+
+      if (state === 'queued') {
+        if (requestsNeeded <= requestsRemainingThisMinute) {
+          estimatedWaitSeconds = WRITING_BATCH_WAIT_MS / 1000;
+        } else {
+          const overflowRequests = requestsNeeded - requestsRemainingThisMinute;
+          estimatedWaitSeconds =
+            Math.ceil(WRITING_BATCH_WAIT_MS / 1000) +
+            overflowRequests * Math.ceil(60 / MAX_AI_REQUESTS_PER_MINUTE);
+        }
+      }
+
+      return {
+        state,
+        position: positionOneBased,
+        total: ordered.length,
+        estimatedWaitSeconds,
+      };
+    }
+    return { state: 'idle', position: null, total: ordered.length, estimatedWaitSeconds: null };
+  }
+
+  async getWritingQueueOverview(actor: TeacherActor) {
+    if (String(actor.email || '').trim().toLowerCase() !== AI_QUEUE_VIEWER_EMAIL) {
+      throw new BadRequestException('此帳號無權查看 AI 序列');
+    }
+
+    const rows = await this.prisma.examSession.findMany({
+      where: {
+        answers: {
+          some: {
+            aiModel: { in: ['ai_queued', 'ai_grading'] },
+          },
+        },
+      },
+      orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+      include: {
+        student: {
+          select: {
+            id: true,
+            studentId: true,
+            name: true,
+            schoolName: true,
+            classes: {
+              select: {
+                class: { select: { id: true, name: true } },
+              },
+              orderBy: { classId: 'asc' },
+            },
+          },
+        },
+        exam: { select: { id: true, title: true } },
+        answers: {
+          where: { aiModel: { in: ['ai_queued', 'ai_grading'] } },
+          select: { id: true, aiModel: true, aiFeedback: true, question: { select: { id: true, orderNum: true, type: true } } },
+          orderBy: { question: { orderNum: 'asc' } },
+        },
+      },
+    });
+
+    return {
+      total: rows.length,
+      queued: rows.filter((row) => row.answers.some((answer) => answer.aiModel === 'ai_queued')).length,
+      grading: rows.filter((row) => row.answers.some((answer) => answer.aiModel === 'ai_grading')).length,
+      items: rows.map((row) => {
+        const queueState = this.getWritingQueueSessionState(row.id);
+        const dbState = row.answers.some((answer) => answer.aiModel === 'ai_grading') ? 'grading' : 'queued';
+        return {
+          sessionId: row.id,
+          state: queueState.state !== 'idle' ? queueState.state : dbState,
+          position: queueState.position,
+          totalInMemoryQueue: queueState.total,
+          estimatedWaitSeconds: queueState.estimatedWaitSeconds,
+          submittedAt: row.submittedAt,
+          student: {
+            id: row.student.id,
+            studentId: row.student.studentId,
+            name: row.student.name,
+            schoolName: row.student.schoolName,
+          },
+          classes: row.student.classes.map((entry) => entry.class),
+          exam: row.exam,
+          answers: row.answers.map((answer) => ({
+            id: answer.id,
+            aiModel: answer.aiModel,
+            aiFeedback: answer.aiFeedback,
+            question: answer.question,
+          })),
+        };
+      }),
+    };
+  }
+
+  private async requeueWritingJob(job: WritingQueueJob): Promise<void> {
+    await this.markWritingAnswersQueued(job.answerIds, job.attempts);
+    this.upsertWritingQueueJob(job.sessionId, job.answerIds, job.estimatedChars, job.attempts);
+    this.scheduleWritingPump(this.msUntilNextMinute());
+  }
+
+  private buildWritingBatchJobs(): WritingQueueJob[] {
+    if (this.writingJobs.length === 0) {
+      return [];
+    }
+    const now = Date.now();
+    const oldest = this.writingJobs[0];
+    const waitedLongEnough =
+      this.writingJobs.length >= MAX_WRITING_SESSIONS_PER_BATCH ||
+      now - oldest.queuedAt >= WRITING_BATCH_WAIT_MS;
+    if (!waitedLongEnough) {
+      this.scheduleWritingPump(WRITING_BATCH_WAIT_MS - (now - oldest.queuedAt) + 50);
+      return [];
+    }
+
+    const batch: WritingQueueJob[] = [];
+    let totalChars = 0;
+    while (this.writingJobs.length > 0 && batch.length < MAX_WRITING_SESSIONS_PER_BATCH) {
+      const next = this.writingJobs[0];
+      const nextChars = totalChars + next.estimatedChars;
+      if (batch.length > 0 && nextChars > MAX_WRITING_BATCH_ESTIMATED_CHARS) {
+        break;
+      }
+      this.writingJobs.shift();
+      const latest = this.writingJobsBySession.get(next.sessionId);
+      if (latest !== next) {
+        continue;
+      }
+      this.writingJobsBySession.delete(next.sessionId);
+      totalChars = nextChars;
+      batch.push(next);
+    }
+    return batch;
+  }
+
+  private async runWritingQueueBatch(jobs: WritingQueueJob[]): Promise<void> {
+    try {
+      await this.markWritingAnswersGrading(jobs.flatMap((job) => job.answerIds));
+      await this.gradeWritingAnswersBatch(jobs);
+    } catch (err) {
+      const retryableJobs = jobs.filter((job) => job.attempts < MAX_WRITING_QUEUE_RETRIES);
+      if (this.isRetryableAiError(err) && retryableJobs.length > 0) {
+        this.logger.warn(
+          `writing batch grading retry queued sessions=${jobs.map((job) => job.sessionId).join(',')} : ${this.stringifyAiErr(err).slice(0, 300)}`,
+        );
+        for (const job of jobs) {
+          if (job.attempts < MAX_WRITING_QUEUE_RETRIES) {
+            await this.requeueWritingJob({
+              ...job,
+              attempts: job.attempts + 1,
+            });
+          } else {
+            await this.handleWritingAiFailure(job.answerIds, err);
+          }
+        }
+        return;
+      }
+      for (const job of jobs) {
+        await this.handleWritingAiFailure(job.answerIds, err);
+      }
+    } finally {
+      for (const job of jobs) {
+        this.writingJobsInFlight.delete(job.sessionId);
+      }
+      void this.pumpWritingQueue();
+    }
+  }
+
+  private async pumpWritingQueue(): Promise<void> {
+    if (this.writingPumpActive) {
+      return;
+    }
+    this.writingPumpActive = true;
+    try {
+      this.resetWritingMinuteBucketIfNeeded();
+      while (
+        this.writingJobs.length > 0 &&
+        this.writingRequestsStartedThisMinute < MAX_AI_REQUESTS_PER_MINUTE
+      ) {
+        const jobs = this.buildWritingBatchJobs();
+        if (jobs.length === 0) {
+          break;
+        }
+        for (const job of jobs) {
+          this.writingJobsInFlight.add(job.sessionId);
+        }
+        this.writingRequestsStartedThisMinute += 1;
+        void this.runWritingQueueBatch(jobs);
+      }
+      if (this.writingJobs.length > 0) {
+        const oldest = this.writingJobs[0];
+        const waitForBatch = Math.max(0, WRITING_BATCH_WAIT_MS - (Date.now() - oldest.queuedAt) + 50);
+        const waitForMinute =
+          this.writingRequestsStartedThisMinute >= MAX_AI_REQUESTS_PER_MINUTE
+            ? this.msUntilNextMinute()
+            : waitForBatch;
+        this.scheduleWritingPump(waitForMinute);
+      }
+    } finally {
+      this.writingPumpActive = false;
+    }
+  }
+
+  private buildWritingBatchPrompt(sessions: WritingSessionBatchPayload[]): string {
+    const inputPayload = {
+      sessions: sessions.map((session) => ({
+        sessionId: session.sessionId,
+        items: session.items.map((item) => ({
+          answerId: item.answerId,
+          questionId: item.questionId,
+          orderNum: item.orderNum,
+          questionType: item.type,
+          maxPoints: item.maxPoints,
+          targetWords:
+            item.type === 'essay'
+              ? [item.word1, item.word2].filter(Boolean)
+              : [],
+          writingDurationSeconds: item.writingDurationSeconds ?? 0,
+          wordCount: item.wordCount ?? 0,
+          suggestedWordCount: item.suggestedWordCount,
+          prompt: String(item.promptText ?? '').trim(),
+          studentAnswer: String(item.studentAnswer ?? '').trim(),
+        })),
+      })),
+    };
+
+    return `You are an English writing evaluator. Grade all submitted writing items for MULTIPLE students in ONE response.
+
+Critical JSON and data-isolation rules:
+- Return valid JSON only. Do not use markdown fences and do not write anything outside the JSON object.
+- Evaluate each session independently. Never compare students and never let one student's answer affect another student's score or feedback.
+- Within each session, evaluate each item independently, but write session-level overallFeedbackEn and overallFeedbackZh from that same session only.
+- The response must contain exactly the submitted sessionId values and exactly the submitted answerId and questionId pairs.
+- Never merge, rename, reuse, or infer another student's answer. Each item must stay under its original sessionId.
+- Blank, non-English, nonsensical, copied, or unassessable writing receives 0.
+- Use line breaks inside aiFeedback strings when the requested display format has separate lines.
+- All Traditional Chinese feedback must use Taiwan-standard Traditional Chinese. Do not use Simplified Chinese or Mainland Chinese wording/phrasing ("支語"). Prefer Taiwan common terms such as "評量", "回饋", "用字", "句型", "程度", and "改善方向" when applicable.
+
+${buildWritingTypeScoreInstructions()}
+
+Session-level feedback:
+- overallFeedbackEn: 1-2 English sentences summarizing only this student's overall performance.
+- overallFeedbackZh: 1-2 Taiwan-standard Traditional Chinese sentences summarizing only this student's overall performance and improvement direction. Do not use Mainland Chinese wording/phrasing ("支語").
+
+Output JSON shape:
+{
+  "sessions": [
+    {
+      "sessionId": <number>,
+      "overallFeedbackEn": "<1-2 English sentences for this session>",
+      "overallFeedbackZh": "<1-2 Traditional Chinese sentences for this session>",
+      "items": [
+        {
+          "answerId": <number>,
+          "questionId": <number>,
+          "aiScore": <number 0..100>,
+          "aiFeedback": "<plain-text feedback using the exact format required for the item type>",
+          "writingScore": <number 0..5 or null>,
+          "cefrLevel": "<string or null>",
+          "rubricSubscores": {
+            "taskCompletion": <number 0..5 or null>,
+            "coherenceCohesion": <number 0..5 or null>,
+            "lexicalResource": <number 0..5 or null>,
+            "grammaticalRangeAccuracy": <number 0..5 or null>
+          }
+        }
+      ]
+    }
+  ]
+}
+
+Submitted writing sessions:
+
+${JSON.stringify(inputPayload, null, 2)}`;
+  }
+
+  private normalizeRubricSubscores(raw: unknown): RubricSubscoresPayload | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const pick = (keys: string[]): number | null => {
+      for (const key of keys) {
+        if (row[key] === null || row[key] === undefined || row[key] === '') continue;
+        const num = Number(row[key]);
+        if (Number.isFinite(num)) return Math.min(5, Math.max(0, Math.round(num * 100) / 100));
+      }
+      return null;
+    };
+    const result: RubricSubscoresPayload = {
+      taskCompletion: pick([
+        'taskCompletion',
+        'task_completion',
+        'Task Completion',
+        'TC',
+        'taskAchievement',
+        'task_achievement',
+        'Task Achievement',
+      ]),
+      coherenceCohesion: pick([
+        'coherenceCohesion',
+        'coherence_cohesion',
+        'Coherence and Cohesion',
+        'CC',
+        'organization',
+        'Organization',
+      ]),
+      lexicalResource: pick([
+        'lexicalResource',
+        'lexical_resource',
+        'Lexical Resource',
+        'LR',
+        'vocabulary',
+        'Vocabulary',
+      ]),
+      grammaticalRangeAccuracy: pick([
+        'grammaticalRangeAccuracy',
+        'grammatical_range_accuracy',
+        'Grammatical Range and Accuracy',
+        'GRA',
+        'languageUse',
+        'language_use',
+        'Language Use',
+      ]),
+    };
+    if (
+      result.taskCompletion == null &&
+      result.coherenceCohesion == null &&
+      result.lexicalResource == null &&
+      result.grammaticalRangeAccuracy == null
+    ) {
+      return null;
+    }
+    return result;
+  }
+
+  private normalizeTwoWordSentenceScore(aiScore: number, maxPoints: number): number {
+    const mp = Math.max(1, Number(maxPoints) || 20);
+    const rawPoints = (Math.min(100, Math.max(0, aiScore)) / 100) * mp;
+    const step = 5;
+    const roundedPoints = Math.min(mp, Math.max(0, Math.round(rawPoints / step) * step));
+    return Math.round((roundedPoints / mp) * 10000) / 100;
+  }
+
+  private extractTwoWordScoreLine(feedback: string): number | null {
+    const match = String(feedback || '').match(/Score:\s*(\d+(?:\.\d+)?)\s*\/\s*20/i);
+    if (!match) return null;
+    const score = Number(match[1]);
+    return Number.isFinite(score) ? score : null;
+  }
+
+  private inferTwoWordRawScoreFromFeedback(feedback: string): number | null {
+    const text = String(feedback || '');
+    const analysis =
+      text.match(/Error Analysis:\s*([\s\S]*?)(?:\n\s*Score:|\n\s*Specific Problems|\n\s*Feedback:|$)/i)?.[1] ?? text;
+    if (/None\s*-\s*Sentence is correct/i.test(analysis)) return 20;
+    if (
+      /Zero Marks|0\s*marks|(?:^|\D)0\s*\/\s*20|nonsensical|unclear in meaning|missing (?:one or both )?target words?|more than one sentence|not a complete sentence|incomplete sentence/i.test(
+        analysis,
+      )
+    ) {
+      return 0;
+    }
+
+    const categories = new Set<string>();
+    if (/\bGrammar\b/i.test(analysis)) categories.add('Grammar');
+    if (/\bSpelling\b/i.test(analysis)) categories.add('Spelling');
+    if (/\bPunctuation\b/i.test(analysis)) categories.add('Punctuation');
+    if (/\bCapitalization\b/i.test(analysis)) categories.add('Capitalization');
+    if (/\bWord Choice\b|\bWord Form\b|Word Choice\s*\/\s*Word Form/i.test(analysis)) {
+      categories.add('Word Choice / Word Form');
+    }
+    if (categories.size === 0) return null;
+    return Math.max(0, 20 - categories.size * 5);
+  }
+
+  private normalizeTwoWordSentenceAssessment(
+    aiScore: number,
+    maxPoints: number,
+    feedback: string,
+  ): { aiScore: number; feedback: string } {
+    const normalizedPercent = this.normalizeTwoWordSentenceScore(aiScore, 20);
+    const normalizedRaw = Math.round(((normalizedPercent / 100) * 20) / 5) * 5;
+    const feedbackRaw = this.extractTwoWordScoreLine(feedback);
+    const categoryRaw = this.inferTwoWordRawScoreFromFeedback(feedback);
+    const chosenRaw = Math.min(
+      20,
+      Math.max(
+        0,
+        Math.round(
+          (categoryRaw ?? feedbackRaw ?? normalizedRaw) / 5,
+        ) * 5,
+      ),
+    );
+    const finalPercent = Math.round((chosenRaw / 20) * 10000) / 100;
+    const scoreLine = `Score: ${chosenRaw}/20`;
+    const finalFeedback = /Score:\s*\d+(?:\.\d+)?\s*\/\s*20/i.test(feedback)
+      ? feedback.replace(/Score:\s*\d+(?:\.\d+)?\s*\/\s*20/gi, scoreLine)
+      : `${feedback.trim()}\n\n${scoreLine}`.trim();
+    return { aiScore: finalPercent, feedback: finalFeedback };
+  }
+
+  private extractJsonObject(raw: string): Record<string, unknown> {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) {
+      throw new Error('Empty AI response');
+    }
+    try {
+      return JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      const start = trimmed.indexOf('{');
+      const end = trimmed.lastIndexOf('}');
+      if (start < 0 || end <= start) {
+        throw new Error(`No JSON object in AI response: ${trimmed.slice(0, 200)}`);
+      }
+      return JSON.parse(trimmed.slice(start, end + 1)) as Record<string, unknown>;
+    }
+  }
+
+  private normalizeScoreResult(parsed: Record<string, unknown>, model: string): ScoringResult {
+    let score = Number(parsed.score);
+    if (!Number.isFinite(score)) score = 0;
+    const feedback = String(parsed.feedback ?? '').trim();
+    return {
+      score: Math.min(100, Math.max(0, Math.round(score * 100) / 100)),
+      feedback: feedback || 'AI 已完成評分。',
+      model,
+    };
+  }
+
+  async scoreWithOpenAI(prompt: string): Promise<ScoringResult> {
+    if (!this.openai) throw new Error('OpenAI API key not configured');
+
+    const model = this.resolveOpenAiModel();
+    const response = await this.openai.chat.completions.create(
+      this.buildOpenAiChatRequest(
+        model,
+        prompt,
+        AI_SINGLE_MAX_OUTPUT_TOKENS,
+        { type: 'json_object' },
+        0.3,
+      ) as never,
+    );
+
+    const content = response.choices[0]?.message?.content || '';
+    return this.normalizeScoreResult(this.extractJsonObject(content), model);
+  }
+
+  async scoreWithGemini(prompt: string): Promise<ScoringResult> {
+    if (!this.gemini) throw new Error('Gemini API key not configured');
+
+    const model = this.resolveGeminiModel();
+    const response = await this.gemini.models.generateContent({
+      model,
+      contents: `${prompt}\n\nReturn valid JSON only. No markdown fences, no explanation outside JSON.`,
+      config: {
+        maxOutputTokens: AI_SINGLE_MAX_OUTPUT_TOKENS,
+      },
+    });
+
+    const content = response.text || '';
+    return this.normalizeScoreResult(this.extractJsonObject(content), model);
+  }
+
+  private stringifyAiErr(err: unknown): string {
+    if (err instanceof Error) return err.message;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return String(err);
+    }
+  }
+
+  private parseWritingBatchResponse(raw: string, expected: WritingSessionBatchPayload[]): ParsedWritingAiSession[] {
+    const parsed = this.extractJsonObject(raw);
+    const sessionRows = parsed.sessions;
+    if (!Array.isArray(sessionRows)) {
+      throw new Error('AI writing response missing sessions array');
+    }
+    const expectedBySessionId = new Map(expected.map((session) => [session.sessionId, session]));
+    const sessions: ParsedWritingAiSession[] = [];
+    const seenSessionIds = new Set<number>();
+    for (const sessionRow of sessionRows as Record<string, unknown>[]) {
+      const sessionId = Number(sessionRow.sessionId);
+      if (seenSessionIds.has(sessionId)) {
+        throw new Error(`AI writing response duplicated sessionId=${sessionId}`);
+      }
+      seenSessionIds.add(sessionId);
+      const expectedSession = expectedBySessionId.get(sessionId);
+      if (!expectedSession) {
+        throw new Error(`AI writing response session mismatch sessionId=${sessionId}`);
+      }
+      const rows = sessionRow.items;
+      if (!Array.isArray(rows)) {
+        throw new Error(`AI writing response missing items array for sessionId=${sessionId}`);
+      }
+      const expectedByAnswerId = new Map(expectedSession.items.map((item) => [item.answerId, item]));
+      const items: ParsedWritingAiItem[] = [];
+      const seenAnswerIds = new Set<number>();
+      for (const row of rows as Record<string, unknown>[]) {
+        const answerId = Number(row.answerId);
+        const questionId = Number(row.questionId);
+        if (seenAnswerIds.has(answerId)) {
+          throw new Error(`AI writing response duplicated answerId=${answerId} in sessionId=${sessionId}`);
+        }
+        seenAnswerIds.add(answerId);
+        const expectedItem = expectedByAnswerId.get(answerId);
+        if (!expectedItem || expectedItem.questionId !== questionId) {
+          throw new Error(`AI writing response item mismatch sessionId=${sessionId} answerId=${answerId} questionId=${questionId}`);
+        }
+        let aiScore = Number(row.aiScore);
+        if (!Number.isFinite(aiScore)) aiScore = 0;
+        aiScore = Math.min(100, Math.max(0, Math.round(aiScore * 100) / 100));
+        const rawFeedback = sanitizeAiFeedback(String(row.aiFeedback ?? '').trim()) || 'AI 已完成批改。';
+        let aiFeedback =
+          expectedItem.type === 'essay'
+            ? rawFeedback.slice(0, 2_500)
+            : rawFeedback.slice(0, 7_000);
+        if (expectedItem.type === 'essay') {
+          const normalized = this.normalizeTwoWordSentenceAssessment(
+            aiScore,
+            expectedItem.maxPoints,
+            aiFeedback,
+          );
+          aiScore = normalized.aiScore;
+          aiFeedback = normalized.feedback;
+        }
+        let writingScore: number | null | undefined = null;
+        if (row.writingScore !== null && row.writingScore !== undefined && row.writingScore !== '') {
+          const rawScore = Number(row.writingScore);
+          writingScore = Number.isFinite(rawScore)
+            ? Math.min(5, Math.max(0, Math.round(rawScore * 100) / 100))
+            : null;
+        }
+        const cefrLevel = row.cefrLevel !== null && row.cefrLevel !== undefined
+          ? String(row.cefrLevel).trim() || null
+          : null;
+        const rubricSubscores = this.normalizeRubricSubscores(row.rubricSubscores);
+        items.push({
+          answerId,
+          questionId,
+          aiScore,
+          aiFeedback,
+          writingScore,
+          cefrLevel,
+          rubricSubscores,
+        });
+      }
+      if (items.length !== expectedSession.items.length) {
+        throw new Error(`AI writing response returned ${items.length} items, expected ${expectedSession.items.length} for sessionId=${sessionId}`);
+      }
+      sessions.push({
+        sessionId,
+        items,
+        overallFeedbackEn: String(sessionRow.overallFeedbackEn ?? '').trim().slice(0, 1_500),
+        overallFeedbackZh: String(sessionRow.overallFeedbackZh ?? '').trim().slice(0, 1_500),
+      });
+    }
+    if (sessions.length !== expected.length) {
+      throw new Error(`AI writing response returned ${sessions.length} sessions, expected ${expected.length}`);
+    }
+    return sessions;
+  }
+
+  /** 可重試的節流／配額（短暫）；若為免費額度用盡等硬限制，改由 isHardGeminiQuotaExhausted 判斷 */
+  private isBatchRetryableQuotaError(err: unknown): boolean {
+    const msg = this.stringifyAiErr(err);
+    return /429|RESOURCE_EXHAUSTED|quota|rate.?limit|exceeded your current quota|RetryInfo|too many requests/i.test(
+      msg,
+    );
+  }
+
+  /** 例如免費專案該模型請求上限為 0，重試無意義，應直接改走其他供應商 */
+  private isHardGeminiQuotaExhausted(err: unknown): boolean {
+    const msg = this.stringifyAiErr(err);
+    return /limit:\s*0,\s*model:\s*gemini|GenerateRequestsPerDayPerProjectPerModel-FreeTier|free_tier_requests.*limit:\s*0/i.test(
+      msg,
+    );
+  }
+
+  private parseRetryAfterMsFromError(err: unknown): number | null {
+    const msg = this.stringifyAiErr(err);
+    const m = msg.match(/retry in ([\d.]+)\s*s/i);
+    if (!m) return null;
+    const sec = parseFloat(m[1]);
+    if (!Number.isFinite(sec)) return null;
+    return Math.min(120_000, Math.ceil(sec * 1000) + 1000);
+  }
+
+  private delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private isRetryableAiError(err: unknown): boolean {
+    const kind = classifyAiScoringError(err);
+    return kind === 'rate_limit' || kind === 'provider';
+  }
+
+  private async retryTransientAi<T>(
+    label: string,
+    fn: () => Promise<T>,
+    maxAttempts = 4,
+  ): Promise<T> {
+    let last: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await fn();
+      } catch (err) {
+        last = err;
+        if (!this.isRetryableAiError(err) || attempt >= maxAttempts - 1) {
+          throw err;
+        }
+        const wait =
+          this.parseRetryAfterMsFromError(err) ??
+          Math.min(120_000, 8_000 * Math.pow(2, attempt) + Math.floor(Math.random() * 2000));
+        this.logger.warn(
+          `${label} temporary failure, waiting ${wait}ms (attempt ${attempt + 1}/${maxAttempts}): ${this.stringifyAiErr(err).slice(0, 300)}`,
+        );
+        await this.delay(wait);
+      }
+    }
+    throw last;
+  }
+
+  /** 集體批閱 JSON：OpenAI 使用 json_object；遇 429 時短暫重試 */
+  private async callBatchGradingOpenAI(model: string, prompt: string): Promise<string> {
+    if (!this.openai) {
+      throw new BadRequestException('OpenAI API key not configured');
+    }
+    const maxAttempts = 3;
+    let last: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const response = await this.openai.chat.completions.create(
+          this.buildOpenAiChatRequest(
+            model,
+            prompt,
+            AI_BATCH_MAX_OUTPUT_TOKENS,
+            {
+            type: 'json_schema',
+            json_schema: {
+              name: 'writing_batch_grading',
+              strict: true,
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['sessions'],
+                properties: {
+                  sessions: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      required: ['sessionId', 'overallFeedbackEn', 'overallFeedbackZh', 'items'],
+                      properties: {
+                        sessionId: { type: 'number' },
+                        overallFeedbackEn: { type: 'string' },
+                        overallFeedbackZh: { type: 'string' },
+                        items: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            additionalProperties: false,
+                            required: [
+                              'answerId',
+                              'questionId',
+                              'aiScore',
+                              'aiFeedback',
+                              'writingScore',
+                              'cefrLevel',
+                              'rubricSubscores',
+                            ],
+                            properties: {
+                              answerId: { type: 'number' },
+                              questionId: { type: 'number' },
+                              aiScore: { type: 'number' },
+                              aiFeedback: { type: 'string' },
+                              writingScore: { type: ['number', 'null'] },
+                              cefrLevel: { type: ['string', 'null'] },
+                              rubricSubscores: {
+                                type: ['object', 'null'],
+                                additionalProperties: false,
+                                required: [
+                                  'taskCompletion',
+                                  'coherenceCohesion',
+                                  'lexicalResource',
+                                  'grammaticalRangeAccuracy',
+                                ],
+                                properties: {
+                                  taskCompletion: { type: ['number', 'null'] },
+                                  coherenceCohesion: { type: ['number', 'null'] },
+                                  lexicalResource: { type: ['number', 'null'] },
+                                  grammaticalRangeAccuracy: { type: ['number', 'null'] },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            },
+            0.2,
+          ) as never,
+        );
+        return response.choices[0]?.message?.content || '';
+      } catch (err) {
+        last = err;
+        const retryable = this.isRetryableAiError(err);
+        if (attempt < maxAttempts - 1 && retryable) {
+          const wait = this.parseRetryAfterMsFromError(err) ?? 4000 * (attempt + 1);
+          this.logger.warn(
+            `OpenAI batch grading rate limited, waiting ${wait}ms (attempt ${attempt + 1}/${maxAttempts})`,
+          );
+          await this.delay(wait);
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw last;
+  }
+
+  private async callBatchGradingGemini(prompt: string): Promise<string> {
+    if (!this.gemini) {
+      throw new BadRequestException('Gemini API key not configured (batch grading uses OpenAI when AI_MODEL is gpt*)');
+    }
+    const geminiModel = this.resolveGeminiModel();
+    const augmented = `${prompt}\n\nOutput: valid JSON only, same keys as specified. No markdown.`;
+    /** 遇 RPM／429 時減少連發：最多再試 2 次，間隔採指數退避 */
+    const maxSoftRetries = 2;
+    let last: unknown;
+    for (let attempt = 0; attempt <= maxSoftRetries; attempt++) {
+      try {
+        const response = await this.gemini.models.generateContent({
+          model: geminiModel,
+          contents: augmented,
+          config: {
+            maxOutputTokens: AI_BATCH_MAX_OUTPUT_TOKENS,
+          },
+        });
+        return response.text || '';
+      } catch (err) {
+        last = err;
+        if (this.isHardGeminiQuotaExhausted(err)) {
+          throw err;
+        }
+        if (!this.isBatchRetryableQuotaError(err) && !this.isRetryableAiError(err)) {
+          throw err;
+        }
+        if (attempt >= maxSoftRetries) {
+          throw err;
+        }
+        const wait =
+          this.parseRetryAfterMsFromError(err) ??
+          Math.min(120_000, 12_000 * Math.pow(2, attempt) + Math.floor(Math.random() * 2000));
+        this.logger.warn(
+          `Gemini batch grading rate limited, waiting ${wait}ms (calls used so far: ${attempt + 1}/${maxSoftRetries + 1})`,
+        );
+        await this.delay(wait);
+      }
+    }
+    throw last;
+  }
+
+  /**
+   * 集體批閱：回傳原始 JSON 字串與實際呼叫的模型名（供寫入 answer.aiModel）。
+   * 若 AI_MODEL 明確設定則依其供應商；未設定時優先使用 OpenAI，否則退回 Gemini。
+   */
+  private async callBatchGradingModel(
+    prompt: string,
+  ): Promise<{ raw: string; modelUsed: string }> {
+    if (this.resolvePrimaryAiProvider() === 'openai') {
+      const model = this.resolveOpenAiModel();
+      const raw = await this.callBatchGradingOpenAI(model, prompt);
+      return { raw, modelUsed: model };
+    }
+    try {
+      const raw = await this.callBatchGradingGemini(prompt);
+      return { raw, modelUsed: this.resolveGeminiModel() };
+    } catch (err) {
+      if (this.openai) {
+        this.logger.warn(
+          `Gemini batch grading failed, using OpenAI fallback (${DEFAULT_OPENAI_MODEL}): ${this.stringifyAiErr(err).slice(0, 500)}`,
+        );
+        const raw = await this.callBatchGradingOpenAI(DEFAULT_OPENAI_MODEL, prompt);
+        return { raw, modelUsed: DEFAULT_OPENAI_MODEL };
+      }
+      throw err;
+    }
+  }
+
+  async scoreAI(prompt: string): Promise<ScoringResult> {
+    const provider = this.resolvePrimaryAiProvider();
+
+    try {
+      if (provider === 'openai') {
+        return await this.retryTransientAi('OpenAI scoring', () => this.scoreWithOpenAI(prompt));
+      }
+      return await this.retryTransientAi('Gemini scoring', () => this.scoreWithGemini(prompt));
+    } catch (error) {
+      this.logger.warn(`Primary AI scoring failed, trying fallback: ${error}`);
+      try {
+        if (provider === 'openai' && this.gemini) {
+          return await this.retryTransientAi('Gemini fallback scoring', () => this.scoreWithGemini(prompt), 3);
+        } else if (provider === 'gemini' && this.openai) {
+          return await this.retryTransientAi('OpenAI fallback scoring', () => this.scoreWithOpenAI(prompt), 3);
+        }
+      } catch (fallbackError) {
+        this.logger.warn(`Fallback scoring also failed: ${fallbackError}`);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * AI 評分失敗時：交卷流程已在 ExamsService 完成，此處不得拋錯中斷批次。
+   * 以 0 分＋pending_review 標記，供教師後台複閱。
+   */
+  private async markEssayPendingReview(answerId: number, err: unknown): Promise<void> {
+    const kind = classifyAiScoringError(err);
+    const detail = err instanceof Error ? err.message : String(err);
+    const logPayload = {
+      answerId,
+      kind,
+      detailPreview: detail.slice(0, 500),
+    };
+    if (kind === 'rate_limit') {
+      this.logger.warn(`AI scoring rate-limited / quota; marking pending_review ${JSON.stringify(logPayload)}`);
+    } else {
+      this.logger.warn(`AI scoring failed; marking pending_review ${JSON.stringify(logPayload)}`);
+    }
+
+    await this.prisma.answer.update({
+      where: { id: answerId },
+      data: {
+        aiScore: 0,
+        aiFeedback: userSafeAiFailureFeedback(kind),
+        aiModel: 'pending_review',
+      },
+    });
+  }
+
+  /**
+   * 交卷後僅計算選擇題／多選（不呼叫 AI）；問答題留待教師集體批閱。
+   */
+  async scoreObjectiveOnly(sessionId: number) {
+    const answers = await this.prisma.answer.findMany({
+      where: { sessionId, aiScore: null },
+      include: { question: true },
+    });
+
+    const results: Array<
+      | { answerId: number; score: number; feedback: string }
+      | { answerId: number; skipped: true }
+      | { answerId: number; pendingReview: true; kind: string }
+    > = [];
+
+    for (const answer of answers) {
+      const q = answer.question;
+      if (WRITING_QUESTION_TYPES.includes(q.type as WritingQuestionType)) {
+        continue;
+      }
+
+      const content = answer.content?.trim();
+      if (!content) {
+        await this.prisma.answer.update({
+          where: { id: answer.id },
+          data: {
+            aiScore: 0,
+            aiFeedback: '未作答',
+            aiModel: 'system',
+          },
+        });
+        results.push({ answerId: answer.id, skipped: true });
+        continue;
+      }
+
+      if (q.type === 'multiple_choice') {
+        const score = content === q.answer ? 100 : 0;
+        const feedback = score === 100 ? '正確' : `錯誤 (正確答案: ${q.answer})`;
+        await this.prisma.answer.update({
+          where: { id: answer.id },
+          data: { aiScore: score, aiFeedback: feedback, aiModel: 'system' },
+        });
+        results.push({ answerId: answer.id, score, feedback });
+        continue;
+      }
+
+      if (q.type === 'multiple_selection') {
+        const studentAns = content.split(',').sort().join(',');
+        const correctAns = q.answer?.split(',').sort().join(',');
+        const score = studentAns === correctAns ? 100 : 0;
+        const feedback = score === 100 ? '正確' : `錯誤 (正確答案: ${q.answer})`;
+        await this.prisma.answer.update({
+          where: { id: answer.id },
+          data: { aiScore: score, aiFeedback: feedback, aiModel: 'system' },
+        });
+        results.push({ answerId: answer.id, score, feedback });
+        continue;
+      }
+
+      await this.prisma.answer.update({
+        where: { id: answer.id },
+        data: {
+          aiScore: 0,
+          aiFeedback: `未知題型 (${q.type})，請人工複閱`,
+          aiModel: 'pending_review',
+        },
+      });
+      results.push({ answerId: answer.id, pendingReview: true, kind: 'unknown_type' });
+    }
+
+    await this.finalizeSessionStatusAfterScoring(sessionId);
+    return results;
+  }
+
+  /** 非選擇題是否仍待有效 AI 批閱（無紀錄、批改中、未計分、或 pending_review 暫記分） */
+  private static essayAnswerNeedsAiGrading(
+    answer: { aiScore: unknown; aiModel: string | null } | undefined,
+  ): boolean {
+    if (!answer) return true;
+    if (answer.aiModel === 'ai_queued') return true;
+    if (answer.aiModel === 'ai_grading') return true;
+    if (answer.aiModel === 'pending_review') return true;
+    if (answer.aiScore === null || answer.aiScore === undefined) return true;
+    return false;
+  }
+
+  /** 若考卷無非選擇題，或非選擇題均已計分，則標記為 graded。 */
+  private async finalizeSessionStatusAfterScoring(sessionId: number): Promise<void> {
+    const session = await this.prisma.examSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        exam: {
+          include: {
+            questions: { select: { id: true, type: true } },
+          },
+        },
+      },
+    });
+    if (!session) return;
+
+    const essayQuestionIds = session.exam.questions
+      .filter((q) => WRITING_QUESTION_TYPES.includes(q.type as WritingQuestionType))
+      .map((q) => q.id);
+    if (essayQuestionIds.length === 0) {
+      await this.prisma.examSession.update({
+        where: { id: sessionId },
+        data: {
+          status: 'graded',
+          ...(['open', 'regrading'].includes(String(session.reviewStatus))
+            ? { reviewStatus: 'resolved', reviewResolvedAt: new Date() }
+            : {}),
+        },
+      });
+      return;
+    }
+
+    const rows = await this.prisma.answer.findMany({
+      where: { sessionId, questionId: { in: essayQuestionIds } },
+      select: { questionId: true, aiScore: true, aiModel: true },
+    });
+    let pending = 0;
+    for (const qid of essayQuestionIds) {
+      const row = rows.find((r) => r.questionId === qid);
+      if (ScoringService.essayAnswerNeedsAiGrading(row)) pending++;
+    }
+    if (pending === 0) {
+      await this.prisma.examSession.update({
+        where: { id: sessionId },
+        data: {
+          status: 'graded',
+          ...(['open', 'regrading'].includes(String(session.reviewStatus))
+            ? { reviewStatus: 'resolved', reviewResolvedAt: new Date() }
+            : {}),
+        },
+      });
+      return;
+    }
+
+    if (session.status === 'graded') {
+      await this.prisma.examSession.update({
+        where: { id: sessionId },
+        data: { status: 'submitted' },
+      });
+    }
+  }
+
+  /** 與 scoreObjectiveOnly 相同（保留 API 路徑給教師補計客觀題）。 */
+  async scoreSession(sessionId: number, actor: TeacherActor) {
+    const session = await this.prisma.examSession.findUnique({
+      where: { id: sessionId },
+      select: { id: true, examId: true, student: { select: { id: true } } },
+    });
+    if (!session) {
+      throw new NotFoundException('考試工作階段不存在');
+    }
+    await ensureExamAccess(this.prisma, actor, session.examId);
+    await ensureStudentAccess(this.prisma, actor, session.student.id);
+    await this.prisma.examSession.update({
+      where: { id: sessionId },
+      data: {
+        reviewResolvedAt: new Date(),
+        reviewStatus: 'regrading',
+      },
+    });
+    return this.scoreSubmittedSession(sessionId, true);
+  }
+
+  async scoreSubmittedSession(sessionId: number, forceWritingRegrade = false) {
+    const objective = await this.scoreObjectiveOnly(sessionId);
+    const writing = await this.queueWritingAiGradingForSession(sessionId, forceWritingRegrade);
+    return { objective, writing };
+  }
+
+  private async queueWritingAiGradingForSession(sessionId: number, force = false) {
+    const prep = await this.prepareWritingAnswersForAiGrading(sessionId, force);
+    if (prep.answerIds.length === 0) {
+      await this.finalizeSessionStatusAfterScoring(sessionId);
+      return { queued: 0 };
+    }
+    this.upsertWritingQueueJob(sessionId, prep.answerIds, prep.estimatedChars);
+    void this.pumpWritingQueue();
+    return { queued: prep.answerIds.length };
+  }
+
+  private async prepareWritingAnswersForAiGrading(
+    sessionId: number,
+    force: boolean,
+  ): Promise<{ answerIds: number[]; estimatedChars: number }> {
+    const session = await this.prisma.examSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        exam: {
+          include: {
+            questions: {
+              where: { type: { in: WRITING_QUESTION_TYPES } },
+              orderBy: { orderNum: 'asc' },
+            },
+          },
+        },
+        answers: true,
+      },
+    });
+    if (!session) return { answerIds: [], estimatedChars: 0 };
+
+    const pendingAnswerIds: number[] = [];
+    const estimateInputs: Array<{ promptText?: string | null; content?: string | null }> = [];
+    const inFlight = this.writingJobsInFlight.has(sessionId);
+    const queuedFeedback = `已進入 AI 批改佇列，系統會依每分鐘 ${MAX_AI_REQUESTS_PER_MINUTE} 筆上限分批送出。`;
+    const targetAiModel = inFlight ? 'ai_grading' : 'ai_queued';
+    const targetFeedback = inFlight ? 'AI 批改中，請稍後重新整理。' : queuedFeedback;
+    for (const question of session.exam.questions) {
+      const existing = session.answers.find((a) => a.questionId === question.id);
+      const needs = force || ScoringService.essayAnswerNeedsAiGrading(existing);
+      if (!needs) continue;
+      const existingContent = String(existing?.content ?? '').trim();
+      if (!existingContent) {
+        await this.prisma.answer.upsert({
+          where: { sessionId_questionId: { sessionId, questionId: question.id } },
+          update: {
+            aiScore: 0,
+            aiFeedback: '未作答',
+            aiModel: 'system',
+            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            cefrLevel: null,
+          },
+          create: {
+            sessionId,
+            questionId: question.id,
+            content: '',
+            aiScore: 0,
+            aiFeedback: '未作答',
+            aiModel: 'system',
+            writingDurationSeconds: 0,
+            wordCount: 0,
+            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            cefrLevel: null,
+          },
+        });
+        continue;
+      }
+      const row = await this.prisma.answer.upsert({
+        where: { sessionId_questionId: { sessionId, questionId: question.id } },
+        update: {
+          aiScore: null,
+          aiFeedback: targetFeedback,
+          aiModel: targetAiModel,
+          writingScore: null,
+          cefrLevel: null,
+        },
+        create: {
+          sessionId,
+          questionId: question.id,
+          content: '',
+          aiScore: null,
+          aiFeedback: targetFeedback,
+          aiModel: targetAiModel,
+          writingDurationSeconds: 0,
+          wordCount: 0,
+        },
+      });
+      pendingAnswerIds.push(row.id);
+      estimateInputs.push({
+        promptText: question.content,
+        content: existingContent || row.content,
+      });
+    }
+    return {
+      answerIds: pendingAnswerIds,
+      estimatedChars: this.estimateWritingJobChars(estimateInputs),
+    };
+  }
+
+  private async loadWritingSessionBatchPayload(
+    sessionId: number,
+    answerIds: number[],
+  ): Promise<WritingSessionBatchPayload | null> {
+    const answers = await this.prisma.answer.findMany({
+      where: { id: { in: answerIds } },
+      include: { question: true },
+      orderBy: { question: { orderNum: 'asc' } },
+    });
+
+    const writingItems: WritingAnswerForAi[] = [];
+    for (const answer of answers) {
+      const type = answer.question.type;
+      if (!WRITING_QUESTION_TYPES.includes(type as WritingQuestionType)) continue;
+      const content = String(answer.content ?? '').trim();
+      if (!content) {
+        await this.prisma.answer.update({
+          where: { id: answer.id },
+          data: {
+            aiScore: 0,
+            aiFeedback: '未作答',
+            aiModel: 'system',
+            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(type) ? 0 : null,
+            cefrLevel: null,
+          },
+        });
+        continue;
+      }
+      writingItems.push({
+        answerId: answer.id,
+        questionId: answer.questionId,
+        orderNum: answer.question.orderNum,
+        type,
+        maxPoints: Math.max(1, answer.question.maxPoints),
+        promptText: answer.question.content,
+        suggestedWordCount:
+          parseQuestionContentMeta(answer.question.contentJson).suggestedWordCount ??
+          (type === 'paragraph_writing' ? '50–70' : null),
+        word1: answer.question.word1 ?? null,
+        word2: answer.question.word2 ?? null,
+        studentAnswer: answer.content,
+        writingDurationSeconds: answer.writingDurationSeconds,
+        wordCount: answer.wordCount,
+      });
+    }
+
+    if (writingItems.length === 0) {
+      await this.finalizeSessionStatusAfterScoring(sessionId);
+      return null;
+    }
+    return { sessionId, items: writingItems };
+  }
+
+  private async gradeWritingAnswersBatch(jobs: WritingQueueJob[]): Promise<void> {
+    const sessions = (await Promise.all(
+      jobs.map((job) => this.loadWritingSessionBatchPayload(job.sessionId, job.answerIds)),
+    )).filter((session): session is WritingSessionBatchPayload => Boolean(session));
+    if (sessions.length === 0) {
+      return;
+    }
+    const prompt = this.buildWritingBatchPrompt(sessions);
+    const { raw, modelUsed } = await this.callBatchGradingModel(prompt);
+    const parsed = this.parseWritingBatchResponse(raw, sessions);
+    await this.prisma.$transaction(async (tx) => {
+      for (const session of parsed) {
+        for (const item of session.items) {
+          await tx.answer.update({
+            where: { id: item.answerId },
+            data: {
+              aiScore: item.aiScore,
+              aiFeedback: item.aiFeedback,
+              aiModel: modelUsed,
+              writingScore: item.writingScore ?? null,
+              cefrLevel: item.cefrLevel ?? null,
+              rubricSubscores:
+                item.rubricSubscores == null
+                  ? undefined
+                  : (item.rubricSubscores as unknown as Prisma.InputJsonValue),
+            },
+          });
+        }
+        await tx.examSession.update({
+          where: { id: session.sessionId },
+          data: {
+            overallFeedbackEn: session.overallFeedbackEn || null,
+            overallFeedbackZh: session.overallFeedbackZh || null,
+          },
+        });
+      }
+    });
+    for (const session of sessions) {
+      await this.finalizeSessionStatusAfterScoring(session.sessionId);
+    }
+  }
+
+  private async handleWritingAiFailure(answerIds: number[], err: unknown): Promise<void> {
+    for (const answerId of answerIds) {
+      await this.markEssayPendingReview(answerId, err);
+    }
+  }
+
+  /**
+   * 教師端：對指定考卷與班級，將已交卷且問答題尚未 AI 計分之 session 逐人送一次集體批閱。
+   */
+  private async settleExpiredStartedSessionsForBatch(examId: number, classId: number): Promise<number> {
+    const now = new Date();
+    const sessions = await this.prisma.examSession.findMany({
+      where: {
+        examId,
+        status: { in: ['in_progress', 'paused'] },
+        student: { classes: { some: { classId } } },
+      },
+      select: {
+        id: true,
+        startedAt: true,
+        answeredQuestionCount: true,
+        exam: { select: { endTime: true, timeLimit: true } },
+      },
+    });
+
+    let settled = 0;
+    for (const session of sessions) {
+      const startedAt = session.startedAt ? new Date(session.startedAt) : null;
+      const timeLimitMs = Math.max(0, Number(session.exam.timeLimit) || 0) * 60_000;
+      const timeLimitEndedAt = startedAt && timeLimitMs > 0
+        ? new Date(startedAt.getTime() + timeLimitMs)
+        : null;
+      const isExpired =
+        now > session.exam.endTime ||
+        (timeLimitEndedAt !== null && now > timeLimitEndedAt);
+      if (!isExpired) continue;
+
+      const update = await this.prisma.examSession.updateMany({
+        where: { id: session.id, status: { in: ['in_progress', 'paused'] } },
+        data: {
+          status: 'submitted',
+          submittedAt: now,
+          ...(session.answeredQuestionCount === 0 ? { resultFlag: 'blank' } : {}),
+        },
+      });
+      settled += update.count;
+    }
+    return settled;
+  }
+
+  async batchGradeEssaysForExamAndClass(examId: number, classId: number, actor: TeacherActor) {
+    await ensureExamAccess(this.prisma, actor, examId);
+    await ensureClassAccess(this.prisma, actor, classId);
+    const link = await this.prisma.examClass.findUnique({
+      where: { examId_classId: { examId, classId } },
+    });
+    if (!link) {
+      throw new BadRequestException('此考卷與該班級無關聯');
+    }
+
+    const exam = await this.prisma.exam.findFirst({
+      where: { id: examId, deletedAt: null },
+      include: {
+        questions: { orderBy: { orderNum: 'asc' } },
+      },
+    });
+    if (!exam) {
+      throw new NotFoundException('考卷不存在');
+    }
+
+    const writingQuestions = exam.questions.filter((q) =>
+      WRITING_QUESTION_TYPES.includes(q.type as WritingQuestionType),
+    );
+    const summary = {
+      examId,
+      classId,
+      processed: 0,
+      skipped: 0,
+      failed: [] as { sessionId: number; reason: string }[],
+    };
+    const expiredSettled = await this.settleExpiredStartedSessionsForBatch(examId, classId);
+
+    if (writingQuestions.length === 0) {
+      return {
+        ...summary,
+        expiredSettled,
+        message: expiredSettled > 0
+          ? `已先結算 ${expiredSettled} 筆逾時考試。此考卷無非選擇題，無需 AI 批改。`
+          : '此考卷無非選擇題，無需 AI 批改',
+      };
+    }
+
+    const writingIds = writingQuestions.map((q) => q.id);
+    const sessions = await this.prisma.examSession.findMany({
+      where: {
+        examId,
+        student: { classes: { some: { classId } } },
+        OR: [
+          { status: 'submitted' },
+          {
+            status: 'graded',
+            answers: {
+              some: {
+                questionId: { in: writingIds },
+                OR: [{ aiScore: null }, { aiModel: { in: ['ai_queued', 'ai_grading', 'pending_review'] } }],
+              },
+            },
+          },
+        ],
+      },
+      include: {
+        answers: true,
+      },
+    });
+
+    for (const session of sessions) {
+      const needs = writingQuestions.some((q) => {
+        const a = session.answers.find((x) => x.questionId === q.id);
+        return ScoringService.essayAnswerNeedsAiGrading(a);
+      });
+      if (!needs) {
+        await this.finalizeSessionStatusAfterScoring(session.id);
+        summary.skipped++;
+        continue;
+      }
+
+      try {
+        await this.scoreSubmittedSession(session.id, true);
+        summary.processed++;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`queue writing grading failed session=${session.id} ${reason}`);
+        summary.failed.push({ sessionId: session.id, reason });
+      }
+    }
+
+    return {
+      ...summary,
+      expiredSettled,
+      message: expiredSettled > 0
+        ? `已先結算 ${expiredSettled} 筆逾時考試，並將非選擇題送入 AI 批改佇列，請稍後重新整理查看結果。`
+        : '已將非選擇題送入 AI 批改佇列，請稍後重新整理查看結果。',
+    };
+  }
+
+  private async markSessionEssaysBatchParseFailed(
+    sessionId: number,
+    essayQuestionIds: number[],
+    detail: string,
+  ): Promise<void> {
+    this.logger.warn(
+      `batch parse failed session=${sessionId} detail=${detail.slice(0, 500)}`,
+    );
+    const safeFeedback = 'AI 集體批閱暫時無法完成，已標記為待人工複閱。請稍後由教師重新批改。';
+    for (const questionId of essayQuestionIds) {
+      const existing = await this.prisma.answer.findUnique({
+        where: { sessionId_questionId: { sessionId, questionId } },
+      });
+      if (existing?.aiScore !== null && existing?.aiScore !== undefined) {
+        continue;
+      }
+      await this.prisma.answer.upsert({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        update: {
+          aiScore: 0,
+          aiFeedback: safeFeedback,
+          aiModel: 'pending_review',
+        },
+        create: {
+          sessionId,
+          questionId,
+          content: '',
+          aiScore: 0,
+          aiFeedback: safeFeedback,
+          aiModel: 'pending_review',
+        },
+      });
+    }
+  }
+
+  /**
+   * 教師人工覆寫該題 AI 分數（含待複閱題），aiModel 改為 teacher_manual 以清除 pending_review。
+   */
+  async manualGradeAnswer(
+    answerId: number,
+    aiScore: number,
+    aiFeedback: string | undefined,
+    actor: TeacherActor,
+  ) {
+    const raw = Number(aiScore);
+    if (!Number.isFinite(raw)) {
+      throw new BadRequestException('aiScore 需為 0–100 之數字');
+    }
+    const score = Math.min(100, Math.max(0, Math.round(raw * 100) / 100));
+
+    const existing = await this.prisma.answer.findUnique({
+      where: { id: answerId },
+      select: {
+        id: true,
+        session: {
+          select: {
+            examId: true,
+            student: { select: { id: true } },
+          },
+        },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('找不到答案');
+    }
+    await ensureExamAccess(this.prisma, actor, existing.session.examId);
+    await ensureStudentAccess(this.prisma, actor, existing.session.student.id);
+
+    const data: { aiScore: number; aiModel: string; aiFeedback?: string } = {
+      aiScore: score,
+      aiModel: 'teacher_manual',
+    };
+    if (aiFeedback !== undefined) {
+      const t = String(aiFeedback).trim();
+      data.aiFeedback = t.length > 0 ? t : '教師人工評分';
+    }
+
+    return this.prisma.answer.update({
+      where: { id: answerId },
+      data,
+      include: { question: true },
+    });
+  }
+
+  async runPracticeRevision(params: {
+    questionType: string;
+    promptText: string | null;
+    studentAnswer: string;
+    word1?: string | null;
+    word2?: string | null;
+  }): Promise<{ feedback: string; model: string }> {
+    const prompt = buildPracticeRevisionPrompt(params);
+    // Use scoreAI so OpenAI/Gemini follow AI_MODEL + fallback (Gemini-only broke when key empty).
+    const result = await this.scoreAI(prompt);
+    return { feedback: result.feedback, model: result.model };
+  }
+
+  async runPracticeScoreForAnswer(
+    sessionId: number,
+    answerId: number,
+  ): Promise<{
+    aiScore: number;
+    aiFeedback: string;
+    writingScore: number | null;
+    cefrLevel: string | null;
+    rubricSubscores: RubricSubscoresPayload | null;
+    model: string;
+  }> {
+    const payload = await this.loadWritingSessionBatchPayload(sessionId, [answerId]);
+    if (!payload) {
+      throw new BadRequestException('無法評分：缺少有效作答');
+    }
+    const prompt = this.buildWritingBatchPrompt([payload]);
+    const { raw, modelUsed } = await this.callBatchGradingModel(prompt);
+    const parsed = this.parseWritingBatchResponse(raw, [payload]);
+    const item = parsed[0]?.items[0];
+    if (!item) {
+      throw new BadRequestException('AI 評分回應格式錯誤');
+    }
+    await this.prisma.answer.update({
+      where: { id: answerId },
+      data: {
+        aiScore: item.aiScore,
+        aiFeedback: item.aiFeedback,
+        aiModel: modelUsed,
+        writingScore: item.writingScore ?? null,
+        cefrLevel: item.cefrLevel ?? null,
+        rubricSubscores:
+          item.rubricSubscores == null
+            ? undefined
+            : (item.rubricSubscores as unknown as Prisma.InputJsonValue),
+      },
+    });
+    return {
+      aiScore: item.aiScore,
+      aiFeedback: item.aiFeedback,
+      writingScore: item.writingScore ?? null,
+      cefrLevel: item.cefrLevel ?? null,
+      rubricSubscores: item.rubricSubscores ?? null,
+      model: modelUsed,
+    };
+  }
+}

@@ -1,0 +1,151 @@
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Request, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { IsString } from 'class-validator';
+import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
+import { WritingPracticeService } from './writing-practice.service';
+
+class PracticeWritingBodyDto {
+  @IsString()
+  content: string;
+}
+
+@Controller('api/writing')
+export class WritingPracticeController {
+  constructor(private writingPracticeService: WritingPracticeService) {}
+
+  @Post('sessions/:sessionId/questions/:questionId/ai-revision')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  aiRevision(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Param('questionId', ParseIntPipe) questionId: number,
+    @Body() dto: PracticeWritingBodyDto,
+    @Request() req: any,
+  ) {
+    return this.writingPracticeService.aiRevision(
+      sessionId,
+      req.user.id,
+      questionId,
+      dto.content,
+    );
+  }
+
+  @Post('sessions/:sessionId/ai-usage/:usageLogId/adopt')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  adoptSuggestion(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Param('usageLogId', ParseIntPipe) usageLogId: number,
+    @Request() req: any,
+  ) {
+    return this.writingPracticeService.adoptSuggestion(
+      sessionId,
+      req.user.id,
+      usageLogId,
+    );
+  }
+
+  @Post('sessions/:sessionId/questions/:questionId/ai-score')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  aiScore(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Param('questionId', ParseIntPipe) questionId: number,
+    @Body() dto: PracticeWritingBodyDto,
+    @Request() req: any,
+  ) {
+    return this.writingPracticeService.aiScore(
+      sessionId,
+      req.user.id,
+      questionId,
+      dto.content,
+    );
+  }
+
+  @Get('students/:studentId/exams/:examId/metrics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'viewer', 'teacher')
+  getMetrics(
+    @Param('studentId', ParseIntPipe) studentId: number,
+    @Param('examId', ParseIntPipe) examId: number,
+    @Request() req: any,
+  ) {
+    return this.writingPracticeService.getWritingMetrics(studentId, examId, req.user);
+  }
+
+  @Get('students/:studentId/exams/:examId/metrics/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'viewer', 'teacher')
+  async exportMetrics(
+    @Param('studentId', ParseIntPipe) studentId: number,
+    @Param('examId', ParseIntPipe) examId: number,
+    @Request() req: any,
+    @Res() res: Response,
+  ) {
+    const csv = await this.writingPracticeService.exportWritingMetricsCsv(
+      studentId,
+      examId,
+      req.user,
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="writing-metrics-${studentId}-${examId}.csv"`,
+    );
+    res.send(`\uFEFF${csv}`);
+  }
+
+  @Get('exams/:examId/metrics/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'viewer', 'teacher')
+  async exportExamMetrics(
+    @Param('examId', ParseIntPipe) examId: number,
+    @Query('classId') classIdRaw: string | undefined,
+    @Request() req: any,
+    @Res() res: Response,
+  ) {
+    const classId =
+      classIdRaw !== undefined && classIdRaw !== '' && Number.isFinite(Number(classIdRaw))
+        ? Number(classIdRaw)
+        : null;
+    const csv = await this.writingPracticeService.exportExamWritingMetricsCsv(
+      examId,
+      req.user,
+      classId,
+    );
+    const suffix = classId ? `-class${classId}` : '';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="writing-metrics-exam${examId}${suffix}.csv"`,
+    );
+    res.send(`\uFEFF${csv}`);
+  }
+
+  @Get('exams/:examId/raw-log/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'viewer', 'teacher')
+  async exportExamRawLog(
+    @Param('examId', ParseIntPipe) examId: number,
+    @Query('classId') classIdRaw: string | undefined,
+    @Request() req: any,
+    @Res() res: Response,
+  ) {
+    const classId =
+      classIdRaw !== undefined && classIdRaw !== '' && Number.isFinite(Number(classIdRaw))
+        ? Number(classIdRaw)
+        : null;
+    const csv = await this.writingPracticeService.exportExamWritingRawLogCsv(
+      examId,
+      req.user,
+      classId,
+    );
+    const suffix = classId ? `-class${classId}` : '';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="writing-raw-log-exam${examId}${suffix}.csv"`,
+    );
+    res.send(`\uFEFF${csv}`);
+  }
+}

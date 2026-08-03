@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import {
+  defaultSuggestedWordCount,
+  isWritingQuestionType,
+  writingPlaceholderI18nKey,
+  writingTypeLabel,
+} from './writingQuestionMeta';
+
+describe('general paragraph writing metadata', () => {
+  it('exposes paragraph writing as a distinct writing question type', () => {
+    expect(isWritingQuestionType('general_paragraph_writing')).toBe(true);
+    expect(writingTypeLabel('general_paragraph_writing', 'zh')).toBe('段落寫作');
+    expect(writingTypeLabel('general_paragraph_writing', 'en')).toBe('Paragraph Writing');
+  });
+
+  it('keeps paragraph writing separate from chart description', () => {
+    expect(defaultSuggestedWordCount('general_paragraph_writing')).toBe('500');
+    expect(writingPlaceholderI18nKey('general_paragraph_writing')).toBe('exam.paragraphPlaceholder');
+    expect(writingTypeLabel('paragraph_writing', 'zh')).toBe('圖表描述題');
+  });
+});
