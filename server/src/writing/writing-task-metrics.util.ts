@@ -161,7 +161,7 @@ function extractHintClickOrder(events: WritingEventRow[]): number[] {
   for (const event of events) {
     if (event.eventType !== WRITING_TASK_EVENTS.HINT_OPEN) continue;
     const level = payloadNumber(event.payload, 'level');
-    if (level >= 1 && level <= 3) order.push(level);
+    if (Number.isSafeInteger(level) && level >= 1) order.push(level);
   }
   return order;
 }

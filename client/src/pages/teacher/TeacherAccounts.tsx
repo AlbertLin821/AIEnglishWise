@@ -4,8 +4,10 @@ import { teachersApi } from '../../api';
 import { getTeacherRole } from '../../utils/teacherRole';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import ActionMenu from '../../components/ActionMenu';
+import PasswordInput from '../../components/PasswordInput';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
+import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import * as XLSX from 'xlsx';
 import { FileSpreadsheet, Type } from 'lucide-react';
 
@@ -19,14 +21,14 @@ type TeacherImportRow = {
 type ImportMode = 'text' | 'excel';
 type TeacherRole = 'teacher' | 'admin' | 'viewer';
 
-function roleLabel(role: string): string {
+function roleLabel(role: string, t: (path: string) => string): string {
   switch (role) {
     case 'admin':
-      return '管理員';
+      return t('accounts.roles.admin');
     case 'viewer':
-      return '檢視';
+      return t('accounts.roles.viewer');
     case 'teacher':
-      return '教師';
+      return t('accounts.roles.teacher');
     default:
       return role;
   }
@@ -116,6 +118,7 @@ function parseTeacherImportText(text: string): TeacherImportRow[] {
 }
 
 const TeacherAccounts: React.FC = () => {
+  const { locale, t } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [teachers, setTeachers] = useState<any[]>([]);
@@ -196,7 +199,7 @@ const TeacherAccounts: React.FC = () => {
   const setImportPreviewOrError = (rows: TeacherImportRow[]) => {
     if (rows.length === 0) {
       setImportPreview([]);
-      setImportError('無法辨識資料，請確認至少包含電子郵件、姓名、密碼。');
+      setImportError(t('accounts.errorUnrecognised'));
       return;
     }
     const emails = new Set<string>();
@@ -212,7 +215,7 @@ const TeacherAccounts: React.FC = () => {
     );
     setImportError(
       duplicates.size > 0
-        ? `發現重複電子郵件：${[...duplicates].join('、')}`
+        ? t('accounts.errorDuplicateEmail', { emails: [...duplicates].join('、') })
         : '',
     );
   };
@@ -220,7 +223,7 @@ const TeacherAccounts: React.FC = () => {
   const parseTeacherExcelSheet = (workbook: XLSX.WorkBook, sheetName: string) => {
     const ws = workbook.Sheets[sheetName];
     if (!ws) {
-      setImportError('找不到指定工作表，請重新選擇 Excel 檔案。');
+      setImportError(t('accounts.errorNoSheet'));
       return;
     }
     const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as unknown[][];
@@ -235,7 +238,7 @@ const TeacherAccounts: React.FC = () => {
       try {
         parseTeacherExcelSheet(excelWorkbook, selectedExcelSheet);
       } catch {
-        setImportError('Excel 解析失敗，請確認檔案格式或工作表內容。');
+        setImportError(t('accounts.errorExcel'));
       } finally {
         setImportParsing(false);
       }
@@ -245,16 +248,16 @@ const TeacherAccounts: React.FC = () => {
   const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTeacher.email || !newTeacher.password || !newTeacher.name) return;
-    const createdRoleName = roleLabel(newTeacher.role);
+    const createdRoleName = roleLabel(newTeacher.role, t);
     try {
       await teachersApi.create(newTeacher);
       closeCreateModal();
       loadTeachers();
-      notify(`已新增角色「${createdRoleName}」`, 'success');
+      notify(t('accounts.successCreate', { role: createdRoleName }), 'success');
     } catch (err: unknown) {
       const ax = err as { response?: { data?: { message?: string | string[] } } };
       const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || '新增失敗';
+      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorCreate');
       notify(text, 'error');
     }
   };
@@ -275,7 +278,7 @@ const TeacherAccounts: React.FC = () => {
             setExcelWorkbook(wb);
             setExcelSheetNames(sheetNames);
             setSelectedExcelSheet(sheetNames[0]);
-            setImportError('偵測到多個工作表，請選擇要載入的工作表。');
+            setImportError(t('accounts.errorMultipleSheets'));
           } else {
             setExcelWorkbook(null);
             setExcelSheetNames([]);
@@ -283,7 +286,7 @@ const TeacherAccounts: React.FC = () => {
             parseTeacherExcelSheet(wb, sheetNames[0]);
           }
         } catch {
-          setImportError('Excel 解析失敗，請確認檔案格式。');
+          setImportError(t('accounts.errorExcelSimple'));
         } finally {
           setImportParsing(false);
         }
@@ -330,7 +333,7 @@ const TeacherAccounts: React.FC = () => {
     } catch (err: unknown) {
       const ax = err as { response?: { data?: { message?: string | string[] } } };
       const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || '匯入失敗';
+      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorImport');
       notify(text, 'error');
     } finally {
       setImportSubmitting(false);
@@ -340,18 +343,18 @@ const TeacherAccounts: React.FC = () => {
   const handleResetPassword = async (id: number) => {
     if (!resetPass) return;
     if (resetPass.trim().length < 8) {
-      notify('密碼至少須 8 個字元', 'error');
+      notify(t('accounts.errorPasswordTooShort'), 'error');
       return;
     }
     try {
       await teachersApi.updatePassword(id, resetPass);
       setResetId(null);
       setResetPass('');
-      notify('已更新密碼', 'success');
+      notify(t('accounts.successPassword'), 'success');
     } catch (err: unknown) {
       const ax = err as { response?: { data?: { message?: string | string[] } } };
       const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || '更新失敗';
+      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorUpdate');
       notify(text, 'error');
     }
   };
@@ -359,21 +362,21 @@ const TeacherAccounts: React.FC = () => {
   const handleUpdateRole = async (teacher: any, role: TeacherRole) => {
     if (teacher.role === role || updatingRoleId !== null) return;
     if (myId !== null && teacher.id === myId) {
-      notify('不可修改目前登入帳號的角色', 'error');
+      notify(t('accounts.cannotChangeOwnRole'), 'error');
       return;
     }
-    if (!(await confirm(`確定將「${teacher.email}」的角色改為「${roleLabel(role)}」？`))) {
+    if (!(await confirm(t('accounts.confirmRoleChange', { email: teacher.email, role: roleLabel(role, t) })))) {
       return;
     }
     setUpdatingRoleId(teacher.id);
     try {
       await teachersApi.updateRole(teacher.id, role);
       loadTeachers();
-      notify('角色已更新', 'success');
+      notify(t('accounts.successRole'), 'success');
     } catch (err: unknown) {
       const ax = err as { response?: { data?: { message?: string | string[] } } };
       const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || '角色更新失敗';
+      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorRoleUpdate');
       notify(text, 'error');
     } finally {
       setUpdatingRoleId(null);
@@ -382,19 +385,19 @@ const TeacherAccounts: React.FC = () => {
 
   const handleDeleteTeacher = async (id: number, email: string) => {
     if (!(await confirm({
-      message: `確定刪除帳號「${email}」？此動作無法復原。`,
-      title: '刪除帳號',
-      confirmLabel: '刪除',
+      message: t('accounts.confirmDelete', { email }),
+      title: t('accounts.deleteTitle'),
+      confirmLabel: t('accounts.deleteConfirm'),
       tone: 'danger',
     }))) return;
     try {
       await teachersApi.delete(id);
       loadTeachers();
-      notify('已刪除帳號', 'success');
+      notify(t('accounts.successDelete'), 'success');
     } catch (err: unknown) {
       const ax = err as { response?: { data?: { message?: string | string[] } } };
       const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || '刪除失敗';
+      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorDelete');
       notify(text, 'error');
     }
   };
@@ -403,13 +406,13 @@ const TeacherAccounts: React.FC = () => {
     <div className="fade-in">
       <div className="page-header">
         <div>
-          <h3 className="mb-xs">教師帳號</h3>
+          <h3 className="mb-xs">{t('accounts.title')}</h3>
         </div>
       </div>
 
       <div className="card">
         <div className="flex justify-between items-center flex-wrap gap-md mb-md">
-          <h4>目前教師列表</h4>
+          <h4>{t('accounts.currentList')}</h4>
           <div className="action-group">
             <button
               type="button"
@@ -419,14 +422,14 @@ const TeacherAccounts: React.FC = () => {
                 setShowImportModal(true);
               }}
             >
-              匯入教師
+              {t('accounts.importAccounts')}
             </button>
             <button
               type="button"
               className="btn btn-primary"
               onClick={() => setShowCreateModal(true)}
             >
-              + 新增教師
+              {t('accounts.create')}
             </button>
           </div>
         </div>
@@ -437,65 +440,64 @@ const TeacherAccounts: React.FC = () => {
             <table className="table table--sticky-header">
               <thead>
                 <tr>
-                  <th>電子郵件</th>
-                  <th>姓名</th>
-                  <th>角色</th>
-                  <th>建立時間</th>
-                  <th>操作</th>
+                  <th>{t('accounts.email')}</th>
+                  <th>{t('accounts.name')}</th>
+                  <th>{t('accounts.role')}</th>
+                  <th>{t('accounts.createdAt')}</th>
+                  <th>{t('accounts.actions')}</th>
                 </tr>
               </thead>
               <tbody>
-                {teachers.map((t) => (
-                  <tr key={t.id}>
-                    <td>{t.email}</td>
-                    <td>{t.name}</td>
+                {teachers.map((teacherRow) => (
+                  <tr key={teacherRow.id}>
+                    <td>{teacherRow.email}</td>
+                    <td>{teacherRow.name}</td>
                     <td>
                       <select
                         className="form-input field-min-sm"
-                        value={t.role}
-                        disabled={(myId !== null && t.id === myId) || updatingRoleId === t.id}
-                        title={myId !== null && t.id === myId ? '不可修改目前登入帳號的角色' : undefined}
-                        onChange={(e) => void handleUpdateRole(t, e.target.value as TeacherRole)}
+                        value={teacherRow.role}
+                        disabled={(myId !== null && teacherRow.id === myId) || updatingRoleId === teacherRow.id}
+                        title={myId !== null && teacherRow.id === myId ? t('accounts.cannotChangeOwnRole') : undefined}
+                        onChange={(e) => void handleUpdateRole(teacherRow, e.target.value as TeacherRole)}
                       >
-                        <option value="teacher">教師</option>
-                        <option value="admin">管理員</option>
-                        <option value="viewer">檢視</option>
+                        <option value="teacher">{t('accounts.roles.teacher')}</option>
+                        <option value="admin">{t('accounts.roles.admin')}</option>
+                        <option value="viewer">{t('accounts.roles.viewer')}</option>
                       </select>
                     </td>
                     <td className="text-sm text-secondary">
-                      {t.createdAt ? new Date(t.createdAt).toLocaleString('zh-TW') : '—'}
+                      {teacherRow.createdAt ? new Date(teacherRow.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') : '—'}
                     </td>
                     <td className="action-cell">
                       <div className="table-actions">
-                        {resetId === t.id ? (
+                        {resetId === teacherRow.id ? (
                           <>
-                            <input
-                              type="password"
+                            <PasswordInput
                               className="form-input field-min-sm"
-                              placeholder="新密碼"
+                              placeholder={t('accounts.newPasswordPlaceholder')}
                               value={resetPass}
                               onChange={(e) => setResetPass(e.target.value)}
                             />
-                            <button type="button" className="btn btn-xs btn-primary" onClick={() => handleResetPassword(t.id)}>
-                              確認
+                            <button type="button" className="btn btn-xs btn-primary" onClick={() => handleResetPassword(teacherRow.id)}>
+                              {t('accounts.confirm')}
                             </button>
                             <button type="button" className="btn btn-xs btn-secondary" onClick={() => setResetId(null)}>
-                              取消
+                              {t('accounts.cancel')}
                             </button>
                           </>
                         ) : (
                           <ActionMenu>
-                            <button type="button" className="action-menu__item" onClick={() => setResetId(t.id)}>
-                              重設密碼
+                            <button type="button" className="action-menu__item" onClick={() => setResetId(teacherRow.id)}>
+                              {t('accounts.resetPassword')}
                             </button>
                             <button
                               type="button"
                               className="action-menu__item action-menu__item--danger"
-                              disabled={myId !== null && t.id === myId}
-                              title={myId !== null && t.id === myId ? '無法刪除自己的帳號' : undefined}
-                              onClick={() => handleDeleteTeacher(t.id, t.email)}
+                              disabled={myId !== null && teacherRow.id === myId}
+                              title={myId !== null && teacherRow.id === myId ? t('accounts.cannotDeleteSelf') : undefined}
+                              onClick={() => handleDeleteTeacher(teacherRow.id, teacherRow.email)}
                             >
-                              刪除
+                              {t('accounts.delete')}
                             </button>
                           </ActionMenu>
                         )}
@@ -506,7 +508,7 @@ const TeacherAccounts: React.FC = () => {
                 {teachers.length === 0 && (
                   <tr>
                     <td colSpan={5} className="text-center text-secondary">
-                      尚無教師資料
+                      {t('accounts.empty')}
                     </td>
                   </tr>
                 )}
@@ -517,12 +519,12 @@ const TeacherAccounts: React.FC = () => {
       </div>
 
       {showCreateModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="新增教師">
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('accounts.create')!}>
           <div className="card modal-card modal-card--sm">
-            <h3 className="mb-lg">新增教師</h3>
+            <h3 className="mb-lg">{t('accounts.create')}</h3>
             <form onSubmit={handleCreateTeacher} className="flex flex-col gap-md">
               <div>
-                <label className="form-label">電子郵件</label>
+                <label className="form-label">{t('accounts.email')}</label>
                 <input
                   className="form-input w-full"
                   type="email"
@@ -532,7 +534,7 @@ const TeacherAccounts: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="form-label">姓名</label>
+                <label className="form-label">{t('accounts.name')}</label>
                 <input
                   className="form-input w-full"
                   value={newTeacher.name}
@@ -541,33 +543,32 @@ const TeacherAccounts: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="form-label">密碼</label>
-                <input
+                <label className="form-label">{t('accounts.password')}</label>
+                <PasswordInput
                   className="form-input w-full"
-                  type="password"
                   value={newTeacher.password}
                   onChange={(e) => setNewTeacher({ ...newTeacher, password: e.target.value })}
                   required
                 />
               </div>
               <div>
-                <label className="form-label">角色</label>
+                <label className="form-label">{t('accounts.role')}</label>
                 <select
                   className="form-input w-full"
                   value={newTeacher.role}
                   onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
                 >
-                  <option value="teacher">教師</option>
-                  <option value="admin">管理員</option>
-                  <option value="viewer">檢視</option>
+                  <option value="teacher">{t('accounts.roles.teacher')}</option>
+                  <option value="admin">{t('accounts.roles.admin')}</option>
+                  <option value="viewer">{t('accounts.roles.viewer')}</option>
                 </select>
               </div>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={closeCreateModal}>
-                  取消
+                  {t('accounts.cancel')}
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  新增帳號
+                  {t('accounts.createAccount')}
                 </button>
               </div>
             </form>
@@ -576,22 +577,22 @@ const TeacherAccounts: React.FC = () => {
       )}
 
       {showImportModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="匯入教師帳號">
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('accounts.importAccounts')!}>
           <div className={`card modal-card modal-card--relative ${importPreview.length > 0 ? 'modal-card--lg' : 'modal-card--sm'}`}>
             {importPreview.length > 0 ? (
               <>
-                <h3 className="mb-md">檢視即將匯入的教師帳號</h3>
+                <h3 className="mb-md">{t('accounts.importPreviewTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  即將匯入 {importPreview.length} 筆教師帳號；相同電子郵件會直接更新姓名、角色與密碼。
+                  {t('accounts.importPreviewHint', { count: importPreview.length })}
                 </p>
                 <ResizableTableContainer className="modal-scroll mb-lg" storageKey="teacher-import-preview">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>電子郵件</th>
-                        <th>姓名</th>
-                        <th>角色</th>
-                        <th>密碼</th>
+                        <th>{t('accounts.email')}</th>
+                        <th>{t('accounts.name')}</th>
+                        <th>{t('accounts.role')}</th>
+                        <th>{t('accounts.password')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -599,7 +600,7 @@ const TeacherAccounts: React.FC = () => {
                         <tr key={`${row.email}-${index}`}>
                           <td>{row.email}</td>
                           <td>{row.name}</td>
-                          <td>{roleLabel(row.role)}</td>
+                          <td>{roleLabel(row.role, t)}</td>
                           <td>{row.password}</td>
                         </tr>
                       ))}
@@ -609,50 +610,50 @@ const TeacherAccounts: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" disabled={importSubmitting} onClick={() => setImportPreview([])}>
-                    返回修改
+                    {t('accounts.backToEdit')}
                   </button>
                   <button type="button" className="btn btn-secondary" disabled={importSubmitting} onClick={closeImportModal}>
-                    取消
+                    {t('accounts.cancel')}
                   </button>
                   <button type="button" className="btn btn-primary" disabled={importSubmitting || !!importError} onClick={handleConfirmImport}>
-                    {importSubmitting ? '匯入中…' : '確認匯入'}
+                    {importSubmitting ? t('accounts.importing') : t('accounts.confirm')}
                   </button>
                 </div>
               </>
             ) : importMode === null ? (
               <>
-                <h3 className="mb-md">匯入教師帳號</h3>
+                <h3 className="mb-md">{t('accounts.importAccounts')}</h3>
                 <p className="text-sm text-secondary mb-lg">
-                  可批次新增或更新教師帳號。欄位建議為：電子郵件、姓名、密碼、角色。
+                  {t('accounts.importHint2')}
                 </p>
                 <div className="action-group mb-lg">
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('excel')}>
-                    <FileSpreadsheet size={16} /> Excel 匯入
+                    <FileSpreadsheet size={16} /> {t('accounts.excelImport')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('text')}>
-                    <Type size={16} /> 文字匯入
+                    <Type size={16} /> {t('accounts.textImport')}
                   </button>
                 </div>
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('accounts.cancel')}
                   </button>
                 </div>
               </>
             ) : importMode === 'excel' ? (
               <>
-                <h3 className="mb-md">Excel 匯入教師帳號</h3>
+                <h3 className="mb-md">{t('accounts.excelImportTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  建議欄位順序：<b>電子郵件、姓名、密碼、角色</b>；角色可填 <b>teacher / admin / viewer</b>。
+                  {t('accounts.excelHint')}
                 </p>
                 <div className="form-group">
-                  <label className="form-label">選擇 Excel 檔案</label>
+                  <label className="form-label">{t('accounts.chooseExcel')}</label>
                   <input type="file" className="form-input" accept=".xlsx,.xls" disabled={importParsing} onChange={handleExcelUpload} />
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">已選擇：{importFileName}</p>}
+                {importFileName && <p className="text-sm text-secondary mb-md">{t('accounts.fileSelected', { name: importFileName })}</p>}
                 {excelSheetNames.length > 1 && (
                   <div className="form-group">
-                    <label className="form-label">選擇工作表</label>
+                    <label className="form-label">{t('accounts.chooseSheet')}</label>
                     <select
                       className="form-input"
                       value={selectedExcelSheet}
@@ -668,26 +669,26 @@ const TeacherAccounts: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode('text')}>
-                    改用文字匯入
+                    {t('accounts.switchToText')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    返回
+                    {t('accounts.back')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('accounts.cancel')}
                   </button>
                   {excelSheetNames.length > 1 && (
                     <button type="button" className="btn btn-primary" disabled={importParsing || !selectedExcelSheet} onClick={handleLoadSelectedExcelSheet}>
-                      {importParsing ? '解析中…' : '載入工作表'}
+                      {importParsing ? t('accounts.parsing') : t('accounts.loadSheet')}
                     </button>
                   )}
                 </div>
               </>
             ) : (
               <>
-                <h3 className="mb-md">文字匯入教師帳號</h3>
+                <h3 className="mb-md">{t('accounts.textImportTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  一行一筆，建議格式：<b>電子郵件,姓名,密碼,角色</b>。角色未填時預設為 teacher。
+                  {t('accounts.textHint')}
                 </p>
                 <textarea
                   className="form-input mb-md"
@@ -700,16 +701,16 @@ const TeacherAccounts: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode('excel')}>
-                    改用 Excel 匯入
+                    {t('accounts.switchToExcel')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    返回
+                    {t('accounts.back')}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('accounts.cancel')}
                   </button>
                   <button type="button" className="btn btn-primary" disabled={importParsing} onClick={handleTextPreview}>
-                    {importParsing ? '解析中…' : '檢視資料'}
+                    {importParsing ? t('accounts.parsing') : t('accounts.preview')}
                   </button>
                 </div>
               </>

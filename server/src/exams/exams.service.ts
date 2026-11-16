@@ -1,9 +1,12 @@
+import { resultDateWhere } from './result-date.util';
+import { parseAiSettings } from '../writing/ai-settings';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScoringService } from '../scoring/scoring.service';
 import { computeTimeRemainingSeconds } from './exam-time.util';
+import { questionDeadline, questionStartsAt } from './question-time.util';
 import { mapSessionsWithReviewFlags } from './sessionReviewFlags';
 import {
   ensureClassAccess,
@@ -37,7 +40,7 @@ function hasAnswerContent(input: string | null | undefined): boolean {
 }
 
 function isWritingQuestionType(type: string | null | undefined): boolean {
-  return ['essay', 'general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(type));
+  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(type));
 }
 
 function normalizeTelemetryTimestamp(input: string | null | undefined): Date {
@@ -183,6 +186,7 @@ export class ExamsService {
   async create(data: {
     title: string;
     instructions?: string;
+    aiSettings?: unknown;
     typeInstructions?: Prisma.InputJsonValue;
     classIds: number[];
     difficulty?: string;
@@ -204,6 +208,7 @@ export class ExamsService {
       const exam = await tx.exam.create({
         data: {
           title: data.title,
+          aiSettings: parseAiSettings(data.aiSettings),
           instructions: data.instructions?.trim() || null,
           typeInstructions: data.typeInstructions ?? undefined,
           difficulty: data.difficulty,
@@ -229,6 +234,7 @@ export class ExamsService {
     data: Partial<{
       title: string;
       instructions: string;
+      aiSettings: unknown;
       typeInstructions: Prisma.InputJsonValue;
       classIds: number[];
       difficulty: string;
@@ -242,9 +248,14 @@ export class ExamsService {
   ) {
     await ensureExamAccess(this.prisma, actor, id);
 
-    const { classIds, typeInstructions, ...rest } = data;
+    const { classIds, typeInstructions, aiSettings, ...rest } = data;
+    const currentExam = await this.prisma.exam.findUniqueOrThrow({ where: { id }, select: { status: true, kind: true, timeLimit: true } });
+    if (currentExam.status === 'published' && currentExam.kind !== 'practice' && data.timeLimit !== undefined && data.timeLimit !== currentExam.timeLimit) {
+      throw new BadRequestException('請先將考卷改回草稿，再修改總時間');
+    }
     const updateData: any = {
       ...rest,
+      ...(aiSettings !== undefined ? { aiSettings: parseAiSettings(aiSettings) } : {}),
       ...(data.instructions !== undefined ? { instructions: data.instructions.trim() || null } : {}),
       ...(typeInstructions !== undefined ? { typeInstructions: typeInstructions ?? Prisma.DbNull } : {}),
     };
@@ -316,6 +327,7 @@ export class ExamsService {
         data: {
           title: `${source.title}（複製）`,
           instructions: source.instructions,
+          aiSettings: parseAiSettings(source.aiSettings),
           typeInstructions: source.typeInstructions ?? undefined,
           difficulty: source.difficulty,
           kind: source.kind,
@@ -340,6 +352,7 @@ export class ExamsService {
               word1: q.word1,
               word2: q.word2,
               orderNum: q.orderNum,
+              timeLimit: q.timeLimit,
               maxPoints: q.maxPoints,
             })),
           },
@@ -357,9 +370,15 @@ export class ExamsService {
     await ensureExamAccess(this.prisma, actor, id);
     const exam = await this.prisma.exam.findFirst({ where: { id, deletedAt: null } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
-    const questionCount = await this.prisma.question.count({ where: { examId: id } });
-    if (questionCount === 0) {
+    const questions = await this.prisma.question.findMany({ where: { examId: id }, select: { timeLimit: true } });
+    if (questions.length === 0) {
       throw new BadRequestException('考卷尚未建立題目，無法發放');
+    }
+    if (exam.kind !== 'practice' && questions.some((question) => !question.timeLimit)) {
+      throw new BadRequestException('請先設定每題的作答時間');
+    }
+    if (exam.kind !== 'practice' && questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit) {
+      throw new BadRequestException('各題作答時間總和須等於考卷總時間');
     }
     return this.prisma.exam.update({
       where: { id },
@@ -544,7 +563,7 @@ export class ExamsService {
       throw new BadRequestException('此練習已送出，請至成績頁查看批改結果');
     }
 
-    const session = await this.prisma.examSession.upsert({
+    let session = await this.prisma.examSession.upsert({
       where: { studentId_examId: { studentId: student.id, examId } },
       update: {
         status: 'in_progress',
@@ -554,11 +573,22 @@ export class ExamsService {
       create: {
         studentId: student.id,
         examId,
+        aiSettingsSnapshot: parseAiSettings(exam.aiSettings),
         status: 'in_progress',
         startedAt: new Date(),
       },
       include: { exam: true, answers: true },
     });
+
+    if (session.aiSettingsSnapshot == null) {
+      await this.prisma.examSession.updateMany({
+        where: { id: session.id, aiSettingsSnapshot: { equals: Prisma.DbNull } },
+        data: { aiSettingsSnapshot: parseAiSettings(exam.aiSettings) },
+      });
+      session = await this.prisma.examSession.findUniqueOrThrow({
+        where: { id: session.id }, include: { exam: true, answers: true },
+      });
+    }
 
     return {
       session,
@@ -605,6 +635,21 @@ export class ExamsService {
     });
     if (!question || question.examId !== session.examId) {
       throw new BadRequestException('題目不屬於此考卷');
+    }
+    if (!isPractice) {
+      const orderedQuestions = await this.prisma.question.findMany({
+        where: { examId: session.examId },
+        orderBy: { orderNum: 'asc' },
+        select: { id: true, timeLimit: true },
+      });
+      const deadline = questionDeadline(session.startedAt, orderedQuestions, questionId);
+      const startsAt = questionStartsAt(session.startedAt, orderedQuestions, questionId);
+      if (startsAt !== null && Date.now() < startsAt) {
+        throw new BadRequestException('此題作答時間尚未開始');
+      }
+      if (deadline !== null && Date.now() > deadline + 5000) {
+        throw new BadRequestException('此題作答時間已結束');
+      }
     }
     const isWritingQuestion = isWritingQuestionType(question.type);
     const normalizedContent = String(content ?? '');
@@ -936,7 +981,17 @@ export class ExamsService {
       throw new BadRequestException('目前狀態無法交卷');
     }
 
-    await this.upsertAnswersBeforeSubmit(sessionId, existing.examId, answers);
+    const orderedQuestions = existing.exam.kind === 'practice' ? [] : await this.prisma.question.findMany({
+      where: { examId: existing.examId },
+      orderBy: { orderNum: 'asc' },
+      select: { id: true, timeLimit: true },
+    });
+    const onTimeAnswers = answers?.filter((answer) => {
+      const deadline = questionDeadline(existing.startedAt, orderedQuestions, Number(answer.questionId));
+      const startsAt = questionStartsAt(existing.startedAt, orderedQuestions, Number(answer.questionId));
+      return (startsAt === null || Date.now() >= startsAt) && (deadline === null || Date.now() <= deadline + 5000);
+    });
+    await this.upsertAnswersBeforeSubmit(sessionId, existing.examId, onTimeAnswers);
     const submitted = await this.markSessionSubmitted(sessionId);
     if (!submitted) {
       throw new BadRequestException('已交卷');
@@ -1019,7 +1074,7 @@ export class ExamsService {
             aiModel: 'system',
             writingDurationSeconds: 0,
             wordCount: 0,
-            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           })),
         );
@@ -1076,7 +1131,8 @@ export class ExamsService {
     }
   }
 
-  async getResults(actor: TeacherActor, classId?: number, examId?: number, page?: number, limit?: number) {
+  async getResults(actor: TeacherActor, classId?: number, examId?: number, page?: number, limit?: number, date?: string) {
+    const dateWhere = resultDateWhere(date);
     if (classId !== undefined) {
       await ensureClassAccess(this.prisma, actor, classId);
     }
@@ -1109,6 +1165,7 @@ export class ExamsService {
     await this.settleResultsForClasses(examClassIds, examId);
 
     const where: Prisma.ExamSessionWhereInput = {
+      ...dateWhere,
       ...(classId !== undefined
         ? {
             student: { classes: { some: { classId } } },
@@ -1132,13 +1189,16 @@ export class ExamsService {
           },
         },
       },
-      exam: { select: { title: true, examClasses: { select: { classId: true } } } },
+      exam: { select: { id: true, title: true, kind: true, startTime: true, examClasses: { select: { classId: true } } } },
       answers: {
         select: {
           aiScore: true,
           aiModel: true,
+          writingScore: true,
+          cefrLevel: true,
+          rubricSubscores: true,
           question: {
-            select: { orderNum: true, maxPoints: true },
+            select: { id: true, type: true, orderNum: true, maxPoints: true },
           },
         },
       },

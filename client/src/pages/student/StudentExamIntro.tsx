@@ -27,6 +27,10 @@ const StudentExamIntro: React.FC = () => {
   const [exam, setExam] = useState<ExamPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [inputTest, setInputTest] = useState('');
+  const [inputReady, setInputReady] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const keyboardReady = inputReady && inputTest.trim() === 'Ready' && !composing;
 
   const studentData = localStorage.getItem('student');
   const student = studentData ? JSON.parse(studentData) : null;
@@ -57,7 +61,7 @@ const StudentExamIntro: React.FC = () => {
     };
 
     fetchExam();
-  }, [examId, navigate, student, t]);
+  }, [examId, navigate, student?.id, t]);
 
   const formatDate = (dateStr: string) =>
     new Date(dateStr).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW', {
@@ -76,6 +80,8 @@ const StudentExamIntro: React.FC = () => {
   };
 
   const handleProceed = () => {
+    if (!keyboardReady) return;
+    sessionStorage.setItem(`exam-input-ready:${student.id}:${examId}`, 'true');
     requestFullscreenSilently();
     navigate(`/student/exam/${examId}`);
   };
@@ -136,11 +142,26 @@ const StudentExamIntro: React.FC = () => {
             </div>
           </div>
 
+          <section className="card mt-lg" aria-labelledby="input-method-title">
+            <h3 id="input-method-title">{t('examIntro.inputTitle')}</h3>
+            <p className="text-secondary">{t('examIntro.inputHint')}</p>
+            <label className="form-label" htmlFor="exam-keyboard-test">{t('examIntro.inputTest')}</label>
+            <input id="exam-keyboard-test" className="form-input" value={inputTest} autoComplete="off"
+              spellCheck={false} onPaste={(event) => event.preventDefault()}
+              onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+              onChange={(event) => { setInputTest(event.target.value); setInputReady(false); }} />
+            <label className="flex items-center gap-sm mt-md">
+              <input type="checkbox" checked={inputReady} disabled={inputTest.trim() !== 'Ready' || composing}
+                onChange={(event) => setInputReady(event.target.checked)} />
+              {t('examIntro.inputConfirm')}
+            </label>
+          </section>
+
           <div className="flex flex-col-reverse sm:flex-row justify-between gap-md mt-xl">
             <button className="btn btn-secondary" onClick={() => navigate('/student/exams')}>
               {t('examIntro.back')}
             </button>
-            <button className="btn btn-primary" onClick={handleProceed}>
+            <button className="btn btn-primary" onClick={handleProceed} disabled={!keyboardReady}>
               {exam.sessionStatus === 'in_progress' ? t('examIntro.continue') : t('examIntro.start')}
             </button>
           </div>

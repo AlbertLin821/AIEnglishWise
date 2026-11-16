@@ -66,7 +66,7 @@ model Student {
   id            Int       @id @default(autoincrement())
   studentId     String    @unique @map("student_id")
   name          String
-  schoolName    String    @default("國立嘉義大學") @map("school_name")
+  schoolName    String    @default("") @map("school_name")
   loginAttempts Int       @default(0) @map("login_attempts")
   lockedUntil   DateTime? @map("locked_until")
   createdAt     DateTime  @default(now()) @map("created_at")
@@ -108,6 +108,7 @@ model Exam {
   id         Int       @id @default(autoincrement())
   title      String
   instructions String? @db.Text
+  aiSettings Json? @map("ai_settings")
   typeInstructions Json? @map("type_instructions")
   difficulty String?   // 'easy' | 'medium' | 'hard'
   timeLimit  Int       @map("time_limit") // 分鐘
@@ -134,7 +135,7 @@ model Exam {
 model Question {
   id       Int      @id @default(autoincrement())
   examId   Int      @map("exam_id")
-  type     String   @default("multiple_choice") // 'multiple_choice', 'multiple_selection', 'essay', 'general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'
+  type     String   @default("multiple_choice") // 'multiple_choice', 'multiple_selection', 'essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'
   content  String?  // Plain-text question summary / prompt
   contentHtml String? @map("content_html") @db.Text
   contentJson Json? @map("content_json")
@@ -145,12 +146,14 @@ model Question {
   word1    String?  // Existing field for sentence building
   word2    String?  // Existing field for sentence building
   orderNum Int      @map("order_num")
+  timeLimit Int?    @map("time_limit") // 考試中此題的作答分鐘數；舊卷可為空
   maxPoints Int     @default(100) @map("max_points")
 
   exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
   answers  Answer[]
   writingSnapshots WritingSnapshot[]
   writingEvents WritingEvent[]
+  aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
 
   @@index([examId])
@@ -168,6 +171,8 @@ model ExamSession {
   submittedAt DateTime? @map("submitted_at")
   /** 有非空白作答內容的題目數；列表／監看端可讀此欄，避免每筆都 JOIN answers 即時 COUNT */
   answeredQuestionCount Int @default(0) @map("answered_question_count")
+  aiSettingsSnapshot Json? @map("ai_settings_snapshot")
+  overallFeedbackVi String? @map("overall_feedback_vi") @db.Text
   overallFeedbackEn String? @map("overall_feedback_en") @db.Text
   overallFeedbackZh String? @map("overall_feedback_zh") @db.Text
   reviewRequestedAt DateTime? @map("review_requested_at")
@@ -180,6 +185,7 @@ model ExamSession {
   cheatLogs   CheatLog[]
   writingSnapshots WritingSnapshot[]
   writingEvents WritingEvent[]
+  aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
 
   @@unique([studentId, examId])
@@ -307,4 +313,25 @@ model AiUsageLog {
   @@index([sessionId, featureType])
   @@index([questionId, createdAt])
   @@map("ai_usage_logs")
+}
+
+model AiRevisionAttempt {
+  id Int @id @default(autoincrement())
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  requestId String @map("request_id")
+  round Int
+  status String @default("pending")
+  inputContent String @map("input_content") @db.Text
+  promptSnapshot String @map("prompt_snapshot") @db.Text
+  feedback String? @db.Text
+  model String?
+  usageLogId Int? @map("usage_log_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  completedAt DateTime? @map("completed_at")
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, questionId, requestId])
+  @@index([sessionId, questionId, status])
+  @@map("ai_revision_attempts")
 }

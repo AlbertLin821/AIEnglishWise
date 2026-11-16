@@ -557,6 +557,7 @@ export class StudentsService {
             reviewStatus: session.reviewStatus,
             overallFeedbackEn: session.overallFeedbackEn,
             overallFeedbackZh: session.overallFeedbackZh,
+            overallFeedbackVi: session.overallFeedbackVi,
             hasAiQueued,
             hasAiGrading,
             hasPendingReview,

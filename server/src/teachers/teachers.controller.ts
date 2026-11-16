@@ -121,6 +121,16 @@ export class TeachersController {
     return this.teachersService.bulkImport(dto.teachers);
   }
 
+  @Patch('me/password')
+  @Roles('teacher', 'admin', 'viewer')
+  updateOwnPassword(@Request() req: { user: { id: number } }, @Body() dto: UpdateOwnPasswordDto) {
+    return this.teachersService.updateOwnPassword(
+      req.user.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
+
   @Patch(':id/password')
   @Roles('admin')
   updatePassword(@Param('id') id: string, @Body() dto: UpdatePasswordDto) {
@@ -143,16 +153,6 @@ export class TeachersController {
       throw new BadRequestException('無效的教師編號');
     }
     return this.teachersService.updateRole(req.user.id, tid, dto.role);
-  }
-
-  @Patch('me/password')
-  @Roles('teacher', 'admin', 'viewer')
-  updateOwnPassword(@Request() req: { user: { id: number } }, @Body() dto: UpdateOwnPasswordDto) {
-    return this.teachersService.updateOwnPassword(
-      req.user.id,
-      dto.currentPassword,
-      dto.newPassword,
-    );
   }
 
   @Post('invite')

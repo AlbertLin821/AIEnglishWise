@@ -30,6 +30,7 @@ describe('ScoringService', () => {
       upsert: jest.fn().mockResolvedValue({}),
     },
     examSession: {
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ exam: { aiSettings: null }, aiSettingsSnapshot: null }),
       update: jest.fn().mockResolvedValue({}),
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
@@ -75,6 +76,41 @@ describe('ScoringService', () => {
       clearTimeout(timer);
       (service as any).writingQueueTimer = null;
     }
+  });
+
+  it('renders nested JSON feedback as readable sectioned text', () => {
+    const result = (service as any).normalizeScoreResult(
+      {
+        feedback: {
+          'AI Essay Revision Suggestions': {
+            'What You Did Well': ['Clear position.', 'Relevant example.'],
+            Introduction: 'Clarify the thesis statement.',
+          },
+        },
+      },
+      'gpt-4o-mini',
+    );
+
+    expect(result.feedback).toContain('AI Essay Revision Suggestions');
+    expect(result.feedback).toContain('What You Did Well');
+    expect(result.feedback).toContain('Clear position.');
+    expect(result.feedback).toContain('Introduction');
+    expect(result.feedback).not.toContain('[object Object]');
+  });
+
+  it('builds a compatible low-latency GPT-6 Luna chat request', () => {
+    const request = (service as any).buildOpenAiChatRequest(
+      'gpt-6-luna',
+      'Return JSON.',
+      5000,
+      { type: 'json_object' },
+      0.3,
+    );
+
+    expect(request.max_completion_tokens).toBe(5000);
+    expect(request.max_tokens).toBeUndefined();
+    expect(request.reasoning_effort).toBe('none');
+    expect(request.temperature).toBeUndefined();
   });
 
   it('scoreObjectiveOnly skips essay answers (no AI, no answer update)', async () => {
@@ -544,7 +580,7 @@ describe('ScoringService', () => {
     expect(prompt).toContain('Lexical Resource (LR)');
     expect(prompt).toContain('Grammatical Range and Accuracy (GRA)');
     expect(prompt).toContain('taskCompletion');
-    expect(prompt).toContain('支語');
+    expect(prompt).toContain('Taiwan Traditional Chinese');
     expect(prompt).toContain('overallFeedbackEn');
     expect(mockPrisma.answer.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -571,5 +607,36 @@ describe('ScoringService', () => {
         }),
       }),
     );
+  });
+});
+
+
+describe('writing queue lifecycle', () => {
+  it('finishes queue recovery before initialization resolves', async () => {
+    let release!: (rows: never[]) => void;
+    const query = new Promise<never[]>(resolve => { release = resolve; });
+    const service = new ScoringService({ examSession: { findMany: () => query } } as never, new ConfigService());
+    let initialized = false;
+    const ready = service.onModuleInit().then(() => { initialized = true; });
+    await Promise.resolve();
+    expect(initialized).toBe(false);
+    release([]);
+    await ready;
+    expect(initialized).toBe(true);
+    service.onModuleDestroy();
+  });
+
+  it('cancels scheduled work when the module closes', () => {
+    jest.useFakeTimers();
+    try {
+      const service = new ScoringService({} as never, new ConfigService());
+      const pump = jest.spyOn(service as any, 'pumpWritingQueue');
+      (service as any).scheduleWritingPump(8000);
+      service.onModuleDestroy();
+      jest.advanceTimersByTime(10000);
+      expect(pump).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

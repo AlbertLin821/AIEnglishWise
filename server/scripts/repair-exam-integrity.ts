@@ -18,12 +18,14 @@ import * as pg from 'pg';
 const WRITING_TYPES = new Set([
   'essay',
   'general_paragraph_writing',
+  'essay_writing',
   'paragraph_writing',
   'email_writing',
   'academic_discussion',
 ]);
 const SCORED_WRITING_TYPES = new Set([
   'general_paragraph_writing',
+  'essay_writing',
   'paragraph_writing',
   'email_writing',
   'academic_discussion',

@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { GraduationCap, Users } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
-
-const BRAND_ZH = '國立嘉義大學語言中心AI英文寫作評測系統';
+import { PLATFORM_NAME } from '../brand';
 
 const HomePage: React.FC = () => {
   const teacherData = localStorage.getItem('teacher');
@@ -12,12 +11,39 @@ const HomePage: React.FC = () => {
   const { locale, t } = useStudentLocale();
 
   return (
-    <Layout>
+    <Layout
+      footer={(
+        <section className="site-footer__team" aria-labelledby="home-development-team-title">
+          <h2 id="home-development-team-title">研發團隊</h2>
+          <ul lang="en">
+            <li>
+              <strong>Dr.Chih-Chung Lin</strong>
+              <span>Department of English, National Kaohsiung University of Science and Technology</span>
+            </li>
+            <li>
+              <strong>Mr. Tsu-Hsuan Lin</strong>
+              <span>Department of Management Information Systems, National Chiayi University</span>
+            </li>
+            <li>
+              <strong>Mr. Yi-Chen Hsu</strong>
+              <span>Department of Management Information Systems, National Chiayi University</span>
+            </li>
+            <li>
+              <strong>Mr. Chi-Kay Tang</strong>
+              <span>Department of Management Information Systems, National Chiayi University</span>
+            </li>
+          </ul>
+        </section>
+      )}
+    >
       <div className="text-center mt-3xl mb-3xl px-sm">
-        <img className="home-brand-seal mb-lg" src="/school.jpg" alt="國立嘉義大學校徽" width={108} height={108} />
+        <img className="home-brand-seal mb-lg" src="/favicon.svg" alt={`${PLATFORM_NAME} logo`} width={108} height={108} />
         <h1 className="mb-2xl home-hero-title">
-          {BRAND_ZH}
+          {PLATFORM_NAME}
         </h1>
+        <p className="home-lab-affiliation" lang="zh-Hant">
+          國立高雄科技大學應用英語系 HALL 實驗室
+        </p>
         <div className="home-role-cards">
           <Link to="/student/login" className="card text-center home-role-card">
             <div className="mb-lg flex justify-center text-primary">

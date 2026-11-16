@@ -22,6 +22,7 @@ interface Question {
   imageAlt?: string;
   options?: any;
   orderNum: number;
+  timeLimit?: number | null;
   word1?: string;
   word2?: string;
 }
@@ -30,6 +31,7 @@ function isWritingQuestion(type: string | undefined): boolean {
   return (
     type === 'essay' ||
     type === 'general_paragraph_writing' ||
+    type === 'essay_writing' ||
     type === 'paragraph_writing' ||
     type === 'email_writing' ||
     type === 'academic_discussion'
@@ -195,6 +197,11 @@ function readLocalDraft(sessionId: number | string): {
 
 function formatCheatWarningMessage(locale: StudentLocale, type: string, result?: any): string {
   const eventType = String(result?.eventType || type || '');
+  if (eventType === 'chinese_input' && result?.observationOnly) {
+    return locale === 'en'
+      ? 'Please switch to an English keyboard. This input-method reminder does not lock your exam.'
+      : '請切換為英文輸入法再繼續作答。輸入法提醒不會鎖定考試。';
+  }
   if (result?.observationOnly) {
     return locale === 'en'
       ? 'The system detected unusual activity and recorded a warning. Repeated abnormal behavior or clear rule violations may lock or terminate your exam.'
@@ -231,13 +238,21 @@ const ExamRoom: React.FC = () => {
   const [userAnswer, setUserAnswer] = useState('');
   const [session, setSession] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState(0);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const advancingExpiredQuestionRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [questionChanging, setQuestionChanging] = useState(false);
+  const questionChangingRef = useRef(false);
   const [saveStatus, setSaveStatus] = useState('');
   const [isPaused, setIsPaused] = useState(false);
   const [pauseMessage, setPauseMessage] = useState('');
   const [warningMessage, setWarningMessage] = useState('');
-  const [fullscreenPrompt, setFullscreenPrompt] = useState(false);
+  /**
+   * 'entry' = 首次進入考場尚未進入全螢幕；'restore' = 曾進入全螢幕後退出（或老師解除鎖定後）需恢復。
+   * 兩者文案不同，避免首次進場就顯示「老師已解除鎖定」造成誤解。
+   */
+  const [fullscreenPrompt, setFullscreenPrompt] = useState<'entry' | 'restore' | null>(null);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [connectionState, setConnectionState] = useState<ConnectionState>('online');
   const [lastSuccessfulSaveAt, setLastSuccessfulSaveAt] = useState<number | null>(null);
@@ -358,21 +373,21 @@ const ExamRoom: React.FC = () => {
   const requestFullscreenSilently = useCallback(() => {
     if (!canUseExamFullscreen()) {
       fullscreenActivatedRef.current = false;
-      setFullscreenPrompt(false);
+      setFullscreenPrompt(null);
       return;
     }
     const el = document.documentElement;
     if (document.fullscreenElement) {
-      if (document.fullscreenElement) fullscreenActivatedRef.current = true;
-      setFullscreenPrompt(false);
+      fullscreenActivatedRef.current = true;
+      setFullscreenPrompt(null);
       return;
     }
     void el.requestFullscreen().then(() => {
       fullscreenActivatedRef.current = true;
-      setFullscreenPrompt(false);
+      setFullscreenPrompt(null);
     }).catch(() => {
       /* Browsers may require a direct user gesture; keep the exam running. */
-      setFullscreenPrompt(true);
+      setFullscreenPrompt(fullscreenActivatedRef.current ? 'restore' : 'entry');
     });
   }, []);
 
@@ -387,6 +402,15 @@ const ExamRoom: React.FC = () => {
     const nextQuestions = payload?.questions;
     if (Array.isArray(nextQuestions) && nextQuestions.length > 0) {
       setQuestions(nextQuestions);
+      if (nextSession?.exam?.kind !== 'practice' && nextSession?.startedAt && nextQuestions.every((question: Question) => question.timeLimit)) {
+        const elapsedMinutes = Math.max(0, (Date.now() - new Date(nextSession.startedAt).getTime()) / 60000);
+        let cumulative = 0;
+        const activeIndex = nextQuestions.findIndex((question: Question) => {
+          cumulative += question.timeLimit ?? 0;
+          return elapsedMinutes < cumulative;
+        });
+        setCurrentIdx(activeIndex < 0 ? nextQuestions.length - 1 : activeIndex);
+      }
     }
     if (nextSession) {
       setSession(nextSession);
@@ -580,6 +604,7 @@ const ExamRoom: React.FC = () => {
           !pageLeaveRef.current &&
           !submittingRef.current &&
           !isInVirtualKeyboardGrace() &&
+          !isComposingRef.current &&
           cheatGuardReadyRef.current &&
           Date.now() >= cheatGuardGraceUntilRef.current
         ) {
@@ -776,6 +801,10 @@ const ExamRoom: React.FC = () => {
       navigate('/student/login');
       return;
     }
+    if (sessionStorage.getItem(`exam-input-ready:${student.id}:${examId}`) !== 'true') {
+      navigate(`/student/exam/${examId}/intro`, { replace: true });
+      return;
+    }
     if (initExamStartedRef.current) {
       return;
     }
@@ -922,7 +951,7 @@ const ExamRoom: React.FC = () => {
       if (!cheatGuardReadyRef.current) return;
       if (Date.now() < cheatGuardGraceUntilRef.current) return;
       if (pageLeaveRef.current || submittingRef.current || submitConfirmOpen) return;
-      if (isInVirtualKeyboardGrace()) return;
+      if (isInVirtualKeyboardGrace() || isComposingRef.current) return;
       clearBlurCheatTimer();
       blurCheatTimerRef.current = window.setTimeout(() => {
         blurCheatTimerRef.current = null;
@@ -932,6 +961,7 @@ const ExamRoom: React.FC = () => {
           !submittingRef.current &&
           !submitConfirmOpen &&
           !isInVirtualKeyboardGrace() &&
+          !isComposingRef.current &&
           cheatGuardReadyRef.current &&
           Date.now() >= cheatGuardGraceUntilRef.current
         ) {
@@ -961,7 +991,7 @@ const ExamRoom: React.FC = () => {
     const handleFullscreenChange = () => {
       if (document.fullscreenElement) {
         fullscreenActivatedRef.current = true;
-        setFullscreenPrompt(false);
+        setFullscreenPrompt(null);
         return;
       }
       if (
@@ -990,7 +1020,7 @@ const ExamRoom: React.FC = () => {
       if (!examRequiresFullscreen() || warningMessage) return;
       if (isInVirtualKeyboardGrace()) return;
       if (!document.fullscreenElement) {
-        setFullscreenPrompt(true);
+        setFullscreenPrompt(fullscreenActivatedRef.current ? 'restore' : 'entry');
       }
     };
     const timer = window.setTimeout(enforceFullscreen, 800);
@@ -1366,45 +1396,62 @@ const ExamRoom: React.FC = () => {
   };
 
   const goToQuestion = async (nextIndex: number) => {
+    if (questionChangingRef.current || submittingRef.current || hasSubmittedRef.current) return;
     if (isPaused || session?.status === 'paused') {
       setIsPaused(true);
       setPauseMessage(getStudentString(locale, 'exam.pauseWaitTeacher'));
       return;
     }
     if (nextIndex < 0 || nextIndex >= questions.length) return;
-    armCheatGuard(3000);
-    const previousIndex = currentIdx;
-    const previousAnswer = userAnswer;
-    const previousQuestion = questions[previousIndex];
-    const nextQuestion = questions[nextIndex];
-    if (previousQuestion?.id) {
-      const previousContent = String(answersByQuestionIdRef.current[previousQuestion.id] ?? previousAnswer ?? '');
-      if (isWritingQuestion(previousQuestion.type) && previousContent.trim() && lastSnapshotContentByQuestionRef.current[previousQuestion.id] !== previousContent) {
-        enqueueTelemetrySnapshot({
-          questionId: previousQuestion.id,
-          content: previousContent,
-          snapshotType: 'question_switch',
-          capturedAt: new Date().toISOString(),
-          ...metricsForQuestion(previousQuestion, previousContent),
-        });
-      }
-      stopTypingTelemetry(previousQuestion.id, 'question_switch');
+    if (session?.exam?.kind !== 'practice' && session?.startedAt && questions.every((question) => question.timeLimit)) {
+      const elapsedMinutes = Math.max(0, (Date.now() - new Date(session.startedAt).getTime()) / 60000);
+      let cumulative = 0;
+      const activeIndex = questions.findIndex((question) => {
+        cumulative += question.timeLimit ?? 0;
+        return elapsedMinutes < cumulative;
+      });
+      if (activeIndex >= 0 && nextIndex !== activeIndex) return;
     }
-    enqueueTelemetryEvent({
-      questionId: previousQuestion?.id,
-      eventType: 'question_switched',
-      createdAt: new Date().toISOString(),
-      payload: {
-        fromQuestionId: previousQuestion?.id,
-        toQuestionId: nextQuestion?.id,
-        fromIndex: previousIndex,
-        toIndex: nextIndex,
-      },
-    });
-    // Save previous question timing before switching so the segment clock stays accurate.
-    const saved = await saveAnswerAtIndex(previousIndex, previousAnswer, { silent: true });
-    if (!saved) setSaveStatus(getStudentString(locale, 'exam.unsaved'));
-    setCurrentIdx(nextIndex);
+    questionChangingRef.current = true;
+    setQuestionChanging(true);
+    try {
+      armCheatGuard(3000);
+      const previousIndex = currentIdx;
+      const previousAnswer = userAnswer;
+      const previousQuestion = questions[previousIndex];
+      const nextQuestion = questions[nextIndex];
+      if (previousQuestion?.id) {
+        const previousContent = String(answersByQuestionIdRef.current[previousQuestion.id] ?? previousAnswer ?? '');
+        if (isWritingQuestion(previousQuestion.type) && previousContent.trim() && lastSnapshotContentByQuestionRef.current[previousQuestion.id] !== previousContent) {
+          enqueueTelemetrySnapshot({
+            questionId: previousQuestion.id,
+            content: previousContent,
+            snapshotType: 'question_switch',
+            capturedAt: new Date().toISOString(),
+            ...metricsForQuestion(previousQuestion, previousContent),
+          });
+        }
+        stopTypingTelemetry(previousQuestion.id, 'question_switch');
+      }
+      enqueueTelemetryEvent({
+        questionId: previousQuestion?.id,
+        eventType: 'question_switched',
+        createdAt: new Date().toISOString(),
+        payload: {
+          fromQuestionId: previousQuestion?.id,
+          toQuestionId: nextQuestion?.id,
+          fromIndex: previousIndex,
+          toIndex: nextIndex,
+        },
+      });
+      // Save previous question timing before switching so the segment clock stays accurate.
+      const saved = await saveAnswerAtIndex(previousIndex, previousAnswer, { silent: true });
+      if (!saved) setSaveStatus(getStudentString(locale, 'exam.unsaved'));
+      setCurrentIdx(nextIndex);
+    } finally {
+      questionChangingRef.current = false;
+      setQuestionChanging(false);
+    }
   };
 
   const handleNext = async () => {
@@ -1418,6 +1465,28 @@ const ExamRoom: React.FC = () => {
   const handlePrevious = async () => {
     await goToQuestion(currentIdx - 1);
   };
+
+  const questionDeadlineMs = session?.exam?.kind !== 'practice' && session?.startedAt && questions.length > 0 && questions.every((question) => question.timeLimit)
+    ? new Date(session.startedAt).getTime() + questions.slice(0, currentIdx + 1).reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) * 60000
+    : null;
+  const questionTimeLeft = questionDeadlineMs === null ? null : Math.max(0, Math.ceil((questionDeadlineMs - clockNow) / 1000));
+
+  useEffect(() => {
+    if (!session || isPaused || loading) return;
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [session, isPaused, loading]);
+
+  useEffect(() => {
+    if (questionTimeLeft !== 0 || !session || isPaused || loading || submitting || hasSubmittedRef.current || timeLeft <= 0) return;
+    if (advancingExpiredQuestionRef.current === currentIdx) return;
+    advancingExpiredQuestionRef.current = currentIdx;
+    if (currentIdx >= questions.length - 1) {
+      void handleSubmitExam({ auto: true });
+      return;
+    }
+    void goToQuestion(currentIdx + 1);
+  }, [questionTimeLeft, currentIdx, questions.length, session, isPaused, loading, submitting, timeLeft]);
 
   const updateCurrentAnswer = (nextValue: string, options?: { skipChineseCheck?: boolean }) => {
     const q = questions[currentIdx];
@@ -1617,10 +1686,10 @@ const ExamRoom: React.FC = () => {
     : null;
   const connectionTitle =
     connectionState === 'online'
-      ? `綠燈：連線正常，最後儲存 ${secondsSinceSave ?? 0} 秒前`
+      ? t('exam.connectionOnline', { seconds: secondsSinceSave ?? 0 })
       : connectionState === 'syncing'
-        ? '黃燈：正在重新儲存，請勿關閉頁面'
-        : '紅燈：網路異常，答案已暫存在本機，恢復後會自動送出';
+        ? t('exam.connectionSyncing')
+        : t('exam.connectionOffline');
 
   return (
     <div className="page bg-alt">
@@ -1635,14 +1704,28 @@ const ExamRoom: React.FC = () => {
           onClick={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exam-warning-title"
+          aria-describedby="exam-warning-body"
         >
           <div className="card modal-card modal-card--sm text-center">
             <div className="flex justify-center text-warning mb-md">
               <AlertTriangle size={48} />
             </div>
-            <h3 className="mb-sm">{fullscreenPrompt ? t('exam.fullscreenRequiredTitle') : t('exam.warningTitle')}</h3>
-            <p className="text-secondary mb-lg">
-              {fullscreenPrompt ? t('exam.fullscreenRequiredMessage') : warningMessage}
+            <h3 id="exam-warning-title" className="mb-sm">
+              {fullscreenPrompt === 'restore'
+                ? t('exam.fullscreenRequiredTitle')
+                : fullscreenPrompt === 'entry'
+                  ? t('exam.fullscreenEnterTitle')
+                  : t('exam.warningTitle')}
+            </h3>
+            <p id="exam-warning-body" className="text-secondary mb-lg">
+              {fullscreenPrompt === 'restore'
+                ? t('exam.fullscreenRequiredMessage')
+                : fullscreenPrompt === 'entry'
+                  ? t('exam.fullscreenEnterMessage')
+                  : warningMessage}
             </p>
             <button
               className="btn btn-primary w-full"
@@ -1653,11 +1736,15 @@ const ExamRoom: React.FC = () => {
                 }
                 setWarningMessage('');
                 if (examRequiresFullscreen() && !document.fullscreenElement) {
-                  setFullscreenPrompt(true);
+                  setFullscreenPrompt(fullscreenActivatedRef.current ? 'restore' : 'entry');
                 }
               }}
             >
-              {fullscreenPrompt ? t('exam.fullscreenRequiredAction') : t('exam.warningConfirm')}
+              {fullscreenPrompt === 'restore'
+                ? t('exam.fullscreenRequiredAction')
+                : fullscreenPrompt === 'entry'
+                  ? t('exam.fullscreenEnterAction')
+                  : t('exam.warningConfirm')}
             </button>
           </div>
         </div>
@@ -1702,7 +1789,7 @@ const ExamRoom: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={submitting}
+                disabled={submitting || questionChanging}
                 onClick={cancelSubmitExam}
               >
                 {t('exam.confirmSubmitCancel')}
@@ -1710,7 +1797,7 @@ const ExamRoom: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={submitting}
+                disabled={submitting || questionChanging}
                 onClick={() => {
                   void confirmSubmitExam();
                 }}
@@ -1749,7 +1836,8 @@ const ExamRoom: React.FC = () => {
               aria-label={connectionTitle}
             />
             <div className={`text-lg font-bold tabular-nums ${timeLeft < 60 ? 'text-danger' : ''}`} role="timer" aria-live="off">
-              {t('exam.timeLeft')}: {formatTime(timeLeft)}
+              {t('exam.timeLeftTotal')}：{formatTime(timeLeft)}
+              {questionTimeLeft !== null ? ` ${t('exam.timeLeftQuestion')}：${formatTime(questionTimeLeft)}` : ''}
             </div>
           </div>
         </div>
@@ -1766,7 +1854,7 @@ const ExamRoom: React.FC = () => {
               wordCount={countEnglishWords(userAnswer)}
               imageSrc={getQuestionImageSrc(q.imageUrl)}
               locale={locale}
-              submitting={submitting}
+              submitting={submitting || questionChanging}
               placeholder={t(
                 isWritingQuestionType(q.type) ? writingPlaceholderI18nKey(q.type) : 'exam.writingPlaceholder',
               )}
@@ -1829,7 +1917,7 @@ const ExamRoom: React.FC = () => {
                             name={`question-${q?.id}`}
                             value={label}
                             checked={isSelected}
-                            disabled={submitting}
+                            disabled={submitting || questionChanging}
                             onChange={() => handleSelectionChange(label, isMulti)}
                           />
                           <span aria-hidden="true" className={`option-marker flex items-center justify-center rounded-full font-bold ${isSelected ? 'bg-primary text-white' : 'bg-alt text-secondary'}`} style={{ background: isSelected ? 'var(--color-primary)' : '#f0f4f8', color: isSelected ? 'white' : '#64748b' }}>
@@ -1851,15 +1939,20 @@ const ExamRoom: React.FC = () => {
           >
             <div className="text-xs text-secondary self-center sm:self-auto text-center sm:text-left">
               {saveStatus || null}
-              {pendingSyncCount > 0 ? <span className={saveStatus ? 'ml-sm' : ''}>{saveStatus ? '｜' : ''}待同步 {pendingSyncCount}</span> : null}
+              {pendingSyncCount > 0 ? (
+                <span className={saveStatus ? 'ml-sm' : ''}>
+                  {saveStatus ? '｜' : ''}
+                  {t('exam.pendingSync', { count: pendingSyncCount })}
+                </span>
+              ) : null}
             </div>
             <ExamQuestionNavButtons
               previousLabel={t('exam.previous')}
               nextLabel={currentIdx === questions.length - 1 ? t('exam.submit') : t('exam.next')}
               onPrevious={handlePrevious}
               onNext={handleNext}
-              previousDisabled={submitting || currentIdx === 0}
-              nextDisabled={submitting}
+              previousDisabled={submitting || questionChanging || currentIdx === 0 || questionTimeLeft !== null}
+              nextDisabled={submitting || questionChanging || (questionTimeLeft !== null && currentIdx < questions.length - 1)}
               showNextArrow={currentIdx < questions.length - 1}
               nextContent={
                 submitting ? <div className="spinner" /> : undefined
@@ -1869,7 +1962,7 @@ const ExamRoom: React.FC = () => {
                   type="button"
                   className="btn btn-secondary exam-nav-btn"
                   onClick={handleSaveCurrent}
-                  disabled={submitting}
+                  disabled={submitting || questionChanging}
                 >
                   {submitting ? <div className="spinner" /> : t('exam.saveAnswer')}
                 </button>

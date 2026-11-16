@@ -1,4 +1,6 @@
-## 本專案後端（NCYU Exam）
+## WriteWise AI 後端
+
+所屬研究室：HALL Lab — Human–AI Language Learning Lab（人機協作語言學習實驗室）
 
 專案總覽、環境變數、啟動與測試（含 `npm run test:e2e`）請見：
 

@@ -382,8 +382,8 @@ export const examsApi = {
       invalidateGetCache(['/students', '/exams/results', '/dashboard']);
       return res;
     }),
-  getResults: (classId?: number | null, examId?: number | null) =>
-    cachedGet('/exams/results', { params: { ...(classId ? { classId } : {}), ...(examId ? { examId } : {}) } }, 20_000),
+  getResults: (classId?: number | null, examId?: number | null, date?: string) =>
+    cachedGet('/exams/results', { params: { ...(classId ? { classId } : {}), ...(examId ? { examId } : {}), ...(date ? { date } : {}) } }, 20_000),
 };
 
 // Questions
@@ -441,8 +441,10 @@ export const scoringApi = {
 };
 
 export const writingApi = {
-  aiRevision: (sessionId: number, questionId: number, content: string) =>
-    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revision`, { content }, { timeout: 120_000 }),
+  revisionState: (sessionId: number, questionId: number) =>
+    api.get(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revisions`),
+  aiRevision: (sessionId: number, questionId: number, content: string, requestId: string) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revision`, { content, requestId }, { timeout: 120_000 }),
   aiScore: (sessionId: number, questionId: number, content: string) =>
     api.post(`/writing/sessions/${sessionId}/questions/${questionId}/ai-score`, { content }, { timeout: 120_000 }),
   adoptSuggestion: (sessionId: number, usageLogId: number) =>
@@ -454,15 +456,15 @@ export const writingApi = {
       responseType: 'blob',
     }),
   /** 依考卷匯出整班／全考卷研究指標 CSV（可選 classId） */
-  exportExamMetricsCsv: (examId: number, classId?: number | null) =>
+  exportExamMetricsCsv: (examId: number, classId?: number | null, date?: string) =>
     api.get(`/writing/exams/${examId}/metrics/export`, {
-      params: classId != null ? { classId } : undefined,
+      params: { ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
       responseType: 'blob',
     }),
   /** 依考卷匯出完整原始 log（事件／快照／AI 使用） */
-  exportExamRawLogCsv: (examId: number, classId?: number | null) =>
+  exportExamRawLogCsv: (examId: number, classId?: number | null, date?: string) =>
     api.get(`/writing/exams/${examId}/raw-log/export`, {
-      params: classId != null ? { classId } : undefined,
+      params: { ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
       responseType: 'blob',
     }),
 };

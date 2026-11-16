@@ -32,12 +32,8 @@ type WritingQuestionEditorFieldsProps = {
   onStudent2ResponseChange: (value: string) => void;
   suggestedWordCount: string;
   onSuggestedWordCountChange: (value: string) => void;
-  hint1Html: string;
-  hint2Html: string;
-  hint3Html: string;
-  onHint1Change: (value: string) => void;
-  onHint2Change: (value: string) => void;
-  onHint3Change: (value: string) => void;
+  hintHtmls: string[];
+  onHintsChange: (value: string[]) => void;
   imageUrl?: string;
   imageAlt?: string;
   getImageSrc?: (url: string) => string;
@@ -52,6 +48,8 @@ function getPromptPlaceholder(type: string): string {
       return '題目說明：描述任務、指定單字用法與評分方向（中英皆可）。';
     case 'general_paragraph_writing':
       return '題目說明：描述段落主題、寫作目的、內容範圍與評分方向（中英皆可）。';
+    case 'essay_writing':
+      return '題目說明：描述作文主題、立場、寫作目的、內容要求與評分方向（中英皆可）。';
     case 'paragraph_writing':
       return '題目說明：描述圖表主題、資料背景與寫作任務。';
     case 'email_writing':
@@ -66,7 +64,9 @@ function getPromptPlaceholder(type: string): string {
 function getDirectionsPlaceholder(type: string): string {
   switch (type) {
     case 'general_paragraph_writing':
-      return '例：請依題目撰寫約 500 字的英文段落，包含明確主旨、支持理由、說明或例子，以及適當結尾。';
+      return '例：請依題目撰寫英文段落，包含明確主旨、支持理由、說明或例子，以及適當結尾。';
+    case 'essay_writing':
+      return '例：請依題目撰寫英文作文，包含引言與明確主旨、完整的正文論述，以及適當結論。';
     case 'paragraph_writing':
       return '例：請根據圖表寫一段 50–70 字的英文短文，需包含主題、趨勢、數字與比較。';
     case 'email_writing':
@@ -106,12 +106,8 @@ export default function WritingQuestionEditorFields({
   onStudent2ResponseChange,
   suggestedWordCount,
   onSuggestedWordCountChange,
-  hint1Html,
-  hint2Html,
-  hint3Html,
-  onHint1Change,
-  onHint2Change,
-  onHint3Change,
+  hintHtmls,
+  onHintsChange,
   imageUrl = '',
   imageAlt = '',
   getImageSrc,
@@ -120,6 +116,7 @@ export default function WritingQuestionEditorFields({
   const [previewOpen, setPreviewOpen] = useState(false);
   const isEssay = type === 'essay';
   const isGeneralParagraph = type === 'general_paragraph_writing';
+  const isEssayWriting = type === 'essay_writing';
   const isChart = type === 'paragraph_writing';
   const isEmail = type === 'email_writing';
   const isAcademic = type === 'academic_discussion';
@@ -135,7 +132,9 @@ export default function WritingQuestionEditorFields({
   const writingPointsLabel = isEmail ? '題目要求' : '寫作重點';
   const writingPointsPlaceholder = isEmail
     ? '條列 Email 須包含的重點，例：explain why you are writing / suggest a meeting time'
-    : isGeneralParagraph
+    : isEssayWriting
+      ? '條列作文須包含的內容，例：明確論點、2–3 個正文段落、支持理由與例證、反方觀點及結論。'
+      : isGeneralParagraph
       ? '條列段落須包含的內容，例：明確主旨、2–3 個支持理由、具體例子與結尾。'
       : '條列寫作要求，例：描述動作、使用指定字彙、文法提示。';
 
@@ -254,7 +253,7 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      {!isAcademic ? (
+      {!isAcademic && !isEssayWriting ? (
         <div className="form-group mb-md">
           <label className={labelClass}>{writingPointsLabel}</label>
           <textarea
@@ -276,7 +275,7 @@ export default function WritingQuestionEditorFields({
             <input
               className={inputClass}
               value={emailTo}
-              placeholder="例：groupmembers@ncyu.edu.tw"
+              placeholder="例：groupmembers@example.edu"
               onChange={(event) => onEmailToChange?.(event.target.value)}
             />
           </div>
@@ -292,48 +291,53 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      <details className="writing-hints-settings form-group mb-md">
-        <summary className={labelClass}>字數建議與提示（練習模式用）</summary>
+      <details className="writing-hints-settings form-group mb-md" open={isEssayWriting || undefined}>
+        <summary className={labelClass}>
+          {isEssayWriting ? '提示設定（練習模式用）' : '字數建議與提示（練習模式用）'}
+        </summary>
         <div className="writing-hints-settings__content">
-          <div className="form-group mb-sm">
-            <label className={hintLabelClass}>字數建議</label>
-            <input
-              className={inputClass}
-              placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '例：80–120') : '例：80–120'}
-              value={suggestedWordCount}
-              onChange={(e) => onSuggestedWordCountChange(e.target.value)}
-            />
+          {!isEssayWriting ? (
+            <div className="form-group mb-sm">
+              <label className={hintLabelClass}>字數建議</label>
+              <input
+                className={inputClass}
+                placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '例：80–120') : '例：80–120'}
+                value={suggestedWordCount}
+                onChange={(e) => onSuggestedWordCountChange(e.target.value)}
+              />
+            </div>
+          ) : null}
+          <div className="flex items-center justify-between gap-sm mb-sm">
+            <span className={hintLabelClass} aria-live="polite">提示數量：{hintHtmls.length}</span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onHintsChange([...hintHtmls, ''])}>
+              新增提示
+            </button>
           </div>
-          {[
-            {
-              level: 1,
-              value: hint1Html,
-              set: onHint1Change,
-            },
-            {
-              level: 2,
-              value: hint2Html,
-              set: onHint2Change,
-            },
-            {
-              level: 3,
-              value: hint3Html,
-              set: onHint3Change,
-            },
-          ].map((hint) => {
+          <p className="text-sm text-secondary">可新增或刪除提示；空白提示不會儲存或顯示給學生。</p>
+          {hintHtmls.length === 0 ? <p className="text-sm text-secondary">目前不提供提示。按「新增提示」即可加入。</p> : null}
+          {hintHtmls.map((value, index) => {
+            const hint = { level: index + 1, value };
             const guidance = getWritingHintGuidance(hint.level);
             return (
               <div key={hint.level} className="form-group mb-sm">
                 <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-writing-hint-${hint.level}`}>
                   {guidance.label}
                 </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm mb-sm"
+                  aria-label={`刪除提示 ${hint.level}`}
+                  onClick={() => onHintsChange(hintHtmls.filter((_, hintIndex) => hintIndex !== index))}
+                >
+                  刪除
+                </button>
                 <textarea
                   id={`${fieldIdPrefix}-writing-hint-${hint.level}`}
                   className={inputClass}
                   rows={compact ? 2 : 3}
                   placeholder={guidance.teacherPlaceholder}
                   value={hint.value}
-                  onChange={(e) => hint.set(e.target.value)}
+                  onChange={(e) => onHintsChange(hintHtmls.map((html, hintIndex) => hintIndex === index ? e.target.value : html))}
                   aria-describedby={`${fieldIdPrefix}-writing-hint-help-${hint.level}`}
                 />
                 <span id={`${fieldIdPrefix}-writing-hint-help-${hint.level}`} className="form-hint-label text-xs">

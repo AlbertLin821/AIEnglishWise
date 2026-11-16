@@ -22,6 +22,7 @@ describe('ExamsService submit flows', () => {
     },
     question: {
       findUnique: jest.fn(),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 

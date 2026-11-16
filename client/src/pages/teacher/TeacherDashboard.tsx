@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
 import Layout from '../../components/Layout';
+import PasswordInput from '../../components/PasswordInput';
 import ClassManagement from './ClassManagement';
 import ExamManagement from './ExamManagement';
 import QuestionManagement from './QuestionManagement';
@@ -259,15 +260,15 @@ const DashboardOverview = () => {
         <form className="flex flex-col gap-md max-w-md" onSubmit={handleChangePassword}>
           <div>
             <label className="form-label">{role === 'teacher' ? t('dashboard.currentPassword') : '目前密碼'}</label>
-            <input className="form-input" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+            <PasswordInput className="form-input" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
           </div>
           <div>
             <label className="form-label">{role === 'teacher' ? t('dashboard.newPassword') : '新密碼'}</label>
-            <input className="form-input" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
+            <PasswordInput className="form-input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
           </div>
           <div>
             <label className="form-label">{role === 'teacher' ? t('dashboard.confirmPassword') : '確認新密碼'}</label>
-            <input className="form-input" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+            <PasswordInput className="form-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
           </div>
           <div className="action-group">
             <button type="submit" className="btn btn-primary" disabled={savingPassword}>

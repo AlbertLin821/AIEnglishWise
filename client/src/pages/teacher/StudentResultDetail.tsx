@@ -1,5 +1,6 @@
+import { selectResultSessions, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { studentsApi, scoringApi, reviewApi } from '../../api';
 import type { AxiosError } from 'axios';
 import {
@@ -17,6 +18,7 @@ import { renderAiFeedbackMarkup } from '../../utils/aiFeedbackMarkup';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
+import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 function sortSessionAnswers(answers: any[] | undefined) {
   return [...(answers || [])].sort(
@@ -43,17 +45,17 @@ function formatQuestionOptions(options: unknown): string | null {
   return lines.length ? lines.join('\n') : null;
 }
 
-function formatDuration(seconds: unknown): string {
+function formatDuration(seconds: unknown, t: (path: string, vars?: Record<string, string | number>) => string): string {
   const total = Math.max(0, Math.round(Number(seconds) || 0));
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return `${m} 分 ${s} 秒`;
+  return t('studentResult.duration', { minutes: m, seconds: s });
 }
 
-function sessionResultFlagBadge(session: any): { text: string; className: string } | null {
-  if (session?.resultFlag === 'absent') return { text: '缺考', className: 'badge-warning' };
-  if (session?.resultFlag === 'blank') return { text: '交白卷', className: 'badge-secondary' };
-  if (session?.resultFlag === 'violation') return { text: '違規', className: 'badge-danger' };
+function sessionResultFlagBadge(session: any, t: (path: string) => string): { text: string; className: string } | null {
+  if (session?.resultFlag === 'absent') return { text: t('studentResult.flag.absent'), className: 'badge-warning' };
+  if (session?.resultFlag === 'blank') return { text: t('studentResult.flag.blank'), className: 'badge-secondary' };
+  if (session?.resultFlag === 'violation') return { text: t('studentResult.flag.violation'), className: 'badge-danger' };
   return null;
 }
 
@@ -64,6 +66,7 @@ const AnswerCard: React.FC<{
   savingAnswerId: number | null;
   onSave: (answerId: number, aiScore: number, aiFeedback: string) => Promise<void>;
 }> = ({ ans, idx, isViewer, savingAnswerId, onSave }) => {
+  const { t } = useTeacherLocale();
   const { notify } = useToast();
   const pending = ans.aiModel === 'pending_review';
   const aiQueued = ans.aiModel === 'ai_queued';
@@ -84,13 +87,13 @@ const AnswerCard: React.FC<{
   const qn = ans.question?.orderNum ?? idx + 1;
   const qType = questionTypeLabel(ans.question?.type);
   const optionsText = formatQuestionOptions(ans.question?.options);
-  const studentText = (ans.content && String(ans.content).trim()) || '（未作答）';
+  const studentText = (ans.content && String(ans.content).trim()) || t('studentResult.unanswered');
   const scoring = describeAnswerScoring(ans.aiModel);
 
   const submitManual = async () => {
     const v = parseFloat(scoreIn.replace(',', '.'));
     if (!Number.isFinite(v) || v < 0 || v > 100) {
-      notify('請輸入 0 到 100 的得分率', 'error');
+      notify(t('studentResult.invalidScore'), 'error');
       return;
     }
     await onSave(ans.id, v, fbIn.trim());
@@ -116,27 +119,27 @@ const AnswerCard: React.FC<{
         <div className="flex flex-wrap items-center gap-sm">
           <span className="badge badge-secondary">{qType}</span>
           <span className="font-bold" style={{ color: 'var(--color-text)' }}>
-            第 {qn} 題
+            {t('studentResult.questionNumber', { n: qn })}
           </span>
-          <span className="text-xs text-secondary">配分 {maxPts} 分</span>
+          <span className="text-xs text-secondary">{t('studentResult.maxPoints', { points: maxPts })}</span>
         </div>
         <div className="flex flex-wrap gap-xs items-center justify-end">
           {hasScore && (
             <span className="badge badge-primary">
-              {teacherManual ? '教師評分 ' : ''}
-              得分 {earnedPointsOnQuestion(ans.aiScore, ans.question?.maxPoints)} / {maxPts} 分
+              {teacherManual ? `${t('studentResult.manualScorePrefix')} ` : ''}
+              {t('studentResult.scoreLabel')} {earnedPointsOnQuestion(ans.aiScore, ans.question?.maxPoints)} / {maxPts}
             </span>
           )}
-          {pending && <span className="badge badge-warning">待教師複閱</span>}
-          {aiQueued && <span className="badge badge-secondary">排隊中</span>}
-          {aiGrading && <span className="badge badge-warning">AI 批改中</span>}
-          {!hasScore && !pending && !aiQueued && !aiGrading && <span className="badge badge-secondary">未評分</span>}
+          {pending && <span className="badge badge-warning">{t('studentResult.pendingReview')}</span>}
+          {aiQueued && <span className="badge badge-secondary">{t('studentResult.queued')}</span>}
+          {aiGrading && <span className="badge badge-warning">{t('studentResult.grading')}</span>}
+          {!hasScore && !pending && !aiQueued && !aiGrading && <span className="badge badge-secondary">{t('studentResult.notGraded')}</span>}
         </div>
       </header>
 
       <div className="p-md flex flex-col gap-md">
         <section>
-          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">題目敘述</h5>
+          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">{t('studentResult.promptSection')}</h5>
           <div
             className="p-md rounded-md text-sm"
             style={{
@@ -153,7 +156,7 @@ const AnswerCard: React.FC<{
           </div>
           {optionsText && (
             <div className="mt-sm">
-              <h5 className="text-xs font-bold text-secondary mb-xs">選項</h5>
+              <h5 className="text-xs font-bold text-secondary mb-xs">{t('studentResult.optionsSection')}</h5>
               <pre
                 className="p-sm rounded-md text-sm"
                 style={{
@@ -171,7 +174,7 @@ const AnswerCard: React.FC<{
         </section>
 
         <section>
-          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">學生作答</h5>
+          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">{t('studentResult.answerSection')}</h5>
           <div
             className="p-md rounded-md text-sm"
             style={{
@@ -191,9 +194,9 @@ const AnswerCard: React.FC<{
           >
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                作答時間：
+                {t('studentResult.timeSpent')}
               </span>
-              {formatDuration(ans.timeSpentSeconds ?? ans.writingDurationSeconds)}
+              {formatDuration(ans.timeSpentSeconds ?? ans.writingDurationSeconds, t)}
             </span>
           </div>
         )}
@@ -204,38 +207,38 @@ const AnswerCard: React.FC<{
         >
           <span>
             <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-              評分來源：
+              {t('studentResult.scoringSource')}
             </span>
             {scoring.source}
           </span>
           {scoring.model && (
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                模型：
+                {t('studentResult.model')}
               </span>
               {scoring.model}
             </span>
           )}
         </div>
 
-        {['essay', 'general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
+        {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
           <div
             className="text-xs flex flex-wrap gap-x-lg gap-y-xs py-sm px-md rounded-md"
             style={{ background: '#f8fafc', color: 'var(--color-text-secondary)' }}
           >
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                寫作時間：
+                {t('studentResult.writingTime')}
               </span>
-              {formatDuration(ans.writingDurationSeconds ?? ans.timeSpentSeconds)}
+              {formatDuration(ans.writingDurationSeconds ?? ans.timeSpentSeconds, t)}
             </span>
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                寫作字數：
+                {t('studentResult.wordCount')}
               </span>
               {Number(ans.wordCount) || 0}
             </span>
-            {['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
+            {['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
               <>
                 <span>
                   <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -245,7 +248,7 @@ const AnswerCard: React.FC<{
                 </span>
                 <span>
                   <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
-                    寫作成績：
+                    {t('studentResult.writingScore')}
                   </span>
                   {ans.writingScore !== null && ans.writingScore !== undefined
                     ? `${Number(ans.writingScore)} / 5`
@@ -256,6 +259,15 @@ const AnswerCard: React.FC<{
           </div>
         )}
 
+        {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(ans.question?.type) && (
+          <dl className="form-grid mb-md" aria-label="Writing rubric">
+            {RUBRIC_COLUMNS.map(([key, label], index) => (
+              <div key={key}><dt className="text-sm text-secondary">{label}</dt>
+                <dd>{rubricValues(ans.rubricSubscores)[index] ?? '—'} / 5</dd></div>
+            ))}
+          </dl>
+        )}
+
         {ans.aiFeedback && (
           <div
             className="text-sm p-md rounded-md"
@@ -264,7 +276,7 @@ const AnswerCard: React.FC<{
               background: 'var(--color-bg)',
             }}
           >
-            <span className="font-bold">{pending || aiQueued || aiGrading ? '系統訊息' : '評語與回饋'}</span>
+            <span className="font-bold">{pending || aiQueued || aiGrading ? t('studentResult.systemMessage') : t('studentResult.feedback')}</span>
             <p className="mt-xs mb-0" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.65 }}>
               {renderAiFeedbackMarkup(
                 formatBilingualAiFeedback(sanitizeTechnicalAiFailureFeedback(String(ans.aiFeedback))),
@@ -281,7 +293,7 @@ const AnswerCard: React.FC<{
             <div className="flex flex-col gap-md sm:flex-row sm:flex-wrap sm:items-end">
               <div className="flex flex-col gap-xs w-full sm:w-[8rem] sm:shrink-0">
                 <label htmlFor={`teacher-score-${ans.id}`} className="text-sm leading-snug">
-                  得分率（0–100）
+                  {t('studentResult.scoreRateLabel')}
                 </label>
                 <input
                   id={`teacher-score-${ans.id}`}
@@ -296,7 +308,7 @@ const AnswerCard: React.FC<{
               </div>
               <div className="flex flex-col gap-xs flex-1 min-w-0 w-full sm:min-w-[12rem]">
                 <label htmlFor={`teacher-fb-${ans.id}`} className="text-sm leading-snug">
-                  回饋
+                  {t('studentResult.feedbackLabel')}
                 </label>
                 <input
                   id={`teacher-fb-${ans.id}`}
@@ -304,7 +316,7 @@ const AnswerCard: React.FC<{
                   className="form-input w-full"
                   value={fbIn}
                   onChange={(e) => setFbIn(e.target.value)}
-                  placeholder="例如：文法尚可，字數不足"
+                  placeholder={t('studentResult.feedbackPlaceholder')}
                 />
               </div>
               <div className="flex sm:shrink-0 sm:self-end">
@@ -314,7 +326,7 @@ const AnswerCard: React.FC<{
                   disabled={savingAnswerId === ans.id}
                   onClick={() => void submitManual()}
                 >
-                  {savingAnswerId === ans.id ? '儲存中…' : '儲存教師評分'}
+                  {savingAnswerId === ans.id ? t('studentResult.saving') : t('studentResult.saveScore')}
                 </button>
               </div>
             </div>
@@ -326,12 +338,16 @@ const AnswerCard: React.FC<{
 };
 
 const StudentResultDetail: React.FC = () => {
+  const { locale, t } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const role = getTeacherRole();
   const isViewer = role !== 'admin';
   const canRegrade = role === 'admin' || role === 'teacher';
   const { studentId } = useParams<{ studentId: string }>();
+  const [searchParams] = useSearchParams();
+  const filterExamId = searchParams.get('examId');
+  const filterSessionId = searchParams.get('sessionId');
   const navigate = useNavigate();
   const [student, setStudent] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -341,7 +357,7 @@ const StudentResultDetail: React.FC = () => {
   useEffect(() => {
     const id = studentId ? Number(studentId) : NaN;
     if (!studentId || !Number.isFinite(id) || id <= 0) {
-      notify('無效的學生編號', 'error');
+      notify(t('studentResult.errorInvalidStudent'), 'error');
       navigate('/teacher/results');
       return;
     }
@@ -354,15 +370,15 @@ const StudentResultDetail: React.FC = () => {
       .catch((error: AxiosError<{ message?: string }>) => {
         const status = error.response?.status;
         if (status === 403) {
-          notify('目前登入帳號沒有此學生所屬班級的查看權限，請重新登入或確認班級管理老師設定。', 'error');
+          notify(t('studentResult.errorNoClassAccess'), 'error');
         } else if (status === 401) {
-          notify('登入狀態已失效，請重新登入。', 'error');
+          notify(t('studentResult.errorSessionExpired'), 'error');
         } else {
-          notify('找不到學生資料', 'error');
+          notify(t('studentResult.errorStudentNotFound'), 'error');
         }
         navigate('/teacher/results');
       });
-  }, [studentId, navigate, notify]);
+  }, [studentId, navigate, notify, t]);
 
   const reloadStudent = useCallback(() => {
     const id = studentId ? Number(studentId) : NaN;
@@ -372,30 +388,30 @@ const StudentResultDetail: React.FC = () => {
 
   const sortedSessions = useMemo(() => {
     if (!student?.sessions?.length) return [];
-    return [...student.sessions].sort(
+    return selectResultSessions<any>(student.sessions, filterExamId, filterSessionId).sort(
       (a: any, b: any) =>
         new Date(b.exam?.endTime ?? 0).getTime() - new Date(a.exam?.endTime ?? 0).getTime(),
     );
-  }, [student]);
+  }, [student, filterExamId, filterSessionId]);
 
   const handleResolveReview = async (session: any) => {
     if (!canRegrade || resolvingReviewSessionId) return;
     const examId = Number(session?.exam?.id);
     const targetStudentId = Number(student?.id);
     if (!Number.isFinite(examId) || !Number.isFinite(targetStudentId)) {
-      notify('缺少考卷或學生資料，無法標記處理狀態。', 'error');
+      notify(t('studentResult.errorMissingData'), 'error');
       return;
     }
-    if (!(await confirm('確認此學生回報的批改疑慮已處理，不需要重新批改？'))) {
+    if (!(await confirm(t('studentResult.resolveConfirm')))) {
       return;
     }
     setResolvingReviewSessionId(session.id);
     try {
       await reviewApi.resolveExamReview(targetStudentId, examId);
       reloadStudent();
-      notify('已標記為已處理。', 'success');
+      notify(t('studentResult.resolveSuccess'), 'success');
     } catch {
-      notify('標記失敗，請稍後再試。', 'error');
+      notify(t('studentResult.resolveFailed'), 'error');
     } finally {
       setResolvingReviewSessionId(null);
     }
@@ -409,16 +425,16 @@ const StudentResultDetail: React.FC = () => {
         <div>
           <h3 className="mb-xs">{student.name}</h3>
           <p className="text-secondary text-sm mb-0">
-            學號 {student.studentId} — 考試歷程與題目成績
+            {t('studentResult.subtitle', { studentId: student.studentId })}
           </p>
         </div>
         <button type="button" className="btn btn-secondary" onClick={() => navigate(-1)}>
-          返回
+          {t('studentResult.back')}
         </button>
       </div>
 
       {student.sessions.length === 0 ? (
-        <div className="card text-center py-3xl text-secondary">尚無考試紀錄</div>
+        <div className="card text-center py-3xl text-secondary">{t('studentResult.noSessions')}</div>
       ) : (
         <div className="flex flex-col gap-xl">
           {sortedSessions.map((session: any) => {
@@ -427,7 +443,7 @@ const StudentResultDetail: React.FC = () => {
               (session.status === 'graded' || session.status === 'submitted') &&
               answersSorted.length > 0;
             const completeScores = hasCompleteScores(answersSorted);
-            const resultFlagBadge = sessionResultFlagBadge(session);
+            const resultFlagBadge = sessionResultFlagBadge(session, t);
 
             return (
               <div key={session.id} className="card">
@@ -435,10 +451,10 @@ const StudentResultDetail: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-sm mb-xs">
                       <h4 className="mb-0" style={{ fontSize: 'var(--font-size-xl)' }}>
-                        {session.exam?.title ?? '（已下架考卷）'}
+                        {session.exam?.title ?? t('studentResult.removedExam')}
                       </h4>
                       {session.reviewStatus === 'open' && (
-                        <span className="badge badge-warning">學生回報有疑慮</span>
+                        <span className="badge badge-warning">{t('studentResult.studentConcern')}</span>
                       )}
                       {canRegrade && session.reviewStatus === 'open' && (
                         <button
@@ -447,22 +463,22 @@ const StudentResultDetail: React.FC = () => {
                           disabled={resolvingReviewSessionId === session.id}
                           onClick={() => void handleResolveReview(session)}
                         >
-                          {resolvingReviewSessionId === session.id ? '處理中…' : '標記已處理'}
+                          {resolvingReviewSessionId === session.id ? t('studentResult.resolving') : t('studentResult.resolveButton')}
                         </button>
                       )}
                     </div>
                     <p className="text-sm text-secondary mb-0">
-                      提交時間：
+                      {t('studentResult.submittedAt')}
                       {session.submittedAt
-                        ? new Date(session.submittedAt).toLocaleString('zh-TW')
-                        : '未提交'}
+                        ? new Date(session.submittedAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')
+                        : t('studentResult.notSubmitted')}
                     </p>
                   </div>
                   <div className="flex flex-col items-start lg:items-end gap-sm shrink-0">
                     <span
                       className={`badge ${session.status === 'graded' ? 'badge-success' : 'badge-warning'}`}
                     >
-                      {session.status === 'graded' ? '評分完成' : '待處理'}
+                      {session.status === 'graded' ? t('studentResult.graded') : t('studentResult.pending')}
                     </span>
                     {resultFlagBadge && (
                       <span className={`badge ${resultFlagBadge.className}`}>
@@ -473,9 +489,9 @@ const StudentResultDetail: React.FC = () => {
                       <div
                         className="text-2xl font-bold text-primary tabular-nums"
                       >
-                        總分{' '}
+                        {t('studentResult.totalScore')}{' '}
                         {completeScores
-                          ? `${formatSessionTotalScore(session.answers)} 分`
+                          ? `${formatSessionTotalScore(session.answers)}${t('studentResult.pointsSuffix')}`
                           : '—'}
                       </div>
                     )}
@@ -487,10 +503,10 @@ const StudentResultDetail: React.FC = () => {
                     <table className="table table--compact" style={{ fontSize: 'var(--font-size-sm)' }}>
                       <thead>
                         <tr>
-                          <th>題號</th>
-                          <th>題型</th>
-                          <th>配分</th>
-                          <th>得分</th>
+                          <th>{t('studentResult.questionNo')}</th>
+                          <th>{t('studentResult.questionType')}</th>
+                          <th>{t('studentResult.maxPointsShort')}</th>
+                          <th>{t('studentResult.scoreLabel')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -503,11 +519,11 @@ const StudentResultDetail: React.FC = () => {
                             : null;
                           return (
                             <tr key={`sum-${ans.id}`}>
-                              <td className="font-medium">第 {qn} 題</td>
+                              <td className="font-medium">{t('studentResult.questionNumber', { n: qn })}</td>
                               <td className="text-secondary">{questionTypeLabel(ans.question?.type)}</td>
-                              <td className="text-secondary">{maxPts} 分</td>
+                              <td className="text-secondary">{maxPts}</td>
                               <td>
-                                {hasScore && earned !== null ? `${earned} / ${maxPts} 分` : '—'}
+                                {hasScore && earned !== null ? `${earned} / ${maxPts}` : '—'}
                               </td>
                             </tr>
                           );
@@ -516,10 +532,10 @@ const StudentResultDetail: React.FC = () => {
                       {completeScores ? (
                         <tfoot>
                           <tr>
-                            <td colSpan={2} className="font-medium">合計</td>
-                            <td className="text-secondary">{sessionMaxPoints(answersSorted)} 分</td>
+                            <td colSpan={2} className="font-medium">{t('studentResult.total')}</td>
+                            <td className="text-secondary">{sessionMaxPoints(answersSorted)}</td>
                             <td className="font-medium">
-                              {sessionEarnedPoints(answersSorted)} / {sessionMaxPoints(answersSorted)} 分
+                              {sessionEarnedPoints(answersSorted)} / {sessionMaxPoints(answersSorted)}
                             </td>
                           </tr>
                         </tfoot>
@@ -528,12 +544,13 @@ const StudentResultDetail: React.FC = () => {
                   </ResizableTableContainer>
                 )}
 
-                {(session.overallFeedbackZh || session.overallFeedbackEn) && (
+                {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
                   <div
                     className="p-md mb-lg rounded-md text-sm"
                     style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }}
                   >
-                    <div className="font-bold mb-xs">整卷總評（集體批閱）</div>
+                    <div className="font-bold mb-xs">{t('studentResult.overallFeedback')}</div>
+                    {session.overallFeedbackVi && <p lang="vi">{session.overallFeedbackVi}</p>}
                     {session.overallFeedbackZh && (
                       <p className="mb-xs" style={{ whiteSpace: 'pre-wrap' }}>
                         {session.overallFeedbackZh}
@@ -564,7 +581,7 @@ const StudentResultDetail: React.FC = () => {
                           });
                           reloadStudent();
                         } catch {
-                          notify('儲存失敗，請稍後再試', 'error');
+                          notify(t('studentResult.saveFailed'), 'error');
                         } finally {
                           setSavingAnswerId(null);
                         }

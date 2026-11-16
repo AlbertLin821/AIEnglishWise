@@ -3,12 +3,10 @@ import { CheckCircle } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import { cheatApi, getServerOrigin } from '../../api';
 import { cheatSocketStatusMessage, useCheatSocketStatus } from '../../hooks/useCheatSocketStatus';
-import { getTeacherRole } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 
 const AntiCheatMonitor: React.FC = () => {
-  const role = getTeacherRole();
   const { locale, t } = useTeacherLocale();
   const { notify } = useToast();
   const [alerts, setAlerts] = useState<any[]>([]);
@@ -85,7 +83,7 @@ const AntiCheatMonitor: React.FC = () => {
       }
       setAlerts(prev => prev.filter(a => a.id !== logId));
       await fetchAlerts();
-    } catch { notify(role === 'teacher' ? t('cheat.resolveFailed') : '操作失敗', 'error'); }
+    } catch { notify(t('cheat.resolveFailed'), 'error'); }
     finally {
       setResolvingIds((prev) => {
         const next = new Set(prev);
@@ -95,27 +93,28 @@ const AntiCheatMonitor: React.FC = () => {
     }
   };
 
-  const formatEventType = (eventType: string) => (
-    eventType === 'tab_switch'
-      ? (role === 'teacher' ? t('cheat.tabSwitch') : '切換分頁')
+  const formatEventType = (eventType: string) => {
+    const key = eventType === 'tab_switch'
+      ? 'cheat.tabSwitch'
       : eventType === 'window_blur'
-        ? (role === 'teacher' ? t('cheat.windowBlur') : '視窗失焦')
+        ? 'cheat.windowBlur'
         : eventType === 'exit_fullscreen'
-          ? (role === 'teacher' ? t('cheat.exitFullscreen') : '退出全螢幕')
+          ? 'cheat.exitFullscreen'
           : eventType === 'browser_back'
-            ? (role === 'teacher' ? t('cheat.browserBack') : '瀏覽器返回')
+            ? 'cheat.browserBack'
             : eventType === 'grammar_extension'
-              ? (role === 'teacher' ? t('cheat.grammarExtension') : '偵測到文法外掛')
+              ? 'cheat.grammarExtension'
               : eventType === 'chinese_input'
-                ? (role === 'teacher' ? t('cheat.chineseInput') : '輸入中文')
-                : (role === 'teacher' ? t('cheat.unknown') : '異常操作')
-  );
+                ? 'cheat.chineseInput'
+                : 'cheat.unknown';
+    return t(key);
+  };
 
   const formatResolution = (resolution: string | null | undefined) => {
-    if (!resolution) return { text: role === 'teacher' ? t('cheat.processing') : '待處理', className: 'badge-danger' };
-    if (resolution === 'warning') return { text: '警告紀錄', className: 'badge-warning' };
-    if (resolution === 'unlocked') return { text: '已解鎖', className: 'badge-success' };
-    if (resolution === 'terminated') return { text: '已強制結束', className: 'badge-danger' };
+    if (!resolution) return { text: t('cheat.pending'), className: 'badge-danger' };
+    if (resolution === 'warning') return { text: t('cheat.warningRecord'), className: 'badge-warning' };
+    if (resolution === 'unlocked') return { text: t('cheat.unlocked'), className: 'badge-success' };
+    if (resolution === 'terminated') return { text: t('cheat.terminated'), className: 'badge-danger' };
     return { text: resolution, className: 'badge-secondary' };
   };
 
@@ -129,10 +128,10 @@ const AntiCheatMonitor: React.FC = () => {
         {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
       </div>
       <div className="mb-lg">
-        <h3>{role === 'teacher' ? t('cheat.title') : '防弊即時監控'}</h3>
+        <h3>{t('cheat.title')}</h3>
         {totalAlerts > alerts.length ? (
           <p className="text-secondary text-xs mt-xs">
-            {role === 'teacher' ? t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts }) : `目前顯示前 ${alerts.length} / ${totalAlerts} 筆待處理警報`}
+            {t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts })}
           </p>
         ) : null}
       </div>
@@ -142,7 +141,7 @@ const AntiCheatMonitor: React.FC = () => {
           <div className="flex justify-center text-success mb-md">
             <CheckCircle size={48} />
           </div>
-          <p className="text-secondary mt-md">{role === 'teacher' ? t('cheat.empty') : '目前無待處理的異常事件'}</p>
+          <p className="text-secondary mt-md">{t('cheat.empty')}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-md">
@@ -151,23 +150,23 @@ const AntiCheatMonitor: React.FC = () => {
               <div className="flex justify-between items-start flex-wrap gap-md">
                 <div className="min-w-0">
                   <div className="action-group mb-sm">
-                    <span className="badge badge-danger">{role === 'teacher' ? `${t('cheat.abnormalPrefix')}: ` : '異常：'}{formatEventType(alert.eventType)}</span>
+                    <span className="badge badge-danger">{t('cheat.abnormalPrefix')}: {formatEventType(alert.eventType)}</span>
                     <span className="text-xs text-secondary">{new Date(alert.createdAt).toLocaleTimeString()}</span>
                   </div>
                   <h4 className="mb-xs">{alert.session.student.name} ({alert.session.student.studentId})</h4>
-                  <p className="text-sm text-secondary">{role === 'teacher' ? `${t('cheat.exam')}: ` : '考卷：'}{alert.session.exam.title}</p>
+                  <p className="text-sm text-secondary">{t('cheat.exam')}: {alert.session.exam.title}</p>
                 </div>
                 <div className="card-actions">
                   <button
                     className="btn btn-secondary btn-sm"
                     disabled={resolvingIds.has(alert.id)}
                     onClick={() => handleResolve(alert.id, 'unlock')}
-                  >{resolvingIds.has(alert.id) ? (role === 'teacher' ? t('cheat.processing') : '處理中') : (role === 'teacher' ? t('cheat.unlock') : '解除封鎖並恢復考試')}</button>
+                  >{resolvingIds.has(alert.id) ? t('cheat.processing') : t('cheat.unlock')}</button>
                   <button
                     className="btn btn-danger btn-sm"
                     disabled={resolvingIds.has(alert.id)}
                     onClick={() => handleResolve(alert.id, 'terminate')}
-                  >{role === 'teacher' ? t('cheat.terminate') : '強制結束考試'}</button>
+                  >{t('cheat.terminate')}</button>
                 </div>
               </div>
             </div>
@@ -177,14 +176,12 @@ const AntiCheatMonitor: React.FC = () => {
 
       <div className="mt-xl">
         <div className="mb-md">
-          <h4>{role === 'teacher' ? 'Recent Records' : '最近已處理／警告紀錄'}</h4>
-          <p className="text-secondary text-sm">
-            {role === 'teacher' ? 'Includes warnings, unlocked records, and terminated exams.' : '包含警告、已解鎖、已強制結束的紀錄，避免處理後看不到原因。'}
-          </p>
+          <h4>{t('cheat.recentTitle')}</h4>
+          <p className="text-secondary text-sm">{t('cheat.recentHint')}</p>
         </div>
         {recentAlerts.length === 0 ? (
           <div className="card text-center py-xl">
-            <p className="text-secondary">{role === 'teacher' ? 'No recent records' : '目前沒有最近紀錄'}</p>
+            <p className="text-secondary">{t('cheat.recentEmpty')}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-sm">
@@ -203,7 +200,7 @@ const AntiCheatMonitor: React.FC = () => {
                       <div className="text-sm text-secondary">{alert.session.exam.title}</div>
                       {alert.resolver ? (
                         <div className="text-xs text-secondary mt-xs">
-                          {role === 'teacher' ? 'Handled by' : '處理者'}：{alert.resolver.name || alert.resolver.email}
+                          {t('cheat.handledBy')}：{alert.resolver.name || alert.resolver.email}
                         </div>
                       ) : null}
                     </div>

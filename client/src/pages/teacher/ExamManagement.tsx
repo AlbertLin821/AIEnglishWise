@@ -1,43 +1,14 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import WritingAiSettingsFields from '../../components/WritingAiSettingsFields';
+import { defaultWritingAiSettings } from '../../utils/writingAiSettings';
+import React, { useMemo, useState, useEffect } from 'react';
 import { examsApi, classesApi } from '../../api';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import ActionMenu from '../../components/ActionMenu';
 import { getTeacherRole } from '../../utils/teacherRole';
-import { CLASS_SORT_MODES, sortClassesByName, type ClassSortMode } from '../../utils/classSort';
-import { QUESTION_TYPE_ORDER, type QuestionTypeKey } from '../../utils/examTypeInstructions';
-import { getStudentString } from '../../i18n/studentMessages';
+import { sortClassesByName, type ClassSortMode } from '../../utils/classSort';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
-
-const TYPE_INSTRUCTION_LABELS: Record<QuestionTypeKey, string> = {
-  multiple_choice: '選擇題（單選）',
-  multiple_selection: '選擇題（多選）',
-  essay: '照片句子寫作題',
-  general_paragraph_writing: '段落寫作',
-  paragraph_writing: '圖表描述題',
-  email_writing: 'Email 撰寫',
-  academic_discussion: '學術討論題',
-};
-
-function buildTypeInstructionsPayload(source: Record<string, string>) {
-  const result: Record<string, { zh: string }> = {};
-  for (const [key, value] of Object.entries(source)) {
-    const trimmed = String(value ?? '').trim();
-    if (trimmed) result[key] = { zh: trimmed };
-  }
-  return Object.keys(result).length > 0 ? result : undefined;
-}
-
-function parseTypeInstructionsZh(input: unknown): Record<string, string> {
-  if (!input || typeof input !== 'object') return {};
-  const map: Record<string, string> = {};
-  for (const key of QUESTION_TYPE_ORDER) {
-    const entry = (input as Record<string, { zh?: string }>)[key];
-    if (entry?.zh?.trim()) map[key] = entry.zh.trim();
-  }
-  return map;
-}
 
 function toDatetimeLocalValue(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -65,16 +36,14 @@ const ExamManagement: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [newExam, setNewExam] = useState<any>({
-    title: '', instructions: '', classIds: [] as number[], difficulty: 'medium', kind: 'assessment', timeLimit: 30,
-    startTime: '', endTime: '', typeInstructionsZh: {} as Record<string, string>,
+    title: '', classIds: [] as number[], kind: 'assessment', timeLimit: 30,
+    aiSettings: defaultWritingAiSettings, startTime: '', endTime: '',
   });
   const [editingExamId, setEditingExamId] = useState<number | null>(null);
   const [, setTick] = useState(0);
-  const [classMenuOpen, setClassMenuOpen] = useState(false);
-  const classMenuRef = useRef<HTMLDivElement>(null);
   const [saveSubmitting, setSaveSubmitting] = useState(false);
   const [examActionId, setExamActionId] = useState<number | null>(null);
-  const [classSortMode, setClassSortMode] = useState<ClassSortMode>(() => {
+  const [classSortMode] = useState<ClassSortMode>(() => {
     const saved = localStorage.getItem('examClassSortMode');
     return saved === 'nameDesc' || saved === 'createdDesc' || saved === 'createdAsc' ? saved : 'nameAsc';
   });
@@ -84,21 +53,6 @@ const ExamManagement: React.FC = () => {
     const interval = setInterval(() => setTick(t => t + 1), 60000);
     return () => clearInterval(interval);
   }, []);
-
-  useEffect(() => {
-    if (!classMenuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (classMenuRef.current && !classMenuRef.current.contains(e.target as Node)) {
-        setClassMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [classMenuOpen]);
-
-  useEffect(() => {
-    if (!showModal) setClassMenuOpen(false);
-  }, [showModal]);
 
   useEffect(() => {
     localStorage.setItem('examClassSortMode', classSortMode);
@@ -125,8 +79,8 @@ const ExamManagement: React.FC = () => {
   const openCreateModal = () => {
     setEditingExamId(null);
     setNewExam({
-      title: '', instructions: '', classIds: classes[0]?.id ? [classes[0].id] : [], difficulty: 'medium', kind: 'assessment', timeLimit: 30,
-      startTime: '', endTime: '', typeInstructionsZh: {},
+      title: '', classIds: [], kind: 'assessment', timeLimit: 30,
+      aiSettings: defaultWritingAiSettings, startTime: '', endTime: '',
     });
     setShowModal(true);
   };
@@ -136,14 +90,12 @@ const ExamManagement: React.FC = () => {
     const ids = exam.examClasses?.map((ec: { classId: number }) => ec.classId) ?? [];
     setNewExam({
       title: exam.title,
-      instructions: exam.instructions ?? '',
-      classIds: ids.length ? ids : (classes[0]?.id ? [classes[0].id] : []),
-      difficulty: exam.difficulty || 'medium',
+      aiSettings: exam.aiSettings ?? defaultWritingAiSettings,
+      classIds: ids,
       kind: exam.kind || 'assessment',
       timeLimit: exam.timeLimit,
       startTime: toDatetimeLocalInput(exam.startTime),
       endTime: toDatetimeLocalInput(exam.endTime),
-      typeInstructionsZh: parseTypeInstructionsZh(exam.typeInstructions),
     });
     setShowModal(true);
   };
@@ -152,12 +104,6 @@ const ExamManagement: React.FC = () => {
     fetchExams();
     classesApi.getAll().then(res => {
       setClasses(res.data);
-      if (res.data.length > 0) {
-        setNewExam((prev: any) => ({
-          ...prev,
-          classIds: prev.classIds?.length ? prev.classIds : [res.data[0].id],
-        }));
-      }
     });
   }, []);
 
@@ -170,21 +116,19 @@ const ExamManagement: React.FC = () => {
     const limit = newExam.timeLimit * 60000;
     
     if (end - start < limit) {
-      notify('發放時間到截止時間的間隔不應小於作答時間！', 'error');
+      notify(t('exams.errorTimeRange'), 'error');
       return;
     }
 
     if (!newExam.classIds?.length) {
-      notify('請至少選擇一個適用班級', 'error');
+      notify(t('exams.errorNoClass'), 'error');
       return;
     }
 
     const payload = {
       title: newExam.title,
-      instructions: newExam.instructions,
-      typeInstructions: buildTypeInstructionsPayload(newExam.typeInstructionsZh ?? {}),
+      aiSettings: newExam.aiSettings ?? defaultWritingAiSettings,
       classIds: newExam.classIds as number[],
-      difficulty: newExam.difficulty,
       kind: newExam.kind,
       timeLimit: newExam.timeLimit,
       startTime: toApiDatetime(newExam.startTime),
@@ -196,31 +140,34 @@ const ExamManagement: React.FC = () => {
       if (editingExamId) {
         await examsApi.update(editingExamId, payload);
       } else {
-        await examsApi.create(payload);
+        const response = await examsApi.create(payload);
+        setShowModal(false);
+        window.location.href = `/teacher/questions?examId=${response.data.id}`;
+        return;
       }
       setShowModal(false);
       fetchExams();
-    } catch { notify(editingExamId ? '更新失敗' : '建立失敗', 'error'); }
+    } catch { notify(editingExamId ? t('exams.errorUpdate') : t('exams.errorCreate'), 'error'); }
     finally { setSaveSubmitting(false); }
   };
 
   const handleDelete = async (id: number) => {
     if (!(await confirm({
-      message: '確認移除此考卷？學生已提交的成績與作答紀錄會保留在成績後台；考卷將自管理列表隱藏，且學生端不再顯示此測驗。',
-      title: '移除考卷',
-      confirmLabel: '移除',
+      message: t('exams.removeMessage'),
+      title: t('exams.removeTitle'),
+      confirmLabel: t('exams.removeConfirm'),
       tone: 'danger',
     }))) return;
     try {
       await examsApi.delete(id);
       fetchExams();
-    } catch { notify('刪除失敗', 'error'); }
+    } catch { notify(t('exams.errorDelete'), 'error'); }
   };
 
   const handleCopy = async (id: number) => {
     if (!(await confirm({
-      message: '確認複製此考卷？系統會建立一份草稿，包含原考卷題目、圖片與適用班級。',
-      confirmLabel: '複製',
+      message: t('exams.copyMessage'),
+      confirmLabel: t('exams.copyConfirm'),
     }))) return;
     try {
       setExamActionId(id);
@@ -228,7 +175,7 @@ const ExamManagement: React.FC = () => {
       await fetchExams();
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '複製考卷失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('exams.errorCopy'), 'error');
     } finally {
       setExamActionId(null);
     }
@@ -237,9 +184,9 @@ const ExamManagement: React.FC = () => {
   return (
     <div>
       <div className="page-header">
-        <h3>考卷管理</h3>
+        <h3>{t('exams.title')}</h3>
         {canManageExams && (
-          <button className="btn btn-primary" onClick={openCreateModal}>+ 新增考卷</button>
+          <button className="btn btn-primary" onClick={openCreateModal}>{t('exams.create')}</button>
         )}
       </div>
 
@@ -249,12 +196,11 @@ const ExamManagement: React.FC = () => {
             <table className="table">
               <thead>
                 <tr>
-                  <th>名稱</th>
-                  <th>適用班級</th>
-                  <th>狀態</th>
-                  <th>難度</th>
-                  <th>時限</th>
-                  <th>操作</th>
+                  <th>{t('exams.name')}</th>
+                  <th>{t('exams.classes')}</th>
+                  <th>{t('exams.status')}</th>
+                  <th>{t('exams.timeLimit')}</th>
+                  <th>{t('exams.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -264,8 +210,8 @@ const ExamManagement: React.FC = () => {
                       <div className="exam-name-with-zone">
                         <b>{e.title}</b>
                         {e.kind === 'practice'
-                          ? <span className="badge badge-primary">多元評量區</span>
-                          : <span className="badge badge-secondary">寫作前後測驗區</span>}
+                          ? <span className="badge badge-primary">{t('exams.zonePractice')}</span>
+                          : <span className="badge badge-secondary">{t('exams.zoneAssessment')}</span>}
                       </div>
                     </td>
                     <td className="cell-wrap-sm">
@@ -280,24 +226,23 @@ const ExamManagement: React.FC = () => {
                     </td>
                     <td>
                       {(() => {
-                        if (e.status !== 'published') return <span className="badge badge-warning">草稿</span>;
+                        if (e.status !== 'published') return <span className="badge badge-warning">{t('exams.draft')}</span>;
                         const now = new Date().getTime();
                         const start = new Date(e.startTime).getTime();
                         const end = new Date(e.endTime).getTime();
-                        if (now > end) return <span className="badge badge-danger">已結束</span>;
-                        if (now < start) return <span className="badge badge-secondary">未開始</span>;
-                        return <span className="badge badge-success">進行中</span>;
+                        if (now > end) return <span className="badge badge-danger">{t('exams.closed')}</span>;
+                        if (now < start) return <span className="badge badge-secondary">{t('exams.notStarted')}</span>;
+                        return <span className="badge badge-success">{t('exams.published')}</span>;
                       })()}
                     </td>
-                    <td>{e.difficulty}</td>
-                    <td>{e.timeLimit} 分</td>
+                    <td>{t('exams.minutes', { count: e.timeLimit })}</td>
                     <td className="action-cell">
                       <ActionMenu>
-                        <button type="button" className="action-menu__item" onClick={() => window.location.href = `/teacher/questions?examId=${e.id}`}>題目管理</button>
-                        {canManageExams && <button type="button" className="action-menu__item" onClick={() => openEditModal(e)}>設定</button>}
+                        <button type="button" className="action-menu__item" onClick={() => window.location.href = `/teacher/questions?examId=${e.id}`}>{t('exams.manageQuestions')}</button>
+                        {canManageExams && <button type="button" className="action-menu__item" onClick={() => openEditModal(e)}>{t('exams.edit')}</button>}
                         {canManageExams && (
                           <button type="button" className="action-menu__item" disabled={examActionId !== null} onClick={() => handleCopy(e.id)}>
-                            {examActionId === e.id ? '複製中…' : '複製考卷'}
+                            {examActionId === e.id ? t('exams.copying') : t('exams.copy')}
                           </button>
                         )}
                         {canManageExams && e.status === 'draft' && (
@@ -311,14 +256,14 @@ const ExamManagement: React.FC = () => {
                               try {
                                 await examsApi.publish(e.id);
                                 await fetchExams();
-                              } catch {
-                                notify('發放失敗', 'error');
+                              } catch (error: any) {
+                                notify(error?.response?.data?.message || t('exams.errorPublish'), 'error');
                               } finally {
                                 setExamActionId(null);
                               }
                             }}
                           >
-                            {examActionId === e.id ? '發放中…' : '發放'}
+                            {examActionId === e.id ? t('exams.publishing') : t('exams.publish')}
                           </button>
                         )}
                         {canManageExams && e.status === 'published' && (
@@ -329,9 +274,8 @@ const ExamManagement: React.FC = () => {
                             onClick={async () => {
                               if (
                                 !(await confirm({
-                                  message:
-                                    '確定取消發放？考卷將變回草稿，學生端將不顯示此測驗。僅在尚無任何學生進入考試時可執行。',
-                                  confirmLabel: '取消發放',
+                                  message: t('exams.unpublishMessage'),
+                                  confirmLabel: t('exams.unpublishConfirm'),
                                   tone: 'danger',
                                 }))
                               ) {
@@ -345,16 +289,16 @@ const ExamManagement: React.FC = () => {
                               } catch (err: unknown) {
                                 const ax = err as { response?: { data?: { message?: unknown } } };
                                 const m = ax.response?.data?.message;
-                                notify(typeof m === 'string' ? m : '取消發放失敗', 'error');
+                                notify(typeof m === 'string' ? m : t('exams.errorUnpublish'), 'error');
                               } finally {
                                 setExamActionId(null);
                               }
                             }}
                           >
-                            {examActionId === e.id ? '處理中…' : '取消發放'}
+                            {examActionId === e.id ? t('exams.processing') : t('exams.unpublish')}
                           </button>
                         )}
-                        {canManageExams && <button type="button" className="action-menu__item action-menu__item--danger" onClick={() => handleDelete(e.id)}>刪除</button>}
+                        {canManageExams && <button type="button" className="action-menu__item action-menu__item--danger" onClick={() => handleDelete(e.id)}>{t('exams.delete')}</button>}
                       </ActionMenu>
                     </td>
                   </tr>
@@ -366,169 +310,71 @@ const ExamManagement: React.FC = () => {
       </div>
 
       {canManageExams && showModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingExamId ? '設定考卷' : '建立新考卷'}>
-          <div className="card modal-card modal-card--md">
-            <h3 className="mb-lg">{editingExamId ? '設定考卷' : '建立新考卷'}</h3>
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingExamId ? t('exams.editExamTitle')! : t('exams.newExamTitle')!}>
+          <div className="card modal-card modal-card--lg exam-setup-modal">
+            <h3 className="mb-lg">{editingExamId ? t('exams.editExamTitle') : t('exams.newExamTitle')}</h3>
             <form onSubmit={handleSave}>
+              <section className="exam-setup-section" aria-labelledby="exam-setup-basic">
+                <h4 id="exam-setup-basic" className="exam-setup-section__title"><span>1</span>{t('exams.sectionBasic')}</h4>
               <div className="form-group">
-                <label className="form-label">考卷標題</label>
-                <input className="form-input" value={newExam.title} onChange={e => setNewExam({ ...newExam, title: e.target.value })} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label">考卷說明</label>
-                <textarea
-                  className="form-input"
-                  rows={5}
-                  placeholder="請輸入考卷目的、作答方式、注意事項。學生開始作答前會先看到這段說明。"
-                  value={newExam.instructions}
-                  onChange={e => setNewExam({ ...newExam, instructions: e.target.value })}
-                />
+                <label className="form-label" htmlFor="setup-title">{t('exams.examTitleLabel')}</label>
+                <input id="setup-title" className="form-input" value={newExam.title} onChange={e => setNewExam({ ...newExam, title: e.target.value })} required />
               </div>
               <div className="form-grid mb-md">
-                <div className="form-group w-full" ref={classMenuRef} style={{ position: 'relative' }}>
-                  <label className="form-label">適用班級</label>
-                  <button
-                    type="button"
-                    className="form-input dropdown-trigger"
-                    onClick={() => setClassMenuOpen((o) => !o)}
-                    aria-expanded={classMenuOpen}
-                    aria-haspopup="listbox"
-                  >
-                    <span
-                      style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        flex: 1,
-                        color: newExam.classIds?.length ? 'var(--color-text)' : 'var(--color-text-light)',
-                      }}
-                    >
-                      {newExam.classIds?.length
-                        ? sortedClasses
-                            .filter((c) => newExam.classIds.includes(c.id))
-                            .map((c) => c.name)
-                            .join('、')
-                        : '點此選擇班級（可複選）'}
-                    </span>
-                    <span style={{ flexShrink: 0, fontSize: '0.75rem', color: 'var(--color-text-secondary)' }} aria-hidden>
-                      {classMenuOpen ? '▲' : '▼'}
-                    </span>
-                  </button>
-                  {classMenuOpen && (
-                    <div
-                      role="listbox"
-                      aria-multiselectable
-                      className="form-input dropdown-panel"
-                      onMouseDown={(e) => e.preventDefault()}
-                    >
-                      <div className="flex justify-end mb-sm" onMouseDown={(e) => e.stopPropagation()}>
-                        <select
-                          className="form-input"
-                          style={{ width: 150, padding: '6px 10px' }}
-                          value={classSortMode}
-                          onChange={(e) => setClassSortMode(e.target.value as ClassSortMode)}
-                          aria-label={t('classSort.aria')}
-                        >
-                          {CLASS_SORT_MODES.map((value) => (
-                            <option key={value} value={value}>{t(`classSort.${value}`)}</option>
-                          ))}
-                        </select>
-                      </div>
-                      {sortedClasses.map((c) => {
-                        const checked = newExam.classIds?.includes(c.id);
-                        return (
-                          <label
-                            key={c.id}
-                            className="flex items-center gap-sm"
-                            style={{
-                              padding: '6px 4px',
-                              cursor: 'pointer',
-                              borderRadius: 'var(--radius-sm)',
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleClassId(c.id)}
-                            />
-                            <span className="text-sm">{c.name}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <p className="text-sm text-secondary mt-xs">已選 {newExam.classIds?.length ?? 0} 個班級</p>
+                <div className="form-group w-full" style={{ position: 'relative' }}>
+                  <label className="form-label">{t('exams.classLabel')}</label>
+                  <div className="exam-class-options" role="group" aria-label={t('exams.classLabel')}>
+                    {sortedClasses.map(c => (
+                      <label key={c.id} className="flex items-center gap-sm">
+                        <input type="checkbox" checked={newExam.classIds?.includes(c.id)} onChange={() => toggleClassId(c.id)} />
+                        <span>{c.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-sm text-secondary mt-xs">{t('exams.selectedClasses', { count: newExam.classIds?.length ?? 0 })}</p>
                 </div>
                 <div className="form-group w-full">
-                  <label className="form-label">難度</label>
-                  <select className="form-input" value={newExam.difficulty} onChange={e => setNewExam({ ...newExam, difficulty: e.target.value })}>
-                    <option value="easy">初級</option>
-                    <option value="medium">中級</option>
-                    <option value="hard">進階</option>
-                  </select>
-                </div>
-                <div className="form-group w-full">
-                  <label className="form-label">考卷區域</label>
-                  <select className="form-input exam-zone-select" value={newExam.kind || 'assessment'} onChange={e => setNewExam({ ...newExam, kind: e.target.value })}>
-                    <option value="assessment">寫作前後測驗區</option>
-                    <option value="practice">多元評量區</option>
+                  <label className="form-label" htmlFor="setup-kind">{t('exams.kindLabel')}</label>
+                  <select id="setup-kind" className="form-input exam-zone-select" value={newExam.kind || 'assessment'} onChange={e => setNewExam({ ...newExam, kind: e.target.value })}>
+                    <option value="assessment">{t('exams.zoneAssessment')}</option>
+                    <option value="practice">{t('exams.zonePractice')}</option>
                   </select>
                 </div>
               </div>
+              </section>
+              <section className="exam-setup-section" aria-labelledby="exam-setup-time">
+                <h4 id="exam-setup-time" className="exam-setup-section__title"><span>2</span>{t('exams.sectionTime')}</h4>
               <div className="form-group">
-                <label className="form-label">各題型作答說明（選填）</label>
-                <p className="text-xs text-secondary mb-sm">留空則使用系統預設說明；學生會在開始前看到本卷實際出現的題型說明。</p>
-                <div className="flex flex-col gap-md">
-                  {QUESTION_TYPE_ORDER.map((typeKey) => (
-                    <div key={typeKey}>
-                      <label className="form-label text-sm">{TYPE_INSTRUCTION_LABELS[typeKey]}</label>
-                      <textarea
-                        className="form-input"
-                        rows={3}
-                        placeholder={getStudentString('zh-TW', `typeInstructions.${typeKey}`)}
-                        value={newExam.typeInstructionsZh?.[typeKey] ?? ''}
-                        onChange={(e) => setNewExam({
-                          ...newExam,
-                          typeInstructionsZh: {
-                            ...(newExam.typeInstructionsZh ?? {}),
-                            [typeKey]: e.target.value,
-                          },
-                        })}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="form-label">作答時間 (分鐘)</label>
-                <input
-                  type="number"
-                  min={1}
-                  className="form-input"
-                  value={newExam.timeLimit}
-                  onChange={(e) => setNewExam({ ...newExam, timeLimit: Number(e.target.value) })}
-                />
+                <label className="form-label" htmlFor="setup-duration">{t('exams.timeLimitLabel')}</label>
+                <input id="setup-duration" type="number" min={1} className="form-input" value={newExam.timeLimit}
+                  onChange={(e) => setNewExam({ ...newExam, timeLimit: Number(e.target.value) })} />
               </div>
               <div className="flex flex-col gap-md">
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">開放時間</label>
-                  <input
-                    type="datetime-local"
-                    className="form-input"
-                    value={newExam.startTime}
-                    onChange={(e) => setNewExam({ ...newExam, startTime: e.target.value })}
-                    required
-                  />
+                  <label className="form-label" htmlFor="setup-opens">{t('exams.openTimeLabel')}</label>
+                  <input id="setup-opens" type="datetime-local" className="form-input" value={newExam.startTime}
+                    onChange={(e) => setNewExam({ ...newExam, startTime: e.target.value })} required />
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label className="form-label">截止時間</label>
-                  <input type="datetime-local" className="form-input" value={newExam.endTime} onChange={e => setNewExam({ ...newExam, endTime: e.target.value })} required />
+                  <label className="form-label" htmlFor="setup-closes">{t('exams.closeTimeLabel')}</label>
+                  <input id="setup-closes" type="datetime-local" className="form-input" value={newExam.endTime}
+                    onChange={(e) => setNewExam({ ...newExam, endTime: e.target.value })} required />
                 </div>
               </div>
+              </section>
+              <section className="exam-setup-section" aria-labelledby="exam-setup-ai">
+                <h4 id="exam-setup-ai" className="exam-setup-section__title"><span>3</span>{t('exams.sectionAi')}</h4>
+              <div className="form-group">
+                <WritingAiSettingsFields value={newExam.aiSettings ?? defaultWritingAiSettings}
+                  practice={newExam.kind === 'practice'}
+                  hideHeading
+                  onChange={(aiSettings) => setNewExam({ ...newExam, aiSettings })} />
+              </div>
+              </section>
               <div className="modal-actions mt-lg">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} disabled={saveSubmitting}>取消</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowModal(false)} disabled={saveSubmitting}>{t('exams.cancel')}</button>
                 <button type="submit" className="btn btn-primary" disabled={saveSubmitting}>
-                  {saveSubmitting ? '處理中…' : editingExamId ? '儲存變更' : '確認'}
+                  {saveSubmitting ? t('exams.saving') : editingExamId ? t('exams.saveChanges') : t('exams.saveAndAdd')}
                 </button>
               </div>
             </form>

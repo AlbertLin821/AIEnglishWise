@@ -11,8 +11,8 @@ import {
 
 const CHEAT_LOCK_THRESHOLD = 3;
 const CHEAT_WARNING_LIMIT = CHEAT_LOCK_THRESHOLD - 1;
-const OBSERVATION_ONLY_EVENTS = new Set(['window_blur', 'tab_switch', 'exit_fullscreen']);
-const LOCK_ELIGIBLE_EVENTS = new Set(['chinese_input', 'grammar_extension', 'browser_back']);
+const OBSERVATION_ONLY_EVENTS = new Set(['window_blur', 'tab_switch', 'exit_fullscreen', 'chinese_input']);
+const LOCK_ELIGIBLE_EVENTS = new Set(['grammar_extension', 'browser_back']);
 
 type CheatEventResult = {
   action: 'warn' | 'paused';
@@ -35,11 +35,6 @@ export class CheatService {
     const value = (details as Record<string, unknown>).eventId;
     const eventId = String(value ?? '').trim();
     return eventId.length > 0 ? eventId : null;
-  }
-
-  private getDetailsAction(details: unknown): string {
-    if (!details || typeof details !== 'object') return '';
-    return String((details as Record<string, unknown>).action ?? '').trim();
   }
 
   private getWarningMetadata(warningNumber: number, observationOnly = false) {
@@ -113,7 +108,7 @@ export class CheatService {
     if (existing) {
       const isLegacyChineseWarning =
         existing.eventType === 'chinese_input' &&
-        this.getDetailsAction(existing.details) !== 'repeat_attempt';
+        this.isObservationOnlyEvent(existing.eventType);
       if (isLegacyChineseWarning) {
         await this.prisma.cheatLog.update({
           where: { id: existing.id },
@@ -289,7 +284,7 @@ export class CheatService {
             aiScore: 0,
             aiFeedback: '違規強制結束，成績以 0 分計算。',
             aiModel: 'system',
-            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
           create: {
@@ -301,7 +296,7 @@ export class CheatService {
             aiModel: 'system',
             writingDurationSeconds: 0,
             wordCount: 0,
-            writingScore: ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
         });

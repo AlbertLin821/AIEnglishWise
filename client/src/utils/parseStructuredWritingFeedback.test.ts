@@ -3,7 +3,7 @@ import { parseStructuredWritingFeedback } from './parseStructuredWritingFeedback
 
 const sampleFeedback = [
   'Student Answer:',
-  "uh im NCYU MIS student, i dont know what this shit is.",
+  "uh im a MIS student, i dont know what this is.",
   '',
   'Score: 0 / 5',
   '',
@@ -53,7 +53,7 @@ describe('parseStructuredWritingFeedback', () => {
   it('parses legacy writing feedback into score metadata and sections', () => {
     const parsed = parseStructuredWritingFeedback(sampleFeedback);
     expect(parsed).not.toBeNull();
-    expect(parsed?.quotedAnswer).toContain('NCYU MIS student');
+    expect(parsed?.quotedAnswer).toContain('a MIS student');
     expect(parsed?.scoreLine).toBe('0 / 5');
     expect(parsed?.cefrLevel).toBe('Below A1');
     expect(parsed?.sections).toHaveLength(2);

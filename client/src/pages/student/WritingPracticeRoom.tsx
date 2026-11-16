@@ -14,6 +14,16 @@ import { emailAnswerBody } from '../../utils/emailAnswerFormat';
 import { isAiFeedbackOutdated } from '../../utils/aiFeedbackStaleness';
 import { countAnsweredQuestions, practiceLastQuestionStorageKey } from '../../utils/examTypeInstructions';
 
+type RevisionState = {
+  limit: number;
+  used: number;
+  pending: boolean;
+  scoreLimit: number;
+  scoreUsed: number;
+  scorePending: boolean;
+  history: { id: number; requestId: string; round: number; feedback: string; inputContent: string; aiUsageLogId?: number }[];
+};
+
 interface Question {
   id: number;
   type: string;
@@ -69,6 +79,8 @@ const WritingPracticeRoom: React.FC = () => {
   const [userAnswer, setUserAnswer] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const aiRequestInFlight = useRef(false);
+  const [revisionStates, setRevisionStates] = useState<Record<number, RevisionState>>({});
   const [submitting, setSubmitting] = useState(false);
   const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
   const [scoreFeedback, setScoreFeedback] = useState<string | null>(null);
@@ -85,6 +97,7 @@ const WritingPracticeRoom: React.FC = () => {
 
   const q = questions[currentIdx];
   const isWriting = isWritingQuestionType(q?.type);
+  const revisionState = q ? revisionStates[q.id] : undefined;
   const revisionFeedbackOutdated = isAiFeedbackOutdated(revisionFeedback, revisionFeedbackAnswer, userAnswer);
   const scoreFeedbackOutdated = isAiFeedbackOutdated(scoreFeedback, scoreFeedbackAnswer, userAnswer);
   const telemetry = useWritingTaskTelemetry({
@@ -187,6 +200,41 @@ const WritingPracticeRoom: React.FC = () => {
     }
   }, [currentIdx, q?.id, answersByQuestionId]);
 
+  const refreshRevisionState = useCallback(async (questionId: number) => {
+    if (!session?.id) return;
+    const response = await writingApi.revisionState(session.id, questionId);
+    setRevisionStates((current) => ({ ...current, [questionId]: response.data }));
+    const requestKey = `ai-revision-request:${session.id}:${questionId}`;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(requestKey) || 'null');
+      if (response.data.history.some((entry: { requestId: string }) => entry.requestId === cached?.requestId)) {
+        sessionStorage.removeItem(requestKey);
+      }
+    } catch { sessionStorage.removeItem(requestKey); }
+    return response.data as RevisionState;
+  }, [session?.id]);
+
+  useEffect(() => {
+    if (!session?.id || !q?.id || !isWriting) return;
+    let cancelled = false;
+    const questionId = q.id;
+    const refresh = async () => {
+      try {
+        const state = await refreshRevisionState(questionId);
+        if (cancelled || !state) return;
+        const latest = state.history[state.history.length - 1];
+        if (latest) {
+          setRevisionFeedback(latest.feedback);
+          setRevisionFeedbackAnswer(latest.inputContent);
+          setRevisionAiUsageLogId(latest.aiUsageLogId);
+        }
+      } catch { /* The server remains authoritative; initial state disables new requests. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [session?.id, q?.id, isWriting, refreshRevisionState]);
+
   const scheduleSave = useCallback(
     (questionId: number, content: string) => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -224,31 +272,46 @@ const WritingPracticeRoom: React.FC = () => {
   };
 
   const handleAiRevision = async () => {
-    if (!session?.id || !q?.id || !userAnswer.trim()) return;
+    if (!session?.id || !q?.id || !userAnswer.trim() || aiRequestInFlight.current ||
+        !revisionState || revisionState.pending || revisionState.used >= revisionState.limit) return;
+    aiRequestInFlight.current = true;
     setAiBusy(true);
-    draftBeforeAiRef.current = userAnswer;
-    telemetry.recordAiRevisionSubmit({
-      wordCount: countEnglishWords(userAnswer),
-      contentLength: userAnswer.length,
-      content: userAnswer,
-    });
+    const questionId = q.id;
+    const content = userAnswer;
+    const requestKey = `ai-revision-request:${session.id}:${questionId}`;
+    let requestId = crypto.randomUUID();
     try {
-      const res = await writingApi.aiRevision(session.id, q.id, userAnswer);
-      setRevisionFeedback(res.data.feedback);
-      setRevisionFeedbackAnswer(userAnswer);
-      setRevisionAiUsageLogId(res.data.aiUsageLogId);
-      // Start "revision after AI" timing only after feedback is received.
-      telemetry.beginRevisionTracking(userAnswer);
-      telemetry.openRevisionFeedback(res.data.aiUsageLogId);
-    } catch {
-      setSaveStatus(t('practice.aiError'));
+      const previous = JSON.parse(sessionStorage.getItem(requestKey) || 'null');
+      if (previous?.content === content && previous?.requestId) requestId = previous.requestId;
+    } catch { /* Invalid cached requests are replaced. */ }
+    sessionStorage.setItem(requestKey, JSON.stringify({ requestId, content }));
+    draftBeforeAiRef.current = content;
+    telemetry.recordAiRevisionSubmit({ wordCount: countEnglishWords(content), contentLength: content.length, content });
+    try {
+      const res = await writingApi.aiRevision(session.id, questionId, content, requestId);
+      if (res.data.status === 'succeeded') {
+        sessionStorage.removeItem(requestKey);
+        if (activeQuestionIdRef.current === questionId) {
+          setRevisionFeedback(res.data.feedback);
+          setRevisionFeedbackAnswer(content);
+          setRevisionAiUsageLogId(res.data.aiUsageLogId);
+          telemetry.beginRevisionTracking(content);
+          telemetry.openRevisionFeedback(res.data.aiUsageLogId);
+        }
+      }
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
+      if (response) sessionStorage.removeItem(requestKey);
+      if (activeQuestionIdRef.current === questionId) setSaveStatus(response?.data?.message || t('practice.aiError'));
     } finally {
+      try { await refreshRevisionState(questionId); } catch { /* Retry on the next state refresh. */ }
+      aiRequestInFlight.current = false;
       setAiBusy(false);
     }
   };
 
   const handleAiScore = async () => {
-    if (!session?.id || !q?.id || !userAnswer.trim()) return;
+    if (!session?.id || !q?.id || !userAnswer.trim() || !revisionState || revisionState.scorePending || revisionState.scoreUsed >= revisionState.scoreLimit) return;
     setAiBusy(true);
     try {
       const res = await writingApi.aiScore(session.id, q.id, userAnswer);
@@ -274,6 +337,7 @@ const WritingPracticeRoom: React.FC = () => {
     } catch {
       setSaveStatus(t('practice.aiError'));
     } finally {
+      try { await refreshRevisionState(q.id); } catch { /* Refresh on the next state request. */ }
       setAiBusy(false);
     }
   };
@@ -404,6 +468,13 @@ const WritingPracticeRoom: React.FC = () => {
               placeholder={t(
                 isWritingQuestionType(q.type) ? writingPlaceholderI18nKey(q.type) : 'exam.writingPlaceholder',
               )}
+              revisionLimit={revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
+              revisionUsed={revisionState?.used ?? 0}
+              scoreLimit={revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
+              scoreUsed={revisionState?.scoreUsed ?? 0}
+              scoreUnavailable={!revisionState || revisionState.scorePending}
+              revisionUnavailable={!revisionState || revisionState.pending}
+              revisionHistory={revisionState?.history ?? []}
               revisionFeedback={revisionFeedback}
               scoreFeedback={scoreFeedback}
               revisionFeedbackOutdated={revisionFeedbackOutdated}

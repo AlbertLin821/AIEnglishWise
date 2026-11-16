@@ -1,4 +1,4 @@
-# 專案啟動指南（NCYU Online English Exam Platform）
+# 專案啟動指南（WriteWise AI）
 
 本指南說明本地開發、測試與 demo 所需步驟。
 
@@ -108,9 +108,9 @@ npm run dev
 
 | 角色 | 信箱 | 密碼 | 說明 |
 |------|------|------|------|
-| 系統管理（`admin`） | `system@ncyu.edu.tw` | `SystemDemo123!` | 全校學生列表、建立教師、系統管理頁 |
-| 一般教師（`teacher`） | `teacher@ncyu.edu.tw` | `TeacherDemo123!` | 班級／考卷／題目等寫入權限 |
-| 檢視／監控（`viewer`） | `viewer@ncyu.edu.tw` | `ViewerDemo123!` | 僅儀表板、成績、防弊監控（無寫入） |
+| 系統管理（`admin`） | `system@writewise.example` | `SystemDemo123!` | 全體學生列表、建立教師、系統管理頁 |
+| 一般教師（`teacher`） | `teacher@writewise.example` | `TeacherDemo123!` | 班級／考卷／題目等寫入權限 |
+| 檢視／監控（`viewer`） | `viewer@writewise.example` | `ViewerDemo123!` | 僅儀表板、成績、防弊監控（無寫入） |
 
 學生登入為**學號**，系統會顯示該生的學號、校名與班級名稱，學生確認後進入考卷列表。例如學號 `411200001`；實際資料以 `server/prisma/seed.ts` 為準。
 

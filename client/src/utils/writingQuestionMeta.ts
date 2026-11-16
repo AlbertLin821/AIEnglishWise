@@ -3,6 +3,7 @@ import { questionHtmlToPlainText } from './questionRichText';
 export type WritingQuestionType =
   | 'essay'
   | 'general_paragraph_writing'
+  | 'essay_writing'
   | 'paragraph_writing'
   | 'email_writing'
   | 'academic_discussion';
@@ -10,6 +11,7 @@ export type WritingQuestionType =
 const WRITING_TYPES = new Set<string>([
   'essay',
   'general_paragraph_writing',
+  'essay_writing',
   'paragraph_writing',
   'email_writing',
   'academic_discussion',
@@ -22,6 +24,7 @@ export function isWritingQuestionType(type: string | undefined): type is Writing
 export const WRITING_TYPE_LABELS: Record<WritingQuestionType, { zh: string; en: string }> = {
   essay: { zh: '照片句子寫作題', en: 'Picture Sentence Writing' },
   general_paragraph_writing: { zh: '段落寫作', en: 'Paragraph Writing' },
+  essay_writing: { zh: '英文作文', en: 'Essay Writing' },
   paragraph_writing: { zh: '圖表描述題', en: 'Chart Description' },
   email_writing: { zh: 'Email撰寫', en: 'Email Writing' },
   academic_discussion: { zh: '學術討論題目', en: 'Academic Discussion' },
@@ -41,6 +44,8 @@ export function defaultSuggestedWordCount(type: WritingQuestionType): string | n
     case 'essay':
       return '12–20';
     case 'general_paragraph_writing':
+      return '500';
+    case 'essay_writing':
       return '500';
     case 'paragraph_writing':
       return '50–70';
@@ -108,6 +113,8 @@ export function writingPlaceholderI18nKey(type: WritingQuestionType): string {
       return 'exam.sentencePlaceholder';
     case 'general_paragraph_writing':
       return 'exam.paragraphPlaceholder';
+    case 'essay_writing':
+      return 'exam.essayWritingPlaceholder';
     case 'paragraph_writing':
       return 'exam.chartPlaceholder';
     case 'email_writing':

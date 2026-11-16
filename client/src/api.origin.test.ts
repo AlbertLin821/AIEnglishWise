@@ -5,10 +5,10 @@ describe('normalizeServerOrigin', () => {
   it('defaults to current browser origin when env is missing', () => {
     const originalWindow = globalThis.window;
     Object.defineProperty(globalThis, 'window', {
-      value: { location: { origin: 'https://ncyulanguageexam.com' } },
+      value: { location: { origin: 'https://writewise.example' } },
       configurable: true,
     });
-    expect(normalizeServerOrigin(undefined)).toBe('https://ncyulanguageexam.com');
+    expect(normalizeServerOrigin(undefined)).toBe('https://writewise.example');
     Object.defineProperty(globalThis, 'window', {
       value: originalWindow,
       configurable: true,
@@ -29,13 +29,13 @@ describe('normalizeServerOrigin', () => {
     Object.defineProperty(globalThis, 'window', {
       value: {
         location: {
-          origin: 'https://ncyulanguageexam.com',
-          hostname: 'ncyulanguageexam.com',
+          origin: 'https://writewise.example',
+          hostname: 'writewise.example',
         },
       },
       configurable: true,
     });
-    expect(normalizeServerOrigin('http://localhost:3000')).toBe('https://ncyulanguageexam.com');
+    expect(normalizeServerOrigin('http://localhost:3000')).toBe('https://writewise.example');
     Object.defineProperty(globalThis, 'window', {
       value: originalWindow,
       configurable: true,

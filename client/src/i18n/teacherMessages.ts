@@ -1,8 +1,17 @@
+import { classesMessages } from './teacher/classes';
+import { examMessages } from './teacher/exams';
+import { questionMessages } from './teacher/questions';
+import { resultMessages } from './teacher/results';
+import { accountMessages } from './teacher/accounts';
+import { studentResultMessages } from './teacher/studentResult';
+import { systemMessages } from './teacher/system';
+import { aiQueueMessages } from './teacher/aiQueue';
+
 export type TeacherLocale = 'zh-TW' | 'en';
 
-export const TEACHER_LOCALE_STORAGE_KEY = 'ncyu-teacher-locale';
+export const TEACHER_LOCALE_STORAGE_KEY = 'writewise-teacher-locale';
 
-export const teacherMessages = {
+const coreMessages = {
   'zh-TW': {
     header: {
       home: '首頁',
@@ -26,7 +35,7 @@ export const teacherMessages = {
       title: '老師 / 管理端登入',
       subtitle: '請輸入帳號與密碼',
       email: '電子郵件',
-      emailPlaceholder: 'example@ncyu.edu.tw',
+      emailPlaceholder: 'teacher@example.edu',
       password: '密碼',
       passwordPlaceholder: '請輸入密碼',
       submit: '登入',
@@ -101,6 +110,14 @@ export const teacherMessages = {
       grammarExtension: '偵測到文法外掛',
       chineseInput: '輸入中文',
       unknown: '異常操作',
+      pending: '待處理',
+      warningRecord: '警告紀錄',
+      unlocked: '已解鎖',
+      terminated: '已強制結束',
+      recentTitle: '最近已處理／警告紀錄',
+      recentHint: '包含警告、已解鎖、已強制結束的紀錄，避免處理後看不到原因。',
+      recentEmpty: '目前沒有最近紀錄',
+      handledBy: '處理者',
     },
   },
   en: {
@@ -126,7 +143,7 @@ export const teacherMessages = {
       title: 'Teacher / Admin Sign In',
       subtitle: 'Enter your account and password.',
       email: 'Email',
-      emailPlaceholder: 'example@ncyu.edu.tw',
+      emailPlaceholder: 'teacher@example.edu',
       password: 'Password',
       passwordPlaceholder: 'Enter your password',
       submit: 'Sign in',
@@ -201,11 +218,51 @@ export const teacherMessages = {
       grammarExtension: 'Grammar extension detected',
       chineseInput: 'Chinese input',
       unknown: 'Unusual action',
+      pending: 'Pending',
+      warningRecord: 'Warning',
+      unlocked: 'Resumed',
+      terminated: 'Terminated',
+      recentTitle: 'Recent records',
+      recentHint: 'Includes warnings, resumed records, and terminated exams, so the reason stays visible after you act.',
+      recentEmpty: 'No recent records',
+      handledBy: 'Handled by',
     },
   },
 } as const;
 
-type MessageTree = (typeof teacherMessages)['zh-TW'];
+/**
+ * 完整訊息樹 = 核心訊息（header/nav/login/dashboard/cheat…）
+ * ＋ 各頁面 namespace（classes/exams/questions/results/accounts…）。
+ *
+ * 每個 namespace 檔案都是 `{ 'zh-TW': {...}, en: {...} }` 的形狀，
+ * 合併後以 `t('classes.title')` 這類路徑取用。
+ */
+export const teacherMessages = {
+  'zh-TW': {
+    ...coreMessages['zh-TW'],
+    classes: classesMessages['zh-TW'],
+    exams: examMessages['zh-TW'],
+    questions: questionMessages['zh-TW'],
+    results: resultMessages['zh-TW'],
+    accounts: accountMessages['zh-TW'],
+    studentResult: studentResultMessages['zh-TW'],
+    system: systemMessages['zh-TW'],
+    aiQueue: aiQueueMessages['zh-TW'],
+  },
+  en: {
+    ...coreMessages.en,
+    classes: classesMessages.en,
+    exams: examMessages.en,
+    questions: questionMessages.en,
+    results: resultMessages.en,
+    accounts: accountMessages.en,
+    studentResult: studentResultMessages.en,
+    system: systemMessages.en,
+    aiQueue: aiQueueMessages.en,
+  },
+};
+
+type MessageTree = Record<string, unknown>;
 
 function getByPath(obj: MessageTree, path: string): string {
   const parts = path.split('.');

@@ -24,7 +24,7 @@ function typeSectionTitle(type: QuestionTypeKey, locale: StudentLocale): string 
     return lang === 'en' ? 'Multiple Selection' : '選擇題（多選）';
   }
   return writingTypeLabel(
-    type as 'essay' | 'general_paragraph_writing' | 'paragraph_writing' | 'email_writing' | 'academic_discussion',
+    type as 'essay' | 'general_paragraph_writing' | 'essay_writing' | 'paragraph_writing' | 'email_writing' | 'academic_discussion',
     lang,
   );
 }

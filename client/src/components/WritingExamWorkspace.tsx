@@ -48,6 +48,13 @@ type WritingExamWorkspaceProps = {
   mode?: 'exam' | 'practice';
   promptZoneRef?: React.RefObject<HTMLElement | null>;
   aiBusy?: boolean;
+  revisionLimit?: number;
+  revisionUsed?: number;
+  scoreLimit?: number;
+  scoreUsed?: number;
+  scoreUnavailable?: boolean;
+  revisionUnavailable?: boolean;
+  revisionHistory?: { id: number; round: number; feedback: string; aiUsageLogId?: number }[];
   onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
   onFocus: () => void;
   onBlur: () => void;
@@ -84,6 +91,13 @@ export default function WritingExamWorkspace({
   mode = 'exam',
   promptZoneRef,
   aiBusy = false,
+  revisionLimit,
+  revisionUsed = 0,
+  scoreLimit,
+  scoreUsed = 0,
+  scoreUnavailable = false,
+  revisionUnavailable = false,
+  revisionHistory = [],
   onChange,
   onFocus,
   onBlur,
@@ -126,6 +140,7 @@ export default function WritingExamWorkspace({
   const hasWordPair = Boolean(targetWord1 || targetWord2);
   const isEmail = type === 'email_writing';
   const isAcademic = type === 'academic_discussion';
+  const isEssayWriting = type === 'essay_writing';
   const writingPointsTitle = isEmail ? tr('exam.taskInstructions') : tr('exam.writingPoints');
   const isPractice = mode === 'practice';
   const writingAreaLabel = isAcademic ? tr('exam.yourResponse') : tr('exam.writingSection');
@@ -142,6 +157,10 @@ export default function WritingExamWorkspace({
   const activeHint = hints.find((hint) => hint.level === openHintLevel) ?? null;
   const usedHintLevels = usedHintsByQuestion[question.id] ?? [];
   const hasDraft = Boolean(userAnswer.trim());
+  const aiRevisionLabel = isEssayWriting ? tr('practice.essayAiAdvice') : tr('practice.aiRevision');
+  const aiScoreLabel = isEssayWriting ? tr('practice.essayAiReview') : tr('practice.aiScore');
+  const viewRevisionLabel = isEssayWriting ? tr('practice.viewEssayAiAdvice') : tr('practice.viewRevision');
+  const viewScoreLabel = isEssayWriting ? tr('practice.viewEssayAiReview') : tr('practice.viewScore');
 
   useEffect(() => {
     setOpenHintLevel(null);
@@ -210,7 +229,7 @@ export default function WritingExamWorkspace({
     if (aiPanel) {
       onFeedbackPanelClose?.(aiPanel.kind);
     }
-    const title = kind === 'revision' ? tr('practice.revisionTitle') : tr('practice.scoreTitle');
+    const title = kind === 'revision' ? aiRevisionLabel : aiScoreLabel;
     setAiPanel({ kind, title, body, aiUsageLogId });
     onFeedbackPanelOpen?.(kind, aiUsageLogId);
   };
@@ -255,7 +274,7 @@ export default function WritingExamWorkspace({
           ) : null}
 
           <div className="exam-question-copy">
-            {contentMeta.directionsHtml ? (
+            {!isEssayWriting && contentMeta.directionsHtml ? (
               <section className="exam-structured-block exam-structured-block--directions">
                 <h4 className="exam-structured-block__title">{tr('exam.directions')}</h4>
                 <div
@@ -285,7 +304,9 @@ export default function WritingExamWorkspace({
 
             {!isAcademic && (question.contentHtml || question.content) ? (
               <section className="exam-structured-block exam-structured-block--prompt">
-                <h4 className="exam-structured-block__title">{tr('exam.prompt')}</h4>
+                <h4 className="exam-structured-block__title">
+                  {isEssayWriting ? tr('exam.essayPromptDescription') : tr('exam.prompt')}
+                </h4>
                 <QuestionRichContent
                   content={question.content}
                   contentHtml={question.contentHtml}
@@ -320,7 +341,7 @@ export default function WritingExamWorkspace({
               </>
             ) : null}
 
-            {!isAcademic && contentMeta.writingPointsHtml ? (
+            {!isAcademic && !isEssayWriting && contentMeta.writingPointsHtml ? (
               <section className="exam-structured-block exam-structured-block--points">
                 <h4 className="exam-structured-block__title">{writingPointsTitle}</h4>
                 <div
@@ -380,36 +401,40 @@ export default function WritingExamWorkspace({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
-                    aria-disabled={submitting || aiBusy || !hasDraft}
+                    aria-disabled={submitting || aiBusy || !hasDraft || revisionUnavailable || (revisionLimit != null && revisionUsed >= revisionLimit)}
                     aria-describedby={`ai-revision-tooltip-${question.id}`}
                     onClick={() => {
-                      if (submitting || aiBusy || !hasDraft) return;
+                      if (submitting || aiBusy || !hasDraft || revisionUnavailable || (revisionLimit != null && revisionUsed >= revisionLimit)) return;
                       prepareAiRequest();
                       onAiRevision?.();
                     }}
                   >
                     <Sparkles size={15} aria-hidden="true" />
-                    {tr('practice.aiRevision')}
+                    {aiRevisionLabel}{revisionLimit != null ? ` (${revisionUsed}/${revisionLimit})` : ''}
                   </button>
                   <span id={`ai-revision-tooltip-${question.id}`} role="tooltip" className="exam-control-tooltip">
-                    <strong>{tr('practice.aiRevision')}</strong>
-                    <span>{hasDraft ? tr('practice.aiRevisionHelp') : tr('practice.aiRequiresDraft')}</span>
+                    <strong>{aiRevisionLabel}</strong>
+                    <span>{revisionLimit != null && revisionUsed >= revisionLimit ? (locale === 'en' ? 'All advice rounds used. You can still review previous feedback.' : '建議次數已用完，仍可查看歷次回饋。') : revisionUnavailable ? (locale === 'en' ? 'Checking advice status or waiting for AI feedback.' : '正在確認使用狀態或等待 AI 回饋。') : hasDraft ? tr('practice.aiRevisionHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
                 </div>
-                {revisionFeedback ? (
+                {revisionHistory.map((entry) => <button key={entry.id} type="button" className="exam-feedback-view-btn"
+                  onClick={() => openFeedbackPanel('revision', entry.feedback, entry.aiUsageLogId)}>
+                  {locale === 'en' ? `View advice ${entry.round}` : `查看第 ${entry.round} 次建議`}
+                </button>)}
+                {revisionFeedback && revisionHistory.length === 0 ? (
                   <div className="exam-control-tooltip-wrap">
                     <button
                       type="button"
                       className="exam-feedback-view-btn"
                       onClick={() => openFeedbackPanel('revision', revisionFeedback, revisionAiUsageLogId)}
-                      aria-label={tr('practice.viewRevision')}
+                      aria-label={viewRevisionLabel}
                       aria-describedby={`view-revision-tooltip-${question.id}`}
                     >
                       <Eye size={17} aria-hidden="true" />
                       <span className="exam-feedback-ready-dot" aria-hidden="true" />
                     </button>
                     <span id={`view-revision-tooltip-${question.id}`} role="tooltip" className="exam-control-tooltip">
-                      <strong>{tr('practice.viewRevision')}</strong>
+                      <strong>{viewRevisionLabel}</strong>
                       <span>{tr('practice.viewRevisionHelp')}</span>
                     </span>
                   </div>
@@ -418,20 +443,20 @@ export default function WritingExamWorkspace({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
-                    aria-disabled={submitting || aiBusy || !hasDraft}
+                    aria-disabled={submitting || aiBusy || !hasDraft || scoreUnavailable || (scoreLimit != null && scoreUsed >= scoreLimit)}
                     aria-describedby={`ai-score-tooltip-${question.id}`}
                     onClick={() => {
-                      if (submitting || aiBusy || !hasDraft) return;
+                      if (submitting || aiBusy || !hasDraft || scoreUnavailable || (scoreLimit != null && scoreUsed >= scoreLimit)) return;
                       prepareAiRequest();
                       onAiScore?.();
                     }}
                   >
                     <ClipboardCheck size={15} aria-hidden="true" />
-                    {tr('practice.aiScore')}
+                    {aiScoreLabel}{scoreLimit != null ? ` (${scoreUsed}/${scoreLimit})` : ''}
                   </button>
                   <span id={`ai-score-tooltip-${question.id}`} role="tooltip" className="exam-control-tooltip">
-                    <strong>{tr('practice.aiScore')}</strong>
-                    <span>{hasDraft ? tr('practice.aiScoreHelp') : tr('practice.aiRequiresDraft')}</span>
+                    <strong>{aiScoreLabel}</strong>
+                    <span>{scoreLimit != null && scoreUsed >= scoreLimit ? (locale === 'en' ? 'All scoring rounds used.' : '評分次數已用完。') : scoreUnavailable ? (locale === 'en' ? 'Checking scoring status or waiting for AI.' : '正在確認使用狀態或等待 AI 評分。') : hasDraft ? tr('practice.aiScoreHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
                 </div>
                 {scoreFeedback ? (
@@ -440,14 +465,14 @@ export default function WritingExamWorkspace({
                       type="button"
                       className="exam-feedback-view-btn"
                       onClick={() => openFeedbackPanel('score', scoreFeedback, scoreAiUsageLogId)}
-                      aria-label={tr('practice.viewScore')}
+                      aria-label={viewScoreLabel}
                       aria-describedby={`view-score-tooltip-${question.id}`}
                     >
                       <Eye size={17} aria-hidden="true" />
                       <span className="exam-feedback-ready-dot" aria-hidden="true" />
                     </button>
                     <span id={`view-score-tooltip-${question.id}`} role="tooltip" className="exam-control-tooltip">
-                      <strong>{tr('practice.viewScore')}</strong>
+                      <strong>{viewScoreLabel}</strong>
                       <span>{tr('practice.viewScoreHelp')}</span>
                     </span>
                   </div>

@@ -18,4 +18,12 @@ describe('general paragraph writing metadata', () => {
     expect(writingPlaceholderI18nKey('general_paragraph_writing')).toBe('exam.paragraphPlaceholder');
     expect(writingTypeLabel('paragraph_writing', 'zh')).toBe('圖表描述題');
   });
+
+  it('exposes Essay Writing as a separate long-form question type', () => {
+    expect(isWritingQuestionType('essay_writing')).toBe(true);
+    expect(writingTypeLabel('essay_writing', 'zh')).toBe('英文作文');
+    expect(writingTypeLabel('essay_writing', 'en')).toBe('Essay Writing');
+    expect(defaultSuggestedWordCount('essay_writing')).toBe('500');
+    expect(writingPlaceholderI18nKey('essay_writing')).toBe('exam.essayWritingPlaceholder');
+  });
 });

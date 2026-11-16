@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { announcementsApi, studentsApi } from '../../api';
 import { getTeacherRole } from '../../utils/teacherRole';
+import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 
 const SystemManagement: React.FC = () => {
+  const { t } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [students, setStudents] = useState<any[]>([]);
@@ -88,7 +90,7 @@ const SystemManagement: React.FC = () => {
       loadAnnouncements();
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '公告儲存失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('system.errorSave'), 'error');
     } finally {
       setAnnouncementSaving(false);
     }
@@ -103,9 +105,9 @@ const SystemManagement: React.FC = () => {
 
   const deleteAnnouncement = async (id: number) => {
     if (!(await confirm({
-      message: '確認刪除此公告？',
-      title: '刪除公告',
-      confirmLabel: '刪除',
+      message: t('system.deleteMessage'),
+      title: t('system.deleteTitle'),
+      confirmLabel: t('system.deleteConfirm'),
       tone: 'danger',
     }))) return;
     try {
@@ -113,27 +115,27 @@ const SystemManagement: React.FC = () => {
       if (editingAnnouncementId === id) resetAnnouncementForm();
       loadAnnouncements();
     } catch {
-      notify('刪除公告失敗', 'error');
+      notify(t('system.errorDelete'), 'error');
     }
   };
 
   return (
     <div className="fade-in">
       <div className="mb-lg">
-        <h3 className="mb-xs">系統管理</h3>
+        <h3 className="mb-xs">{t('system.title')}</h3>
       </div>
 
       <div className="card mb-lg">
-        <h4 className="mb-md">學生公告區</h4>
+        <h4 className="mb-md">{t('system.announcements')}</h4>
         <form onSubmit={saveAnnouncement} className="mb-lg">
           <div className="form-grid">
             <div className="form-group">
-              <label className="form-label">公告標題</label>
+              <label className="form-label">{t('system.announcementTitle')}</label>
               <input
                 className="form-input"
                 value={announcementTitle}
                 onChange={(e) => setAnnouncementTitle(e.target.value)}
-                placeholder="例如：考試注意事項"
+                placeholder={t('system.announcementPlaceholder')}
                 required
               />
             </div>
@@ -143,27 +145,27 @@ const SystemManagement: React.FC = () => {
                 checked={announcementActive}
                 onChange={(e) => setAnnouncementActive(e.target.checked)}
               />
-              啟用公告
+              {t('system.enableAnnouncement')}
             </label>
           </div>
           <div className="form-group">
-            <label className="form-label">公告內容</label>
+            <label className="form-label">{t('system.announcementContent')}</label>
             <textarea
               className="form-input"
               rows={4}
               value={announcementContent}
               onChange={(e) => setAnnouncementContent(e.target.value)}
-              placeholder="學生登入後會先看到此公告。"
+              placeholder={t('system.announcementContentPlaceholder')}
               required
             />
           </div>
           <div className="action-group">
             <button type="submit" className="btn btn-primary btn-sm" disabled={announcementSaving}>
-              {announcementSaving ? '儲存中…' : editingAnnouncementId ? '更新公告' : '新增公告'}
+              {announcementSaving ? t('system.saving') : editingAnnouncementId ? t('system.update') : t('system.create')}
             </button>
             {editingAnnouncementId && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={resetAnnouncementForm}>
-                取消編輯
+                {t('system.cancelEdit')}
               </button>
             )}
           </div>
@@ -172,7 +174,7 @@ const SystemManagement: React.FC = () => {
         {announcementLoading ? (
           <div className="spinner" />
         ) : announcements.length === 0 ? (
-          <p className="text-sm text-secondary">目前沒有公告。</p>
+          <p className="text-sm text-secondary">{t('system.empty')}</p>
         ) : (
           <div className="flex flex-col gap-sm">
             {announcements.map((announcement) => (
@@ -181,17 +183,17 @@ const SystemManagement: React.FC = () => {
                   <div className="flex items-center gap-sm mb-xs">
                     <strong>{announcement.title}</strong>
                     <span className={`badge ${announcement.isActive ? 'badge-success' : 'badge-secondary'}`}>
-                      {announcement.isActive ? '啟用' : '停用'}
+                      {announcement.isActive ? t('system.active') : t('system.inactive')}
                     </span>
                   </div>
                   <p className="text-sm text-secondary text-pre-wrap">{announcement.content}</p>
                 </div>
                 <div className="action-group shrink-0">
                   <button type="button" className="btn btn-xs btn-secondary" onClick={() => editAnnouncement(announcement)}>
-                    編輯
+                    {t('system.edit')}
                   </button>
                   <button type="button" className="btn btn-xs btn-danger" onClick={() => deleteAnnouncement(announcement.id)}>
-                    刪除
+                    {t('system.delete')}
                   </button>
                 </div>
               </div>
@@ -201,7 +203,7 @@ const SystemManagement: React.FC = () => {
       </div>
 
       <div className="card">
-        <h4 className="mb-md">學生帳號（全校）</h4>
+        <h4 className="mb-md">{t('system.allStudents')}</h4>
         {loadingS ? (
           <div className="spinner" />
         ) : (
@@ -210,10 +212,10 @@ const SystemManagement: React.FC = () => {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>學號</th>
-                    <th>姓名</th>
-                    <th>校名</th>
-                    <th>班級</th>
+                    <th>{t('system.studentId')}</th>
+                    <th>{t('system.name')}</th>
+                    <th>{t('system.school')}</th>
+                    <th>{t('system.class')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -235,10 +237,10 @@ const SystemManagement: React.FC = () => {
                 disabled={studentPage <= 1}
                 onClick={() => setStudentPage((p) => Math.max(1, p - 1))}
               >
-                上一頁
+                {t('system.prevPage')}
               </button>
               <span className="text-sm text-secondary">
-                第 {studentPage} / {studentTotalPages} 頁
+                {t('system.pageInfo', { page: studentPage, total: studentTotalPages })}
               </span>
               <button
                 type="button"
@@ -246,7 +248,7 @@ const SystemManagement: React.FC = () => {
                 disabled={studentPage >= studentTotalPages}
                 onClick={() => setStudentPage((p) => p + 1)}
               >
-                下一頁
+                {t('system.nextPage')}
               </button>
             </div>
           </>

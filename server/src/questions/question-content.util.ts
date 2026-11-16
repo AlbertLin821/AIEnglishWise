@@ -46,7 +46,7 @@ export function parseQuestionContentMeta(contentJson: unknown): QuestionContentM
         .map((row) => {
           if (!isRecord(row)) return null;
           const level = Number(row.level);
-          if (!Number.isFinite(level) || level < 1 || level > 3) return null;
+          if (!Number.isSafeInteger(level) || level < 1) return null;
           const contentHtml = sanitizeHintHtml(
             row.contentHtml != null ? String(row.contentHtml) : undefined,
           );

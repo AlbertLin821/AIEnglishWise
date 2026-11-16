@@ -10,6 +10,7 @@ import { Type } from 'class-transformer';
 export class CreateExamDto {
   @IsNotEmpty() @IsString() title: string;
   @IsOptional() @IsString() instructions?: string;
+  @IsOptional() @IsObject() aiSettings?: Record<string, any>;
   @IsOptional() @IsObject() typeInstructions?: Record<string, { zh?: string; en?: string }>;
   @IsArray()
   @ArrayMinSize(1)
@@ -26,6 +27,7 @@ export class CreateExamDto {
 export class UpdateExamDto {
   @IsOptional() @IsString() title?: string;
   @IsOptional() @IsString() instructions?: string;
+  @IsOptional() @IsObject() aiSettings?: Record<string, any>;
   @IsOptional() @IsObject() typeInstructions?: Record<string, { zh?: string; en?: string }>;
   @IsOptional() @IsArray() @ArrayMinSize(1) @IsInt({ each: true }) @Type(() => Number) classIds?: number[];
   @IsOptional() @IsString() difficulty?: string;
@@ -154,6 +156,7 @@ export class ExamsController {
     @Query('examId') examId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('date') date?: string,
   ) {
     return this.examsService.getResults(
       req.user,
@@ -161,6 +164,7 @@ export class ExamsController {
       examId ? parseInt(examId, 10) : undefined,
       page ? parseInt(page, 10) : undefined,
       limit ? parseInt(limit, 10) : undefined,
+      date,
     );
   }
 

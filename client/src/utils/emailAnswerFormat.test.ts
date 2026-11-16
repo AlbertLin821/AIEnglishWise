@@ -9,15 +9,15 @@ import {
 describe('emailAnswerFormat', () => {
   it('round-trips to / subject / body', () => {
     const raw = serializeEmailAnswer({
-      to: 'team@ncyu.edu.tw',
+      to: 'team@example.edu',
       subject: 'Project update',
       body: 'Dear all,\n\nPlease see below.',
     });
     expect(raw).toBe(
-      'To: team@ncyu.edu.tw\nSubject: Project update\n\nDear all,\n\nPlease see below.',
+      'To: team@example.edu\nSubject: Project update\n\nDear all,\n\nPlease see below.',
     );
     expect(parseEmailAnswer(raw)).toEqual({
-      to: 'team@ncyu.edu.tw',
+      to: 'team@example.edu',
       subject: 'Project update',
       body: 'Dear all,\n\nPlease see below.',
     });

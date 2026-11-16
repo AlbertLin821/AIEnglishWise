@@ -9,6 +9,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  * 設 E2E_SKIP_SESSION_RESET=1 可略過（例如不想動本機 DB）。
  */
 export default async function globalSetup() {
+  const database = process.env.E2E_DATABASE_URL;
+  if (!database) throw new Error('E2E_DATABASE_URL is required');
   if (process.env.E2E_SKIP_SESSION_RESET === '1') {
     console.log('[e2e global-setup] E2E_SKIP_SESSION_RESET=1，略過 session 重置');
     return;
@@ -17,6 +19,6 @@ export default async function globalSetup() {
   execSync('npx ts-node scripts/e2e-reset-sessions.ts', {
     cwd: serverDir,
     stdio: 'inherit',
-    env: { ...process.env },
+    env: { ...process.env, DATABASE_URL: database, DIRECT_URL: database, DB_URL: database },
   });
 }

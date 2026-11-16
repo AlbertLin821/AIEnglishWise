@@ -1,8 +1,11 @@
 import 'dotenv/config';
+import { assertIsolatedTestDatabase } from '../scripts/test-database';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as pg from 'pg';
 import * as bcrypt from 'bcryptjs';
+
+assertIsolatedTestDatabase(process.env.DIRECT_URL || process.env.DB_URL || process.env.DATABASE_URL);
 
 const pool = new pg.Pool({
   connectionString:
@@ -35,10 +38,10 @@ async function main() {
 
   const hashedPassword = await bcrypt.hash('SystemDemo123!', 12);
   const admin = await prisma.teacher.upsert({
-    where: { email: 'system@ncyu.edu.tw' },
+    where: { email: 'system@writewise.example' },
     update: { passwordHash: hashedPassword },
     create: {
-      email: 'system@ncyu.edu.tw',
+      email: 'system@writewise.example',
       name: 'E2E 系統管理',
       passwordHash: hashedPassword,
       role: 'admin',
@@ -57,10 +60,10 @@ async function main() {
   });
 
   const studentA = await prisma.student.create({
-    data: { studentId: 'TEST001', name: '測試生甲', schoolName: '國立嘉義大學' },
+    data: { studentId: 'TEST001', name: '測試生甲', schoolName: '示範學校' },
   });
   const studentB = await prisma.student.create({
-    data: { studentId: 'TEST002', name: '測試生乙', schoolName: '國立嘉義大學' },
+    data: { studentId: 'TEST002', name: '測試生乙', schoolName: '示範學校' },
   });
   await prisma.studentClass.createMany({
     data: [
@@ -102,7 +105,7 @@ async function main() {
   });
 
   console.log('Test environment ready.');
-  console.log('- 教師／管理員：system@ncyu.edu.tw / SystemDemo123!');
+  console.log('- 教師／管理員：system@writewise.example / SystemDemo123!');
   console.log('- Student ID: TEST001 (測試生甲)');
   console.log(`- Exam ID: ${exam.id} ("${exam.title}")`);
 }

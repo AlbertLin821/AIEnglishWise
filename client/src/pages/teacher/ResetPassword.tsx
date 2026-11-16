@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../../components/Layout';
+import PasswordInput from '../../components/PasswordInput';
 import { authApi } from '../../api';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
@@ -80,8 +81,7 @@ const ResetPassword: React.FC = () => {
 
               <div className="form-group">
                 <label className="form-label">{t('reset.newPassword')}</label>
-                <input
-                  type="password"
+                <PasswordInput
                   className="form-input"
                   placeholder={t('reset.newPasswordPlaceholder')}
                   value={newPassword}
@@ -92,8 +92,7 @@ const ResetPassword: React.FC = () => {
 
               <div className="form-group">
                 <label className="form-label">{t('reset.confirmPassword')}</label>
-                <input
-                  type="password"
+                <PasswordInput
                   className="form-input"
                   placeholder={t('reset.confirmPasswordPlaceholder')}
                   value={confirmPassword}

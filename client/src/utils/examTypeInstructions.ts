@@ -7,6 +7,7 @@ export type QuestionTypeKey =
   | 'multiple_selection'
   | 'essay'
   | 'general_paragraph_writing'
+  | 'essay_writing'
   | 'paragraph_writing'
   | 'email_writing'
   | 'academic_discussion';
@@ -19,6 +20,7 @@ export const QUESTION_TYPE_ORDER: QuestionTypeKey[] = [
   'multiple_selection',
   'essay',
   'general_paragraph_writing',
+  'essay_writing',
   'paragraph_writing',
   'email_writing',
   'academic_discussion',

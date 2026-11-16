@@ -1,18 +1,18 @@
-# NCYU ExamWeb N2 VPS 重建與部署 Runbook
+# WriteWise AI N2 VPS 重建與部署 Runbook
 
-本文件是 `ncyulanguageexam.com` 正式站的完整重建手冊，目標是從舊 Google VPS 刪除後，重新建立一台 Google Compute Engine N2 主機，部署本專案，接回 Cloudflare 與 Supabase，並提供考前啟動、考後停機、壓測與故障排查流程。
+本文件是 `writewise.example` 正式站的完整重建手冊，目標是從舊 Google VPS 刪除後，重新建立一台 Google Compute Engine N2 主機，部署本專案，接回 Cloudflare 與 Supabase，並提供考前啟動、考後停機、壓測與故障排查流程。
 
 本文件不保存任何密碼、Supabase 連線字串、JWT secret 或 API key。所有機密只填在新 VPS 的 `server/.env`，不要提交到 Git。
 
 ## 目前採用的正式架構
 
 - VPS：Google Compute Engine，Debian 12，`n2-standard-4`，4 vCPU，16 GB memory。
-- 後端：NestJS，systemd service 名稱 `ncyu-exam-api`，內部監聽 `127.0.0.1:3000`。
-- 前端：Vite build 後由 Nginx 提供靜態檔，預設 web root `/var/www/ncyulanguageexam/html`。
+- 後端：NestJS，systemd service 名稱 `writewise-ai-api`，內部監聽 `127.0.0.1:3000`。
+- 前端：Vite build 後由 Nginx 提供靜態檔，預設 web root `/var/www/writewise-ai/html`。
 - 反向代理：Nginx 對外提供 HTTP/HTTPS，`/api/` 反代到 NestJS，`/cheat` 反代 WebSocket。
 - 資料庫：Supabase PostgreSQL，正式環境用 Prisma migration，不在正式庫執行測試 seed。
-- DNS/CDN：Cloudflare 代理 `ncyulanguageexam.com` 與 `www.ncyulanguageexam.com`。
-- GitHub repo：`https://github.com/AlbertLin821/FLGC_NCYU_ExamWeb.git`。
+- DNS/CDN：Cloudflare 代理 `writewise.example` 與 `www.writewise.example`。
+- GitHub repo：`https://github.com/YOUR_GITHUB_ACCOUNT/WriteWise-AI.git`。
 
 ## 成本與考季策略
 
@@ -45,7 +45,7 @@
 在本機專案目錄確認：
 
 ```powershell
-cd C:\Users\Administrator\Desktop\ncyu-language-center-exam
+cd C:\Users\Administrator\Desktop\WriteWise AI
 git status --short
 git log -1 --oneline
 git remote -v
@@ -54,7 +54,7 @@ git remote -v
 確認最新 commit 已 push 到：
 
 ```text
-https://github.com/AlbertLin821/FLGC_NCYU_ExamWeb.git
+https://github.com/YOUR_GITHUB_ACCOUNT/WriteWise-AI.git
 ```
 
 如果尚未 push：
@@ -92,7 +92,7 @@ git push origin master
 | `AI_MODEL` | 專案設定 | 例如 `gpt-4o-mini` |
 | `PORT` | 固定設定 | `3000` |
 | `NODE_ENV` | 固定設定 | `production` |
-| `CORS_ORIGINS` | 正式網址 | `https://ncyulanguageexam.com,https://www.ncyulanguageexam.com` |
+| `CORS_ORIGINS` | 正式網址 | `https://writewise.example,https://www.writewise.example` |
 
 ### 4. 確認 Cloudflare 權限
 
@@ -124,7 +124,7 @@ Google Cloud Console -> Compute Engine -> VM instances -> Create instance。
 
 | 項目 | 設定 |
 |------|------|
-| Name | `ncyu-exam-n2` |
+| Name | `writewise-ai-n2` |
 | Region | `asia-southeast1` |
 | Zone | `asia-southeast1-a` 或同區可用 zone |
 | Machine series | `N2` |
@@ -144,9 +144,9 @@ Google Cloud Console -> Compute Engine -> VM instances -> Create instance。
 
 1. VPC network -> IP addresses。
 2. Reserve external static IP address。
-3. Name：`ncyu-exam-ip`。
+3. Name：`writewise-ai-ip`。
 4. Region：與 VM 相同。
-5. Attach to：剛建立的 `ncyu-exam-n2`。
+5. Attach to：剛建立的 `writewise-ai-n2`。
 6. 記下 IPv4 位址，後面 Cloudflare 會用到。
 
 ### 3. 防火牆設定
@@ -174,7 +174,7 @@ Cloudflare -> 你的網域 -> DNS -> Records。
 | A | `@` | 新 VPS static external IP | Proxied，橘色雲 |
 | A | `www` | 新 VPS static external IP | Proxied，橘色雲 |
 
-也可以讓 `www` 使用 CNAME 指向 `ncyulanguageexam.com`，但 A record 指同一 IP 最直觀。
+也可以讓 `www` 使用 CNAME 指向 `writewise.example`，但 A record 指同一 IP 最直觀。
 
 ### 2. SSL/TLS mode
 
@@ -235,8 +235,8 @@ sudo apt install -y git curl ca-certificates
 
 ```bash
 cd ~
-git clone https://github.com/AlbertLin821/FLGC_NCYU_ExamWeb.git NCYU_ExamWeb
-cd NCYU_ExamWeb
+git clone https://github.com/YOUR_GITHUB_ACCOUNT/WriteWise-AI.git WriteWise-AI
+cd WriteWise-AI
 git log -1 --oneline
 ```
 
@@ -249,7 +249,7 @@ git log -1 --oneline
 在 VPS 上：
 
 ```bash
-cd ~/NCYU_ExamWeb
+cd ~/WriteWise-AI
 cp server/.env.example server/.env
 nano server/.env
 ```
@@ -273,7 +273,7 @@ AI_MODEL="gpt-4o-mini"
 
 PORT=3000
 NODE_ENV="production"
-CORS_ORIGINS="https://ncyulanguageexam.com,https://www.ncyulanguageexam.com"
+CORS_ORIGINS="https://writewise.example,https://www.writewise.example"
 ```
 
 重點：
@@ -291,8 +291,8 @@ CORS_ORIGINS="https://ncyulanguageexam.com,https://www.ncyulanguageexam.com"
 首次部署建議直接執行：
 
 ```bash
-cd ~/NCYU_ExamWeb
-sudo DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debian.sh
+cd ~/WriteWise-AI
+sudo DEPLOY_DOMAIN=https://writewise.example bash scripts/deploy/deploy-debian.sh
 ```
 
 腳本會做這些事：
@@ -301,16 +301,16 @@ sudo DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debia
 - 安裝 Node.js 20。
 - 建立系統使用者 `examapp`。
 - 執行後端 `npm ci`、`npx prisma generate`、`npx prisma migrate deploy`、`npm run build`。
-- 執行前端 `npm ci`，並用 `VITE_API_URL=https://ncyulanguageexam.com` build。
-- 將 `client/dist/` 同步到 `/var/www/ncyulanguageexam/html`。
-- 建立 systemd service：`ncyu-exam-api`。
+- 執行前端 `npm ci`，並用 `VITE_API_URL=https://writewise.example` build。
+- 將 `client/dist/` 同步到 `/var/www/writewise-ai/html`。
+- 建立 systemd service：`writewise-ai-api`。
 - 寫入 Nginx site config 並 reload Nginx。
 
 如果重新部署且 Node 與 apt 套件都已安裝，可用：
 
 ```bash
-cd ~/NCYU_ExamWeb
-sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debian.sh
+cd ~/WriteWise-AI
+sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://writewise.example bash scripts/deploy/deploy-debian.sh
 ```
 
 ## 八、申請 HTTPS 憑證
@@ -318,7 +318,7 @@ sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://ncyulanguageexam.com bas
 確認 Cloudflare DNS 已指向新 static IP，且 port 80/443 開放後，在 VPS 執行：
 
 ```bash
-sudo certbot --nginx -d ncyulanguageexam.com -d www.ncyulanguageexam.com --redirect
+sudo certbot --nginx -d writewise.example -d www.writewise.example --redirect
 ```
 
 如果 Certbot 問：
@@ -343,7 +343,7 @@ sudo systemctl reload nginx
 
 ```bash
 sudo systemctl status nginx --no-pager -l
-sudo systemctl status ncyu-exam-api --no-pager -l
+sudo systemctl status writewise-ai-api --no-pager -l
 ```
 
 ### 2. 檢查 listening ports
@@ -361,7 +361,7 @@ sudo ss -ltnp | grep -E ':80|:443|:3000'
 ### 3. 檢查 Prisma migration
 
 ```bash
-cd ~/NCYU_ExamWeb/server
+cd ~/WriteWise-AI/server
 npx prisma migrate status
 ```
 
@@ -370,15 +370,15 @@ npx prisma migrate status
 ### 4. 檢查 HTTP/HTTPS
 
 ```bash
-curl -I http://ncyulanguageexam.com
-curl -I https://ncyulanguageexam.com
-curl -I https://www.ncyulanguageexam.com
+curl -I http://writewise.example
+curl -I https://writewise.example
+curl -I https://www.writewise.example
 ```
 
 預期：
 
 - HTTP 會被 redirect 到 HTTPS。
-- `https://ncyulanguageexam.com` 回 `HTTP/2 200` 或 `HTTP/1.1 200`。
+- `https://writewise.example` 回 `HTTP/2 200` 或 `HTTP/1.1 200`。
 - `www` 會導向主網域，或至少可以正常開站。
 
 ### 5. 瀏覽器功能驗證
@@ -400,7 +400,7 @@ curl -I https://www.ncyulanguageexam.com
 
 ### 1. 啟動 VM
 
-Google Cloud Console -> Compute Engine -> VM instances -> 選 `ncyu-exam-n2` -> Start。
+Google Cloud Console -> Compute Engine -> VM instances -> 選 `writewise-ai-n2` -> Start。
 
 如果使用 static external IP，DNS 不需要改。
 
@@ -410,19 +410,19 @@ SSH 進 VPS：
 
 ```bash
 sudo systemctl status nginx --no-pager -l
-sudo systemctl status ncyu-exam-api --no-pager -l
+sudo systemctl status writewise-ai-api --no-pager -l
 sudo ss -ltnp | grep -E ':80|:443|:3000'
-curl -I https://ncyulanguageexam.com
+curl -I https://writewise.example
 ```
 
 ### 3. 更新程式
 
 ```bash
-cd ~/NCYU_ExamWeb
+cd ~/WriteWise-AI
 git fetch origin
 git pull --ff-only origin master
-sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debian.sh
-sudo certbot --nginx -d ncyulanguageexam.com -d www.ncyulanguageexam.com --redirect
+sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://writewise.example bash scripts/deploy/deploy-debian.sh
+sudo certbot --nginx -d writewise.example -d www.writewise.example --redirect
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -448,7 +448,7 @@ sudo systemctl reload nginx
 Google Cloud Console：
 
 ```text
-Compute Engine -> VM instances -> ncyu-exam-n2 -> Stop
+Compute Engine -> VM instances -> writewise-ai-n2 -> Stop
 ```
 
 注意：
@@ -467,7 +467,7 @@ Compute Engine -> VM instances -> ncyu-exam-n2 -> Stop
 PowerShell：
 
 ```powershell
-$env:K6_BASE_URL="https://ncyulanguageexam.com"
+$env:K6_BASE_URL="https://writewise.example"
 ```
 
 ### 2. 先跑低流量
@@ -499,7 +499,7 @@ SSH 進 VPS：
 top
 free -h
 df -h
-sudo journalctl -u ncyu-exam-api -f
+sudo journalctl -u writewise-ai-api -f
 sudo tail -f /var/log/nginx/access.log
 sudo tail -f /var/log/nginx/error.log
 ```
@@ -532,7 +532,7 @@ Supabase dashboard 檢查：
 確認 VPS 真的 pull 到最新 commit：
 
 ```bash
-cd ~/NCYU_ExamWeb
+cd ~/WriteWise-AI
 git log -1 --oneline
 git status --short
 ```
@@ -540,14 +540,14 @@ git status --short
 重新部署：
 
 ```bash
-sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debian.sh
+sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://writewise.example bash scripts/deploy/deploy-debian.sh
 ```
 
 確認 web root 的檔案時間：
 
 ```bash
-ls -lah /var/www/ncyulanguageexam/html
-ls -lah /var/www/ncyulanguageexam/html/assets | tail
+ls -lah /var/www/writewise-ai/html
+ls -lah /var/www/writewise-ai/html/assets | tail
 ```
 
 瀏覽器用無痕或 `Ctrl+F5` 強制刷新。Cloudflare 可 Purge cache。
@@ -578,20 +578,20 @@ curl -I http://127.0.0.1
 檢查 `server/.env`：
 
 ```bash
-cd ~/NCYU_ExamWeb/server
+cd ~/WriteWise-AI/server
 grep CORS_ORIGINS .env
 ```
 
 應為：
 
 ```env
-CORS_ORIGINS="https://ncyulanguageexam.com,https://www.ncyulanguageexam.com"
+CORS_ORIGINS="https://writewise.example,https://www.writewise.example"
 ```
 
 修改後重啟：
 
 ```bash
-sudo systemctl restart ncyu-exam-api
+sudo systemctl restart writewise-ai-api
 ```
 
 ### 4. Prisma migration 失敗
@@ -606,7 +606,7 @@ sudo systemctl restart ncyu-exam-api
 執行：
 
 ```bash
-cd ~/NCYU_ExamWeb/server
+cd ~/WriteWise-AI/server
 npx prisma validate
 npx prisma migrate status
 ```
@@ -624,8 +624,8 @@ npx prisma migrate deploy
 檢查：
 
 ```bash
-sudo systemctl status ncyu-exam-api --no-pager -l
-sudo journalctl -u ncyu-exam-api -n 200 --no-pager
+sudo systemctl status writewise-ai-api --no-pager -l
+sudo journalctl -u writewise-ai-api -n 200 --no-pager
 ```
 
 常見原因：
@@ -641,7 +641,7 @@ sudo journalctl -u ncyu-exam-api -n 200 --no-pager
 檢查 Nginx config 是否包含 `/cheat` 反代與 upgrade headers：
 
 ```bash
-sudo grep -n "location /cheat" -A20 /etc/nginx/sites-available/ncyulanguageexam.conf
+sudo grep -n "location /cheat" -A20 /etc/nginx/sites-available/writewise-ai.conf
 ```
 
 檢查 Cloudflare 是否有快取或 WAF 擋 `/cheat`。
@@ -649,7 +649,7 @@ sudo grep -n "location /cheat" -A20 /etc/nginx/sites-available/ncyulanguageexam.
 檢查後端 log：
 
 ```bash
-sudo journalctl -u ncyu-exam-api -f
+sudo journalctl -u writewise-ai-api -f
 ```
 
 ### 7. 資料庫或伺服器壓測卡頓
@@ -667,11 +667,11 @@ sudo journalctl -u ncyu-exam-api -f
 ### 部署
 
 ```bash
-cd ~/NCYU_ExamWeb
+cd ~/WriteWise-AI
 git fetch origin
 git pull --ff-only origin master
-sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://ncyulanguageexam.com bash scripts/deploy/deploy-debian.sh
-sudo certbot --nginx -d ncyulanguageexam.com -d www.ncyulanguageexam.com --redirect
+sudo SKIP_APT=1 SKIP_NODE_SETUP=1 DEPLOY_DOMAIN=https://writewise.example bash scripts/deploy/deploy-debian.sh
+sudo certbot --nginx -d writewise.example -d www.writewise.example --redirect
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -680,22 +680,22 @@ sudo systemctl reload nginx
 
 ```bash
 sudo systemctl status nginx --no-pager -l
-sudo systemctl status ncyu-exam-api --no-pager -l
-sudo journalctl -u ncyu-exam-api -n 200 --no-pager
+sudo systemctl status writewise-ai-api --no-pager -l
+sudo journalctl -u writewise-ai-api -n 200 --no-pager
 ```
 
 ### 連線與 port
 
 ```bash
 sudo ss -ltnp | grep -E ':80|:443|:3000'
-curl -I https://ncyulanguageexam.com
-curl -I https://www.ncyulanguageexam.com
+curl -I https://writewise.example
+curl -I https://www.writewise.example
 ```
 
 ### Prisma
 
 ```bash
-cd ~/NCYU_ExamWeb/server
+cd ~/WriteWise-AI/server
 npx prisma generate
 npx prisma migrate status
 npx prisma migrate deploy
@@ -716,5 +716,5 @@ sudo tail -f /var/log/nginx/error.log
 - 本地開發與啟動：`docs/startup_guide.md`
 - Supabase 連線注意事項：`supabase_setup.md`
 - 部署腳本：`scripts/deploy/deploy-debian.sh`
-- Nginx 範本：`scripts/deploy/nginx-ncyulanguageexam.conf.template`
-- systemd 範本：`scripts/deploy/ncyu-exam-api.service.template`
+- Nginx 範本：`scripts/deploy/nginx-writewise-ai.conf.template`
+- systemd 範本：`scripts/deploy/writewise-ai-api.service.template`

@@ -23,7 +23,7 @@ export default function AiFeedbackDisplay({
   }
 
   const localized = getLocalizedAiFeedback(feedback, locale);
-  const structured = parseStructuredWritingFeedback(localized);
+  const structured = /VI:\s*\S/i.test(localized) ? null : parseStructuredWritingFeedback(localized);
   if (structured) {
     return (
       <div className="exam-result-feedback-sections">
@@ -41,7 +41,7 @@ export default function AiFeedbackDisplay({
     );
   }
 
-  const formatted = formatBilingualAiFeedback(localized);
+  const formatted = /VI:\s*\S/i.test(localized) ? localized : formatBilingualAiFeedback(localized);
   if (!formatted) {
     return <p className="exam-result-feedback-fallback mb-0">{pendingLabel}</p>;
   }

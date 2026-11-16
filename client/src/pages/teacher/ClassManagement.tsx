@@ -65,7 +65,7 @@ type ImportProgress = {
 const IMPORT_BATCH_SIZE = 10;
 
 const STUDENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*$/;
-const SCHOOL_NAME_HINT_PATTERN = /(校|學校|大學|學院|高中|高職|國中|國小|university|college|school|ncyu)/i;
+const SCHOOL_NAME_HINT_PATTERN = /(校|學校|大學|學院|高中|高職|國中|國小|university|college|school)/i;
 
 function normalizeImportCell(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -364,7 +364,7 @@ const ClassManagement: React.FC = () => {
       setAllTeachers(teachersRes.data);
     } catch (err) {
       console.error(err);
-      notify('讀取班級教師資料失敗', 'error');
+      notify(t('classes.errorLoadTeachers'), 'error');
     } finally {
       setTeachersLoading(false);
     }
@@ -406,7 +406,7 @@ const ClassManagement: React.FC = () => {
       setNewClass({ name: '', description: '' });
       setEditingClassId(null);
       fetchClasses();
-    } catch { notify('操作失敗', 'error'); }
+    } catch { notify(t('classes.errorOperation'), 'error'); }
   };
 
   const resetClassImport = () => {
@@ -431,7 +431,7 @@ const ClassManagement: React.FC = () => {
   const loadClassImportPreview = (rows: ClassImportRow[]) => {
     const parsed = dedupeClassImportRows(rows);
     if (parsed.length === 0) {
-      setClassImportError('沒有解析到可匯入的班級資料');
+      setClassImportError(t('classes.errorNoClassRows'));
       return;
     }
     setClassImportError('');
@@ -470,7 +470,7 @@ const ClassManagement: React.FC = () => {
         loadClassImportPreview(parseClassImportRows(rows));
       }
     } catch {
-      setClassImportError('Excel 解析失敗，請確認檔案格式');
+      setClassImportError(t('classes.errorExcelSimple'));
     } finally {
       setClassImportParsing(false);
     }
@@ -484,7 +484,7 @@ const ClassManagement: React.FC = () => {
       const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as unknown[][];
       loadClassImportPreview(parseClassImportRows(rows));
     } catch {
-      setClassImportError('工作表解析失敗');
+      setClassImportError(t('classes.errorSheet'));
     } finally {
       setClassImportParsing(false);
     }
@@ -498,10 +498,14 @@ const ClassManagement: React.FC = () => {
       await fetchClasses();
       setShowClassImport(false);
       resetClassImport();
-      notify(`班級匯入完成：新增 ${res.data?.created ?? 0}，更新 ${res.data?.updated ?? 0}，略過重複 ${res.data?.skippedDuplicates ?? 0}`, 'success');
+      notify(t('classes.classImportDone', {
+        created: res.data?.created ?? 0,
+        updated: res.data?.updated ?? 0,
+        skipped: res.data?.skippedDuplicates ?? 0,
+      }), 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '班級匯入失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorClassImport'), 'error');
     } finally {
       setClassImportSubmitting(false);
     }
@@ -509,9 +513,9 @@ const ClassManagement: React.FC = () => {
 
   const deleteClass = async (id: number) => {
     if (!(await confirm({
-      message: '確認刪除此班級？系統會一併移除此班學生關聯，並自動刪除已不屬於任何班級的學生資料。',
-      title: '刪除班級',
-      confirmLabel: '刪除',
+      message: t('classes.confirmDelete'),
+      title: t('classes.deleteTitle'),
+      confirmLabel: t('classes.deleteConfirm'),
       tone: 'danger',
     }))) return;
     try {
@@ -520,15 +524,15 @@ const ClassManagement: React.FC = () => {
         setSelectedClass(null);
       }
       fetchClasses();
-    } catch { notify('刪除失敗', 'error'); }
+    } catch { notify(t('classes.errorDelete'), 'error'); }
   };
 
   const clearClassStudents = async () => {
     if (!selectedClass) return;
     if (!(await confirm({
-      message: `確認清空「${selectedClass.name}」的所有學生？系統會移除此班學生關聯，並刪除已不屬於任何班級的學生資料。`,
-      title: '清空班級學生',
-      confirmLabel: '清空',
+      message: t('classes.confirmClearStudents', { name: selectedClass.name }),
+      title: t('classes.clearTitle'),
+      confirmLabel: t('classes.clearConfirm'),
       tone: 'danger',
     }))) return;
     try {
@@ -537,9 +541,12 @@ const ClassManagement: React.FC = () => {
       const removedMemberships = Number(res.data?.removedMemberships || 0);
       await fetchStudents(selectedClass.id);
       await fetchClasses();
-      notify(`已清除 ${removedMemberships} 筆班級學生關聯，刪除 ${deletedStudentCount} 筆無班級學生資料。`, 'success');
+      notify(t('classes.clearDone', {
+        memberships: removedMemberships,
+        students: deletedStudentCount,
+      }), 'success');
     } catch {
-      notify('清空學生失敗', 'error');
+      notify(t('classes.errorClearStudents'), 'error');
     }
   };
 
@@ -580,14 +587,14 @@ const ClassManagement: React.FC = () => {
       await fetchClasses();
       notify(
         selectedTeacherRole === 'owner'
-          ? `已交付班級給 ${selectedTeacherIds.length} 位老師`
-          : `已邀請 ${selectedTeacherIds.length} 位老師共同管理班級`,
+          ? t('classes.assignedAsOwner', { count: selectedTeacherIds.length })
+          : t('classes.invitedAsMember', { count: selectedTeacherIds.length }),
         'success',
       );
       closeTeacherManageModal();
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '指派教師失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorAssignTeacher'), 'error');
     } finally {
       setAssigningTeacher(false);
     }
@@ -596,18 +603,18 @@ const ClassManagement: React.FC = () => {
   const handleRemoveTeacher = async (teacherId: number) => {
     if (!selectedClass) return;
     if (!(await confirm({
-      message: '確認移除此老師的班級管理權限？移除後該老師將無法監控本班考試。',
-      confirmLabel: '移除',
+      message: t('classes.confirmRemoveTeacher'),
+      confirmLabel: t('classes.removeConfirm'),
       tone: 'danger',
     }))) return;
     try {
       await classesApi.removeTeacher(selectedClass.id, teacherId);
       await fetchClassDetails(selectedClass.id);
       await fetchClasses();
-      notify('已移除班級管理老師', 'success');
+      notify(t('classes.removedTeacher'), 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '移除失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorRemoveTeacher'), 'error');
     }
   };
 
@@ -632,20 +639,20 @@ const ClassManagement: React.FC = () => {
       }
       setShowStudentModal(false);
       fetchStudents(selectedClass.id);
-    } catch (err: any) { notify(err.response?.data?.message || '儲存失敗', 'error'); }
+    } catch (err: any) { notify(err.response?.data?.message || t('classes.errorSave'), 'error'); }
   };
 
   const removeStudentFromClass = async (id: number) => {
     if (!(await confirm({
-      message: '確認將此學生移出目前班級？若該生已不屬於任何班級，系統會一併刪除學生資料。',
-      confirmLabel: '移出',
+      message: t('classes.confirmRemoveStudent'),
+      confirmLabel: t('classes.removeStudentConfirm'),
       tone: 'danger',
     }))) return;
     try {
       await studentsApi.delete(id, selectedClass.id);
       fetchStudents(selectedClass.id);
       fetchClasses();
-    } catch { notify('移出失敗', 'error'); }
+    } catch { notify(t('classes.errorRemoveStudent'), 'error'); }
   };
 
   const resetImportState = () => {
@@ -689,13 +696,16 @@ const ClassManagement: React.FC = () => {
   const setPreviewOrError = (rows: StudentImportRow[]) => {
     if (rows.length === 0) {
       setImportPreview([]);
-      setImportError('無法辨識資料，請確認至少包含校名、學號、姓名。');
+      setImportError(t('classes.errorUnrecognised'));
       return;
     }
     const duplicates = findDuplicateStudentIds(rows);
     if (duplicates.length > 0) {
       setImportPreview(sortImportRows(rows));
-      setImportError(`發現重複學號，請先修正後再匯入：${duplicates.slice(0, 20).join('、')}${duplicates.length > 20 ? '…' : ''}`);
+      setImportError(t('classes.errorDuplicateIds', {
+        ids: duplicates.slice(0, 20).join('、'),
+        more: duplicates.length > 20 ? '…' : '',
+      }));
       return;
     }
     setImportError('');
@@ -705,7 +715,7 @@ const ClassManagement: React.FC = () => {
   const parseStudentExcelSheet = (workbook: XLSX.WorkBook, sheetName: string) => {
     const ws = workbook.Sheets[sheetName];
     if (!ws) {
-      setImportError('找不到指定工作表，請重新選擇 Excel 檔案。');
+      setImportError(t('classes.errorNoSheet'));
       return;
     }
     const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as unknown[][];
@@ -720,7 +730,7 @@ const ClassManagement: React.FC = () => {
       try {
         parseStudentExcelSheet(excelWorkbook, selectedExcelSheet);
       } catch {
-        setImportError('Excel 解析失敗，請確認檔案格式或工作表內容。');
+        setImportError(t('classes.errorExcel'));
       } finally {
         setImportParsing(false);
       }
@@ -745,7 +755,7 @@ const ClassManagement: React.FC = () => {
             setExcelWorkbook(wb);
             setExcelSheetNames(sheetNames);
             setSelectedExcelSheet(sheetNames[0]);
-            setImportError('偵測到多個工作表，請選擇要載入的工作表。');
+            setImportError(t('classes.errorMultipleSheets'));
           } else {
             setExcelWorkbook(null);
             setExcelSheetNames([]);
@@ -753,7 +763,7 @@ const ClassManagement: React.FC = () => {
             parseStudentExcelSheet(wb, sheetNames[0]);
           }
         } catch {
-          setImportError('Excel 解析失敗，請確認檔案格式。');
+          setImportError(t('classes.errorExcelSimple'));
         } finally {
           setImportParsing(false);
         }
@@ -761,7 +771,7 @@ const ClassManagement: React.FC = () => {
     };
     reader.onerror = () => {
       setImportParsing(false);
-      setImportError('讀取檔案失敗。');
+      setImportError(t('classes.errorRead'));
     };
     reader.readAsBinaryString(file);
   };
@@ -859,10 +869,10 @@ const ClassManagement: React.FC = () => {
         err?.code === 'ERR_CANCELED' ||
         axios.isCancel(err);
       if (cancelled) {
-        notify('已終止上傳程序', 'info');
+        notify(t('classes.importCancelled'), 'info');
       } else {
         const msg = err.response?.data?.message;
-        notify(Array.isArray(msg) ? msg.join('；') : msg || '匯入失敗', 'error');
+        notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorImport'), 'error');
       }
     } finally {
       setImportSubmitting(false);
@@ -901,7 +911,7 @@ const ClassManagement: React.FC = () => {
             ))}
           </ul>
         ) : (
-          <span className="text-secondary">尚未有考試紀錄</span>
+          <span className="text-secondary">{t('classes.noSessions')}</span>
         )}
       </td>
       <td className="text-sm cell-wrap-sm">
@@ -914,17 +924,17 @@ const ClassManagement: React.FC = () => {
             className="action-menu__item"
             onClick={() => navigate(`/teacher/result/${s.id}`)}
           >
-            成績與題目
+            {t('classes.gradesAndQuestions')}
           </button>
           {canManageStudents && (
             <>
-              <button type="button" className="action-menu__item" onClick={() => { setEditingStudent(s); setShowStudentModal(true); }}>編輯</button>
+              <button type="button" className="action-menu__item" onClick={() => { setEditingStudent(s); setShowStudentModal(true); }}>{t('classes.edit')}</button>
               <button
                 type="button"
                 className="action-menu__item action-menu__item--danger"
                 onClick={() => removeStudentFromClass(s.id)}
               >
-                移出班級
+                {t('classes.removeFromClass')}
               </button>
             </>
           )}
@@ -938,23 +948,23 @@ const ClassManagement: React.FC = () => {
       <div className="fade-in">
         <div className="page-header">
           <div className="flex items-center gap-md">
-            <button className="btn btn-secondary btn-xs" onClick={() => setSelectedClass(null)}>← 返回班級列表</button>
-            <h3>{selectedClass.name} - 學生管理</h3>
+            <button className="btn btn-secondary btn-xs" onClick={() => setSelectedClass(null)}>← {t('classes.backToList')}</button>
+            <h3>{t('classes.studentManagementTitle', { name: selectedClass.name })}</h3>
           </div>
           <div className="toolbar">
             <button className="btn btn-secondary" onClick={openTeacherManageModal}>
-              管理
+              {t('classes.manage')}
             </button>
             {canManageStudents && (
               <>
                 <button className="btn btn-primary flex items-center gap-xs" onClick={openImportModal}>
-                  <FileSpreadsheet size={16} /> 匯入
+                  <FileSpreadsheet size={16} /> {t('classes.import')}
                 </button>
-                <button className="btn btn-primary" onClick={() => { setEditingStudent({ studentId: '', name: '', schoolName: '國立嘉義大學' }); setShowStudentModal(true); }}>
-                  + 新增學生
+                <button className="btn btn-primary" onClick={() => { setEditingStudent({ studentId: '', name: '', schoolName: '' }); setShowStudentModal(true); }}>
+                  {t('classes.addStudent')}
                 </button>
                 <button className="btn btn-danger" onClick={clearClassStudents}>
-                  清空全班學生
+                  {t('classes.clearAllStudents')}
                 </button>
               </>
             )}
@@ -972,12 +982,12 @@ const ClassManagement: React.FC = () => {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>學號</th>
-                    <th>姓名</th>
-                    <th>校名</th>
-                    <th>各場次狀況</th>
-                    <th>總分</th>
-                    <th>操作</th>
+                    <th>{t('classes.studentId')}</th>
+                    <th>{t('classes.name')}</th>
+                    <th>{t('classes.school')}</th>
+                    <th>{t('classes.sessionStatus')}</th>
+                    <th>{t('classes.totalScore')}</th>
+                    <th>{t('classes.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1003,7 +1013,7 @@ const ClassManagement: React.FC = () => {
                   ) : (
                     students.map((s) => renderStudentRow(s))
                   )}
-                  {students.length === 0 && <tr><td colSpan={6} className="text-center text-secondary">尚無學生資料</td></tr>}
+                  {students.length === 0 && <tr><td colSpan={6} className="text-center text-secondary">{t('classes.emptyStudents')}</td></tr>}
                 </tbody>
               </table>
             </ResizableTableContainer>
@@ -1011,32 +1021,32 @@ const ClassManagement: React.FC = () => {
         </div>
 
         {showStudentModal && (
-          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingStudent.id ? '編輯學生' : '新增學生'}>
+          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingStudent.id ? t('classes.editStudent')! : t('classes.addStudent')!}>
             <div className="card modal-card modal-card--sm">
-              <h3 className="mb-lg">{editingStudent.id ? '編輯' : '新增'}</h3>
+              <h3 className="mb-lg">{editingStudent.id ? t('classes.edit') : t('classes.add')}</h3>
               <form onSubmit={handleStudentSave}>
                 <div className="form-group">
-                  <label>學號</label>
+                  <label>{t('classes.studentId')}</label>
                   <input className="form-input" value={editingStudent.studentId} disabled={!!editingStudent.id} 
                     onChange={e => setEditingStudent({...editingStudent, studentId: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>姓名</label>
+                  <label>{t('classes.name')}</label>
                   <input className="form-input" value={editingStudent.name} 
                     onChange={e => setEditingStudent({...editingStudent, name: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>校名</label>
+                  <label>{t('classes.school')}</label>
                   <input className="form-input" value={editingStudent.schoolName ?? ''}
                     onChange={e => setEditingStudent({...editingStudent, schoolName: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>班級名稱</label>
+                  <label>{t('classes.className')}</label>
                   <input className="form-input" value={selectedClass.name} disabled />
                 </div>
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowStudentModal(false)}>取消</button>
-                  <button type="submit" className="btn btn-primary">儲存</button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowStudentModal(false)}>{t('classes.cancel')}</button>
+                  <button type="submit" className="btn btn-primary">{t('classes.save')}</button>
                 </div>
               </form>
             </div>
@@ -1044,19 +1054,23 @@ const ClassManagement: React.FC = () => {
         )}
 
         {showImport && (
-          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="匯入學生">
+          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.importStudents')!}>
             <div className={`card modal-card modal-card--relative ${importPreview.length > 0 ? 'modal-card--lg' : 'modal-card--sm'}`}>
               {(importSubmitting || importParsing) && (
                 <div className="modal-busy" role="status" aria-live="polite">
                   <div className="spinner" />
                   <p className="text-sm text-secondary mt-sm">
-                  {importSubmitting ? '匯入中，請勿關閉視窗或重複按鈕…' : '正在解析資料…'}
+                  {importSubmitting ? t('classes.importingHint') : t('classes.parsingHint')}
                   </p>
                   {importSubmitting && importProgress && (
                     <div className="w-full max-w-sm mt-md">
                       <p className="text-sm text-secondary text-center mb-sm">
-                        已完成 {importProgress.processed} / {importProgress.total} 筆
-                        （第 {importProgress.batchIndex} / {importProgress.batchCount} 批）
+                        {t('classes.importProgress', {
+                          processed: importProgress.processed,
+                          total: importProgress.total,
+                          batch: importProgress.batchIndex,
+                          batchCount: importProgress.batchCount,
+                        })}
                       </p>
                       <div
                         style={{
@@ -1084,7 +1098,7 @@ const ClassManagement: React.FC = () => {
                           onClick={handleCancelImport}
                           disabled={importCancelling}
                         >
-                          {importCancelling ? '終止中…' : '取消匯入'}
+                          {importCancelling ? t('classes.cancelling') : t('classes.cancelImport')}
                         </button>
                       </div>
                     </div>
@@ -1093,9 +1107,9 @@ const ClassManagement: React.FC = () => {
               )}
               {importPreview.length > 0 ? (
                 <>
-                  <h3 className="mb-md">檢視即將匯入的資料</h3>
+                  <h3 className="mb-md">{t('classes.importPreviewTitle')}</h3>
                   <p className="text-sm text-secondary mb-md">
-                    即將匯入 {importPreview.length} 位學生至「{selectedClass.name}」。
+                    {t('classes.importPreviewHint', { count: importPreview.length, className: selectedClass.name })}
                   </p>
                   <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-management-import-preview">
                     <table className="table">
@@ -1118,25 +1132,25 @@ const ClassManagement: React.FC = () => {
                     </table>
                   </ResizableTableContainer>
                   <div className="modal-actions">
-                    <button type="button" className="btn btn-secondary" disabled={importSubmitting || importParsing} onClick={() => setImportPreview([])}>返回修改</button>
-                    <button type="button" className="btn btn-secondary" disabled={importSubmitting} onClick={closeImportModal}>取消</button>
+                    <button type="button" className="btn btn-secondary" disabled={importSubmitting || importParsing} onClick={() => setImportPreview([])}>{t('classes.backToEdit')}</button>
+                    <button type="button" className="btn btn-secondary" disabled={importSubmitting} onClick={closeImportModal}>{t('classes.cancel')}</button>
                     <button type="button" className="btn btn-primary" disabled={importSubmitting || importParsing} onClick={handleConfirmImport}>
-                      {importSubmitting ? '匯入中…' : '確認匯入'}
+                      {importSubmitting ? t('classes.importing') : t('classes.confirmImport')}
                     </button>
                   </div>
                 </>
               ) : importMode === null ? (
                 <>
-                  <h3 className="mb-md">匯入學生</h3>
+                  <h3 className="mb-md">{t('classes.importStudents')}</h3>
                   <p className="text-sm text-secondary mb-lg">
-                    請選擇匯入方式。班級名稱將使用目前的「{selectedClass.name}」。
+                    {t('classes.importStudentsHint', { className: selectedClass.name })}
                   </p>
                   <div className="action-group mb-lg">
                     <button className="btn btn-secondary btn-sm" onClick={() => selectImportMode('excel')}>
-                      <FileSpreadsheet size={16} /> Excel 匯入
+                      <FileSpreadsheet size={16} /> {t('classes.excelImport')}
                     </button>
                     <button className="btn btn-secondary btn-sm" onClick={() => selectImportMode('text')}>
-                      <Type size={16} /> 文字匯入
+                      <Type size={16} /> {t('classes.textImport')}
                     </button>
                   </div>
                   <div className="modal-actions">
@@ -1150,13 +1164,13 @@ const ClassManagement: React.FC = () => {
                     建議欄位順序為：<b>校名、學號、姓名</b>。若有標題列或欄位順序不同，系統會嘗試自動辨識。
                   </p>
                   <div className="form-group">
-                    <label className="form-label">選擇 Excel 檔案</label>
+                    <label className="form-label">{t('classes.chooseExcel')}</label>
                     <input type="file" className="form-input" accept=".xlsx,.xls" disabled={importParsing} onChange={handleExcelUpload} />
                   </div>
-                  {importFileName && <p className="text-sm text-secondary mb-md">已選擇：{importFileName}</p>}
+                  {importFileName && <p className="text-sm text-secondary mb-md">{t('classes.fileSelected', { name: importFileName })}</p>}
                   {excelSheetNames.length > 1 && (
                     <div className="form-group">
-                      <label className="form-label">選擇工作表</label>
+                      <label className="form-label">{t('classes.chooseSheet')}</label>
                       <select
                         className="form-input"
                         value={selectedExcelSheet}
@@ -1183,13 +1197,11 @@ const ClassManagement: React.FC = () => {
                 </>
               ) : (
                 <>
-                  <h3 className="mb-md">文字匯入</h3>
-                  <p className="text-sm text-secondary mb-md">
-                    建議格式為：<b>校名 學號 姓名</b>（空白分隔）。也可貼上「學號 姓名 校名」等格式，系統會嘗試自動辨識。
-                  </p>
+                  <h3 className="mb-md">{t('classes.textImportTitle')}</h3>
+                  <p className="text-sm text-secondary mb-md">{t('classes.textHint')}</p>
                   <textarea className="form-input mb-md" style={{ minHeight: '200px' }}
                     value={importText} onChange={e => setImportText(e.target.value)} disabled={importParsing}
-                    placeholder={'國立嘉義大學 111000 王小明\n國立嘉義大學 111001 李小華'} />
+                    placeholder={'學校名稱 111000 王小明\n學校名稱 111001 李小華'} />
                   {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                   <div className="modal-actions">
                     <button className="btn btn-secondary" onClick={() => selectImportMode('excel')}>改用 Excel 匯入</button>
@@ -1206,23 +1218,21 @@ const ClassManagement: React.FC = () => {
         )}
 
         {showTeacherManageModal && (
-          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="管理班級老師">
+          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.manageTeachers')!}>
             <div className="card modal-card modal-card--lg">
-              <h3 className="mb-md">管理班級老師</h3>
-              <p className="text-sm text-secondary mb-md">
-                可複選老師後邀請共同管理班級，或交付班級給所選老師；被加入的老師即可監控學生考試狀況。
-              </p>
+              <h3 className="mb-md">{t('classes.manageTeachers')}</h3>
+              <p className="text-sm text-secondary mb-md">{t('classes.manageTeachersHint')}</p>
 
               <div className="form-group mb-md">
-                <label className="form-label">管理方式</label>
+                <label className="form-label">{t('classes.manageMode')}</label>
                 <select
                   className="form-input w-full"
                   value={selectedTeacherRole}
                   onChange={(e) => setSelectedTeacherRole((e.target.value === 'owner' ? 'owner' : 'member'))}
                   disabled={assigningTeacher}
                 >
-                  <option value="member">共同管理</option>
-                  <option value="owner">交付班級</option>
+                  <option value="member">{t('classes.manageModeMember')}</option>
+                  <option value="owner">{t('classes.manageModeOwner')}</option>
                 </select>
               </div>
 
@@ -1291,7 +1301,7 @@ const ClassManagement: React.FC = () => {
                     {(selectedClass.teachers ?? []).length === 0 && (
                       <tr>
                         <td colSpan={5} className="text-center text-secondary">
-                          尚未指派班級管理老師
+                          {t('classes.noTeachersAssigned')}
                         </td>
                       </tr>
                     )}
@@ -1301,7 +1311,7 @@ const ClassManagement: React.FC = () => {
 
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" disabled={assigningTeacher} onClick={closeTeacherManageModal}>
-                  取消
+                  {t('classes.cancel')}
                 </button>
                 <button
                   type="button"
@@ -1309,7 +1319,7 @@ const ClassManagement: React.FC = () => {
                   disabled={selectedTeacherIds.length === 0 || assigningTeacher || teachersLoading}
                   onClick={handleAssignTeacher}
                 >
-                  {assigningTeacher ? '處理中…' : '邀請'}
+                  {assigningTeacher ? t('classes.processing') : t('classes.invite')}
                 </button>
               </div>
             </div>
@@ -1322,7 +1332,7 @@ const ClassManagement: React.FC = () => {
   return (
     <div className="fade-in">
       <div className="page-header">
-        <h3>班級管理</h3>
+        <h3>{t('classes.title')}</h3>
         <div className="toolbar">
           <select
             className="form-input"
@@ -1335,13 +1345,13 @@ const ClassManagement: React.FC = () => {
               <option key={value} value={value}>{t(`classSort.${value}`)}</option>
             ))}
           </select>
-          <div className="view-toggle" role="group" aria-label="班級列表版面">
+          <div className="view-toggle" role="group" aria-label={t('classes.listLayout')!}>
             <button
               type="button"
               className={`view-toggle__btn ${classListLayout === 'list' ? 'view-toggle__btn--active' : ''}`}
               onClick={() => setClassListLayout('list')}
-              title="條列式顯示"
-              aria-label="條列式顯示"
+              title={t('classes.listView')}
+              aria-label={t('classes.listView')}
               aria-pressed={classListLayout === 'list'}
             >
               <List size={18} aria-hidden="true" />
@@ -1350,17 +1360,17 @@ const ClassManagement: React.FC = () => {
               type="button"
               className={`view-toggle__btn ${classListLayout === 'cards' ? 'view-toggle__btn--active' : ''}`}
               onClick={() => setClassListLayout('cards')}
-              title="塊狀顯示"
-              aria-label="塊狀顯示"
+              title={t('classes.cardView')}
+              aria-label={t('classes.cardView')}
               aria-pressed={classListLayout === 'cards'}
             >
               <LayoutGrid size={18} aria-hidden="true" />
             </button>
           </div>
           <button className="btn btn-secondary" onClick={() => setShowClassImport(true)}>
-            <FileSpreadsheet size={16} /> 匯入班級
+            <FileSpreadsheet size={16} /> {t('classes.importClass')}
           </button>
-          <button className="btn btn-primary" onClick={() => setShowClassModal(true)}>+ 新增班級</button>
+          <button className="btn btn-primary" onClick={() => setShowClassModal(true)}>{t('classes.create')}</button>
         </div>
       </div>
 
@@ -1378,7 +1388,7 @@ const ClassManagement: React.FC = () => {
                     <div className="class-card__body">
                       <h4 className="mb-xs">{c.name}</h4>
                       <p className="text-secondary text-sm">
-                        {c.description || '暫無說明'}
+                        {c.description || t('classes.noDescription')}
                       </p>
                     </div>
                     <div className="card-actions" onClick={(e) => e.stopPropagation()}>
@@ -1388,21 +1398,21 @@ const ClassManagement: React.FC = () => {
                           className="action-menu__item"
                           onClick={(e) => { e.stopPropagation(); setEditingClassId(c.id); setNewClass({name:c.name, description:c.description||''}); setShowClassModal(true); }}
                         >
-                          編輯
+                          {t('classes.edit')}
                         </button>
                         <button
                           type="button"
                           className="action-menu__item action-menu__item--danger"
                           onClick={(e) => { e.stopPropagation(); deleteClass(c.id); }}
                         >
-                          刪除
+                          {t('classes.delete')}
                         </button>
                       </ActionMenu>
                     </div>
                   </div>
 
                   <div className="mt-lg pt-md border-t flex justify-between items-center">
-                    <span className="badge badge-primary">{c._count?.students || 0} 位學生</span>
+                    <span className="badge badge-primary">{t('classes.studentCount', { count: c._count?.students || 0 })}</span>
                   </div>
                 </div>
               ))}
@@ -1413,11 +1423,11 @@ const ClassManagement: React.FC = () => {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>班級名稱</th>
-                      <th>說明</th>
-                      <th>學生數</th>
-                      <th>管理教師</th>
-                      <th>操作</th>
+                      <th>{t('classes.className')}</th>
+                      <th>{t('classes.description')}</th>
+                      <th>{t('classes.studentCountHeader')}</th>
+                      <th>{t('classes.managingTeachers')}</th>
+                      <th>{t('classes.actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1432,7 +1442,7 @@ const ClassManagement: React.FC = () => {
                             {c.name}
                           </button>
                         </td>
-                        <td className="cell-wrap-sm">{c.description || '暫無說明'}</td>
+                        <td className="cell-wrap-sm">{c.description || t('classes.noDescription')}</td>
                         <td className="cell-nowrap">{c._count?.students || 0}</td>
                         <td className="cell-wrap-sm">
                           {(c.teachers ?? []).map((row: any) => row.teacher?.name).filter(Boolean).join('、') || '—'}
@@ -1444,17 +1454,17 @@ const ClassManagement: React.FC = () => {
                               className="action-menu__item"
                               onClick={() => { setEditingClassId(c.id); setNewClass({name:c.name, description:c.description||''}); setShowClassModal(true); }}
                             >
-                              編輯
+                              {t('classes.edit')}
                             </button>
                             <button type="button" className="action-menu__item action-menu__item--danger" onClick={() => deleteClass(c.id)}>
-                              刪除
+                              {t('classes.delete')}
                             </button>
                           </ActionMenu>
                         </td>
                       </tr>
                     ))}
                     {classes.length === 0 && (
-                      <tr><td colSpan={5} className="text-center text-secondary">尚無班級資料</td></tr>
+                      <tr><td colSpan={5} className="text-center text-secondary">{t('classes.empty')}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -1465,26 +1475,26 @@ const ClassManagement: React.FC = () => {
       )}
 
       {showClassImport && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="匯入班級">
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.importClass')!}>
           <div className={`card modal-card modal-card--relative ${classImportPreview.length > 0 ? 'modal-card--lg' : 'modal-card--sm'}`}>
             {(classImportSubmitting || classImportParsing) && (
               <div className="modal-busy" role="status" aria-live="polite">
                 <div className="spinner" />
                 <p className="text-sm text-secondary mt-sm">
-                  {classImportSubmitting ? '匯入班級中…' : '正在解析班級資料…'}
+                  {classImportSubmitting ? t('classes.importingClasses') : t('classes.parsingClasses')}
                 </p>
               </div>
             )}
             {classImportPreview.length > 0 ? (
               <>
-                <h3 className="mb-md">檢視即將匯入的班級</h3>
-                <p className="text-sm text-secondary mb-md">即將匯入 {classImportPreview.length} 個班級。既有同名班級會更新說明並指派目前管理員為負責人。</p>
+                <h3 className="mb-md">{t('classes.classImportPreviewTitle')}</h3>
+                <p className="text-sm text-secondary mb-md">{t('classes.classImportPreviewHint', { count: classImportPreview.length })}</p>
                 <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-import-preview">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>班級名稱</th>
-                        <th>說明</th>
+                        <th>{t('classes.className')}</th>
+                        <th>{t('classes.description')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1498,23 +1508,23 @@ const ClassManagement: React.FC = () => {
                   </table>
                 </ResizableTableContainer>
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" disabled={classImportSubmitting || classImportParsing} onClick={() => setClassImportPreview([])}>返回修改</button>
-                  <button type="button" className="btn btn-secondary" disabled={classImportSubmitting} onClick={closeClassImportModal}>取消</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportSubmitting || classImportParsing} onClick={() => setClassImportPreview([])}>{t('classes.backToEdit')}</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportSubmitting} onClick={closeClassImportModal}>{t('classes.cancel')}</button>
                   <button type="button" className="btn btn-primary" disabled={classImportSubmitting || classImportParsing} onClick={handleConfirmClassImport}>
-                    {classImportSubmitting ? '匯入中…' : '確認匯入'}
+                    {classImportSubmitting ? t('classes.importing') : t('classes.confirmImport')}
                   </button>
                 </div>
               </>
             ) : classImportMode === null ? (
               <>
-                <h3 className="mb-md">匯入班級</h3>
-                <p className="text-sm text-secondary mb-lg">支援 Excel 或文字匯入。欄位可使用「班級名稱、說明」。</p>
+                <h3 className="mb-md">{t('classes.importClass')}</h3>
+                <p className="text-sm text-secondary mb-lg">{t('classes.importClassHint')}</p>
                 <div className="action-group mb-lg">
                   <button className="btn btn-secondary btn-sm" onClick={() => setClassImportMode('excel')}>
-                    <FileSpreadsheet size={16} /> Excel 匯入
+                    <FileSpreadsheet size={16} /> {t('classes.excelImport')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => setClassImportMode('text')}>
-                    <Type size={16} /> 文字匯入
+                    <Type size={16} /> {t('classes.textImport')}
                   </button>
                 </div>
                 <div className="modal-actions">
@@ -1526,13 +1536,13 @@ const ClassManagement: React.FC = () => {
                 <h3 className="mb-md">Excel 匯入班級</h3>
                 <p className="text-sm text-secondary mb-md">建議欄位：班級名稱、說明。若有多個工作表，請先選擇要載入的工作表。</p>
                 <div className="form-group">
-                  <label className="form-label">選擇 Excel 檔案</label>
+                  <label className="form-label">{t('classes.chooseExcel')}</label>
                   <input type="file" className="form-input" accept=".xlsx,.xls" disabled={classImportParsing} onChange={handleClassExcelUpload} />
                 </div>
-                {classImportFileName && <p className="text-sm text-secondary mb-md">已選擇：{classImportFileName}</p>}
+                {classImportFileName && <p className="text-sm text-secondary mb-md">{t('classes.fileSelected', { name: classImportFileName })}</p>}
                 {classExcelSheetNames.length > 1 && (
                   <div className="form-group">
-                    <label className="form-label">選擇工作表</label>
+                    <label className="form-label">{t('classes.chooseSheet')}</label>
                     <select className="form-input" value={selectedClassExcelSheet} onChange={(e) => setSelectedClassExcelSheet(e.target.value)}>
                       {classExcelSheetNames.map((name) => <option key={name} value={name}>{name}</option>)}
                     </select>
@@ -1540,17 +1550,17 @@ const ClassManagement: React.FC = () => {
                 )}
                 {classImportError && <div className="alert alert-danger mb-md">{classImportError}</div>}
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>返回</button>
-                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={closeClassImportModal}>取消</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>{t('classes.back')}</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={closeClassImportModal}>{t('classes.cancel')}</button>
                   <button type="button" className="btn btn-primary" disabled={classImportParsing || !selectedClassExcelSheet} onClick={handleLoadSelectedClassExcelSheet}>
-                    {classImportParsing ? '解析中…' : '載入工作表'}
+                    {classImportParsing ? t('classes.parsing') : t('classes.loadSheet')}
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <h3 className="mb-md">文字匯入班級</h3>
-                <p className="text-sm text-secondary mb-md">每列一個班級，格式可為「班級名稱, 說明」或以 Tab 分隔。</p>
+                <h3 className="mb-md">{t('classes.textClassImportTitle')}</h3>
+                <p className="text-sm text-secondary mb-md">{t('classes.textClassHint')}</p>
                 <textarea
                   className="form-input mb-md"
                   rows={10}
@@ -1561,10 +1571,10 @@ const ClassManagement: React.FC = () => {
                 />
                 {classImportError && <div className="alert alert-danger mb-md">{classImportError}</div>}
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>返回</button>
-                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={closeClassImportModal}>取消</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>{t('classes.back')}</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={closeClassImportModal}>{t('classes.cancel')}</button>
                   <button type="button" className="btn btn-primary" disabled={classImportParsing} onClick={handleClassTextPreview}>
-                    {classImportParsing ? '解析中…' : '檢視資料'}
+                    {classImportParsing ? t('classes.parsing') : t('classes.preview')}
                   </button>
                 </div>
               </>
@@ -1574,21 +1584,21 @@ const ClassManagement: React.FC = () => {
       )}
 
       {showClassModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingClassId ? '編輯班級' : '新增班級'}>
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingClassId ? t('classes.editClass')! : t('classes.createClass')!}>
           <div className="card modal-card modal-card--sm">
-            <h3 className="mb-lg">{editingClassId ? '編輯班級' : '新增班級'}</h3>
+            <h3 className="mb-lg">{editingClassId ? t('classes.editClass') : t('classes.createClass')}</h3>
             <form onSubmit={handleClassSave}>
               <div className="form-group">
-                <label>班級名稱</label>
+                <label>{t('classes.className')}</label>
                 <input className="form-input" value={newClass.name} onChange={e => setNewClass({...newClass, name: e.target.value})} required />
               </div>
               <div className="form-group">
-                <label>說明</label>
+                <label>{t('classes.description')}</label>
                 <textarea className="form-input" value={newClass.description} onChange={e => setNewClass({...newClass, description: e.target.value})} />
               </div>
               <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setShowClassModal(false); setEditingClassId(null); setNewClass({name:'', description:''}); }}>取消</button>
-                <button type="submit" className="btn btn-primary">儲存</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { setShowClassModal(false); setEditingClassId(null); setNewClass({name:'', description:''}); }}>{t('classes.cancel')}</button>
+                <button type="submit" className="btn btn-primary">{t('classes.save')}</button>
               </div>
             </form>
           </div>

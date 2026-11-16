@@ -2,8 +2,11 @@ export function getLocalizedAiFeedback(
   feedback: string | null | undefined,
   locale: 'zh-TW' | 'en',
 ): string {
-  const raw = stripEmbeddedOverallFeedback(String(feedback ?? '').trim());
+  const original = String(feedback ?? '').trim();
+  if (/VI:\s*\S/i.test(original)) return sanitizeTechnicalAiFailureFeedback(original);
+  const raw = stripEmbeddedOverallFeedback(original);
   if (!raw) return '';
+  if (/VI:\s*\S/i.test(raw)) return raw;
 
   const sanitized = sanitizeTechnicalAiFailureFeedback(raw);
   if (sanitized !== raw) return sanitized;
@@ -81,6 +84,7 @@ export function formatBilingualAiFeedback(feedback: string | null | undefined): 
 
   return raw
     .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+(VI:)/gi, '\n$1')
     .replace(/[ \t]+(ZH:)/gi, '\n$1')
     .replace(/[ \t]+(EN:)/gi, '\n$1')
     .replace(/^(EN:)/i, '$1 ')

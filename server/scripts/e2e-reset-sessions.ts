@@ -3,9 +3,12 @@
  * 執行目錄：server/（需可讀取 .env 的 DATABASE_URL / DIRECT_URL）
  */
 import 'dotenv/config';
+import { assertIsolatedTestDatabase } from './test-database';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as pg from 'pg';
+
+assertIsolatedTestDatabase(process.env.DIRECT_URL || process.env.DB_URL || process.env.DATABASE_URL);
 
 const pool = new pg.Pool({
   connectionString: process.env.DIRECT_URL || process.env.DB_URL || process.env.DATABASE_URL,

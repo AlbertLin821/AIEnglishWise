@@ -6,9 +6,7 @@ import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import { useSidebar } from './SidebarContext';
 import StudentLanguageSwitch from './StudentLanguageSwitch';
 import TeacherLanguageSwitch from './TeacherLanguageSwitch';
-
-const BRAND_EN = 'NCYU Language Center AI English Write';
-const BRAND_ZH = '國立嘉義大學語言中心AI英文寫作評測系統';
+import { PLATFORM_NAME } from '../brand';
 
 const Header: React.FC = () => {
   const navigate = useNavigate();
@@ -51,10 +49,9 @@ const Header: React.FC = () => {
             </button>
           ) : null}
           <Link to="/" className="header-logo">
-            <img className="logo-badge" src="/school.jpg" alt="國立嘉義大學校徽" width={48} height={48} />
+            <img className="logo-badge" src="/favicon.svg" alt={`${PLATFORM_NAME} logo`} width={48} height={48} />
             <span>
-              <strong>{BRAND_ZH}</strong>
-              <small>{BRAND_EN}</small>
+              <strong>{PLATFORM_NAME}</strong>
             </span>
           </Link>
         </div>

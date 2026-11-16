@@ -10,6 +10,13 @@ import { normalizeQuestionContent } from './question-content.util';
 export class QuestionsService {
   constructor(private prisma: PrismaService) {}
 
+  private async ensureTimingEditable(examId: number) {
+    const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: { status: true, kind: true } });
+    if (exam?.status === 'published' && exam.kind !== 'practice') {
+      throw new BadRequestException('請先將考卷改回草稿，再修改題目時間或內容');
+    }
+  }
+
   async findByExam(examId: number, actor: TeacherActor) {
     await ensureExamAccess(this.prisma, actor, examId);
     return this.prisma.question.findMany({
@@ -32,8 +39,10 @@ export class QuestionsService {
     word2?: string;
     orderNum: number;
     maxPoints?: number;
+    timeLimit?: number;
   }, actor: TeacherActor) {
     await ensureExamAccess(this.prisma, actor, data.examId);
+    await this.ensureTimingEditable(data.examId);
     const {
       content,
       contentHtml,
@@ -66,8 +75,10 @@ export class QuestionsService {
     word2?: string;
     orderNum?: number;
     maxPoints?: number;
+    timeLimit?: number;
   }, actor: TeacherActor) {
-    await ensureQuestionAccess(this.prisma, actor, id);
+    const question = await ensureQuestionAccess(this.prisma, actor, id);
+    await this.ensureTimingEditable(question);
     const {
       content,
       contentHtml,
@@ -94,7 +105,8 @@ export class QuestionsService {
   }
 
   async delete(id: number, actor: TeacherActor) {
-    await ensureQuestionAccess(this.prisma, actor, id);
+    const question = await ensureQuestionAccess(this.prisma, actor, id);
+    await this.ensureTimingEditable(question);
     return this.prisma.question.delete({ where: { id } });
   }
 
@@ -104,6 +116,7 @@ export class QuestionsService {
     actor: TeacherActor,
   ) {
     await ensureExamAccess(this.prisma, actor, examId);
+    await this.ensureTimingEditable(examId);
     const lastQuestion = await this.prisma.question.findFirst({
       where: { examId },
       orderBy: { orderNum: 'desc' },
@@ -165,7 +178,8 @@ export class QuestionsService {
 
   async reorder(questions: { id: number; orderNum: number }[], actor: TeacherActor) {
     for (const q of questions) {
-      await ensureQuestionAccess(this.prisma, actor, q.id);
+      const examId = await ensureQuestionAccess(this.prisma, actor, q.id);
+      await this.ensureTimingEditable(examId);
     }
     const updates = questions.map((q) =>
       this.prisma.question.update({

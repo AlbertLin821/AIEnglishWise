@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type } from 'lucide-react';
 import * as XLSX from 'xlsx';
@@ -16,6 +16,7 @@ import { questionHtmlToPlainText } from '../../utils/questionRichText';
 import { getWritingHintGuidance } from '../../utils/writingHintGuidance';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
+import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 interface Question {
   id: number;
@@ -29,6 +30,7 @@ interface Question {
   answer?: string;
   orderNum: number;
   maxPoints?: number;
+  timeLimit?: number | null;
   word1?: string;
   word2?: string;
 }
@@ -36,6 +38,7 @@ interface Question {
 interface Exam {
   id: number;
   title: string;
+  timeLimit: number;
   examClasses?: { class: { id: number; name: string } }[];
   _count?: { questions: number };
 }
@@ -49,15 +52,15 @@ type ImportedChoiceQuestion = {
   maxPoints: number;
 };
 
-function questionTypeLabel(type: string): string {
+function questionTypeLabel(type: string, t: (path: string) => string): string {
   if (isWritingQuestionType(type)) {
     return writingTypeLabel(type, 'zh');
   }
   switch (type) {
     case 'multiple_choice':
-      return '單選';
+      return t('questions.type.multiple_choice');
     case 'multiple_selection':
-      return '複選';
+      return t('questions.type.multiple_selection');
     default:
       return type;
   }
@@ -68,21 +71,23 @@ function isChoiceQuestion(type: string): boolean {
 }
 
 function isWritingQuestion(type: string): boolean {
-  return ['essay', 'general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
+  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
     type,
   );
 }
 
-function getPromptPlaceholder(type: string): string {
+function getPromptPlaceholder(type: string, t: (path: string) => string): string {
   switch (type) {
     case 'general_paragraph_writing':
-      return '請輸入段落寫作題目、主題、寫作目的與內容要求。';
+      return t('questions.prompt.paragraph');
+    case 'essay_writing':
+      return t('questions.prompt.essay');
     case 'email_writing':
-      return '請輸入 Email 情境說明（Situation），描述寫信背景、對象關係與溝通目的。';
+      return t('questions.prompt.email');
     case 'academic_discussion':
-      return '請輸入 Academic Discussion 題幹，可排版教授提問、學生回覆與任務要求。';
+      return t('questions.prompt.discussion');
     default:
-      return '請輸入題目敘述，可使用粗體、標題、清單與連結。';
+      return t('questions.prompt.general');
   }
 }
 
@@ -284,11 +289,16 @@ function parseChoiceQuestionsFromRows(rows: unknown[][]): ImportedChoiceQuestion
 }
 
 const QuestionManagement: React.FC = () => {
+  const { t } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [exams, setExams] = useState<Exam[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const questionRequestRef = useRef(0);
+  const questionClasses = Array.from(new Map(exams.flatMap(ex => (ex.examClasses ?? []).map(ec => [ec.class.id, ec.class] as const))).values());
+  const visibleExams = exams.filter(ex => !selectedClassId || ex.examClasses?.some(ec => ec.class.id === Number(selectedClassId)));
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
@@ -318,9 +328,8 @@ const QuestionManagement: React.FC = () => {
   const [options, setOptions] = useState(['', '', '', '']);
   const [answer, setAnswer] = useState('');
   const [maxPoints, setMaxPoints] = useState(100);
-  const [hint1Html, setHint1Html] = useState('');
-  const [hint2Html, setHint2Html] = useState('');
-  const [hint3Html, setHint3Html] = useState('');
+  const [questionTimeLimit, setQuestionTimeLimit] = useState(1);
+  const [hintHtmls, setHintHtmls] = useState<string[]>(['', '', '']);
   const [suggestedWordCount, setSuggestedWordCount] = useState('');
   const [word1, setWord1] = useState('');
   const [word2, setWord2] = useState('');
@@ -336,7 +345,7 @@ const QuestionManagement: React.FC = () => {
   useEffect(() => {
     const examIdParam = searchParams.get('examId');
     examsApi.getAll().then((res) => {
-      setExams(res.data);
+      setExams(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
       setLoading(false);
       if (examIdParam) {
         const id = Number(examIdParam);
@@ -347,14 +356,15 @@ const QuestionManagement: React.FC = () => {
   }, [searchParams]);
 
   const fetchQuestions = async (examId: number) => {
+    const requestId = ++questionRequestRef.current;
     setQLoading(true);
     try {
       const res = await questionsApi.getByExam(examId);
-      setQuestions(res.data);
+      if (requestId === questionRequestRef.current) setQuestions(res.data);
     } catch (e) {
       console.error(e);
     } finally {
-      setQLoading(false);
+      if (requestId === questionRequestRef.current) setQLoading(false);
     }
   };
 
@@ -376,9 +386,8 @@ const QuestionManagement: React.FC = () => {
     setOptions(['', '', '', '']);
     setAnswer('');
     setMaxPoints(100);
-    setHint1Html('');
-    setHint2Html('');
-    setHint3Html('');
+    setQuestionTimeLimit(1);
+    setHintHtmls(['', '', '']);
     setSuggestedWordCount('');
     setWord1('');
     setWord2('');
@@ -415,7 +424,7 @@ const QuestionManagement: React.FC = () => {
   const setImportPreviewOrError = (parsed: ImportedChoiceQuestion[]) => {
     if (parsed.length === 0) {
       setImportPreview([]);
-      setImportError('找不到可匯入的選擇題，請確認題目、選項與答案格式。');
+      setImportError(t('questions.importError.noChoice'));
       return;
     }
     setImportPreview(parsed);
@@ -425,7 +434,7 @@ const QuestionManagement: React.FC = () => {
   const parseQuestionExcelSheet = (workbook: XLSX.WorkBook, sheetName: string) => {
     const ws = workbook.Sheets[sheetName];
     if (!ws) {
-      setImportError('找不到指定工作表，請重新選擇 Excel 檔案。');
+      setImportError(t('questions.importError.noSheet'));
       return;
     }
     const data = XLSX.utils.sheet_to_json(ws, { header: 1 }) as unknown[][];
@@ -440,7 +449,7 @@ const QuestionManagement: React.FC = () => {
       try {
         parseQuestionExcelSheet(excelWorkbook, selectedExcelSheet);
       } catch {
-        setImportError('Excel 解析失敗，請確認檔案格式或工作表內容。');
+        setImportError(t('questions.importError.excel'));
       } finally {
         setImportParsing(false);
       }
@@ -466,7 +475,7 @@ const QuestionManagement: React.FC = () => {
 
   const buildQuestionPayload = () => {
     const mp = Math.min(1000, Math.max(1, Math.round(Number(maxPoints)) || 100));
-    const payload: any = { type, maxPoints: mp };
+    const payload: any = { type, maxPoints: mp, timeLimit: questionTimeLimit };
     if (imageUrl) {
       payload.imageUrl = imageUrl;
       payload.imageAlt = imageAlt.trim() || null;
@@ -477,23 +486,11 @@ const QuestionManagement: React.FC = () => {
     payload.content = content;
     payload.contentHtml = contentHtml;
     if (isWritingQuestion(type)) {
-      const hints = [
-        {
-          level: 1,
-          title: getWritingHintGuidance(1).label,
-          contentHtml: hint1Html.trim(),
-        },
-        {
-          level: 2,
-          title: getWritingHintGuidance(2).label,
-          contentHtml: hint2Html.trim(),
-        },
-        {
-          level: 3,
-          title: getWritingHintGuidance(3).label,
-          contentHtml: hint3Html.trim(),
-        },
-      ].filter((hint) => hint.contentHtml);
+      const hints = hintHtmls.map((html) => html.trim()).filter(Boolean).map((html, index) => ({
+        level: index + 1,
+        title: getWritingHintGuidance(index + 1).label,
+        contentHtml: html,
+      }));
       payload.contentJson = mergeQuestionContentMeta(contentJson, {
         hints,
         suggestedWordCount: suggestedWordCount.trim() || undefined,
@@ -531,7 +528,7 @@ const QuestionManagement: React.FC = () => {
     e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      notify('請選擇圖片檔案', 'error');
+      notify(t('questions.errorImageRequired'), 'error');
       return;
     }
     setUploadingImage(true);
@@ -540,7 +537,7 @@ const QuestionManagement: React.FC = () => {
       setImageUrl(res.data.imageUrl);
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '圖片上傳失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('questions.errorImageUpload'), 'error');
     } finally {
       setUploadingImage(false);
     }
@@ -561,7 +558,7 @@ const QuestionManagement: React.FC = () => {
           setImportText(text);
           setImportPreviewOrError(parseChoiceQuestionsFromText(text));
         } catch {
-          setImportError('TXT 解析失敗，請確認檔案格式。');
+          setImportError(t('questions.importError.txt'));
         } finally {
           setImportParsing(false);
           input.value = '';
@@ -570,7 +567,7 @@ const QuestionManagement: React.FC = () => {
     };
     reader.onerror = () => {
       setImportParsing(false);
-      setImportError('讀取檔案失敗。');
+      setImportError(t('questions.importError.read'));
       input.value = '';
     };
     reader.readAsText(file);
@@ -592,7 +589,7 @@ const QuestionManagement: React.FC = () => {
             setExcelWorkbook(wb);
             setExcelSheetNames(sheetNames);
             setSelectedExcelSheet(sheetNames[0]);
-            setImportError('偵測到多個工作表，請選擇要載入的工作表。');
+            setImportError(t('questions.importError.multipleSheets'));
           } else {
             setExcelWorkbook(null);
             setExcelSheetNames([]);
@@ -600,7 +597,7 @@ const QuestionManagement: React.FC = () => {
             parseQuestionExcelSheet(wb, sheetNames[0]);
           }
         } catch {
-          setImportError('Excel 解析失敗，請確認檔案格式。');
+          setImportError(t('questions.importError.excelSimple'));
         } finally {
           setImportParsing(false);
         }
@@ -608,7 +605,7 @@ const QuestionManagement: React.FC = () => {
     };
     reader.onerror = () => {
       setImportParsing(false);
-      setImportError('讀取檔案失敗。');
+      setImportError(t('questions.importError.read'));
     };
     reader.readAsBinaryString(file);
   };
@@ -622,14 +619,14 @@ const QuestionManagement: React.FC = () => {
     setImportFileName(file.name);
     try {
       if (!/\.docx$/i.test(file.name)) {
-        throw new Error('目前 Word 匯入僅支援 .docx，請先另存新檔後再匯入。');
+        throw new Error(t('questions.importError.wordUnsupported'));
       }
       const mammoth = await import('mammoth/mammoth.browser');
       const arrayBuffer = await file.arrayBuffer();
       const result = await mammoth.extractRawText({ arrayBuffer });
       setImportPreviewOrError(parseChoiceQuestionsFromText(result.value || ''));
     } catch (err: any) {
-      setImportError(err?.message || 'Word 解析失敗，請確認檔案格式。');
+      setImportError(err?.message || t('questions.importError.word'));
     } finally {
       setImportParsing(false);
       input.value = '';
@@ -640,7 +637,7 @@ const QuestionManagement: React.FC = () => {
     e.preventDefault();
     if (!selectedExamId) return;
     if (!content.trim()) {
-      notify('請先輸入題目內容', 'error');
+      notify(t('questions.errorContentRequired'), 'error');
       return;
     }
     try {
@@ -652,7 +649,7 @@ const QuestionManagement: React.FC = () => {
       resetForm();
       fetchQuestions(selectedExamId);
     } catch {
-      notify('新增題目失敗', 'error');
+      notify(t('questions.errorCreate'), 'error');
     }
   };
 
@@ -668,6 +665,7 @@ const QuestionManagement: React.FC = () => {
           options: question.options,
           answer: question.answer,
           maxPoints: question.maxPoints,
+          timeLimit: 1,
         })),
       );
       closeImportModal();
@@ -675,7 +673,7 @@ const QuestionManagement: React.FC = () => {
       notify(`匯入完成，共新增 ${importPreview.length} 題選擇題。`, 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '匯入失敗', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || t('questions.errorImport'), 'error');
     } finally {
       setImportSubmitting(false);
     }
@@ -683,7 +681,7 @@ const QuestionManagement: React.FC = () => {
 
   const handleEdit = async (id: number) => {
     if (!content.trim()) {
-      notify('請先輸入題目內容', 'error');
+      notify(t('questions.errorContentRequired'), 'error');
       return;
     }
     try {
@@ -692,16 +690,16 @@ const QuestionManagement: React.FC = () => {
       setEditingId(null);
       if (selectedExamId) fetchQuestions(selectedExamId);
     } catch {
-      notify('更新題目失敗', 'error');
+      notify(t('questions.errorUpdate'), 'error');
     }
   };
 
   const handleDelete = async (id: number) => {
     if (
       !(await confirm({
-        message: '確認刪除此題目？',
-        title: '刪除題目',
-        confirmLabel: '刪除',
+        message: t('questions.deleteMessage'),
+        title: t('questions.deleteTitle'),
+        confirmLabel: t('questions.deleteConfirm'),
         tone: 'danger',
       }))
     )
@@ -710,7 +708,7 @@ const QuestionManagement: React.FC = () => {
       await questionsApi.delete(id);
       if (selectedExamId) fetchQuestions(selectedExamId);
     } catch {
-      notify('刪除失敗', 'error');
+      notify(t('questions.errorDelete'), 'error');
     }
   };
 
@@ -722,9 +720,7 @@ const QuestionManagement: React.FC = () => {
     setContentHtml(q.contentHtml || '');
     setContentJson(q.contentJson ?? null);
     const meta = parseQuestionContentMeta(q.contentJson);
-    setHint1Html(meta.hints?.find((h) => h.level === 1)?.contentHtml || '');
-    setHint2Html(meta.hints?.find((h) => h.level === 2)?.contentHtml || '');
-    setHint3Html(meta.hints?.find((h) => h.level === 3)?.contentHtml || '');
+    setHintHtmls((meta.hints ?? []).slice().sort((a, b) => a.level - b.level).map((hint) => hint.contentHtml ?? ''));
     setSuggestedWordCount(
       meta.suggestedWordCount || (isWritingQuestionType(q.type) ? (defaultSuggestedWordCount(q.type) ?? '') : ''),
     );
@@ -742,6 +738,7 @@ const QuestionManagement: React.FC = () => {
     setImageAlt(q.imageAlt || '');
     setAnswer(q.answer || '');
     setMaxPoints(typeof q.maxPoints === 'number' ? q.maxPoints : 100);
+    setQuestionTimeLimit(q.timeLimit ?? 1);
     setOptions(q.options && Array.isArray(q.options) ? [...q.options, '', '', ''].slice(0, 4) : ['', '', '', '']);
   };
 
@@ -750,12 +747,12 @@ const QuestionManagement: React.FC = () => {
       <div className="page-header">
         <div className="flex items-center gap-md">
           <button className="btn btn-secondary btn-xs btn-square" onClick={() => navigate('/teacher/exams')}>
-            <ArrowLeft size={16} /> 返回考卷列表
+            <ArrowLeft size={16} /> {t('questions.backToExams')}
           </button>
           <h3 style={{ margin: 0 }}>
             {searchParams.get('examId') && exams.find((ex) => ex.id === selectedExamId)
-              ? `題目管理: ${exams.find((ex) => ex.id === selectedExamId)?.title}`
-              : '題目管理'}
+              ? t('questions.titleWithExam', { title: exams.find((ex) => ex.id === selectedExamId)?.title ?? '' })
+              : t('questions.title')}
           </h3>
         </div>
         {selectedExamId && (
@@ -767,7 +764,7 @@ const QuestionManagement: React.FC = () => {
                 setShowImportModal(true);
               }}
             >
-              匯入選擇題
+              {t('questions.importChoice')}
             </button>
             <button
               className="btn btn-primary btn-square"
@@ -776,7 +773,7 @@ const QuestionManagement: React.FC = () => {
                 setShowAdd(true);
               }}
             >
-              + 新增單題
+              {t('questions.addSingle')}
             </button>
           </div>
         )}
@@ -786,17 +783,29 @@ const QuestionManagement: React.FC = () => {
         <div className="spinner" />
       ) : (
         !searchParams.get('examId') && (
-          <div className="mb-lg">
-            <label className="form-label">選擇考卷</label>
+          <div className="mb-lg form-grid">
+            <div>
+              <label className="form-label" htmlFor="question-class">{t('questions.classFilter')}</label>
+              <select id="question-class" className="form-input" value={selectedClassId}
+                onChange={(event) => {
+                  questionRequestRef.current += 1;
+                  setSelectedClassId(event.target.value); setSelectedExamId(null); setQuestions([]); setShowAdd(false); setEditingId(null);
+                }}>
+                <option value="">{t('questions.allClasses')}</option>
+                {questionClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+            <label className="form-label">{t('questions.selectExam')}</label>
             <select
               className="form-input select-compact"
               value={selectedExamId || ''}
               onChange={(e) => selectExam(Number(e.target.value))}
             >
               <option value="" disabled>
-                — 請選擇考卷 —
+                {t('questions.selectExamPlaceholder')}
               </option>
-              {exams.map((ex) => (
+              {visibleExams.map((ex) => (
                 <option key={ex.id} value={ex.id}>
                   {ex.title}
                   {ex.examClasses?.length
@@ -808,12 +817,20 @@ const QuestionManagement: React.FC = () => {
                 </option>
               ))}
             </select>
+            </div>
           </div>
         )
       )}
 
       {selectedExamId && (
         <div className="card">
+          <p className="text-sm text-secondary mb-md">
+            {t('questions.timeSummary', {
+              total: questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0),
+              exam: exams.find((exam) => exam.id === selectedExamId)?.timeLimit ?? '—',
+            })}
+            {questions.some((question) => !question.timeLimit) ? t('questions.timeSummaryIncomplete') : ''}
+          </p>
           {qLoading ? (
             <div className="spinner" />
           ) : questions.length === 0 ? (
@@ -821,18 +838,19 @@ const QuestionManagement: React.FC = () => {
               <div className="flex justify-center mb-md">
                 <FileText size={48} />
               </div>
-              <p>此考卷尚無題目，請點擊上方按鈕新增</p>
+              <p>{t('questions.emptyExam')}</p>
             </div>
           ) : (
             <ResizableTableContainer storageKey="question-management-list">
               <table className="table">
                 <thead>
                   <tr>
-                    <th>序號</th>
-                    <th>類型</th>
-                    <th>配分</th>
-                    <th>內容</th>
-                    <th>操作</th>
+                    <th>{t('questions.order')}</th>
+                    <th>{t('questions.typeLabel')}</th>
+                    <th>{t('questions.maxPointsLabel')}</th>
+                    <th>{t('questions.timeLimitHeader')}</th>
+                    <th>{t('questions.contentHeader')}</th>
+                    <th>{t('questions.actionsHeader')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -840,10 +858,10 @@ const QuestionManagement: React.FC = () => {
                     <tr key={q.id}>
                       <td>{q.orderNum}</td>
                       <td>
-                        <span className="text-xs text-secondary">{questionTypeLabel(q.type)}</span>
+                        <span className="text-xs text-secondary">{questionTypeLabel(q.type, t)}</span>
                       </td>
                       {editingId === q.id ? (
-                        <td colSpan={3} className="question-editor-cell">
+                        <td colSpan={4} className="question-editor-cell">
                           <div className="p-sm bg-alt border-radius flex flex-col gap-sm question-editor-form">
                             <select
                               className="form-input text-sm"
@@ -860,19 +878,20 @@ const QuestionManagement: React.FC = () => {
                                 }
                               }}
                             >
-                              <option value="multiple_choice">單選</option>
-                              <option value="multiple_selection">複選</option>
+                              <option value="multiple_choice">{t('questions.type.multiple_choice')}</option>
+                              <option value="multiple_selection">{t('questions.type.multiple_selection')}</option>
                               <option value="essay">{writingTypeLabel('essay', 'zh')}</option>
                               <option value="general_paragraph_writing">
                                 {writingTypeLabel('general_paragraph_writing', 'zh')}
                               </option>
+                              <option value="essay_writing">{writingTypeLabel('essay_writing', 'zh')}</option>
                               <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', 'zh')}</option>
                               <option value="email_writing">{writingTypeLabel('email_writing', 'zh')}</option>
                               <option value="academic_discussion">
                                 {writingTypeLabel('academic_discussion', 'zh')}
                               </option>
                             </select>
-                            <label className="form-label text-sm">配分（滿分）</label>
+                            <label className="form-label text-sm">{t('questions.maxPointsLabel')}</label>
                             <input
                               type="number"
                               className="form-input text-sm"
@@ -881,6 +900,8 @@ const QuestionManagement: React.FC = () => {
                               value={maxPoints}
                               onChange={(e) => setMaxPoints(Number(e.target.value))}
                             />
+                            <label className="form-label text-sm">{t('questions.timeLimitLabel')}</label>
+                            <input type="number" className="form-input text-sm" min={1} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
                             {isWritingQuestion(type) ? (
                               <WritingQuestionEditorFields
                                 compact
@@ -914,12 +935,8 @@ const QuestionManagement: React.FC = () => {
                                 onStudent2ResponseChange={setStudent2ResponseHtml}
                                 suggestedWordCount={suggestedWordCount}
                                 onSuggestedWordCountChange={setSuggestedWordCount}
-                                hint1Html={hint1Html}
-                                hint2Html={hint2Html}
-                                hint3Html={hint3Html}
-                                onHint1Change={setHint1Html}
-                                onHint2Change={setHint2Html}
-                                onHint3Change={setHint3Html}
+                                hintHtmls={hintHtmls}
+                                onHintsChange={setHintHtmls}
                                 imageUrl={imageUrl}
                                 imageAlt={imageAlt}
                                 getImageSrc={getQuestionImageSrc}
@@ -937,7 +954,7 @@ const QuestionManagement: React.FC = () => {
                                 </div>
                                 <RichQuestionEditor
                                   content={contentHtml || content}
-                                  placeholder={getPromptPlaceholder(type)}
+                                  placeholder={getPromptPlaceholder(type, t)}
                                   onChange={(value) => {
                                     setContent(value.text);
                                     setContentHtml(value.html);
@@ -946,11 +963,11 @@ const QuestionManagement: React.FC = () => {
                                 />
                               </>
                             )}
-                            {isWritingQuestion(type) ? (
+                            {isWritingQuestion(type) && type !== 'essay_writing' ? (
                               <div className="form-group">
                                 <label className="form-label text-sm">
-                                  題目圖片{' '}
-                                  {type === 'essay' || type === 'paragraph_writing' ? '（建議必填）' : '（選填）'}
+                                  {t('questions.questionImage')}{' '}
+                                  {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
                                 </label>
                                 <QuestionImageUploadField
                                   compact
@@ -969,13 +986,13 @@ const QuestionManagement: React.FC = () => {
                             ) : null}
                             {isChoiceQuestion(type) && (
                               <div className="mb-sm">
-                                <label className="form-label text-sm">選項</label>
+                                <label className="form-label text-sm">{t('questions.optionsLabel')}</label>
                                 <div className="grid grid-cols-2 gap-sm">
                                   {options.map((opt, i) => (
                                     <input
                                       key={i}
                                       className="form-input text-sm"
-                                      placeholder={`選項 ${String.fromCharCode(65 + i)}`}
+                                      placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
                                       value={opt}
                                       onChange={(e) => {
                                         const newOpts = [...options];
@@ -987,7 +1004,7 @@ const QuestionManagement: React.FC = () => {
                                 </div>
                                 <input
                                   className="form-input text-sm mt-sm"
-                                  placeholder="正確答案，例如 A 或 A,B"
+                                  placeholder={t('questions.answerPlaceholder')}
                                   value={answer}
                                   onChange={(e) => setAnswer(e.target.value)}
                                 />
@@ -995,13 +1012,13 @@ const QuestionManagement: React.FC = () => {
                             )}
                             <div className="card-actions mt-sm">
                               <button className="btn btn-xs btn-square btn-primary" onClick={() => handleEdit(q.id)}>
-                                儲存
+                                {t('questions.save')}
                               </button>
                               <button
                                 className="btn btn-xs btn-square btn-secondary"
                                 onClick={() => setEditingId(null)}
                               >
-                                取消
+                                {t('questions.cancel')}
                               </button>
                             </div>
                           </div>
@@ -1009,22 +1026,23 @@ const QuestionManagement: React.FC = () => {
                       ) : (
                         <>
                           <td className="text-sm">{q.maxPoints ?? 100}</td>
+                          <td className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>
                           <td>
                             <div className="flex items-start gap-sm">
                               {q.imageUrl && (
                                 <img
                                   className="question-thumb"
                                   src={getQuestionImageSrc(q.imageUrl)}
-                                  alt={q.imageAlt || '題目圖片'}
+                                  alt={q.imageAlt || t('questions.imageAlt')}
                                 />
                               )}
                               <div className="min-w-0">
                                 <div className="text-sm text-truncate question-content-truncate">
-                                  {questionHtmlToPlainText(q.contentHtml || q.content) || '（無題目文字）'}
+                                  {questionHtmlToPlainText(q.contentHtml || q.content) || t('questions.emptyText')}
                                 </div>
                                 {q.imageUrl && (
                                   <div className="text-xs text-secondary">
-                                    <ImageIcon size={12} /> 含圖片
+                                    <ImageIcon size={12} /> {t('questions.hasImage')}
                                   </div>
                                 )}
                               </div>
@@ -1035,8 +1053,8 @@ const QuestionManagement: React.FC = () => {
                               <button
                                 type="button"
                                 className="btn btn-xs btn-ghost btn-square btn-ghost-secondary"
-                                aria-label="編輯"
-                                title="編輯"
+                                aria-label={t('questions.edit')}
+                                title={t('questions.edit')}
                                 onClick={() => startEdit(q)}
                               >
                                 <Pencil size={16} aria-hidden="true" />
@@ -1044,8 +1062,8 @@ const QuestionManagement: React.FC = () => {
                               <button
                                 type="button"
                                 className="btn btn-xs btn-ghost btn-square btn-ghost-danger"
-                                aria-label="刪除"
-                                title="刪除"
+                                aria-label={t('questions.delete')}
+                                title={t('questions.delete')}
                                 onClick={() => handleDelete(q.id)}
                               >
                                 <Trash2 size={16} aria-hidden="true" />
@@ -1065,10 +1083,10 @@ const QuestionManagement: React.FC = () => {
 
       {selectedExamId && showAdd && (
         <div className="card mt-lg" style={{ background: 'var(--color-bg-alt)' }}>
-          <h4 className="mb-md">新增題目</h4>
+          <h4 className="mb-md">{t('questions.addQuestion')}</h4>
           <form onSubmit={handleAdd} className="question-editor-form">
             <div className="mb-md">
-              <label className="form-label">題目類型</label>
+              <label className="form-label">{t('questions.typeLabel')}</label>
               <select
                 className="form-input"
                 value={type}
@@ -1088,9 +1106,10 @@ const QuestionManagement: React.FC = () => {
                 <option value="multiple_selection">選擇題 (複選)</option>
                 <option value="essay">{writingTypeLabel('essay', 'zh')}</option>
                 <option value="general_paragraph_writing">
-                  {writingTypeLabel('general_paragraph_writing', 'zh')}（約 500 字）
+                  {writingTypeLabel('general_paragraph_writing', 'zh')}
                 </option>
-                <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', 'zh')}（50–70 字）</option>
+                <option value="essay_writing">{writingTypeLabel('essay_writing', 'zh')}</option>
+                <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', 'zh')}</option>
                 <option value="email_writing">{writingTypeLabel('email_writing', 'zh')}</option>
                 <option value="academic_discussion">{writingTypeLabel('academic_discussion', 'zh')}</option>
               </select>
@@ -1108,8 +1127,13 @@ const QuestionManagement: React.FC = () => {
                 required
               />
               <p className="text-xs text-secondary mt-xs">
-                該題占整份考卷的分數
+                {t('questions.maxPointsHint')}
               </p>
+            </div>
+
+            <div className="form-group mb-md">
+              <label className="form-label">{t('questions.timeLimitLabel')}</label>
+              <input type="number" className="form-input field-min-sm" min={1} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
             </div>
 
             {isWritingQuestion(type) ? (
@@ -1144,12 +1168,8 @@ const QuestionManagement: React.FC = () => {
                 onStudent2ResponseChange={setStudent2ResponseHtml}
                 suggestedWordCount={suggestedWordCount}
                 onSuggestedWordCountChange={setSuggestedWordCount}
-                hint1Html={hint1Html}
-                hint2Html={hint2Html}
-                hint3Html={hint3Html}
-                onHint1Change={setHint1Html}
-                onHint2Change={setHint2Html}
-                onHint3Change={setHint3Html}
+                hintHtmls={hintHtmls}
+                onHintsChange={setHintHtmls}
                 imageUrl={imageUrl}
                 imageAlt={imageAlt}
                 getImageSrc={getQuestionImageSrc}
@@ -1157,18 +1177,18 @@ const QuestionManagement: React.FC = () => {
             ) : (
               <div className="form-group mb-md">
                 <div className="flex justify-between items-center gap-md mb-sm">
-                  <label className="form-label mb-0">題目內容</label>
+                  <label className="form-label mb-0">{t('questions.contentLabel')}</label>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => setStudentPreviewOpen(true)}
                   >
-                    預覽學生畫面
+                    {t('questions.previewStudent')}
                   </button>
                 </div>
                 <RichQuestionEditor
                   content={contentHtml || content}
-                  placeholder={getPromptPlaceholder(type)}
+                  placeholder={getPromptPlaceholder(type, t)}
                   onChange={(value) => {
                     setContent(value.text);
                     setContentHtml(value.html);
@@ -1178,10 +1198,10 @@ const QuestionManagement: React.FC = () => {
               </div>
             )}
 
-            {isWritingQuestion(type) ? (
+            {isWritingQuestion(type) && type !== 'essay_writing' ? (
               <div className="form-group mb-md">
                 <label className="form-label">
-                  題目圖片 {type === 'essay' || type === 'paragraph_writing' ? '（建議必填）' : '（選填）'}
+                  {t('questions.questionImage')} {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
                 </label>
                 <QuestionImageUploadField
                   imageUrl={imageUrl}
@@ -1200,13 +1220,13 @@ const QuestionManagement: React.FC = () => {
 
             {isChoiceQuestion(type) && (
               <div className="mb-md">
-                <label className="form-label">選項 (每行一個選項，或填入下方空格)</label>
+                <label className="form-label">{t('questions.optionsLabelLong')}</label>
                 <div className="grid grid-cols-2 gap-sm">
                   {options.map((opt, i) => (
                     <input
                       key={i}
                       className="form-input"
-                      placeholder={`選項 ${String.fromCharCode(65 + i)}`}
+                      placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
                       value={opt}
                       onChange={(e) => {
                         const newOpts = [...options];
@@ -1217,10 +1237,10 @@ const QuestionManagement: React.FC = () => {
                   ))}
                 </div>
                 <div className="mt-sm">
-                  <label className="form-label text-sm">正確答案 (單選填 A, B... | 複選填 A,B...)</label>
+                  <label className="form-label text-sm">{t('questions.answerLabel')}</label>
                   <input
                     className="form-input"
-                    placeholder="例: A"
+                    placeholder={t('questions.optionPlaceholder', { letter: 'A' })}
                     value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
                     required
@@ -1231,10 +1251,10 @@ const QuestionManagement: React.FC = () => {
 
             <div className="modal-actions">
               <button type="button" className="btn btn-secondary btn-square" onClick={() => setShowAdd(false)}>
-                取消
+                {t('questions.cancel')}
               </button>
               <button type="submit" className="btn btn-primary btn-square">
-                確認新增
+                {t('questions.confirmAdd')}
               </button>
             </div>
           </form>
@@ -1242,33 +1262,34 @@ const QuestionManagement: React.FC = () => {
       )}
 
       {showImportModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="匯入題目">
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('questions.importTitle')!}>
           <div
             className={`card modal-card modal-card--relative ${importPreview.length > 0 ? 'modal-card--lg' : 'modal-card--sm'}`}
           >
             {importPreview.length > 0 ? (
               <>
-                <h3 className="mb-md">檢視即將匯入的題目</h3>
+                <h3 className="mb-md">{t('questions.importPreviewTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  即將匯入 {importPreview.length} 題選擇題至「
-                  {exams.find((exam) => exam.id === selectedExamId)?.title ?? '此考卷'}
-                  」。
+                  {t('questions.importPreviewHint', {
+                    count: importPreview.length,
+                    exam: exams.find((exam) => exam.id === selectedExamId)?.title ?? t('questions.examFallback'),
+                  })}
                 </p>
                 <ResizableTableContainer className="modal-scroll mb-lg" storageKey="question-import-preview">
                   <table className="table">
                     <thead>
                       <tr>
-                        <th>類型</th>
-                        <th>配分</th>
-                        <th>題目</th>
-                        <th>選項</th>
-                        <th>答案</th>
+                        <th>{t('questions.typeLabel')}</th>
+                        <th>{t('questions.maxPointsLabel')}</th>
+                        <th>{t('questions.questionLabel')}</th>
+                        <th>{t('questions.optionsLabel')}</th>
+                        <th>{t('questions.answerLabelShort')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {importPreview.map((item, index) => (
                         <tr key={`${item.content}-${index}`}>
-                          <td className="cell-nowrap">{questionTypeLabel(item.type)}</td>
+                          <td className="cell-nowrap">{questionTypeLabel(item.type, t)}</td>
                           <td>{item.maxPoints}</td>
                           <td className="cell-wrap">{item.content}</td>
                           <td className="cell-wrap">
@@ -1290,7 +1311,7 @@ const QuestionManagement: React.FC = () => {
                     disabled={importSubmitting}
                     onClick={() => setImportPreview([])}
                   >
-                    返回修改
+                    {t('questions.backToEdit')}
                   </button>
                   <button
                     type="button"
@@ -1298,7 +1319,7 @@ const QuestionManagement: React.FC = () => {
                     disabled={importSubmitting}
                     onClick={closeImportModal}
                   >
-                    取消
+                    {t('questions.cancel')}
                   </button>
                   <button
                     type="button"
@@ -1306,41 +1327,41 @@ const QuestionManagement: React.FC = () => {
                     disabled={importSubmitting || !!importError}
                     onClick={handleBulkImport}
                   >
-                    {importSubmitting ? '匯入中…' : '確認匯入'}
+                    {importSubmitting ? t('questions.importing') : t('questions.confirmImport')}
                   </button>
                 </div>
               </>
             ) : importMode === null ? (
               <>
-                <h3 className="mb-md">匯入選擇題</h3>
+                <h3 className="mb-md">{t('questions.importChoice')}</h3>
                 <p className="text-sm text-secondary mb-lg">
-                  支援 TXT、Excel、Word（.docx）檔案，自動擷取題目、選項與答案，匯入前會先提供預覽。
+                  {t('questions.importOverview')}
                 </p>
                 <div className="action-group mb-lg">
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('txt')}>
-                    <Type size={16} /> TXT 匯入
+                    <Type size={16} /> {t('questions.txtImport')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('excel')}>
-                    <FileSpreadsheet size={16} /> Excel 匯入
+                    <FileSpreadsheet size={16} /> {t('questions.excelImport')}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('word')}>
-                    <FileText size={16} /> Word 匯入
+                    <FileText size={16} /> {t('questions.wordImport')}
                   </button>
                 </div>
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('questions.cancel')}
                   </button>
                 </div>
               </>
             ) : importMode === 'txt' ? (
               <>
-                <h3 className="mb-md">TXT 匯入</h3>
+                <h3 className="mb-md">{t('questions.txtImportTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  建議格式：題目一行，選項每行以 A. / B. / C. 開頭，答案以「答案: A」或「Answer: A」標示。
+                  {t('questions.txtHint')}
                 </p>
                 <div className="form-group">
-                  <label className="form-label">選擇 TXT 檔案</label>
+                  <label className="form-label">{t('questions.chooseTxt')}</label>
                   <input
                     type="file"
                     className="form-input mb-md"
@@ -1349,7 +1370,7 @@ const QuestionManagement: React.FC = () => {
                     onChange={handleTxtUpload}
                   />
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">已選擇：{importFileName}</p>}
+                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
                 <textarea
                   className="form-input mb-md"
                   style={{ minHeight: '240px' }}
@@ -1366,21 +1387,21 @@ const QuestionManagement: React.FC = () => {
                     返回
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('questions.cancel')}
                   </button>
                   <button type="button" className="btn btn-primary" disabled={importParsing} onClick={parseTxtImport}>
-                    {importParsing ? '解析中…' : '檢視資料'}
+                    {importParsing ? t('questions.parsing') : t('questions.preview')}
                   </button>
                 </div>
               </>
             ) : importMode === 'excel' ? (
               <>
-                <h3 className="mb-md">Excel 匯入</h3>
+                <h3 className="mb-md">{t('questions.excelImportTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  建議欄位：題目、A、B、C、D、E、F、答案、類型、配分。系統會自動辨識常見中英文標題。
+                  {t('questions.excelHint')}
                 </p>
                 <div className="form-group">
-                  <label className="form-label">選擇 Excel 檔案</label>
+                  <label className="form-label">{t('questions.chooseExcel')}</label>
                   <input
                     type="file"
                     className="form-input"
@@ -1389,10 +1410,10 @@ const QuestionManagement: React.FC = () => {
                     onChange={handleExcelUpload}
                   />
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">已選擇：{importFileName}</p>}
+                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
                 {excelSheetNames.length > 1 && (
                   <div className="form-group">
-                    <label className="form-label">選擇工作表</label>
+                    <label className="form-label">{t('questions.chooseSheet')}</label>
                     <select
                       className="form-input"
                       value={selectedExcelSheet}
@@ -1413,7 +1434,7 @@ const QuestionManagement: React.FC = () => {
                     返回
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('questions.cancel')}
                   </button>
                   {excelSheetNames.length > 1 && (
                     <button
@@ -1422,19 +1443,19 @@ const QuestionManagement: React.FC = () => {
                       disabled={importParsing || !selectedExcelSheet}
                       onClick={handleLoadSelectedExcelSheet}
                     >
-                      {importParsing ? '解析中…' : '載入工作表'}
+                      {importParsing ? t('questions.parsing') : t('questions.loadSheet')}
                     </button>
                   )}
                 </div>
               </>
             ) : (
               <>
-                <h3 className="mb-md">Word 匯入</h3>
+                <h3 className="mb-md">{t('questions.wordImportTitle')}</h3>
                 <p className="text-sm text-secondary mb-md">
-                  目前支援 .docx。請將題目整理成與 TXT 類似的格式：題目一行、選項多行、答案一行。
+                  {t('questions.wordHint')}
                 </p>
                 <div className="form-group">
-                  <label className="form-label">選擇 Word 檔案</label>
+                  <label className="form-label">{t('questions.chooseWord')}</label>
                   <input
                     type="file"
                     className="form-input"
@@ -1443,14 +1464,14 @@ const QuestionManagement: React.FC = () => {
                     onChange={handleWordUpload}
                   />
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">已選擇：{importFileName}</p>}
+                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
                     返回
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    取消
+                    {t('questions.cancel')}
                   </button>
                 </div>
               </>

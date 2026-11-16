@@ -29,6 +29,7 @@ class CreateQuestionBody {
   @IsOptional() @IsString() word2?: string;
   @IsInt() orderNum: number;
   @IsOptional() @IsInt() @Min(1) @Max(1000) maxPoints?: number;
+  @IsOptional() @IsInt() @Min(1) timeLimit?: number;
 }
 
 class UpdateQuestionBody {
@@ -44,6 +45,7 @@ class UpdateQuestionBody {
   @IsOptional() @IsString() word2?: string;
   @IsOptional() @IsInt() orderNum?: number;
   @IsOptional() @IsInt() @Min(1) @Max(1000) maxPoints?: number;
+  @IsOptional() @IsInt() @Min(1) timeLimit?: number;
 }
 
 class BulkQuestionItem {
@@ -58,6 +60,7 @@ class BulkQuestionItem {
   @IsOptional() @IsString() word1?: string;
   @IsOptional() @IsString() word2?: string;
   @IsOptional() @IsInt() @Min(1) @Max(1000) maxPoints?: number;
+  @IsOptional() @IsInt() @Min(1) timeLimit?: number;
 }
 
 export class BulkCreateDto {

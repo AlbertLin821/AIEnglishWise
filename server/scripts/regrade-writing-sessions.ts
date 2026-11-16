@@ -6,6 +6,7 @@ import { ScoringService } from '../src/scoring/scoring.service';
 const WRITING_TYPES = [
   'essay',
   'general_paragraph_writing',
+  'essay_writing',
   'paragraph_writing',
   'email_writing',
   'academic_discussion',

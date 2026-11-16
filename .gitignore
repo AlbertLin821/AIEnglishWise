@@ -1,0 +1,23 @@
+# Local secrets and environment files
+.secrets/
+**/.env
+**/.env.*
+!**/.env.example
+*.local-secret.*
+
+# Dependencies, builds and generated caches
+**/node_modules/
+**/dist/
+**/coverage/
+**/*.tsbuildinfo
+**/playwright-report/
+**/test-results/
+**/uploads/
+*.log
+
+# Local research material, scratch files and recordings
+_codex_artifacts/
+tmp-i18n/
+speakwise/
+scripts/_i18n-*.cjs
+server/activity-ai-verification.json

@@ -8,7 +8,7 @@ export class AppService {
   constructor(private prisma: PrismaService) {}
 
   getHello(): string {
-    return 'NCYU Online English Exam API';
+    return 'WriteWise AI API';
   }
 
   async getActiveAnnouncements() {

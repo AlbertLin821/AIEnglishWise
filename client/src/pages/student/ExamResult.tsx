@@ -61,6 +61,7 @@ type StudentExamResultPayload = {
     reviewRequestedAt?: string | null;
     reviewResolvedAt?: string | null;
     reviewStatus?: string | null;
+    overallFeedbackVi?: string | null;
     overallFeedbackEn?: string | null;
     overallFeedbackZh?: string | null;
     hasAiQueued: boolean;
@@ -256,9 +257,10 @@ const ExamResult: React.FC = () => {
             </div>
           </div>
 
-          {(session.overallFeedbackZh || session.overallFeedbackEn) && (
+          {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
             <div className="card mb-lg exam-result-overall">
               <h3 className="exam-result-block__label mb-sm">{t('result.overallFeedback')}</h3>
+              {session.overallFeedbackVi ? <p lang="vi" className="exam-result-overall__text mb-sm">{session.overallFeedbackVi}</p> : null}
               {session.overallFeedbackZh ? (
                 <p className="exam-result-overall__text mb-sm">{session.overallFeedbackZh}</p>
               ) : null}
@@ -275,7 +277,7 @@ const ExamResult: React.FC = () => {
               const maxPoints = Math.max(1, Number(answer.question?.maxPoints) || 100);
               const hasScore = answer.aiScore !== null && answer.aiScore !== undefined;
               const earned = hasScore ? earnedPointsOnQuestion(answer.aiScore, answer.question?.maxPoints) : null;
-              const isWritingType = ['general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
+              const isWritingType = ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
                 String(answer.question?.type),
               );
               const writingScoreValue = resolveWritingScore(answer);

@@ -38,6 +38,13 @@ const SAMPLES = {
     studentAnswer:
       'I think university students should have part-time jobs because they can learn responsibility and manage money. For example, working a few hours each week help students understand the value of time.',
   },
+  essay_writing: {
+    questionType: 'essay_writing',
+    promptText:
+      'Write an essay discussing whether universities should require community service. Support your thesis with reasons and examples.',
+    studentAnswer:
+      'Universities should require community service because students can learn responsibility. It also helps local communities. However, schools should offer several choices so students can select meaningful work.',
+  },
   paragraph_writing: {
     questionType: 'paragraph_writing',
     promptText:
@@ -273,6 +280,8 @@ async function verifyScore(
     const titleHint =
       type === 'general_paragraph_writing'
         ? 'Paragraph Writing Assessment'
+        : type === 'essay_writing'
+          ? 'Essay Writing Assessment'
         : type === 'paragraph_writing'
         ? 'Academic Chart'
         : type === 'email_writing'

@@ -10,7 +10,8 @@ describe('writing hint guidance', () => {
 
   it('keeps unknown legacy levels on a safe first-level fallback', () => {
     expect(normalizeWritingHintLevel(99)).toBe(1);
-    expect(getWritingHintGuidance(99, 'en').label).toBe('Hint 1 | Understand the task');
+    expect(getWritingHintGuidance(99, 'en').label).toBe('Hint 99');
+    expect(getWritingHintGuidance(4).label).toBe('提示 4');
   });
 
   it('reminds teachers not to provide a complete answer in level 3', () => {

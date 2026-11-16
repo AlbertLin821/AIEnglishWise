@@ -1,12 +1,17 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Request, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { IsString } from 'class-validator';
+import { IsString, IsUUID } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import { WritingPracticeService } from './writing-practice.service';
 
 class PracticeWritingBodyDto {
   @IsString()
   content: string;
+}
+
+class PracticeRevisionBodyDto extends PracticeWritingBodyDto {
+  @IsUUID()
+  requestId: string;
 }
 
 @Controller('api/writing')
@@ -19,7 +24,7 @@ export class WritingPracticeController {
   aiRevision(
     @Param('sessionId', ParseIntPipe) sessionId: number,
     @Param('questionId', ParseIntPipe) questionId: number,
-    @Body() dto: PracticeWritingBodyDto,
+    @Body() dto: PracticeRevisionBodyDto,
     @Request() req: any,
   ) {
     return this.writingPracticeService.aiRevision(
@@ -27,7 +32,19 @@ export class WritingPracticeController {
       req.user.id,
       questionId,
       dto.content,
+      dto.requestId,
     );
+  }
+
+  @Get('sessions/:sessionId/questions/:questionId/ai-revisions')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  revisionState(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Param('questionId', ParseIntPipe) questionId: number,
+    @Request() req: any,
+  ) {
+    return this.writingPracticeService.revisionState(sessionId, req.user.id, questionId);
   }
 
   @Post('sessions/:sessionId/ai-usage/:usageLogId/adopt')
@@ -101,6 +118,7 @@ export class WritingPracticeController {
   async exportExamMetrics(
     @Param('examId', ParseIntPipe) examId: number,
     @Query('classId') classIdRaw: string | undefined,
+    @Query('date') date: string | undefined,
     @Request() req: any,
     @Res() res: Response,
   ) {
@@ -112,6 +130,7 @@ export class WritingPracticeController {
       examId,
       req.user,
       classId,
+      date,
     );
     const suffix = classId ? `-class${classId}` : '';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -128,6 +147,7 @@ export class WritingPracticeController {
   async exportExamRawLog(
     @Param('examId', ParseIntPipe) examId: number,
     @Query('classId') classIdRaw: string | undefined,
+    @Query('date') date: string | undefined,
     @Request() req: any,
     @Res() res: Response,
   ) {
@@ -139,6 +159,7 @@ export class WritingPracticeController {
       examId,
       req.user,
       classId,
+      date,
     );
     const suffix = classId ? `-class${classId}` : '';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

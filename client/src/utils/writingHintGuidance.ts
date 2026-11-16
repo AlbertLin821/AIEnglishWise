@@ -53,5 +53,10 @@ export function normalizeWritingHintLevel(level: number): WritingHintLevel {
 }
 
 export function getWritingHintGuidance(level: number, locale: 'zh-TW' | 'en' = 'zh-TW'): HintGuidance {
+  if (Number.isSafeInteger(level) && level > 3) {
+    return locale === 'en'
+      ? { label: `Hint ${level}`, description: 'Additional writing guidance.', teacherPlaceholder: 'Enter guidance for this step without providing a full answer.' }
+      : { label: `提示 ${level}`, description: '補充寫作引導。', teacherPlaceholder: '請輸入此步驟的提示，避免提供完整答案。' };
+  }
   return GUIDANCE[normalizeWritingHintLevel(level)][locale];
 }

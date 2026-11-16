@@ -57,7 +57,7 @@ const StudentPracticeIntro: React.FC = () => {
     };
 
     void fetchExam();
-  }, [examId, navigate, student, t]);
+  }, [examId, navigate, student?.id, t]);
 
   const handleProceed = () => {
     navigate(`/student/practice/${examId}`);

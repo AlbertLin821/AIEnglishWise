@@ -40,15 +40,19 @@ test.describe('考試倒數與錨定', () => {
     });
 
     await page.goto('/student/login');
-    await page.fill('input[placeholder="例如：4123456"]', '411200001');
+    await page.fill('input[placeholder="輸入你的學號"]', '411200001');
     await page.click('button[type="submit"]');
     await page.getByRole('button', { name: '確認進入考試' }).click();
     await page.waitForURL(/\/student\/exams/, { timeout: 20_000 });
 
+    await page.evaluate(() => {
+      const student = JSON.parse(localStorage.getItem('student') || '{}');
+      sessionStorage.setItem(`exam-input-ready:${student.id}:1`, 'true');
+    });
+    await page.route('**/api/exams/sessions/888001/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.goto('/student/exam/1');
-    await expect(page.getByText('剩餘時間: 1:51')).toBeVisible({ timeout: 20_000 });
-
+    await expect(page.getByText(/整卷剩餘.*1:5[01]/)).toBeVisible();
     await page.reload();
-    await expect(page.getByText('剩餘時間: 1:51')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/整卷剩餘.*1:5[01]/)).toBeVisible();
   });
 });

@@ -3,18 +3,18 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import WritingExamWorkspace from './WritingExamWorkspace';
 
-function renderWorkspace(answer = ''): string {
+function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCount = 3): string {
   return renderToStaticMarkup(
     React.createElement(WritingExamWorkspace, {
       question: {
         id: 99,
-        type: 'general_paragraph_writing',
+        type,
         orderNum: 1,
         content: 'Write a paragraph about responsible AI use.',
         contentJson: {
           directionsHtml: 'Read the task before you write.',
           writingPointsHtml: 'Give two reasons and one example.',
-          hints: [
+          hints: hintCount !== 3 ? Array.from({ length: hintCount }, (_, i) => ({ level: i + 1, contentHtml: `Hint ${i + 1}` })) : [
             {
               level: 1,
               title: '舊標題',
@@ -52,6 +52,13 @@ function renderWorkspace(answer = ''): string {
 }
 
 describe('WritingExamWorkspace practice tools', () => {
+  it('shows exactly the configured number of hint controls, including zero and more than three', () => {
+    for (const count of [0, 1, 2, 5]) {
+      const html = renderWorkspace('', 'essay_writing', count);
+      expect(html.match(/data-hint-level=/g)?.length ?? 0).toBe(count);
+      if (count === 5) expect(html).toContain('提示 5');
+    }
+  });
   it('renders semantic bulb tooltips without exposing legacy hint titles', () => {
     const html = renderWorkspace();
     expect(html).toContain('提示 1｜理解題目');
@@ -75,5 +82,13 @@ describe('WritingExamWorkspace practice tools', () => {
     const html = renderWorkspace('AI can support careful learning.');
     expect(html).not.toContain('接受AI建議');
     expect(html).not.toContain('接受 AI 建議');
+  });
+
+  it('renders the simplified Essay Writing tools and hides extra prompt blocks', () => {
+    const html = renderWorkspace('This is my essay draft.', 'essay_writing');
+    expect(html).toContain('AI 建議');
+    expect(html).toContain('AI 批改');
+    expect(html).not.toContain('Read the task before you write.');
+    expect(html).not.toContain('Give two reasons and one example.');
   });
 });

@@ -17,21 +17,21 @@ async function main() {
   const hash = (p: string) => bcrypt.hash(p, 12);
 
   const system = await prisma.teacher.upsert({
-    where: { email: 'system@ncyu.edu.tw' },
-    update: { passwordHash: await hash('SystemDemo123!'), name: '語言中心系統管理' },
+    where: { email: 'system@writewise.example' },
+    update: { passwordHash: await hash('SystemDemo123!'), name: 'WriteWise AI 系統管理' },
     create: {
-      email: 'system@ncyu.edu.tw',
-      name: '語言中心系統管理',
+      email: 'system@writewise.example',
+      name: 'WriteWise AI 系統管理',
       passwordHash: await hash('SystemDemo123!'),
       role: 'admin',
     },
   });
 
   const teacherUser = await prisma.teacher.upsert({
-    where: { email: 'teacher@ncyu.edu.tw' },
+    where: { email: 'teacher@writewise.example' },
     update: { passwordHash: await hash('TeacherDemo123!') },
     create: {
-      email: 'teacher@ncyu.edu.tw',
+      email: 'teacher@writewise.example',
       name: '示範教師',
       passwordHash: await hash('TeacherDemo123!'),
       role: 'teacher',
@@ -39,10 +39,10 @@ async function main() {
   });
 
   const viewerUser = await prisma.teacher.upsert({
-    where: { email: 'viewer@ncyu.edu.tw' },
+    where: { email: 'viewer@writewise.example' },
     update: { passwordHash: await hash('ViewerDemo123!') },
     create: {
-      email: 'viewer@ncyu.edu.tw',
+      email: 'viewer@writewise.example',
       name: '示範檢視帳號',
       passwordHash: await hash('ViewerDemo123!'),
       role: 'viewer',
@@ -58,7 +58,7 @@ async function main() {
     (await prisma.class.create({
       data: {
         name: '113-1 英文示範班',
-        description: '嘉義大學語言中心示範班級',
+        description: 'WriteWise AI 示範班級',
         createdBy: system.id,
         teachers: {
           createMany: {
@@ -74,9 +74,9 @@ async function main() {
     }));
 
   const demoStudents = [
-    { studentId: '411200001', name: '王小明', schoolName: '國立嘉義大學' },
-    { studentId: '411200002', name: '李小華', schoolName: '國立嘉義大學' },
-    { studentId: '411200003', name: '張測試', schoolName: '國立嘉義大學' },
+    { studentId: '411200001', name: '王小明', schoolName: '示範學校' },
+    { studentId: '411200002', name: '李小華', schoolName: '示範學校' },
+    { studentId: '411200003', name: '張測試', schoolName: '示範學校' },
   ];
   for (const row of demoStudents) {
     const student = await prisma.student.upsert({
@@ -148,9 +148,9 @@ async function main() {
   }
 
   console.log('Seeding complete.');
-  console.log('- 系統管理 system@ncyu.edu.tw / SystemDemo123!');
-  console.log('- 示範教師 teacher@ncyu.edu.tw / TeacherDemo123!');
-  console.log('- 檢視／監控 viewer@ncyu.edu.tw / ViewerDemo123!');
+  console.log('- 系統管理 system@writewise.example / SystemDemo123!');
+  console.log('- 示範教師 teacher@writewise.example / TeacherDemo123!');
+  console.log('- 檢視／監控 viewer@writewise.example / ViewerDemo123!');
   console.log('- 學生登入：輸入學號 411200001（另見 411200002／411200003）');
 }
 
@@ -161,4 +161,5 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
+    await pool.end();
   });

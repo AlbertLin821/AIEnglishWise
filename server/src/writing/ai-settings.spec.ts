@@ -1,0 +1,55 @@
+import { parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment } from './ai-settings';
+import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
+
+describe('activity AI settings', () => {
+  it('rejects partial Vietnamese assessment blocks', () => {
+    expect(hasCompleteVietnameseAssessment('EN: Good work.\nVI: Bài viết tốt.')).toBe(true);
+    expect(hasCompleteVietnameseAssessment('EN: ' + 'Detailed feedback. '.repeat(40) + '\nVI: Tốt.')).toBe(false);
+    expect(hasCompleteVietnameseAssessment('EN: One\nVI: Một\nEN: Two\nVI: Hai')).toBe(false);
+  });
+  it('defaults legacy activities to one round and validates all editable fields', () => {
+    expect(parseAiSettings(null)).toEqual(DEFAULT_AI_SETTINGS);
+    for (const change of [
+      { revisionLimit: 0 }, { revisionLimit: 100 }, { revisionLimit: 2.5 }, { revisionLimit: '2' }, { scoreLimit: 0 }, { scoreLimit: 100 }, { scoreLimit: 2.5 }, { scoreLimit: '4' }, { revisionPrompts: [] },
+      { revisionPrompts: ['', 1] }, { feedbackLanguage: 'vi' }, { scorePrompt: 'x'.repeat(12001) },
+    ]) expect(() => parseAiSettings({ ...DEFAULT_AI_SETTINGS, ...change })).toThrow();
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, scoreLimit: 4 }).scoreLimit).toBe(4);
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 4 }).revisionTopics).toHaveLength(4);
+  });
+
+  it('uses the selected teacher prompt and supplies prior work without changing JSON requirements', () => {
+    const prompt = buildPracticeRevisionPrompt({ questionType: 'essay_writing', promptText: 'School life',
+      studentAnswer: 'My revised draft.', teacherPrompt: 'Compare development only.', feedbackLanguage: 'en-vi',
+      previousRevision: { inputContent: 'My first draft.', feedback: 'Develop the reasons.' } });
+    expect(prompt).toContain('Compare development only.');
+    expect(prompt).toContain('My first draft.');
+    expect(prompt).toContain('Develop the reasons.');
+    expect(prompt).toContain('My revised draft.');
+    expect(prompt).toContain('Return valid JSON only');
+    expect(prompt).toContain('English followed by Vietnamese');
+    expect(prompt).not.toContain('Traditional Chinese');
+  });
+
+  it('applies selected advice themes separately while keeping bilingual rules', () => {
+    const common = { questionType: 'essay_writing', promptText: 'School life', studentAnswer: 'My draft', feedbackLanguage: 'en-vi' as const };
+    const grammar = buildPracticeRevisionPrompt({ ...common, teacherTopic: 'grammar' });
+    const structure = buildPracticeRevisionPrompt({ ...common, teacherTopic: 'structure' });
+    expect(grammar).toContain('Focus the formative advice on vocabulary choice, grammar');
+    expect(structure).toContain('Focus the formative advice on organization, coherence');
+    expect(grammar).toContain('English followed by Vietnamese');
+    expect(structure).toContain('English followed by Vietnamese');
+    const first = buildPracticeRevisionPrompt({ ...common, teacherTopic: 'grammar', teacherPrompt: 'Check verb tense first.' });
+    const second = buildPracticeRevisionPrompt({ ...common, teacherTopic: 'structure', teacherPrompt: 'Check paragraph order first.' });
+    expect(first).toContain('Check verb tense first.');
+    expect(first).not.toContain('Check paragraph order first.');
+    expect(second).toContain('Check paragraph order first.');
+    expect(second).not.toContain('Check verb tense first.');
+  });
+
+  it.each(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'])(
+    'removes contradictory Chinese and label instructions for %s', (questionType) => {
+      const prompt = buildPracticeRevisionPrompt({ questionType, promptText: 'Task', studentAnswer: 'Draft', feedbackLanguage: 'en-vi' });
+      expect(prompt).not.toMatch(/Traditional Chinese|繁體中文|Do not use labels/);
+      expect(prompt).toContain('EN: and VI:');
+    });
+});

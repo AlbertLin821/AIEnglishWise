@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: writewise_test
+      POSTGRES_USER: writewise
+      POSTGRES_PASSWORD: writewise_local_test
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U writewise -d writewise_test"]
+      interval: 3s
+      retries: 20
+    volumes:
+      - writewise_test_db:/var/lib/postgresql/data
+  redis:
+    image: redis:7-alpine
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.test
+    environment:
+      DATABASE_URL: postgresql://writewise:writewise_local_test@db:5432/writewise_test
+      DIRECT_URL: postgresql://writewise:writewise_local_test@db:5432/writewise_test
+      JWT_SECRET: writewise-local-docker-test-secret
+      JWT_EXPIRES_IN: 24h
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      PORT: 3000
+      NODE_ENV: development
+      CORS_ORIGINS: http://localhost:5173
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile.test
+      args:
+        VITE_API_URL: http://localhost:3001
+        VITE_WS_URL: http://localhost:3001
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - server
+volumes:
+  writewise_test_db:

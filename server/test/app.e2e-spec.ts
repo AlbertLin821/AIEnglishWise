@@ -24,6 +24,6 @@ describe('AppController (e2e)', () => {
     return request(app.getHttpServer())
       .get('/')
       .expect(200)
-      .expect('NCYU Online English Exam API');
+      .expect('WriteWise AI API');
   });
 });

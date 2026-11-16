@@ -1,3 +1,4 @@
+import { resultDate, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { examsApi, classesApi, scoringApi, writingApi } from '../../api';
@@ -15,6 +16,7 @@ import ActionMenu from '../../components/ActionMenu';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTableVirtualizer } from '../../hooks/useTableVirtualizer';
+import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 const RESULTS_FILTER_STORAGE_KEY = 'teacher-results-filter';
 
@@ -23,23 +25,25 @@ function toPositiveIdOrNull(value: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function readSavedFilters(): { classId: number | null; examId: number | null } {
+function readSavedFilters(): { classId: number | null; examId: number | null; date: string } {
   try {
     const raw = localStorage.getItem(RESULTS_FILTER_STORAGE_KEY);
-    if (!raw) return { classId: null, examId: null };
+    if (!raw) return { classId: null, examId: null, date: '' };
     const parsed = JSON.parse(raw);
     return {
       classId: toPositiveIdOrNull(parsed?.classId),
       examId: toPositiveIdOrNull(parsed?.examId),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(parsed?.date) ? parsed.date : '',
     };
   } catch {
-    return { classId: null, examId: null };
+    return { classId: null, examId: null, date: '' };
   }
 }
 
 const ResultsView: React.FC = () => {
   const role = getTeacherRole();
   const canGrade = role === 'admin';
+  const { t } = useTeacherLocale();
   const navigate = useNavigate();
   const { notify } = useToast();
   const confirm = useConfirm();
@@ -66,6 +70,10 @@ const ResultsView: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
   /** null = 不篩考卷（該班級全部） */
   const [selectedExamId, setSelectedExamId] = useState<number | null>(initialExamId);
+  const [selectedDate, setSelectedDate] = useState(searchParams.get('date') ?? savedFilters.date);
+  const resultFilterKey = `${selectedClassId ?? ''}:${selectedExamId ?? ''}:${selectedDate}`;
+  const currentFilterRef = useRef(resultFilterKey);
+  currentFilterRef.current = resultFilterKey;
   const [loading, setLoading] = useState(false);
   const [batchGrading, setBatchGrading] = useState(false);
   const [regradingSessionId, setRegradingSessionId] = useState<number | null>(null);
@@ -82,16 +90,18 @@ const ResultsView: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
     examsApi.getOptions(selectedClassId ?? undefined).then((res) => {
-      setExams(Array.isArray(res.data) ? res.data : []);
+      if (active) setExams(Array.isArray(res.data) ? res.data : []);
     });
+    return () => { active = false; };
   }, [selectedClassId]);
 
   useEffect(() => {
     try {
       localStorage.setItem(
         RESULTS_FILTER_STORAGE_KEY,
-        JSON.stringify({ classId: selectedClassId, examId: selectedExamId }),
+        JSON.stringify({ classId: selectedClassId, examId: selectedExamId, date: selectedDate }),
       );
     } catch {
       /* localStorage may be blocked. */
@@ -102,25 +112,32 @@ const ResultsView: React.FC = () => {
     else next.delete('classId');
     if (selectedExamId) next.set('examId', String(selectedExamId));
     else next.delete('examId');
+    if (selectedDate) next.set('date', selectedDate);
+    else next.delete('date');
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
-  }, [selectedClassId, selectedExamId, searchParams, setSearchParams]);
+  }, [selectedClassId, selectedExamId, selectedDate, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!selectedClassId && selectedExamId === null) {
       setResults([]);
+      setLoading(false);
       return;
     }
+    let active = true;
+    setResults([]);
     setLoading(true);
     examsApi
-      .getResults(selectedClassId, selectedExamId ?? undefined)
+      .getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined)
       .then((res) => {
+        if (!active) return;
         setResults(res.data);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
-  }, [selectedClassId, selectedExamId]);
+      .catch(() => { if (active) { setLoading(false); notify(t('results.loadFailed'), 'error'); } });
+    return () => { active = false; };
+  }, [selectedClassId, selectedExamId, selectedDate]);
 
   useEffect(() => {
     if (!selectedClassId && selectedExamId === null) return;
@@ -129,52 +146,53 @@ const ResultsView: React.FC = () => {
     );
     if (!hasActiveAiWork) return;
 
+    let active = true;
     const timer = window.setInterval(() => {
       examsApi
-        .getResults(selectedClassId, selectedExamId ?? undefined)
-        .then((res) => setResults(res.data))
+        .getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined)
+        .then((res) => { if (active) setResults(res.data); })
         .catch(() => {
           /* Keep the current table while the next poll retries. */
         });
     }, 5000);
 
-    return () => window.clearInterval(timer);
-  }, [results, selectedClassId, selectedExamId]);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [results, selectedClassId, selectedExamId, selectedDate]);
 
   const calculateTotal = (answers: any[]) =>
-    hasCompleteScores(answers) ? `${formatSessionTotalScore(answers)} 分` : '—';
+    hasCompleteScores(answers) ? `${formatSessionTotalScore(answers)}${t('results.scoreSuffix')}` : t('results.scoreEmpty');
 
   const statusLabel = (row: any) => {
     if (row.resultFlag === 'absent' || row.resultFlag === 'blank' || row.resultFlag === 'violation') {
-      return { text: '已評分', className: 'badge-success' };
+      return { text: t('results.status.graded'), className: 'badge-success' };
     }
     if (row.hasAiQueued) {
-      return { text: '排隊中', className: 'badge-secondary' };
+      return { text: t('results.status.queued'), className: 'badge-secondary' };
     }
     if (row.hasAiGrading) {
-      return { text: 'AI 批改中', className: 'badge-warning' };
+      return { text: t('results.status.grading'), className: 'badge-warning' };
     }
     if (row.hasPendingReview) {
-      return { text: '已評分（待複閱）', className: 'badge-warning' };
+      return { text: t('results.status.gradedPendingReview'), className: 'badge-warning' };
     }
     if (row.status === 'graded') {
-      return { text: '已評分', className: 'badge-success' };
+      return { text: t('results.status.graded'), className: 'badge-success' };
     }
     if (row.status === 'submitted') {
       const hasUnscoredAnswer = (row.answers || []).some(
         (answer: any) => answer.aiScore === null || answer.aiScore === undefined,
       );
       if (hasUnscoredAnswer) {
-        return { text: '排隊中', className: 'badge-secondary' };
+        return { text: t('results.status.queued'), className: 'badge-secondary' };
       }
     }
-    return { text: '待評分', className: 'badge-warning' };
+    return { text: t('results.status.pending'), className: 'badge-warning' };
   };
 
   const resultFlagLabel = (row: any) => {
-    if (row.resultFlag === 'absent') return { text: '缺考', className: 'badge-warning' };
-    if (row.resultFlag === 'blank') return { text: '交白卷', className: 'badge-secondary' };
-    if (row.resultFlag === 'violation') return { text: '違規', className: 'badge-danger' };
+    if (row.resultFlag === 'absent') return { text: t('results.flag.absent'), className: 'badge-warning' };
+    if (row.resultFlag === 'blank') return { text: t('results.flag.blank'), className: 'badge-secondary' };
+    if (row.resultFlag === 'violation') return { text: t('results.flag.violation'), className: 'badge-danger' };
     return null;
   };
 
@@ -182,10 +200,10 @@ const ResultsView: React.FC = () => {
     const notes: string[] = [];
     const flag = resultFlagLabel(row)?.text;
     if (flag) notes.push(flag);
-    if (row.reviewStatus === 'open') notes.push('有疑慮');
-    if (row.hasAiQueued) notes.push('排隊中');
-    if (row.hasAiGrading) notes.push('AI批改中');
-    if (row.hasPendingReview) notes.push('待複閱');
+    if (row.reviewStatus === 'open') notes.push(t('results.reviewNote'));
+    if (row.hasAiQueued) notes.push(t('results.status.queued'));
+    if (row.hasAiGrading) notes.push(t('results.gradingNote'));
+    if (row.hasPendingReview) notes.push(t('results.pendingReviewNote'));
     if (row.status !== 'graded' && !row.hasAiQueued && !row.hasAiGrading && !row.hasPendingReview) {
       notes.push(statusLabel(row).text);
     }
@@ -195,19 +213,20 @@ const ResultsView: React.FC = () => {
   const handleTriggerScoring = async (sessionId: number) => {
     if (!canGrade || regradingSessionId) return;
     if (!(await confirm({
-      message: '確定要重新送出此份考卷給 AI 批改？原有 AI 分數與評語可能會被更新。',
-      confirmLabel: '重新批改',
+      message: t('results.regradeConfirmMessage'),
+      confirmLabel: t('results.regradeConfirmTitle'),
     }))) {
       return;
     }
+    const requestFilterKey = currentFilterRef.current;
     setRegradingSessionId(sessionId);
     try {
       await scoringApi.scoreSession(sessionId);
-      const res = await examsApi.getResults(selectedClassId, selectedExamId ?? undefined);
-      setResults(res.data);
-      notify('已重新送入 AI 批改佇列。', 'success');
+      const res = await examsApi.getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined);
+      if (currentFilterRef.current === requestFilterKey) setResults(res.data);
+      notify(t('results.regradeSuccess'), 'success');
     } catch {
-      notify('重新批改失敗，請稍後再試。', 'error');
+      notify(t('results.regradeFailed'), 'error');
     } finally {
       setRegradingSessionId(null);
     }
@@ -215,15 +234,16 @@ const ResultsView: React.FC = () => {
 
   const handleBatchEssayGrade = async () => {
     if (!selectedClassId || !selectedExamId) {
-      notify('請先選擇班級與單一考卷', 'error');
+      notify(t('results.batchNeedFilters'), 'error');
       return;
     }
     if (!(await confirm({
-      message: '將批次送出此班、此考卷所有已交卷學生的非選擇題給 AI 批改，可能耗時較久。確定繼續？',
-      confirmLabel: '開始批次批改',
+      message: t('results.batchConfirmMessage'),
+      confirmLabel: t('results.batchConfirmTitle'),
     }))) {
       return;
     }
+    const requestFilterKey = currentFilterRef.current;
     setBatchGrading(true);
     try {
       const res = await scoringApi.batchEssayGrade(selectedExamId, selectedClassId);
@@ -233,15 +253,20 @@ const ResultsView: React.FC = () => {
         failed?: { sessionId: number; reason: string }[];
         message?: string;
       };
-      const failed = d.failed?.length ? `\n失敗筆數：${d.failed.length}` : '';
+      const failed = d.failed?.length ? `\n${t('results.failedCount', { count: d.failed.length })}` : '';
       notify(
-        `${d.message ?? '批次完成'}\n已處理：${d.processed ?? 0}、略過：${d.skipped ?? 0}${failed}`,
+        t('results.batchSummary', {
+          message: d.message ?? t('results.batchDone'),
+          processed: d.processed ?? 0,
+          skipped: d.skipped ?? 0,
+          failed,
+        }),
         failed ? 'warning' : 'success',
       );
-      const r = await examsApi.getResults(selectedClassId, selectedExamId);
-      setResults(r.data);
+      const r = await examsApi.getResults(selectedClassId, selectedExamId, selectedDate || undefined);
+      if (currentFilterRef.current === requestFilterKey) setResults(r.data);
     } catch {
-      notify('集體批閱失敗', 'error');
+      notify(t('results.batchFailed'), 'error');
     } finally {
       setBatchGrading(false);
     }
@@ -253,12 +278,12 @@ const ResultsView: React.FC = () => {
     link.href = url;
     link.download = filename;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleExportResearchCsv = async (kind: 'metrics' | 'raw') => {
     if (!selectedExamId) {
-      notify('請先選擇單一考卷，才能匯出研究 log。', 'error');
+      notify(t('results.exportNeedExam'), 'error');
       return;
     }
     setExportingResearch(kind);
@@ -266,17 +291,23 @@ const ResultsView: React.FC = () => {
       const classId = selectedClassId ?? null;
       const res =
         kind === 'metrics'
-          ? await writingApi.exportExamMetricsCsv(selectedExamId, classId)
-          : await writingApi.exportExamRawLogCsv(selectedExamId, classId);
-      const suffix = classId ? `-class${classId}` : '';
+          ? await writingApi.exportExamMetricsCsv(selectedExamId, classId, selectedDate || undefined)
+          : await writingApi.exportExamRawLogCsv(selectedExamId, classId, selectedDate || undefined);
+      const suffix = `${classId ? `-class${classId}` : ''}${selectedDate ? `-${selectedDate}` : ''}`;
       const name =
         kind === 'metrics'
           ? `writing-metrics-exam${selectedExamId}${suffix}.csv`
           : `writing-raw-log-exam${selectedExamId}${suffix}.csv`;
       downloadBlob(new Blob([res.data], { type: 'text/csv;charset=utf-8' }), name);
-      notify(kind === 'metrics' ? '已匯出研究指標 CSV。' : '已匯出完整原始 log CSV。', 'success');
-    } catch {
-      notify('匯出研究資料失敗，請稍後再試。', 'error');
+      notify(kind === 'metrics' ? t('results.exportMetricsDone') : t('results.exportRawDone'), 'success');
+    } catch (error: any) {
+      let message = '';
+      try {
+        const data = error?.response?.data;
+        const detail = data instanceof Blob ? JSON.parse(await data.text()) : data;
+        message = typeof detail?.message === 'string' ? detail.message : '';
+      } catch { /* Keep the fallback when the response is not JSON. */ }
+      notify(message || t('results.exportFailed'), 'error');
     } finally {
       setExportingResearch(null);
     }
@@ -288,10 +319,9 @@ const ResultsView: React.FC = () => {
       [...(answers || [])].sort(
         (a, b) => (a.question?.orderNum ?? 0) - (b.question?.orderNum ?? 0),
       );
-    const maxQ = Math.max(
-      ...results.map((r) => sortedAnswers(r.answers).length),
-      0,
-    );
+    const questionNumbers = Array.from(new Set<number>(results.flatMap(r =>
+      sortedAnswers(r.answers).map((answer: any) => Number(answer.question?.orderNum)),
+    ))).filter(Number.isFinite).sort((a, b) => a - b);
     const classNamesForRow = (row: any) =>
       (row.student?.classes ?? [])
         .map((item: any) => item.class?.name)
@@ -312,27 +342,33 @@ const ResultsView: React.FC = () => {
       const sorted = sortedAnswers(r.answers);
       const classNames = classNamesForRow(r);
       const row: Record<string, string | number> = {
-        班級: classNames,
-        座號: r.student.studentId,
-        姓名: r.student.name,
-        考試項目: r.exam.title,
-        總分: hasCompleteScores(r.answers) ? sessionEarnedPoints(r.answers) : '',
-        滿分: hasCompleteScores(r.answers) ? sessionMaxPoints(r.answers) : '',
-        狀態: exportStatusNote(r),
+        [t('results.export.class')]: classNames,
+        [t('results.export.studentId')]: r.student.studentId,
+        [t('results.export.name')]: r.student.name,
+        [t('results.export.exam')]: r.exam.title,
+        [t('results.date')]: resultDate(r),
+        [t('results.export.score')]: hasCompleteScores(r.answers) ? sessionEarnedPoints(r.answers) : '',
+        [t('results.export.maxScore')]: hasCompleteScores(r.answers) ? sessionMaxPoints(r.answers) : '',
+        [t('results.export.status')]: exportStatusNote(r),
       };
-      for (let i = 0; i < maxQ; i++) {
-        const a = sorted[i];
-        const key = `題${i + 1}`;
+      for (const questionNumber of questionNumbers) {
+        const a = sorted.find(answer => Number(answer.question?.orderNum) === questionNumber);
+        const key = t('results.export.question', { n: questionNumber });
         row[key] = a
           ? earnedPointsOnQuestion(a.aiScore, a.question?.maxPoints)
           : '';
+        row[`${key} AI (0–100)`] = a?.aiScore ?? '';
+        row[`${key} Writing (0–5)`] = a?.writingScore ?? '';
+        row[`${key} CEFR`] = a?.cefrLevel ?? '';
+        const values = rubricValues(a?.rubricSubscores);
+        RUBRIC_COLUMNS.forEach(([, label], dimension) => { row[`${key} ${label}`] = values[dimension] ?? ''; });
       }
       return row;
     });
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, '成績報表');
-    XLSX.writeFile(wb, `成績報表_${new Date().toLocaleDateString()}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, t('results.sheetName'));
+    XLSX.writeFile(wb, `${t('results.sheetName')}_${new Date().toLocaleDateString()}.xlsx`);
   };
 
   const renderResultRow = (
@@ -342,7 +378,9 @@ const ResultsView: React.FC = () => {
     <tr key={r.id} data-index={opts?.index} ref={opts?.measureRef}>
       <td>{r.student.studentId}</td>
       <td className="cell-nowrap"><b>{r.student.name}</b></td>
+      <td className="cell-wrap-sm">{(r.student?.classes ?? []).map((item: any) => item.class?.name).filter(Boolean).join('、')}</td>
       <td className="cell-wrap-sm">{r.exam.title}</td>
+      <td className="cell-nowrap">{resultDate(r) || '—'}</td>
       <td>
         <span className={`badge ${statusLabel(r).className}`}>
           {statusLabel(r).text}
@@ -353,10 +391,13 @@ const ResultsView: React.FC = () => {
           </span>
         )}
         {r.reviewStatus === 'open' && (
-          <span className="badge badge-warning ml-xs">有疑慮</span>
+          <span className="badge badge-warning ml-xs">{t('results.reviewNote')}</span>
         )}
       </td>
       <td><b>{calculateTotal(r.answers)}</b></td>
+      <td>{(r.answers ?? []).filter((a: any) => a.cefrLevel).map((a: any) => (
+        <div key={a.question.id}>Q{a.question.orderNum}: {a.cefrLevel}</div>
+      ))}</td>
       <td className="action-cell">
         <ActionMenu>
           <button
@@ -365,10 +406,10 @@ const ResultsView: React.FC = () => {
             disabled={typeof r.student?.id !== 'number'}
             onClick={() => {
               if (typeof r.student?.id === 'number') {
-                navigate(`/teacher/result/${r.student.id}`);
+                navigate(`/teacher/result/${r.student.id}?examId=${r.examId ?? r.exam.id}&sessionId=${r.id}`);
               }
             }}
-          >查看細節</button>
+          >{t('results.viewDetail')}</button>
           {canGrade && (
             <button
               type="button"
@@ -376,7 +417,7 @@ const ResultsView: React.FC = () => {
               disabled={regradingSessionId === r.id || r.hasAiQueued || r.hasAiGrading}
               onClick={() => handleTriggerScoring(r.id)}
             >
-              {regradingSessionId === r.id ? '送出中…' : '重新AI批改'}
+              {regradingSessionId === r.id ? t('results.regradeSending') : t('results.regradeButton')}
             </button>
           )}
         </ActionMenu>
@@ -387,7 +428,7 @@ const ResultsView: React.FC = () => {
   return (
     <div>
       <div className="page-header">
-        <h3>成績後台</h3>
+        <h3>{t('results.title')}</h3>
         <div className="toolbar">
           {canGrade && (
             <button
@@ -401,45 +442,52 @@ const ResultsView: React.FC = () => {
               }
               onClick={handleBatchEssayGrade}
             >
-              {batchGrading ? '批次送出中…' : '批次AI批改'}
+              {batchGrading ? t('results.batchSending') : t('results.batchButton')}
             </button>
           )}
           <button className="btn btn-secondary" onClick={handleExport} disabled={results.length === 0}>
-            匯出 Excel
+            {t('results.exportExcel')}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             disabled={!selectedExamId || exportingResearch !== null}
             onClick={() => void handleExportResearchCsv('metrics')}
-            title={!selectedExamId ? '請先選擇單一考卷' : '匯出此考卷（可含班級篩選）全部學生的研究指標'}
+            title={!selectedExamId ? t('results.exportNeedExam') : t('results.exportMetricsTitle')}
           >
-            {exportingResearch === 'metrics' ? '匯出中…' : '匯出研究指標 CSV'}
+            {exportingResearch === 'metrics' ? t('results.exporting') : t('results.exportMetrics')}
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             disabled={!selectedExamId || exportingResearch !== null}
             onClick={() => void handleExportResearchCsv('raw')}
-            title={!selectedExamId ? '請先選擇單一考卷' : '匯出此考卷全部學生的事件／快照／AI 使用原始 log'}
+            title={!selectedExamId ? t('results.exportNeedExam') : t('results.exportRawTitle')}
           >
-            {exportingResearch === 'raw' ? '匯出中…' : '匯出完整 Log CSV'}
+            {exportingResearch === 'raw' ? t('results.exporting') : t('results.exportRaw')}
           </button>
         </div>
       </div>
 
       <div className="mb-lg action-group">
         <div className="field-min-sm">
-          <label className="form-label">選擇班級</label>
+          <label className="form-label" htmlFor="results-date">{t('results.date')}</label>
+          <input id="results-date" className="form-input" type="date" value={selectedDate}
+            onChange={(event) => setSelectedDate(event.target.value)} />
+          <span className="text-xs text-secondary">{t('results.dateHint')}</span>
+        </div>
+        <div className="field-min-sm">
+          <label className="form-label">{t('results.classLabel')}</label>
           <select
             className="form-input"
             value={selectedClassId || ''}
             onChange={(e) => {
               const next = e.target.value ? Number(e.target.value) : null;
               setSelectedClassId(next);
+              setSelectedExamId(null);
             }}
           >
-            <option value="">請選擇</option>
+            <option value="">{t('results.selectPlaceholder')}</option>
             {classes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -448,7 +496,7 @@ const ResultsView: React.FC = () => {
           </select>
         </div>
         <div className="field-min-md">
-          <label className="form-label">選擇考卷</label>
+          <label className="form-label">{t('results.examLabel')}</label>
           <select
             className="form-input"
             value={selectedExamId === null ? '' : String(selectedExamId)}
@@ -457,7 +505,7 @@ const ResultsView: React.FC = () => {
               setSelectedExamId(v === '' ? null : Number(v));
             }}
           >
-            <option value="">請選擇</option>
+            <option value="">{t('results.selectPlaceholder')}</option>
             {exams.map((ex) => (
               <option key={ex.id} value={ex.id}>
                 {ex.title}
@@ -474,26 +522,30 @@ const ResultsView: React.FC = () => {
           <ResizableTableContainer
             className="scroll-region-y"
             storageKey="results-view-list"
-            columnsSignature="results-6"
+            columnsSignature="results-9"
             scrollRef={resultsScrollRef}
           >
             <table className="table">
               <thead>
                 <tr>
-                  <th>學號</th>
-                  <th>姓名</th>
-                  <th>考試項目</th>
-                  <th>狀態</th>
-                  <th>總分</th>
-                  <th>操作</th>
+                  <th>{t('results.studentId')}</th>
+                  <th>{t('results.studentName')}</th>
+                  <th>{t('results.export.class')}</th>
+                  <th>{t('results.examTitle')}</th>
+                  <th>{t('results.date')}</th>
+                  <th>{t('results.statusLabel')}</th>
+                  <th>{t('results.totalScore')}</th>
+                  <th>CEFR</th>
+                  <th>{t('results.action')}</th>
                 </tr>
               </thead>
               <tbody>
+                {results.length === 0 && <tr><td colSpan={9}>{t('results.empty')}</td></tr>}
                 {resultsVirtual.enabled ? (
                   <>
                     {resultsVirtual.paddingTop > 0 && (
                       <tr aria-hidden="true">
-                        <td colSpan={6} style={{ height: resultsVirtual.paddingTop, padding: 0, border: 0 }} />
+                        <td colSpan={9} style={{ height: resultsVirtual.paddingTop, padding: 0, border: 0 }} />
                       </tr>
                     )}
                     {resultsVirtual.items.map((vi) =>
@@ -504,7 +556,7 @@ const ResultsView: React.FC = () => {
                     )}
                     {resultsVirtual.paddingBottom > 0 && (
                       <tr aria-hidden="true">
-                        <td colSpan={6} style={{ height: resultsVirtual.paddingBottom, padding: 0, border: 0 }} />
+                        <td colSpan={9} style={{ height: resultsVirtual.paddingBottom, padding: 0, border: 0 }} />
                       </tr>
                     )}
                   </>

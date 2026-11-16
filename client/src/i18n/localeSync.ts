@@ -1,7 +1,7 @@
 export type GlobalLocale = 'zh-TW' | 'en';
 
-export const GLOBAL_LOCALE_STORAGE_KEY = 'ncyu-global-locale';
-export const GLOBAL_LOCALE_EVENT = 'ncyu-global-locale-change';
+export const GLOBAL_LOCALE_STORAGE_KEY = 'writewise-global-locale';
+export const GLOBAL_LOCALE_EVENT = 'writewise-global-locale-change';
 
 function isLocale(value: unknown): value is GlobalLocale {
   return value === 'zh-TW' || value === 'en';

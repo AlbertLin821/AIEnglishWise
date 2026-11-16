@@ -12,7 +12,7 @@ describe('AppController', () => {
         {
           provide: AppService,
           useValue: {
-            getHello: () => 'NCYU Online English Exam API',
+            getHello: () => 'WriteWise AI API',
             getDashboardStats: jest.fn(),
           },
         },
@@ -24,7 +24,7 @@ describe('AppController', () => {
 
   describe('root', () => {
     it('should return API title string', () => {
-      expect(appController.getHello()).toBe('NCYU Online English Exam API');
+      expect(appController.getHello()).toBe('WriteWise AI API');
     });
   });
 });

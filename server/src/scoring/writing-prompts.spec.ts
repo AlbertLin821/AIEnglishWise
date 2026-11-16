@@ -8,7 +8,7 @@ import {
 describe('general paragraph writing prompts', () => {
   it('provides dedicated revision and scoring prompts', () => {
     expect(PRACTICE_REVISION_PROMPTS.general_paragraph_writing).toContain(
-      "student's paragraph writing",
+      'single-paragraph English writing task',
     );
     expect(PRACTICE_SCORE_PROMPTS.general_paragraph_writing).toContain(
       'Paragraph Writing Assessment',
@@ -27,7 +27,11 @@ describe('general paragraph writing prompts', () => {
     const scoreInstructions = buildWritingTypeScoreInstructions();
 
     expect(revisionPrompt).toContain('Question type: general_paragraph_writing');
-    expect(revisionPrompt).toContain('paragraph addresses the assigned prompt');
+    expect(revisionPrompt).toContain('Explain how volunteering benefits university students.');
+    expect(revisionPrompt).toContain('Prioritize no more than three major areas for revision');
+    expect(revisionPrompt).toContain('Revise the paragraph in your own words before requesting AI assessment.');
+    expect(revisionPrompt).not.toContain('[WRITING TASK]');
+    expect(revisionPrompt).not.toContain('[STUDENT PARAGRAPH]');
     expect(scoreInstructions).toContain(
       'type "general_paragraph_writing" (Paragraph Writing)',
     );
@@ -39,5 +43,20 @@ describe('general paragraph writing prompts', () => {
     expect(chartPrompt).toContain('suggestedWordCount supplied in the item payload');
     expect(chartPrompt).not.toContain('at least 150 words');
     expect(chartPrompt).not.toContain('below 150 words');
+  });
+
+  it('provides dedicated multi-paragraph Essay Writing prompts', () => {
+    expect(PRACTICE_REVISION_PROMPTS.essay_writing).toContain('three-paragraph English essay');
+    expect(PRACTICE_REVISION_PROMPTS.essay_writing).toContain('Prioritize no more than four major areas for revision');
+    expect(PRACTICE_SCORE_PROMPTS.essay_writing).toContain('English Essay Assessment');
+    expect(PRACTICE_SCORE_PROMPTS.essay_writing).toContain('Maximum score: 40 points');
+    expect(buildWritingTypeScoreInstructions()).toContain('type "essay_writing" (Essay Writing)');
+  });
+
+  it('keeps the instructor paragraph and essay rubrics isolated', () => {
+    expect(PRACTICE_SCORE_PROMPTS.general_paragraph_writing).toContain('Maximum score: 25 points');
+    expect(PRACTICE_SCORE_PROMPTS.general_paragraph_writing).not.toContain('Maximum score: 40 points');
+    expect(PRACTICE_SCORE_PROMPTS.essay_writing).toContain('eight criteria');
+    expect(PRACTICE_SCORE_PROMPTS.essay_writing).not.toContain('Maximum score: 25 points');
   });
 });

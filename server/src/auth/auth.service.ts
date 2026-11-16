@@ -206,7 +206,7 @@ export class AuthService {
     const secure = String(process.env.SMTP_SECURE || 'true').toLowerCase() === 'true';
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const fromName = process.env.MAIL_FROM_NAME || 'NCYU Language Center AI English Write';
+    const fromName = process.env.MAIL_FROM_NAME || 'WriteWise AI';
     const fromEmail = process.env.MAIL_FROM_EMAIL || user;
 
     if (!user || !pass || !fromEmail) {
@@ -235,7 +235,7 @@ export class AuthService {
       ].join('\n'),
       html: `
         <div style="font-family: Arial, 'Noto Sans TC', sans-serif; line-height: 1.7; color: #222;">
-          <h2 style="margin: 0 0 12px;">NCYU Language Center AI English Write</h2>
+          <h2 style="margin: 0 0 12px;">WriteWise AI</h2>
           <p>您好 ${name || ''}：</p>
           <p>您已申請重設密碼，請在系統中輸入以下 <strong>6 位數驗證碼</strong>：</p>
           <p style="font-size: 28px; letter-spacing: 6px; font-weight: 700; color: #7a4b2f;">${code}</p>

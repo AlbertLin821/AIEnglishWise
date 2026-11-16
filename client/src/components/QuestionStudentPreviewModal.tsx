@@ -37,9 +37,10 @@ export default function QuestionStudentPreviewModal({
   if (!open || typeof document === 'undefined') return null;
 
   const isEssay = data.type === 'essay';
+  const isEssayWriting = data.type === 'essay_writing';
   const isEmail = data.type === 'email_writing';
   const isAcademic = data.type === 'academic_discussion';
-  const isWriting = ['essay', 'general_paragraph_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(data.type);
+  const isWriting = ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(data.type);
   const writingPointsLabel = isEmail ? '題目要求' : '寫作重點';
   const imageSrc =
     data.imageUrl && data.getImageSrc
@@ -88,7 +89,7 @@ export default function QuestionStudentPreviewModal({
                 ) : null}
 
                 <div className="exam-question-copy">
-                  {data.directionsHtml?.trim() ? (
+                  {!isEssayWriting && data.directionsHtml?.trim() ? (
                     <section className="exam-structured-block">
                       <h4 className="exam-structured-block__title">作答說明</h4>
                       <div
@@ -120,11 +121,22 @@ export default function QuestionStudentPreviewModal({
                       />
                     </section>
                   ) : !isAcademic ? (
-                    <QuestionRichContent
-                      content={data.content}
-                      contentHtml={data.contentHtml}
-                      className="question-rich-content question-rich-content--exam question-rich-content--writing"
-                    />
+                    isEssayWriting ? (
+                      <section className="exam-structured-block">
+                        <h4 className="exam-structured-block__title">題目說明</h4>
+                        <QuestionRichContent
+                          content={data.content}
+                          contentHtml={data.contentHtml}
+                          className="question-rich-content question-rich-content--exam question-rich-content--writing"
+                        />
+                      </section>
+                    ) : (
+                      <QuestionRichContent
+                        content={data.content}
+                        contentHtml={data.contentHtml}
+                        className="question-rich-content question-rich-content--exam question-rich-content--writing"
+                      />
+                    )
                   ) : null}
 
                   {isAcademic ? (
@@ -141,7 +153,7 @@ export default function QuestionStudentPreviewModal({
                     />
                   ) : null}
 
-                  {!isAcademic && data.writingPointsHtml?.trim() ? (
+                  {!isAcademic && !isEssayWriting && data.writingPointsHtml?.trim() ? (
                     <section className="exam-structured-block">
                       <h4 className="exam-structured-block__title">{writingPointsLabel}</h4>
                       <div

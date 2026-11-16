@@ -35,7 +35,7 @@ export function StudentLocaleProvider({ children }: { children: React.ReactNode 
 
   const setLocale = useCallback((l: StudentLocale) => {
     setLocaleState(l);
-    syncGlobalLocale(l, [STUDENT_LOCALE_STORAGE_KEY, 'ncyu-teacher-locale']);
+    syncGlobalLocale(l, [STUDENT_LOCALE_STORAGE_KEY, 'writewise-teacher-locale']);
   }, []);
 
   useEffect(() => {
@@ -46,8 +46,8 @@ export function StudentLocaleProvider({ children }: { children: React.ReactNode 
     const onStorage = (event: StorageEvent) => {
       if (
         event.key === STUDENT_LOCALE_STORAGE_KEY ||
-        event.key === 'ncyu-teacher-locale' ||
-        event.key === 'ncyu-global-locale'
+        event.key === 'writewise-teacher-locale' ||
+        event.key === 'writewise-global-locale'
       ) {
         const nextLocale = readStoredLocale();
         syncLocale(nextLocale);

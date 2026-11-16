@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../../components/Layout';
+import PasswordInput from '../../components/PasswordInput';
 import { authApi } from '../../api';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
@@ -74,10 +75,9 @@ const TeacherLogin: React.FC = () => {
             </div>
             <div className="form-group">
               <label className="form-label" htmlFor="teacher-password">{t('login.password')}</label>
-              <input
+              <PasswordInput
                 id="teacher-password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 className="form-input"
                 placeholder={t('login.passwordPlaceholder')}
