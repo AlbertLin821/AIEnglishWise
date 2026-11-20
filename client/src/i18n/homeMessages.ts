@@ -1,5 +1,11 @@
 export type HomeLocale = 'zh-TW' | 'en' | 'vi';
 export const homeTranslations: Record<string, [string, string]> = {
+  '登入': ['Sign in', 'Đăng nhập'],
+  '你想從哪裡開始?': ['Where would you like to start?', 'Bạn muốn bắt đầu từ đâu?'],
+  '上一個畫面': ['Previous screen', 'Màn hình trước'],
+  '下一個畫面': ['Next screen', 'Màn hình tiếp theo'],
+  '播放輪播': ['Play slideshow', 'Phát trình chiếu'],
+  '暫停輪播': ['Pause slideshow', 'Tạm dừng trình chiếu'],
   '英語口說與寫作': ['English speaking and writing', 'Luyện nói và viết tiếng Anh'],
   '首頁': ['Home', 'Trang chủ'], '首頁導覽': ['Home navigation', 'Điều hướng trang chủ'], '介面語言': ['Interface language', 'Ngôn ngữ giao diện'],
   '口說': ['Speaking', 'Luyện nói'], '寫作': ['Writing', 'Luyện viết'], '登入平台': ['Sign in', 'Đăng nhập'], '載入寫作平台…': ['Opening Writing…', 'Đang mở phần Viết…'],

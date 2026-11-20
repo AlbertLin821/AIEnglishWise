@@ -23,6 +23,7 @@ export default defineConfig({
     },
   },
   server: {
+    allowedHosts: ['speaking-web'],
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.secrets/**'] },
     port: 5174,
     strictPort: true,

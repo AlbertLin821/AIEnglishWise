@@ -7,9 +7,23 @@
     <meta name="google" content="notranslate" />
     <meta name="description" content="OutWise AI，英語口說與寫作練習平台。" />
     <title>OutWise AI</title>
+    <style>
+      .startup-shell{box-sizing:border-box;max-width:640px;margin:15vh auto;padding:32px;color:#19333f;font:16px/1.6 system-ui,sans-serif}
+      .startup-shell h1{font-size:28px;margin:0 0 24px}.startup-shell h2{font-size:20px}
+      .startup-shell button{min-height:44px;padding:10px 20px;border:1px solid #19333f;border-radius:8px;background:#fafdfe;color:#19333f;font:inherit;cursor:pointer}
+      .startup-shell button:focus-visible{outline:3px solid #087684;outline-offset:3px}
+    </style>
   </head>
   <body class="notranslate">
-    <div id="root" class="notranslate"></div>
+    <div id="root" class="notranslate">
+      <section class="startup-shell" aria-label="載入 OutWise AI">
+        <h1>OutWise AI</h1>
+        <p role="status">正在載入 / Loading…</p>
+        <p>載入較久時，請重新載入頁面。</p>
+        <button type="button" onclick="window.location.reload()">重新載入 / Reload</button>
+        <noscript><p>請啟用 JavaScript 以使用網站。</p></noscript>
+      </section>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

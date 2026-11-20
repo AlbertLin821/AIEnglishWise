@@ -418,6 +418,23 @@ textarea:focus-visible,
   background: var(--color-bg-alt);
 }
 
+.teacher-language-select {
+  min-height: 44px;
+  max-width: 150px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.teacher-language-select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.teacher-language-select--compact { flex-shrink: 0; }
+
 .student-lang-switch--compact {
   flex-shrink: 0;
 }

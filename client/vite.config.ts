@@ -6,12 +6,22 @@ export default defineConfig({
   plugins: [react()],
   resolve: { dedupe: ['react', 'react-dom'] },
   server: {
+    allowedHosts: ['writing-web'],
     fs: {
       allow: ['..'],
       deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.secrets/**'],
     },
     watch: { ignored: ['**/playwright-report/**', '**/test-results/**', '**/_codex_artifacts/**'] },
     proxy: {
+      ...(process.env.WRITING_API_TARGET ? Object.fromEntries(
+        ['/api', '/socket.io'].map(path => [path, { target: process.env.WRITING_API_TARGET, changeOrigin: true, ws: true, proxyTimeout: 300000 }]),
+      ) : {}),
+      ...(process.env.SPEAKING_API_TARGET ? Object.fromEntries(
+        ['/speaking/api', '/speaking/socket.io'].map(path => [path, {
+          target: process.env.SPEAKING_API_TARGET, changeOrigin: true, ws: true, proxyTimeout: 300000,
+          rewrite: (value: string) => value.replace(/^\/speaking/, ''),
+        }]),
+      ) : {}),
       ...(process.env.OUTWISE_BACKEND_TARGET ? Object.fromEntries(
         ['/api', '/socket.io', '/speaking/api', '/speaking/socket.io'].map(path => [path, {
           target: process.env.OUTWISE_BACKEND_TARGET,
@@ -37,9 +47,8 @@ export default defineConfig({
             if (id.includes('react-router')) return 'router';
             if (id.includes('@astryxdesign') || id.includes('@stylexjs')) return 'design-system';
             if (id.includes('@tiptap') || id.includes('prosemirror')) return 'editor';
-            if (id.includes('xlsx') || id.includes('lucide-react')) {
-              return 'libs';
-            }
+            if (id.includes('xlsx')) return 'spreadsheet';
+            if (id.includes('lucide-react')) return 'icons';
             return 'vendor';
           }
         }

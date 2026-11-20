@@ -1,17 +1,15 @@
 # 本機前端開發
 
+目前使用本機 Docker 開發，hpserver 上的 OutWise 與 Cloudflare 隧道已停止，遠端資料卷保留。
+
 在專案根目錄執行：
 
 ```powershell
 node scripts/start-frontend.cjs
 ```
 
-開啟 http://127.0.0.1:5196/。首頁、Writing 與 Speaking 都使用本機原始碼；修改 CSS／React 會由 Vite 熱更新。兩區均須正常登入，免登入預覽及角色切換已移除。Speaking 內部開發埠為 5174，統一由 5196 進入。
+開啟 http://127.0.0.1:5196/。此指令建立／啟動獨立的 outwise-local 容器與本機資料卷，初始化必要示範帳號；首次建置需要下載依賴。
 
-此指令僅啟動兩個前端與 SSH 通道，透過既有 ssh hpserver 連線設定，將本機 18199 轉送至伺服器 gateway 18198。不需要啟動 Windows Docker。按 Ctrl+C 停止。
+首頁、Writing 與 Speaking 修改 CSS／React 後由 Vite 即時更新，兩區均須正常登入，沒有免登入預覽或角色切換。登入後資料操作會寫入本機資料庫。已配置的 AI 服務仍為外部呼叫。
 
-後端及資料庫沿用 hpserver，仍需 SSH 連線。登入後新增、儲存、刪除、交卷及 AI 呼叫均為真實操作，會使用伺服器資料與配額。
-
-樣式改動僅顯示在本機，公開網站需另行部署才會更新。不複製 API key 至前端，不修改正式環境設定。2026-11-21 已依要求關閉本機前端服務，以上指令僅供日後手動啟動。
-
-5196、5174、18199 被占用時會停止並回報，避免誤連另一個開發實例。啟動前需確認 SSH 可連線 hpserver。
+停止：`docker compose -f deploy/local/compose.yaml stop`。詳細設定、容器與資料保留方式見 [本機 Docker 說明](../deploy/local/README.md)。此流程不使用 SSH 或 hpserver。

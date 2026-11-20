@@ -1,16 +1,33 @@
 async function bootstrap() {
   const entry = window.location.pathname;
+  if (entry === '/') {
+    const { mountPublicHome } = await import('./publicHome');
+    mountPublicHome();
+    return;
+  }
   if (entry === '/writing') {
     window.location.replace('/speaking/writing/login');
     return;
   }
-  const [{ default: App }, { default: DesignProvider }, { createRoot }, { StrictMode, createElement }] = await Promise.all([
-    import('./App.tsx'), import('./components/DesignProvider'), import('react-dom/client'), import('react'),
+  const [{ default: App }, { default: DesignProvider }, { default: StartupBoundary }, { createRoot }, { StrictMode, createElement }] = await Promise.all([
+    import('./App.tsx'), import('./components/DesignProvider'), import('./components/StartupBoundary'), import('react-dom/client'), import('react'),
   ]);
   await import('./styles/astryx.css');
   createRoot(document.getElementById('root')!).render(
-    createElement(StrictMode, null, createElement(DesignProvider, null, createElement(App))),
+    createElement(StrictMode, null, createElement(StartupBoundary, null, createElement(DesignProvider, null, createElement(App)))),
   );
 }
-void bootstrap();
+void bootstrap().catch(() => {
+  const root = document.getElementById('root');
+  if (!root) return;
+  const section = document.createElement('section');
+  section.className = 'startup-shell';
+  section.setAttribute('role', 'alert');
+  const title = document.createElement('h1'); title.textContent = 'OutWise AI';
+  const message = document.createElement('p'); message.textContent = '頁面載入失敗，請確認網路連線後重新載入。';
+  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '重新載入 / Reload';
+  retry.onclick = () => window.location.reload();
+  section.append(title, message, retry);
+  root.replaceChildren(section);
+});
 export {};

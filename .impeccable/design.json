@@ -1,0 +1,621 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-20T18:26:36.221776+00:00",
+  "title": "OutWise AI 現有介面設計",
+  "extensions": {
+    "colorMeta": {
+      "writing-primary": {
+        "role": "primary",
+        "displayName": "Writing 學習藍",
+        "tonalRamp": [
+          "oklch(15% 0.13133 242.68)",
+          "oklch(26% 0.13133 242.68)",
+          "oklch(38% 0.13133 242.68)",
+          "oklch(49% 0.13133 242.68)",
+          "oklch(61% 0.13133 242.68)",
+          "oklch(72% 0.13133 242.68)",
+          "oklch(84% 0.13133 242.68)",
+          "oklch(95% 0.13133 242.68)"
+        ]
+      },
+      "writing-primary-hover": {
+        "role": "secondary",
+        "displayName": "writing-primary-hover",
+        "tonalRamp": [
+          "oklch(15% 0.10200 237.89)",
+          "oklch(26% 0.10200 237.89)",
+          "oklch(38% 0.10200 237.89)",
+          "oklch(49% 0.10200 237.89)",
+          "oklch(61% 0.10200 237.89)",
+          "oklch(72% 0.10200 237.89)",
+          "oklch(84% 0.10200 237.89)",
+          "oklch(95% 0.10200 237.89)"
+        ]
+      },
+      "writing-text-accent": {
+        "role": "secondary",
+        "displayName": "writing-text-accent",
+        "tonalRamp": [
+          "oklch(15% 0.12114 242.75)",
+          "oklch(26% 0.12114 242.75)",
+          "oklch(38% 0.12114 242.75)",
+          "oklch(49% 0.12114 242.75)",
+          "oklch(61% 0.12114 242.75)",
+          "oklch(72% 0.12114 242.75)",
+          "oklch(84% 0.12114 242.75)",
+          "oklch(95% 0.12114 242.75)"
+        ]
+      },
+      "writing-primary-light": {
+        "role": "secondary",
+        "displayName": "writing-primary-light",
+        "tonalRamp": [
+          "oklch(15% 0.01509 228.96)",
+          "oklch(26% 0.01509 228.96)",
+          "oklch(38% 0.01509 228.96)",
+          "oklch(49% 0.01509 228.96)",
+          "oklch(61% 0.01509 228.96)",
+          "oklch(72% 0.01509 228.96)",
+          "oklch(84% 0.01509 228.96)",
+          "oklch(95% 0.01509 228.96)"
+        ]
+      },
+      "writing-canvas": {
+        "role": "neutral",
+        "displayName": "Writing 灰白工作底",
+        "tonalRamp": [
+          "oklch(15% 0.00342 247.86)",
+          "oklch(26% 0.00342 247.86)",
+          "oklch(38% 0.00342 247.86)",
+          "oklch(49% 0.00342 247.86)",
+          "oklch(61% 0.00342 247.86)",
+          "oklch(72% 0.00342 247.86)",
+          "oklch(84% 0.00342 247.86)",
+          "oklch(95% 0.00342 247.86)"
+        ]
+      },
+      "writing-ink": {
+        "role": "neutral",
+        "displayName": "writing-ink",
+        "tonalRamp": [
+          "oklch(15% 0.02386 238.76)",
+          "oklch(26% 0.02386 238.76)",
+          "oklch(38% 0.02386 238.76)",
+          "oklch(49% 0.02386 238.76)",
+          "oklch(61% 0.02386 238.76)",
+          "oklch(72% 0.02386 238.76)",
+          "oklch(84% 0.02386 238.76)",
+          "oklch(95% 0.02386 238.76)"
+        ]
+      },
+      "writing-muted": {
+        "role": "neutral",
+        "displayName": "writing-muted",
+        "tonalRamp": [
+          "oklch(15% 0.02506 235.43)",
+          "oklch(26% 0.02506 235.43)",
+          "oklch(38% 0.02506 235.43)",
+          "oklch(49% 0.02506 235.43)",
+          "oklch(61% 0.02506 235.43)",
+          "oklch(72% 0.02506 235.43)",
+          "oklch(84% 0.02506 235.43)",
+          "oklch(95% 0.02506 235.43)"
+        ]
+      },
+      "writing-line": {
+        "role": "neutral",
+        "displayName": "writing-line",
+        "tonalRamp": [
+          "oklch(15% 0.01458 238.04)",
+          "oklch(26% 0.01458 238.04)",
+          "oklch(38% 0.01458 238.04)",
+          "oklch(49% 0.01458 238.04)",
+          "oklch(61% 0.01458 238.04)",
+          "oklch(72% 0.01458 238.04)",
+          "oklch(84% 0.01458 238.04)",
+          "oklch(95% 0.01458 238.04)"
+        ]
+      },
+      "control-line": {
+        "role": "neutral",
+        "displayName": "control-line",
+        "tonalRamp": [
+          "oklch(15% 0.02393 235.24)",
+          "oklch(26% 0.02393 235.24)",
+          "oklch(38% 0.02393 235.24)",
+          "oklch(49% 0.02393 235.24)",
+          "oklch(61% 0.02393 235.24)",
+          "oklch(72% 0.02393 235.24)",
+          "oklch(84% 0.02393 235.24)",
+          "oklch(95% 0.02393 235.24)"
+        ]
+      },
+      "writing-success": {
+        "role": "secondary",
+        "displayName": "writing-success",
+        "tonalRamp": [
+          "oklch(15% 0.08353 177.24)",
+          "oklch(26% 0.08353 177.24)",
+          "oklch(38% 0.08353 177.24)",
+          "oklch(49% 0.08353 177.24)",
+          "oklch(61% 0.08353 177.24)",
+          "oklch(72% 0.08353 177.24)",
+          "oklch(84% 0.08353 177.24)",
+          "oklch(95% 0.08353 177.24)"
+        ]
+      },
+      "writing-danger": {
+        "role": "secondary",
+        "displayName": "writing-danger",
+        "tonalRamp": [
+          "oklch(15% 0.15985 31.52)",
+          "oklch(26% 0.15985 31.52)",
+          "oklch(38% 0.15985 31.52)",
+          "oklch(49% 0.15985 31.52)",
+          "oklch(61% 0.15985 31.52)",
+          "oklch(72% 0.15985 31.52)",
+          "oklch(84% 0.15985 31.52)",
+          "oklch(95% 0.15985 31.52)"
+        ]
+      },
+      "speaking-primary": {
+        "role": "primary",
+        "displayName": "Speaking 口說青綠",
+        "tonalRamp": [
+          "oklch(15% 0.08722 210.68)",
+          "oklch(26% 0.08722 210.68)",
+          "oklch(38% 0.08722 210.68)",
+          "oklch(49% 0.08722 210.68)",
+          "oklch(61% 0.08722 210.68)",
+          "oklch(72% 0.08722 210.68)",
+          "oklch(84% 0.08722 210.68)",
+          "oklch(95% 0.08722 210.68)"
+        ]
+      },
+      "speaking-primary-hover": {
+        "role": "secondary",
+        "displayName": "speaking-primary-hover",
+        "tonalRamp": [
+          "oklch(15% 0.07575 211.23)",
+          "oklch(26% 0.07575 211.23)",
+          "oklch(38% 0.07575 211.23)",
+          "oklch(49% 0.07575 211.23)",
+          "oklch(61% 0.07575 211.23)",
+          "oklch(72% 0.07575 211.23)",
+          "oklch(84% 0.07575 211.23)",
+          "oklch(95% 0.07575 211.23)"
+        ]
+      },
+      "speaking-astryx-accent": {
+        "role": "primary",
+        "displayName": "Speaking Astryx 青綠",
+        "tonalRamp": [
+          "oklch(15% 0.08788 209.44)",
+          "oklch(26% 0.08788 209.44)",
+          "oklch(38% 0.08788 209.44)",
+          "oklch(49% 0.08788 209.44)",
+          "oklch(61% 0.08788 209.44)",
+          "oklch(72% 0.08788 209.44)",
+          "oklch(84% 0.08788 209.44)",
+          "oklch(95% 0.08788 209.44)"
+        ]
+      },
+      "speaking-primary-light": {
+        "role": "secondary",
+        "displayName": "speaking-primary-light",
+        "tonalRamp": [
+          "oklch(15% 0.02117 204.04)",
+          "oklch(26% 0.02117 204.04)",
+          "oklch(38% 0.02117 204.04)",
+          "oklch(49% 0.02117 204.04)",
+          "oklch(61% 0.02117 204.04)",
+          "oklch(72% 0.02117 204.04)",
+          "oklch(84% 0.02117 204.04)",
+          "oklch(95% 0.02117 204.04)"
+        ]
+      },
+      "speaking-primary-lighter": {
+        "role": "secondary",
+        "displayName": "speaking-primary-lighter",
+        "tonalRamp": [
+          "oklch(15% 0.00961 204.92)",
+          "oklch(26% 0.00961 204.92)",
+          "oklch(38% 0.00961 204.92)",
+          "oklch(49% 0.00961 204.92)",
+          "oklch(61% 0.00961 204.92)",
+          "oklch(72% 0.00961 204.92)",
+          "oklch(84% 0.00961 204.92)",
+          "oklch(95% 0.00961 204.92)"
+        ]
+      },
+      "speaking-wave": {
+        "role": "secondary",
+        "displayName": "speaking-wave",
+        "tonalRamp": [
+          "oklch(15% 0.12031 208.91)",
+          "oklch(26% 0.12031 208.91)",
+          "oklch(38% 0.12031 208.91)",
+          "oklch(49% 0.12031 208.91)",
+          "oklch(61% 0.12031 208.91)",
+          "oklch(72% 0.12031 208.91)",
+          "oklch(84% 0.12031 208.91)",
+          "oklch(95% 0.12031 208.91)"
+        ]
+      },
+      "speaking-header": {
+        "role": "neutral",
+        "displayName": "深墨色頂欄",
+        "tonalRamp": [
+          "oklch(15% 0.01596 264.26)",
+          "oklch(26% 0.01596 264.26)",
+          "oklch(38% 0.01596 264.26)",
+          "oklch(49% 0.01596 264.26)",
+          "oklch(61% 0.01596 264.26)",
+          "oklch(72% 0.01596 264.26)",
+          "oklch(84% 0.01596 264.26)",
+          "oklch(95% 0.01596 264.26)"
+        ]
+      },
+      "speaking-ink": {
+        "role": "neutral",
+        "displayName": "speaking-ink",
+        "tonalRamp": [
+          "oklch(15% 0.01025 216.79)",
+          "oklch(26% 0.01025 216.79)",
+          "oklch(38% 0.01025 216.79)",
+          "oklch(49% 0.01025 216.79)",
+          "oklch(61% 0.01025 216.79)",
+          "oklch(72% 0.01025 216.79)",
+          "oklch(84% 0.01025 216.79)",
+          "oklch(95% 0.01025 216.79)"
+        ]
+      },
+      "speaking-muted": {
+        "role": "neutral",
+        "displayName": "speaking-muted",
+        "tonalRamp": [
+          "oklch(15% 0.01477 221.59)",
+          "oklch(26% 0.01477 221.59)",
+          "oklch(38% 0.01477 221.59)",
+          "oklch(49% 0.01477 221.59)",
+          "oklch(61% 0.01477 221.59)",
+          "oklch(72% 0.01477 221.59)",
+          "oklch(84% 0.01477 221.59)",
+          "oklch(95% 0.01477 221.59)"
+        ]
+      },
+      "speaking-line": {
+        "role": "neutral",
+        "displayName": "speaking-line",
+        "tonalRamp": [
+          "oklch(15% 0.01057 247.95)",
+          "oklch(26% 0.01057 247.95)",
+          "oklch(38% 0.01057 247.95)",
+          "oklch(49% 0.01057 247.95)",
+          "oklch(61% 0.01057 247.95)",
+          "oklch(72% 0.01057 247.95)",
+          "oklch(84% 0.01057 247.95)",
+          "oklch(95% 0.01057 247.95)"
+        ]
+      },
+      "speaking-success": {
+        "role": "secondary",
+        "displayName": "speaking-success",
+        "tonalRamp": [
+          "oklch(15% 0.10131 183.03)",
+          "oklch(26% 0.10131 183.03)",
+          "oklch(38% 0.10131 183.03)",
+          "oklch(49% 0.10131 183.03)",
+          "oklch(61% 0.10131 183.03)",
+          "oklch(72% 0.10131 183.03)",
+          "oklch(84% 0.10131 183.03)",
+          "oklch(95% 0.10131 183.03)"
+        ]
+      },
+      "speaking-record": {
+        "role": "secondary",
+        "displayName": "speaking-record",
+        "tonalRamp": [
+          "oklch(15% 0.17956 23.30)",
+          "oklch(26% 0.17956 23.30)",
+          "oklch(38% 0.17956 23.30)",
+          "oklch(49% 0.17956 23.30)",
+          "oklch(61% 0.17956 23.30)",
+          "oklch(72% 0.17956 23.30)",
+          "oklch(84% 0.17956 23.30)",
+          "oklch(95% 0.17956 23.30)"
+        ]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "warning",
+        "tonalRamp": [
+          "oklch(15% 0.11701 87.43)",
+          "oklch(26% 0.11701 87.43)",
+          "oklch(38% 0.11701 87.43)",
+          "oklch(49% 0.11701 87.43)",
+          "oklch(61% 0.11701 87.43)",
+          "oklch(72% 0.11701 87.43)",
+          "oklch(84% 0.11701 87.43)",
+          "oklch(95% 0.11701 87.43)"
+        ]
+      },
+      "danger-light": {
+        "role": "secondary",
+        "displayName": "danger-light",
+        "tonalRamp": [
+          "oklch(15% 0.01467 33.07)",
+          "oklch(26% 0.01467 33.07)",
+          "oklch(38% 0.01467 33.07)",
+          "oklch(49% 0.01467 33.07)",
+          "oklch(61% 0.01467 33.07)",
+          "oklch(72% 0.01467 33.07)",
+          "oklch(84% 0.01467 33.07)",
+          "oklch(95% 0.01467 33.07)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "白色表面",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "surface-alt": {
+        "role": "neutral",
+        "displayName": "surface-alt",
+        "tonalRamp": [
+          "oklch(15% 0.00171 247.84)",
+          "oklch(26% 0.00171 247.84)",
+          "oklch(38% 0.00171 247.84)",
+          "oklch(49% 0.00171 247.84)",
+          "oklch(61% 0.00171 247.84)",
+          "oklch(72% 0.00171 247.84)",
+          "oklch(84% 0.00171 247.84)",
+          "oklch(95% 0.00171 247.84)"
+        ]
+      },
+      "home-ink": {
+        "role": "neutral",
+        "displayName": "home-ink",
+        "tonalRamp": [
+          "oklch(15% 0.03860 229.67)",
+          "oklch(26% 0.03860 229.67)",
+          "oklch(38% 0.03860 229.67)",
+          "oklch(49% 0.03860 229.67)",
+          "oklch(61% 0.03860 229.67)",
+          "oklch(72% 0.03860 229.67)",
+          "oklch(84% 0.03860 229.67)",
+          "oklch(95% 0.03860 229.67)"
+        ]
+      },
+      "home-muted": {
+        "role": "neutral",
+        "displayName": "home-muted",
+        "tonalRamp": [
+          "oklch(15% 0.03070 230.95)",
+          "oklch(26% 0.03070 230.95)",
+          "oklch(38% 0.03070 230.95)",
+          "oklch(49% 0.03070 230.95)",
+          "oklch(61% 0.03070 230.95)",
+          "oklch(72% 0.03070 230.95)",
+          "oklch(84% 0.03070 230.95)",
+          "oklch(95% 0.03070 230.95)"
+        ]
+      },
+      "home-line": {
+        "role": "neutral",
+        "displayName": "home-line",
+        "tonalRamp": [
+          "oklch(15% 0.01642 227.00)",
+          "oklch(26% 0.01642 227.00)",
+          "oklch(38% 0.01642 227.00)",
+          "oklch(49% 0.01642 227.00)",
+          "oklch(61% 0.01642 227.00)",
+          "oklch(72% 0.01642 227.00)",
+          "oklch(84% 0.01642 227.00)",
+          "oklch(95% 0.01642 227.00)"
+        ]
+      },
+      "home-surface": {
+        "role": "neutral",
+        "displayName": "home-surface",
+        "tonalRamp": [
+          "oklch(15% 0.00346 219.53)",
+          "oklch(26% 0.00346 219.53)",
+          "oklch(38% 0.00346 219.53)",
+          "oklch(49% 0.00346 219.53)",
+          "oklch(61% 0.00346 219.53)",
+          "oklch(72% 0.00346 219.53)",
+          "oklch(84% 0.00346 219.53)",
+          "oklch(95% 0.00346 219.53)"
+        ]
+      }
+    },
+    "shadows": [
+      {
+        "name": "writing-small",
+        "value": "0 1px 3px rgba(0, 0, 0, 0.06)",
+        "purpose": "部分按鈕 hover，並非一般卡片陰影。"
+      },
+      {
+        "name": "writing-medium",
+        "value": "0 4px 12px rgba(0, 0, 0, 0.08)",
+        "purpose": "既有浮層語彙。"
+      },
+      {
+        "name": "writing-large",
+        "value": "0 8px 24px rgba(0, 0, 0, 0.1)",
+        "purpose": "高層浮層語彙。"
+      },
+      {
+        "name": "writing-search-menu",
+        "value": "0 4px 16px #0002",
+        "purpose": "搜尋多選選單。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "150ms ease",
+        "purpose": "一般快速狀態轉場。"
+      },
+      {
+        "name": "base",
+        "value": "250ms ease",
+        "purpose": "一般基本轉場。"
+      },
+      {
+        "name": "home-carousel",
+        "value": "640ms cubic-bezier(.22,.61,.36,1)",
+        "purpose": "公開首頁產品輪播。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "writing-version-stack",
+        "value": "640px"
+      },
+      {
+        "name": "writing-filter-stack",
+        "value": "700px"
+      },
+      {
+        "name": "writing-mobile",
+        "value": "768px"
+      },
+      {
+        "name": "writing-assistance-columns",
+        "value": "960px"
+      },
+      {
+        "name": "speaking-mode-split-capability",
+        "value": "1024px"
+      },
+      {
+        "name": "speaking-desktop-nav",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Writing 主要按鈕",
+      "kind": "button",
+      "description": "現有 CSS 主要按鈕，保留藍色與六像素圓角。",
+      "html": "<button class=\"ds-writing-primary\">儲存</button>",
+      "css": ".ds-writing-primary{background:var(--theme-color-accent,#0077b6);color:#fff;border:0;border-radius:6px;padding:8px 24px;min-height:40px;font:600 14px/1.4 sans-serif;cursor:pointer;transition:background-color 150ms ease}.ds-writing-primary:hover{background:var(--color-primary-hover,#005f8a)}.ds-writing-primary:focus-visible{outline:3px solid var(--color-focus,#006aa3);outline-offset:3px;transition:none}.ds-writing-primary:disabled{opacity:.5;cursor:not-allowed}",
+      "refersTo": "writing-button-primary"
+    },
+    {
+      "name": "Writing 次要按鈕",
+      "kind": "button",
+      "description": "透明底藍框，用於次要操作。",
+      "html": "<button class=\"ds-writing-secondary\">取消</button>",
+      "css": ".ds-writing-secondary{background:transparent;color:#005f8a;border:1px solid #0077b6;border-radius:6px;padding:8px 24px;min-height:40px;font:600 14px/1.4 sans-serif;cursor:pointer}.ds-writing-secondary:hover{background:#e8f4fa}.ds-writing-secondary:focus-visible{outline:3px solid var(--color-focus,#006aa3);outline-offset:3px;transition:none}",
+      "refersTo": "writing-button-secondary"
+    },
+    {
+      "name": "Writing 輸入框",
+      "kind": "input",
+      "description": "44px 輸入高度與較明確的控制邊框。",
+      "html": "<label class=\"ds-writing-field\">考卷名稱<input class=\"ds-writing-input\" placeholder=\"輸入名稱\"></label>",
+      "css": ".ds-writing-field{display:grid;gap:8px;color:#25323b;font:14px sans-serif}.ds-writing-input{min-height:44px;padding:8px 16px;border:1px solid var(--theme-color-border-control,#7b8b95);border-radius:6px;background:#fff;color:#25323b;font:16px sans-serif}.ds-writing-input::placeholder{color:#596973}.ds-writing-input:hover{border-color:#7b8b95}.ds-writing-input:focus-visible{border-color:#0077b6;outline:2px solid #0077b6;outline-offset:2px}"
+    },
+    {
+      "name": "Writing 一般卡片",
+      "kind": "card",
+      "description": "白底、細框與平面層次。",
+      "html": "<section class=\"ds-writing-card\"><strong>學習歷程</strong><p>作答、回饋與修改紀錄</p></section>",
+      "css": ".ds-writing-card{padding:24px;border:1px solid var(--theme-color-border,#cbd5dc);border-radius:10px;background:#fff;color:#25323b;box-shadow:none;font:16px/1.6 sans-serif}.ds-writing-card p{margin:8px 0 0;color:#596973}.ds-writing-card:hover{box-shadow:none}",
+      "refersTo": "writing-card"
+    },
+    {
+      "name": "Writing 頂欄",
+      "kind": "nav",
+      "description": "白色頂欄片段；教職員抽屜由完整應用處理。",
+      "html": "<nav class=\"ds-writing-nav\" aria-label=\"Writing\"><strong>Writing</strong><a href=\"/\">首頁</a></nav>",
+      "css": ".ds-writing-nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 24px;border-bottom:1px solid #cbd5dc;background:#fff;color:#25323b;font:16px/1.25 sans-serif}.ds-writing-nav a{color:#25323b;text-decoration:none}.ds-writing-nav a:hover{color:#006aa3;text-decoration:underline}.ds-writing-nav a:focus-visible{outline:3px solid var(--color-focus,#006aa3);outline-offset:3px;transition:none}"
+    },
+    {
+      "name": "Speaking 圓形錄音鈕",
+      "kind": "button",
+      "description": "自訂 RecordButton 的 idle 外觀；實際錄音需應用提供。",
+      "html": "<button class=\"ds-speaking-record\" aria-label=\"開始錄音\"><svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8\"/></svg></button>",
+      "css": ".ds-speaking-record{display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border:0;border-radius:9999px;background:var(--sw-teal-700,#087483);color:#fff;cursor:pointer;transition:background-color 150ms ease}.ds-speaking-record:hover{background:var(--sw-teal-800,#065f6c)}.ds-speaking-record:focus-visible{outline:2px solid #087483;outline-offset:4px}.ds-speaking-record:active{transform:translateY(1px)}.ds-speaking-record:disabled{opacity:.45;pointer-events:none}",
+      "refersTo": "speaking-record-button"
+    },
+    {
+      "name": "Speaking 原生 Field 分支",
+      "kind": "input",
+      "description": "原生輸入分支，保留提示、邊框與焦點。",
+      "html": "<label class=\"ds-speaking-field\">筆記<input class=\"ds-speaking-input\" aria-describedby=\"ds-speaking-hint\"><span id=\"ds-speaking-hint\">僅在題型允許時顯示</span></label>",
+      "css": ".ds-speaking-field{display:grid;gap:6px;color:#2d3436;font:500 14px/1.5 sans-serif}.ds-speaking-field span{color:#636e72;font-weight:400}.ds-speaking-input{min-height:44px;padding:0 12px;border:1px solid var(--color-border-control,#7b8b95);border-radius:6px;background:#fff;color:#2d3436;font:16px sans-serif}.ds-speaking-input:hover{border-color:#7b8b95}.ds-speaking-input:focus-visible{border-color:#087483;outline:2px solid #087483;outline-offset:1px}"
+    },
+    {
+      "name": "Speaking Panel",
+      "kind": "card",
+      "description": "tab 標題與內容內距的現有面板。",
+      "html": "<section class=\"ds-speaking-panel\"><header><span>練習區</span></header><div>題目、錄音與回饋</div></section>",
+      "css": ".ds-speaking-panel{overflow:hidden;border:1px solid var(--ww-slate-200,#ced4da);border-radius:8px;background:#fff;color:#2d3436;font:16px/1.5 sans-serif}.ds-speaking-panel header{display:flex;min-height:48px;padding:0 16px}.ds-speaking-panel header span{display:inline-flex;align-items:center;height:48px;padding:0 16px;background:var(--sw-teal-700,#087483);color:#fff;font-weight:600;border-radius:6px 6px 0 0}.ds-speaking-panel>div{padding:20px}",
+      "refersTo": "speaking-panel"
+    },
+    {
+      "name": "Speaking 主導覽",
+      "kind": "nav",
+      "description": "深墨底與青綠 active 底線。",
+      "html": "<nav class=\"ds-speaking-nav\" aria-label=\"Speaking\"><strong>Speaking</strong><a href=\"/speaking/practice\" aria-current=\"page\">口說練習</a><a href=\"/speaking/progress\">學習紀錄</a></nav>",
+      "css": ".ds-speaking-nav{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:0 24px;background:var(--sw-navy-900,#23272f);color:#fff;font:14px sans-serif}.ds-speaking-nav strong{font-size:20px}.ds-speaking-nav a{display:inline-flex;align-items:center;min-height:56px;color:#ffffffb3;border-bottom:2px solid transparent;text-decoration:none}.ds-speaking-nav a[aria-current]{color:#fff;border-color:#087483}.ds-speaking-nav a:hover{color:#fff;border-color:#ffffff4d}.ds-speaking-nav a:focus-visible{outline:2px solid #9ce1f0;outline-offset:-2px}.ds-speaking-nav a:active{opacity:.85}"
+    },
+    {
+      "name": "Speaking 題型標籤",
+      "kind": "chip",
+      "description": "靜態題型 badge，不暗示可點擊。",
+      "html": "<span class=\"ds-speaking-chip\">Extended talk</span>",
+      "css": ".ds-speaking-chip{display:inline-block;padding:4px 12px;border-radius:9999px;background:var(--sw-teal-100,#e3f7f9);color:var(--sw-teal-700,#087483);font:14px/1.5 sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "雙區學習工具",
+    "overview": "Writing 與 Speaking 同屬 OutWise AI，維持各自的操作特色。使用者已確認的描述是「清楚、低干擾、重視資料閱讀與操作」：Writing 以文字編輯、題目閱讀、結果表格及版本比較為核心；Speaking 以題目素材、聲音、錄音狀態及時間為核心。共同品牌不代表兩區共用帳號、導覽骨架或全部元件外觀。\n\n本文件記錄 2026-11-21 工作目錄中的實作，包含尚未提交的現有變更；不是新設計提案，也不是所有頁面已通過實機驗收的聲明。介面清單中的「須保留」指現有工作流程的覆蓋範圍，不表示新增功能已獲授權。產品規則以 `PRODUCT.md` 為準，詳細計時與評分規則引用既有規格，不在此另訂。",
+    "keyCharacteristics": [
+      "Writing 學習藍、白頂欄、灰白工作底、文字編輯與管理表格。",
+      "Speaking 口說青綠、深墨色頂欄、白色主體、題型素材與錄音控制。",
+      "表單和操作為主，靠邊框與底色分組，浮層才加深度；個別實作例外另列。",
+      "公開首頁有獨立的大字與產品預覽版型，不套用到作答頁。"
+    ],
+    "rules": [
+      {
+        "name": "色彩來源",
+        "body": "Writing 從 `index.css` 與 `astryx.css` 追查，Speaking 從 `packages/ui/src/styles.css` 追查；不可只靠色票相近就統一變數。",
+        "section": "colors"
+      },
+      {
+        "name": "雙區保留",
+        "body": "新增或維護介面時先判斷所屬區域，沿用該區實作，不用其中一區的樣式覆蓋另一區。",
+        "section": "overview"
+      }
+    ],
+    "dos": [
+      "**Do** 先判斷公開首頁、Writing 或 Speaking，再使用該範圍的 token、元件與導覽。",
+      "**Do** 保留 Writing 白頂欄、學習藍與編輯／表格工作區，以及 Speaking 深頂欄、口說青綠與錄音／計時特徵。",
+      "**Do** 以實際掛載點判斷頁面或面板，並覆蓋清單中的角色、題型及重要狀態。",
+      "**Do** 依目前程式處理 CSS 覆寫、Astryx 與原有元件的差異，讓文件可回查來源。",
+      "**Do** 在結果、錄音與版本介面保留來源、狀態、文字說明及鍵盤焦點。"
+    ],
+    "donts": [
+      "**Don't** 把 Speaking 十題型當作整個平台僅有十種輸入介面，或刪除 `RESPOND_QUESTIONS`。",
+      "**Don't** 將舊稿的亮青綠、固定雙欄、28–32px 題目或舊品牌直接覆蓋目前實作。",
+      "**Don't** 把共用登入選擇入口誤寫為共用帳號，也不要為追求一致而統一兩區外觀。",
+      "**Don't** 將歷史截圖、舊免登入預覽或檔案中未掛載的分支當成目前公開可用介面。",
+      "**Don't** 因文件建立而新增路由、虛構成功狀態、改寫題型規則，或宣稱所有介面均已完成驗收。"
+    ]
+  }
+}

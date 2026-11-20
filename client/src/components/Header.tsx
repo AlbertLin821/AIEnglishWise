@@ -75,7 +75,7 @@ const Header: React.FC = () => {
                 </>
               ) : (
                 <li>
-                  <Link to="/teacher/login">{navI18n ? tHeader('header.teacherLogin') : '老師登入'}</Link>
+                  <Link to="/teacher/login">{navI18n ? tHeader('header.teacherLogin') : '管理登入'}</Link>
                 </li>
               )}
             </ul>

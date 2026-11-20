@@ -1,0 +1,137 @@
+name: outwise-local
+x-runtime: &runtime
+  image: outwise-local-runtime:dev
+  pull_policy: never
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: outwise
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run prepare-local-docker.cjs first}
+      POSTGRES_DB: writing
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ../hpserver/init-databases.sql:/docker-entrypoint-initdb.d/outwise.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U outwise -d writing]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, 'yes']
+    volumes: [redis-data:/data]
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: [server, /data]
+    environment:
+      MINIO_ROOT_USER: outwise-local
+      MINIO_ROOT_PASSWORD: ${STORAGE_PASSWORD:?required}
+    volumes: [minio-data:/data]
+  writing-api:
+    <<: *runtime
+    build:
+      context: ../..
+      dockerfile: deploy/hpserver/Dockerfile
+      target: runtime
+    working_dir: /app/server
+    command: [sh, -c, 'npx prisma migrate deploy && npm run start:dev']
+    env_file:
+      - path: ../../.secrets/local-docker-writing.env
+        format: raw
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_URL: postgresql://outwise:${DB_PASSWORD}@postgres:5432/writing
+      DATABASE_URL: postgresql://outwise:${DB_PASSWORD}@postgres:5432/writing
+      DIRECT_URL: postgresql://outwise:${DB_PASSWORD}@postgres:5432/writing
+      JWT_SECRET: ${WRITING_JWT_SECRET:?required}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CORS_ORIGINS: http://127.0.0.1:5196,http://localhost:5196
+      FFPROBE_PATH: ffprobe
+      TSC_WATCHFILE: DynamicPriorityPolling
+    volumes:
+      - ../../server/src:/app/server/src
+      - ../../server/prisma:/app/server/prisma
+      - writing-uploads:/app/server/uploads
+      - ../../.secrets/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+  speaking-api:
+    <<: *runtime
+    working_dir: /app/speaking/apps/api
+    command: [sh, -c, 'pnpm exec prisma migrate deploy && pnpm dev']
+    env_file:
+      - path: ../../.secrets/local-docker-speaking.env
+        format: raw
+    environment:
+      NODE_ENV: development
+      PORT: 3002
+      COOKIE_DOMAIN: ''
+      API_PREFIX: api
+      DATABASE_URL: postgresql://outwise:${DB_PASSWORD}@postgres:5432/speaking
+      JWT_SECRET: ${SPEAKING_JWT_SECRET:?required}
+      CORS_ORIGIN: http://127.0.0.1:5196
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: outwise-local-audio
+      S3_ACCESS_KEY: outwise-local
+      S3_SECRET_KEY: ${STORAGE_PASSWORD}
+      S3_FORCE_PATH_STYLE: 'true'
+      FFPROBE_PATH: ffprobe
+      TSC_WATCHFILE: DynamicPriorityPolling
+    volumes:
+      - ../../speaking/apps/api/src:/app/speaking/apps/api/src
+      - ../../speaking/apps/api/prisma:/app/speaking/apps/api/prisma
+      - ../../.secrets/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+      minio: {condition: service_started}
+  speaking-web:
+    <<: *runtime
+    working_dir: /app/speaking/apps/web
+    command: [pnpm, dev, --host, 0.0.0.0]
+    environment:
+      NODE_ENV: development
+      VITE_API_BASE_URL: /speaking/api
+      SPEAKING_API_TARGET: http://speaking-api:3002
+      CHOKIDAR_USEPOLLING: 'true'
+    volumes:
+      - ../../speaking/apps/web/src:/app/speaking/apps/web/src
+      - ../../speaking/apps/web/public:/app/speaking/apps/web/public
+      - ../../speaking/apps/web/index.html:/app/speaking/apps/web/index.html
+      - ../../speaking/apps/web/vite.config.ts:/app/speaking/apps/web/vite.config.ts
+      - ../../speaking/packages/ui/src:/app/speaking/packages/ui/src
+      - ../../speaking/packages/i18n/src:/app/speaking/packages/i18n/src
+    depends_on: [speaking-api]
+  writing-web:
+    <<: *runtime
+    working_dir: /app/client
+    command: [npm, run, dev, --, --host, 0.0.0.0, --port, '5196', --strictPort]
+    ports: [127.0.0.1:5196:5196]
+    environment:
+      NODE_ENV: development
+      VITE_API_URL: /
+      WRITING_API_TARGET: http://writing-api:3000
+      SPEAKING_API_TARGET: http://speaking-api:3002
+      SPEAKING_WEB_TARGET: http://speaking-web:5174
+      CHOKIDAR_USEPOLLING: 'true'
+    volumes:
+      - ../../client/src:/app/client/src
+      - ../../client/public:/app/client/public
+      - ../../client/index.html:/app/client/index.html
+      - ../../client/vite.config.ts:/app/client/vite.config.ts
+    depends_on: [writing-api, speaking-web]
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:
+  writing-uploads:
