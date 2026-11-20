@@ -1,0 +1,6 @@
+const { ScoringService } = require('/app/server/dist/src/scoring/scoring.service');
+const { ConfigService } = require('/app/server/node_modules/@nestjs/config');
+const { buildPracticeRevisionPrompt } = require('/app/server/dist/src/scoring/writing-prompts');
+const service = new ScoringService({}, new ConfigService(process.env));
+const prompt = buildPracticeRevisionPrompt({ questionType: 'email_writing', questionContent: 'Write an email inviting a friend to visit your town.', studentAnswer: 'Dear Alex, I hope you are doing well. I would like to invite you to visit my town next weekend. There is a beautiful park near my home where we can walk and have a picnic. We could also visit the local museum on Saturday afternoon. My family would be happy to have you stay with us. Please let me know whether you are free and what time you can arrive. I can meet you at the train station. I look forward to spending time with you. Best wishes, Sam', feedbackLanguage: 'en' });
+service.scoreAI(prompt).then(result => console.log(JSON.stringify({ok:true,model:result.model,feedbackLength:result.feedback?.length,score:result.aiScore}))).catch(error => { console.log(JSON.stringify({ok:false,name:error.name,status:error.status,message:String(error.message).replace(/sk-[\w-]+/g,'[redacted]').slice(0,350)}));process.exitCode=1; });

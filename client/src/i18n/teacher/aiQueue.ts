@@ -5,7 +5,8 @@ import type { TeacherNamespace } from './types';
  */
 export const aiQueueMessages = {
   'zh-TW': {
-    title: 'AI序列',
+    title: 'AI 批改進度',
+    loadFailed: '佇列載入失敗，將自動重試。先前資料保留，不代表目前已清空。',
     statusLabel: '狀態',
     total: '總筆數',
     queued: '排隊中',
@@ -28,6 +29,7 @@ export const aiQueueMessages = {
   },
   en: {
     title: 'AI queue',
+    loadFailed: 'Queue could not load and will retry automatically. Retained data does not mean the current queue is empty.',
     statusLabel: 'Status',
     total: 'Total',
     queued: 'Queued',

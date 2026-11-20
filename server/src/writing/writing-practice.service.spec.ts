@@ -9,6 +9,7 @@ describe('AI revision quota and recovery', () => {
     const rows: any[] = [];
     let lock = Promise.resolve();
     const db: any = {
+      examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       examSession: { findUnique: jest.fn(async () => session), findUniqueOrThrow: jest.fn(async () => session), update: jest.fn() },
       question: { findFirst: jest.fn(async () => ({ id: 30, type: 'essay_writing', content: 'Task' })) },
       answer: { upsert: jest.fn() },
@@ -73,7 +74,7 @@ describe('AI revision quota and recovery', () => {
   it('does not charge failures and allows a new request to retry the same round', async () => {
     const { service, ai } = setup(1);
     ai.scoreAI.mockRejectedValueOnce(new Error('Provider unavailable'));
-    await expect(service.aiRevision(1, 10, 30, 'Draft', 'one')).rejects.toThrow('Provider unavailable');
+    await expect(service.aiRevision(1, 10, 30, 'Draft', 'one')).rejects.toMatchObject({ status: 503, message: expect.stringContaining('未扣除次數') });
     expect(await service.revisionState(1, 10, 30)).toMatchObject({ used: 0, pending: false });
     expect(await service.aiRevision(1, 10, 30, 'Draft', 'two')).toMatchObject({ round: 1, status: 'succeeded' });
   });
@@ -100,5 +101,16 @@ describe('AI revision quota and recovery', () => {
     expect(await service.revisionState(1, 10, 30)).toMatchObject({ used: 0 });
     ai.scoreAI.mockResolvedValueOnce({ feedback: 'EN: Add details. VI: Thêm chi tiết.', model: 'test' });
     expect(await service.aiRevision(1, 10, 30, 'Draft', 'three')).toMatchObject({ round: 1 });
+  });
+  it.each(['zh-TW', 'en', 'vi'] as const)('does not charge a revision for wrong %s output and preserves the run language', async feedbackLanguage => {
+    const { service, ai, session } = setup();
+    (session.aiSettingsSnapshot as any).feedbackLanguage = feedbackLanguage;
+    ai.scoreAI.mockResolvedValueOnce({ feedback: 'Unlabelled wrong-language result', model: 'test' });
+    await expect(service.aiRevision(1, 10, 30, 'English draft', 'failed-language')).rejects.toThrow('指定語言');
+    expect(await service.revisionState(1, 10, 30)).toMatchObject({ used: 0 });
+    const feedback = { 'zh-TW': 'ZH: 請補充理由。', en: 'EN: Add a supporting reason.', vi: 'VI: Hãy bổ sung lý do.' }[feedbackLanguage];
+    ai.scoreAI.mockResolvedValueOnce({ feedback, model: 'test' });
+    const result = await service.aiRevision(1, 10, 30, 'English draft', 'correct-language');
+    expect(result).toMatchObject({ round: 1, feedback });
   });
 });

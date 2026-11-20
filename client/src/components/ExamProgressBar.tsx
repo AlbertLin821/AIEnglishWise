@@ -14,7 +14,7 @@ const ExamProgressBar: React.FC<ExamProgressBarProps> = ({ answeredCount, totalC
   return (
     <div className="exam-progress-bar" role="progressbar" aria-valuenow={safeAnswered} aria-valuemin={0} aria-valuemax={safeTotal} aria-label={label}>
       <div className="exam-progress-bar__track">
-        <div className="exam-progress-bar__fill" style={{ width: `${percent}%` }} />
+        <div className="exam-progress-bar__fill" style={{ transform: `scaleX(${percent / 100})` }} />
       </div>
       <div className="exam-progress-bar__label">{label}</div>
     </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../../components/Layout';
+import { Button } from '@astryxdesign/core/Button';
 import PasswordInput from '../../components/PasswordInput';
 import { authApi } from '../../api';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -89,14 +90,11 @@ const TeacherLogin: React.FC = () => {
 
             {error && <div className="alert alert-danger mb-md" role="alert" aria-live="assertive">{error}</div>}
 
-            <button
+            <Button
               type="submit"
-              className="btn btn-primary btn-lg w-full"
-              disabled={loading}
-              aria-busy={loading}
-            >
-              {loading ? <span className="spinner" role="status" aria-label={t('login.submit')} /> : t('login.submit')}
-            </button>
+              label={t('login.submit')} variant="primary" size="lg" width="100%"
+              className="ww-astryx-action" isLoading={loading}
+            />
           </form>
 
           <div className="mt-xl text-center">

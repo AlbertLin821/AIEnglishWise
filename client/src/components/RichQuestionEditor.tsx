@@ -30,6 +30,7 @@ import {
   sanitizeQuestionHtml,
 } from '../utils/questionRichText';
 import { getServerOrigin, questionsApi } from '../api';
+import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import { useToast } from './ToastProvider';
 
 type RichQuestionEditorValue = {
@@ -39,6 +40,7 @@ type RichQuestionEditorValue = {
 };
 
 type RichQuestionEditorProps = {
+  examId?: number;
   content?: string | null;
   onChange: (value: RichQuestionEditorValue) => void;
   placeholder?: string;
@@ -84,6 +86,9 @@ function ToolbarButton({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const { locale } = useTeacherLocale();
+  const labels: Record<string, string> = {"Text formatting": "文字格式", "Paragraph": "段落", "Heading 2": "二級標題", "Heading 3": "三級標題", "Bold": "粗體", "Italic": "斜體", "Underline": "底線", "Bullet list": "項目清單", "Ordered list": "編號清單", "Link": "連結", "Insert image": "插入圖片", "Undo": "復原", "Redo": "重做", "Full width": "全寬", "Half width": "半寬", "Third width": "三分之一寬", "Align left": "靠左對齊", "Align center": "置中對齊", "Align right": "靠右對齊"};
+  title = locale === "en" ? title : labels[title] ?? title;
   return (
     <button
       type="button"
@@ -99,18 +104,23 @@ function ToolbarButton({
 }
 
 export default function RichQuestionEditor({
+  examId,
   content,
   onChange,
   placeholder,
 }: RichQuestionEditorProps) {
   const origin = getServerOrigin();
   const { notify } = useToast();
+  const { locale } = useTeacherLocale();
+  const label = (text: string) => locale === "en" ? text : ({"Text formatting": "文字格式", "Paragraph": "段落", "Heading 2": "二級標題", "Heading 3": "三級標題", "Bold": "粗體", "Italic": "斜體", "Underline": "底線", "Bullet list": "項目清單", "Ordered list": "編號清單", "Link": "連結", "Insert image": "插入圖片", "Undo": "復原", "Redo": "重做", "Full width": "全寬", "Half width": "半寬", "Third width": "三分之一寬", "Align left": "靠左對齊", "Align center": "置中對齊", "Align right": "靠右對齊"} as Record<string, string>)[text] ?? text;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
       StarterKit.configure({
+        link: false,
+        underline: false,
         heading: {
           levels: [1, 2, 3],
         },
@@ -161,7 +171,7 @@ export default function RichQuestionEditor({
       return;
     }
     try {
-      const res = await questionsApi.uploadImage(file);
+      const res = await questionsApi.uploadImage(file, examId);
       const src = `${origin}${res.data.imageUrl}`;
       const alt = file.name.replace(/\.[^.]+$/, '');
       const escape = (value: string) =>
@@ -206,7 +216,7 @@ export default function RichQuestionEditor({
 
   return (
     <div className="rich-editor">
-      <div className="rich-editor__toolbar" role="toolbar" aria-label="Text formatting">
+      <div className="rich-editor__toolbar" role="toolbar" aria-label={label("Text formatting")}>
         <ToolbarButton title="Paragraph" active={editor.isActive('paragraph')} onClick={() => editor.chain().focus().setParagraph().run()}>
           <Pilcrow size={16} aria-hidden="true" />
         </ToolbarButton>

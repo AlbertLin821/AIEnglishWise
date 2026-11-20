@@ -2,13 +2,16 @@ import { MoreVertical } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
+import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 
 type ActionMenuProps = {
   children: ReactNode;
   label?: string;
 };
 
-export default function ActionMenu({ children, label = '操作' }: ActionMenuProps) {
+export default function ActionMenu({ children, label }: ActionMenuProps) {
+  const { locale } = useTeacherLocale();
+  label ??= locale === 'en' ? 'Actions' : '操作';
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -91,7 +94,7 @@ export default function ActionMenu({ children, label = '操作' }: ActionMenuPro
               left: pos?.left ?? -9999,
               visibility: pos ? 'visible' : 'hidden',
             }}
-            onClick={() => setOpen(false)}
+            onClick={() => { triggerRef.current?.focus(); setOpen(false); }}
           >
             {children}
           </div>,

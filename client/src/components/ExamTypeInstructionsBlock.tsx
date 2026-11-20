@@ -7,7 +7,6 @@ import {
   type TypeInstructionsMap,
 } from '../utils/examTypeInstructions';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
-import { getStudentString } from '../i18n/studentMessages';
 import { writingTypeLabel } from '../utils/writingQuestionMeta';
 
 type ExamTypeInstructionsBlockProps = {
@@ -50,7 +49,6 @@ const ExamTypeInstructionsBlock: React.FC<ExamTypeInstructionsBlockProps> = ({
           </div>
         ))}
       </div>
-      <p className="text-xs text-secondary mt-sm mb-0">{getStudentString(locale, 'examIntro.typeInstructionsNote')}</p>
     </div>
   );
 };

@@ -239,6 +239,7 @@ const ExamRoom: React.FC = () => {
   const [session, setSession] = useState<any>(null);
   const [timeLeft, setTimeLeft] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
+  const serverClockOffsetRef = useRef(0);
   const advancingExpiredQuestionRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -253,6 +254,13 @@ const ExamRoom: React.FC = () => {
    * 兩者文案不同，避免首次進場就顯示「老師已解除鎖定」造成誤解。
    */
   const [fullscreenPrompt, setFullscreenPrompt] = useState<'entry' | 'restore' | null>(null);
+  const warningDialogRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!(warningMessage || fullscreenPrompt) || isPaused) return;
+    const previous = document.activeElement as HTMLElement | null;
+    warningDialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, [warningMessage, fullscreenPrompt, isPaused]);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [connectionState, setConnectionState] = useState<ConnectionState>('online');
   const [lastSuccessfulSaveAt, setLastSuccessfulSaveAt] = useState<number | null>(null);
@@ -398,12 +406,16 @@ const ExamRoom: React.FC = () => {
   }, [isPaused, loading, session]);
 
   const applyExamState = useCallback((payload: any) => {
+    if (typeof payload?.serverNow === 'number') {
+      serverClockOffsetRef.current = payload.serverNow - Date.now();
+      setClockNow(payload.serverNow);
+    }
     const nextSession = payload?.session;
     const nextQuestions = payload?.questions;
     if (Array.isArray(nextQuestions) && nextQuestions.length > 0) {
       setQuestions(nextQuestions);
       if (nextSession?.exam?.kind !== 'practice' && nextSession?.startedAt && nextQuestions.every((question: Question) => question.timeLimit)) {
-        const elapsedMinutes = Math.max(0, (Date.now() - new Date(nextSession.startedAt).getTime()) / 60000);
+        const elapsedMinutes = Math.max(0, (Date.now() + serverClockOffsetRef.current - new Date(nextSession.startedAt).getTime()) / 60000);
         let cumulative = 0;
         const activeIndex = nextQuestions.findIndex((question: Question) => {
           cumulative += question.timeLimit ?? 0;
@@ -1473,7 +1485,7 @@ const ExamRoom: React.FC = () => {
 
   useEffect(() => {
     if (!session || isPaused || loading) return;
-    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setClockNow(Date.now() + serverClockOffsetRef.current), 1000);
     return () => window.clearInterval(timer);
   }, [session, isPaused, loading]);
 
@@ -1696,6 +1708,7 @@ const ExamRoom: React.FC = () => {
       {systemMessageModal}
       {(warningMessage || fullscreenPrompt) && !isPaused ? (
         <div
+          ref={warningDialogRef}
           className="modal-overlay exam-modal-overlay"
           style={{
             zIndex: 2147483647,
@@ -1703,7 +1716,14 @@ const ExamRoom: React.FC = () => {
           }}
           onClick={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key !== 'Tab') return;
+            const controls = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+            const first = controls[0], last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="exam-warning-title"
@@ -1746,6 +1766,16 @@ const ExamRoom: React.FC = () => {
                   ? t('exam.fullscreenEnterAction')
                   : t('exam.warningConfirm')}
             </button>
+            {fullscreenPrompt && <>
+              <p className="text-sm text-secondary mt-md">{locale === 'en' ? 'The original deadline still applies. If fullscreen cannot be restored, save and return to the exam list, then contact your teacher.' : '計時仍依原截止時間進行。若無法恢復全螢幕，可儲存並返回考卷列表，再向老師反映。'}</p>
+              <button className="btn btn-secondary w-full" disabled={submitting} onClick={async () => {
+                const saved = await saveAnswerAtIndex(currentIdx, userAnswerRef.current ?? '', { silent: true });
+                if (!saved) return;
+                await flushTelemetry();
+                pageLeaveRef.current = true;
+                navigate('/student/exams');
+              }}>{locale === 'en' ? 'Save and return to exam list' : '儲存並返回考卷列表'}</button>
+            </>}
           </div>
         </div>
       ) : null}
@@ -1771,7 +1801,7 @@ const ExamRoom: React.FC = () => {
               style={{ maxHeight: 'min(56vh, 520px)', overflowY: 'auto', paddingRight: 'var(--space-xs)' }}
             >
               {questions.map((question, index) => (
-                <div key={question.id} className="card p-md" style={{ background: 'var(--color-bg-alt)' }}>
+                <div key={question.id} className="content-section p-md" style={{ background: 'var(--color-bg-alt)' }}>
                   <div className="text-sm font-bold mb-xs">
                     {t('exam.submitPreviewQuestion')} {index + 1}
                   </div>
@@ -1883,7 +1913,7 @@ const ExamRoom: React.FC = () => {
                     <img
                       src={getQuestionImageSrc(q.imageUrl)}
                       alt={q.imageAlt || 'Question image'}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                     />
                     {q.imageAlt && <figcaption>{q.imageAlt}</figcaption>}
@@ -1908,19 +1938,19 @@ const ExamRoom: React.FC = () => {
                       return (
                         <label
                           key={i}
-                          className="card p-md choice-card flex items-center gap-md"
+                          className="p-md choice-option flex items-center gap-md"
                           style={{ border: isSelected ? '2px solid var(--color-primary)' : '2px solid transparent', background: isSelected ? 'var(--color-primary-light)' : 'white' }}
                         >
                           <input
                             type={isMulti ? 'checkbox' : 'radio'}
-                            className="choice-card__input"
+                            className="choice-option__input"
                             name={`question-${q?.id}`}
                             value={label}
                             checked={isSelected}
                             disabled={submitting || questionChanging}
                             onChange={() => handleSelectionChange(label, isMulti)}
                           />
-                          <span aria-hidden="true" className={`option-marker flex items-center justify-center rounded-full font-bold ${isSelected ? 'bg-primary text-white' : 'bg-alt text-secondary'}`} style={{ background: isSelected ? 'var(--color-primary)' : '#f0f4f8', color: isSelected ? 'white' : '#64748b' }}>
+                          <span aria-hidden="true" className={`option-marker flex items-center justify-center rounded-full font-bold ${isSelected ? 'bg-primary text-white' : 'bg-alt text-secondary'}`} style={{ background: isSelected ? 'var(--color-primary)' : 'var(--palette-f0f4f8)', color: isSelected ? 'white' : 'var(--palette-64748b)' }}>
                             {label}
                           </span>
                           <span className="text-md min-w-0">{opt}</span>

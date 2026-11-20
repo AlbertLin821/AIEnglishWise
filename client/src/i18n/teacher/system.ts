@@ -5,7 +5,7 @@ import type { TeacherNamespace } from './types';
  */
 export const systemMessages = {
   'zh-TW': {
-    title: '系統檢視',
+    title: '系統設定',
     announcements: '公告管理',
     announcementTitle: '公告標題',
     announcementContent: '公告內容',

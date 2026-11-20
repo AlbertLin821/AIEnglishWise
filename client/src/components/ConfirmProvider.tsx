@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 
 export type ConfirmOptions = {
   message: string;
@@ -8,6 +9,8 @@ export type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'default' | 'danger';
+  confirmFirst?: boolean;
+  focusCancel?: boolean;
 };
 
 type ConfirmFn = (options: ConfirmOptions | string) => Promise<boolean>;
@@ -20,6 +23,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingConfirm | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const confirm = useCallback<ConfirmFn>((options) => {
     const normalized = typeof options === 'string' ? { message: options } : options;
@@ -38,7 +42,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!pending) return;
 
-    confirmButtonRef.current?.focus();
+    const previousFocus = document.activeElement as HTMLElement | null;
+    (pending.focusCancel ? cancelButtonRef : confirmButtonRef).current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -64,7 +69,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     };
 
     document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
   }, [pending, close]);
 
   const value = useMemo(() => confirm, [confirm]);
@@ -88,17 +96,16 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               {pending.message}
             </p>
             <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => close(false)}>
-                {pending.cancelLabel ?? '取消'}
-              </button>
-              <button
+              {pending.confirmFirst ? null : <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action" onClick={() => close(false)} />}
+              <Button
                 ref={confirmButtonRef}
                 type="button"
-                className={`btn ${pending.tone === 'danger' ? 'btn-danger' : 'btn-primary'}`}
+                label={pending.confirmLabel ?? '確定'}
+                variant={pending.tone === 'danger' ? 'destructive' : 'primary'}
+                className="ww-astryx-action"
                 onClick={() => close(true)}
-              >
-                {pending.confirmLabel ?? '確定'}
-              </button>
+              />
+              {pending.confirmFirst ? <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action" onClick={() => close(false)} /> : null}
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ type RevisionState = {
   scoreLimit: number;
   scoreUsed: number;
   scorePending: boolean;
-  history: { id: number; requestId: string; round: number; feedback: string; inputContent: string; aiUsageLogId?: number }[];
+  history: { id: number; requestId: string; round: number; feedback: string; inputContent: string; aiUsageLogId?: number; adopted?: boolean }[];
 };
 
 interface Question {
@@ -302,7 +302,7 @@ const WritingPracticeRoom: React.FC = () => {
     } catch (error: unknown) {
       const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
       if (response) sessionStorage.removeItem(requestKey);
-      if (activeQuestionIdRef.current === questionId) setSaveStatus(response?.data?.message || t('practice.aiError'));
+      if (activeQuestionIdRef.current === questionId) setSaveStatus(response?.status === 503 ? t('practice.aiUnavailableRetry') : response?.data?.message || t('practice.aiError'));
     } finally {
       try { await refreshRevisionState(questionId); } catch { /* Retry on the next state refresh. */ }
       aiRequestInFlight.current = false;
@@ -334,10 +334,29 @@ const WritingPracticeRoom: React.FC = () => {
         draft1WordCount: diff.draftWordCount,
         rubricSubscores: res.data.rubricSubscores ?? undefined,
       });
-    } catch {
-      setSaveStatus(t('practice.aiError'));
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
+      setSaveStatus(response?.status === 503 ? t('practice.aiUnavailableRetry') : response?.data?.message || t('practice.aiError'));
     } finally {
       try { await refreshRevisionState(q.id); } catch { /* Refresh on the next state request. */ }
+      setAiBusy(false);
+    }
+  };
+
+  const handleAdoptRevision = async (usageLogId: number) => {
+    if (!session?.id || !q?.id || aiRequestInFlight.current) return;
+    aiRequestInFlight.current = true;
+    setAiBusy(true);
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    try {
+      await examsApi.submitAnswer(session.id, q.id, userAnswer, { wordCount: countEnglishWords(userAnswer) });
+      await writingApi.adoptSuggestion(session.id, usageLogId);
+      await refreshRevisionState(q.id);
+      setSaveStatus(t('practice.adoptionSaved'));
+    } catch {
+      setSaveStatus(t('practice.adoptionFailed'));
+    } finally {
+      aiRequestInFlight.current = false;
       setAiBusy(false);
     }
   };
@@ -490,6 +509,7 @@ const WritingPracticeRoom: React.FC = () => {
               onHintClose={telemetry.closeHint}
               onAiRevision={() => void handleAiRevision()}
               onAiScore={() => void handleAiScore()}
+              onAdoptRevision={usageLogId => void handleAdoptRevision(usageLogId)}
               onFeedbackPanelOpen={(kind, aiUsageLogId) => {
                 if (kind === 'revision') telemetry.openRevisionFeedback(aiUsageLogId);
                 else telemetry.openFinalFeedback(aiUsageLogId);
@@ -513,7 +533,7 @@ const WritingPracticeRoom: React.FC = () => {
                     <img
                       src={getQuestionImageSrc(q.imageUrl)}
                       alt={q.imageAlt || 'Question image'}
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                     />
                     {q.imageAlt ? <figcaption>{q.imageAlt}</figcaption> : null}
@@ -536,7 +556,7 @@ const WritingPracticeRoom: React.FC = () => {
                       return (
                         <label
                           key={i}
-                          className="card p-md choice-card flex items-center gap-md"
+                          className="p-md choice-option flex items-center gap-md"
                           style={{
                             border: isSelected ? '2px solid var(--color-primary)' : '2px solid transparent',
                             background: isSelected ? 'var(--color-primary-light)' : 'white',
@@ -544,7 +564,7 @@ const WritingPracticeRoom: React.FC = () => {
                         >
                           <input
                             type={isMulti ? 'checkbox' : 'radio'}
-                            className="choice-card__input"
+                            className="choice-option__input"
                             name={`question-${q.id}`}
                             value={label}
                             checked={isSelected}
@@ -555,8 +575,8 @@ const WritingPracticeRoom: React.FC = () => {
                             aria-hidden="true"
                             className="option-marker flex items-center justify-center rounded-full font-bold"
                             style={{
-                              background: isSelected ? 'var(--color-primary)' : '#f0f4f8',
-                              color: isSelected ? 'white' : '#64748b',
+                              background: isSelected ? 'var(--color-primary)' : 'var(--palette-f0f4f8)',
+                              color: isSelected ? 'white' : 'var(--palette-64748b)',
                             }}
                           >
                             {label}

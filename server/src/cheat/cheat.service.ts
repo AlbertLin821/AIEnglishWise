@@ -5,7 +5,6 @@ import {
   ensureExamAccess,
   ensureStudentAccess,
   isAdminRole,
-  isViewerRole,
   type TeacherActor,
 } from '../auth/access';
 
@@ -316,8 +315,8 @@ export class CheatService {
 
   async getPendingAlerts(actor: TeacherActor, page?: number, limit?: number, includeResolved = false) {
     const where = {
-      ...(includeResolved ? {} : { resolution: null }),
-      ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
+      ...(includeResolved ? { resolution: { not: null } } : { resolution: null }),
+      ...(!isAdminRole(actor.role)
         ? {
             session: {
               student: {

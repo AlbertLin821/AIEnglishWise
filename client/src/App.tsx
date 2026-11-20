@@ -40,8 +40,10 @@ function DocumentLangBridge() {
 }
 
 // Lazy-loaded Pages
-const HomePage = lazy(() => import('./pages/HomePage'));
+const PlatformEntry = lazy(() => import('./pages/PlatformEntry'));
 const StudentLogin = lazy(() => import('./pages/student/StudentLogin'));
+const StudentPassword = lazy(() => import('./pages/student/StudentPassword'));
+const StudentPreferences = lazy(() => import('./pages/student/StudentPreferences'));
 const StudentExams = lazy(() => import('./pages/student/StudentExams'));
 const StudentExamIntro = lazy(() => import('./pages/student/StudentExamIntro'));
 const ExamRoom = lazy(() => import('./pages/student/ExamRoom'));
@@ -65,10 +67,14 @@ function App() {
           <Suspense fallback={<div className="flex items-center justify-center min-h-screen" role="status" aria-live="polite" aria-label="載入中…"><div className="spinner"></div></div>}>
           <Routes>
             {/* Public */}
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<PlatformEntry />} />
+            <Route path="/writing" element={<PlatformEntry writing />} />
 
             {/* Student */}
             <Route path="/student/login" element={<StudentLogin />} />
+            <Route path="/student/forgot-password" element={<StudentPassword />} />
+            <Route path="/student/change-password" element={<StudentPassword change />} />
+            <Route path="/student/preferences" element={<StudentPreferences />} />
             <Route path="/student/exams" element={<StudentExams />} />
             <Route path="/student/exam/:examId/intro" element={<StudentExamIntro />} />
             <Route path="/student/exam/:examId" element={<ExamRoom />} />

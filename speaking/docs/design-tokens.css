@@ -1,0 +1,135 @@
+/**
+ * SpeakingWise AI：設計 Token
+ * 分層：primitive → semantic → component
+ * 相容 writewiseai.tw（WriteWise AI / HALL Lab）
+ * 基底取自 https://writewiseai.tw/assets/index-CtqmQc4U.css
+ */
+
+:root {
+  /* ── Primitive（WriteWise AI 既有）───────────────���── */
+  --ww-blue-600: #0077b6;
+  --ww-blue-700: #005f8a;
+  --ww-blue-100: #e8f4fa;
+  --ww-cyan-400: #48cae4;
+  --ww-teal-500: #2a9d8f;
+  --ww-amber-400: #e9c46a;
+  --ww-coral-500: #e76f51;
+  --ww-coral-100: #fdf0ed;
+  --ww-ink-900: #2d3436;
+  --ww-ink-600: #636e72;
+  --ww-ink-300: #b2bec3;
+  --ww-slate-050: #f8f9fa;
+  --ww-slate-200: #ced4da;
+  --ww-white: #ffffff;
+
+  /* ── Primitive（SpeakingWise 延伸：teal 主色）────────────── */
+  --sw-teal-500: #0fb5c9;
+  --sw-teal-600: #0a94a6;
+  --sw-teal-700: #087483;
+  --sw-teal-100: #e3f7f9;
+  --sw-teal-050: #f2fbfc;
+  --sw-navy-900: #23272f; /* 頂欄 */
+  --sw-navy-700: #333844;
+  --sw-red-500: #e5484d; /* 錄音紅點 */
+  --sw-red-600: #c93a3f;
+
+  /* ── Semantic ────────────────────────────────────── */
+  --color-primary: var(--sw-teal-500);
+  --color-primary-hover: var(--sw-teal-600);
+  --color-primary-active: var(--sw-teal-700);
+  --color-primary-light: var(--sw-teal-100);
+  --color-primary-lighter: var(--sw-teal-050);
+  --color-secondary: var(--ww-cyan-400);
+  --color-success: var(--ww-teal-500);
+  --color-warning: var(--ww-amber-400);
+  --color-danger: var(--ww-coral-500);
+  --color-danger-light: var(--ww-coral-100);
+  --color-danger-strong: var(--sw-red-500);
+
+  --color-text: var(--ww-ink-900);
+  --color-text-secondary: var(--ww-ink-600);
+  --color-text-light: var(--ww-ink-300);
+  --color-text-invert: #ffffff;
+  --color-text-on-primary: #ffffff;
+
+  --color-bg: var(--ww-white);
+  --color-bg-alt: var(--ww-slate-050);
+  --color-bg-card: var(--ww-white);
+  --color-bg-subtle: var(--sw-teal-050);
+  --color-bg-panel-head: var(--sw-teal-100);
+  --color-bg-header: var(--sw-navy-900);
+  --color-border: var(--ww-slate-200);
+  --color-border-strong: #adb5bd;
+  --color-border-primary: var(--sw-teal-500);
+
+  /* ── Typography ─────────────────────────────────── */
+  --font-family:
+    'Noto Sans TC', 'Microsoft JhengHei', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-family-zh: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --font-family-en: 'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --font-family-vi: 'Inter', 'Noto Sans', 'Microsoft JhengHei', sans-serif;
+
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --font-size-3xl: 2rem;
+
+  /* ── Spacing / Radius / Shadow / Motion ─────────── */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --space-3xl: 4rem;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  --shadow-sm: 0 1px 3px #0000000f;
+  --shadow-md: 0 4px 12px #00000014;
+  --shadow-lg: 0 8px 24px #0000001a;
+
+  --transition-fast: 0.15s ease;
+  --transition-base: 0.25s ease;
+
+  /* ── Component tokens ───────────────────────────── */
+  --header-height: 56px;
+  --panel-head-height: 48px;
+  --control-height-sm: 32px;
+  --control-height: 40px;
+  --control-height-lg: 48px;
+  --waveform-height: 72px;
+  --waveform-height-lg: 120px;
+}
+
+/* 深色頂欄 */
+.surface-header {
+  background: var(--color-bg-header);
+  color: var(--color-text-invert);
+}
+
+/* 區塊標題列（考試區 / 練習區）*/
+.surface-panel-head {
+  background: var(--color-bg-panel-head);
+  color: var(--color-text);
+}
+
+/* 錄音中 */
+.state-recording {
+  color: var(--color-danger-strong);
+}
+.state-recording .dot {
+  background: var(--color-danger-strong);
+}
+
+/* 停用（尚未解鎖 AI 建議/評分）*/
+.state-locked {
+  color: var(--color-text-light);
+  cursor: not-allowed;
+}

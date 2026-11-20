@@ -38,17 +38,6 @@ async function main() {
     },
   });
 
-  const viewerUser = await prisma.teacher.upsert({
-    where: { email: 'viewer@writewise.example' },
-    update: { passwordHash: await hash('ViewerDemo123!') },
-    create: {
-      email: 'viewer@writewise.example',
-      name: '示範檢視帳號',
-      passwordHash: await hash('ViewerDemo123!'),
-      role: 'viewer',
-    },
-  });
-
   const existingClass = await prisma.class.findFirst({
     where: { name: '113-1 英文示範班' },
   });
@@ -65,7 +54,6 @@ async function main() {
             data: [
               { teacherId: system.id, role: 'owner' },
               { teacherId: teacherUser.id, role: 'member' },
-              { teacherId: viewerUser.id, role: 'member' },
             ],
             skipDuplicates: true,
           },
@@ -80,9 +68,9 @@ async function main() {
   ];
   for (const row of demoStudents) {
     const student = await prisma.student.upsert({
-      where: { studentId: row.studentId },
+      where: { accountKey: row.studentId },
       update: { name: row.name, schoolName: row.schoolName },
-      create: row,
+      create: { ...row, accountKey: row.studentId, passwordHash: await bcrypt.hash('Aa12345!', 12) },
     });
     await prisma.studentClass.upsert({
       where: {
@@ -150,7 +138,6 @@ async function main() {
   console.log('Seeding complete.');
   console.log('- 系統管理 system@writewise.example / SystemDemo123!');
   console.log('- 示範教師 teacher@writewise.example / TeacherDemo123!');
-  console.log('- 檢視／監控 viewer@writewise.example / ViewerDemo123!');
   console.log('- 學生登入：輸入學號 411200001（另見 411200002／411200003）');
 }
 

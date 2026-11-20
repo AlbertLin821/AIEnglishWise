@@ -12,6 +12,7 @@ export const resultMessages = {
     empty: '目前條件下沒有成績紀錄。',
     status: {
       graded: '已評分',
+      cancelled: '未完作答已停止（帳號／班級已刪除）',
       queued: '排隊中',
       grading: 'AI 批改中',
       gradedPendingReview: '已評分（待複閱）',
@@ -83,6 +84,7 @@ export const resultMessages = {
     empty: 'No results match these filters.',
     status: {
       graded: 'Graded',
+      cancelled: 'Unfinished response stopped (account or class deleted)',
       queued: 'Queued',
       grading: 'AI grading',
       gradedPendingReview: 'Graded (needs review)',

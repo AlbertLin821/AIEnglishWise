@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
+import { clearRejectedSession } from './utils/rejectedSession';
 
 /**
  * REST 使用 `${origin}/api`，Socket.IO 使用 `${origin}/cheat`。
@@ -35,6 +36,7 @@ export function getServerOrigin(): string {
 
 const api = axios.create({
   baseURL: `${getServerOrigin()}/api`,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -154,12 +156,11 @@ api.interceptors.response.use(
     if (status === 401) {
       const reqUrl = String(err.config?.url ?? '');
       // POST /api/auth/login 的 401 為帳號或密碼錯誤，不可當成 Token 失效，否則會誤導向並顯示「登入已過期或無效」
-      if (!reqUrl.includes('auth/login')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('teacher');
-        localStorage.removeItem('studentToken');
-        localStorage.removeItem('student');
-        if (window.location.pathname.startsWith('/teacher')) {
+      const credentialRequest = ['/auth/login', '/auth/student/verify', '/auth/request-reset', '/auth/reset-password', '/auth/student/request-reset'];
+      if (!credentialRequest.includes(reqUrl)) {
+        const sent = String(err.config?.headers?.Authorization ?? '').replace(/^Bearer\s+/i, '');
+        const expired = clearRejectedSession(sent, localStorage);
+        if (expired === 'teacher' && window.location.pathname.startsWith('/teacher')) {
           window.location.href = '/teacher/login?reason=session';
         }
       }
@@ -172,8 +173,13 @@ api.interceptors.response.use(
 export const authApi = {
   teacherLogin: (email: string, password: string) =>
     api.post('/auth/login', { email, password }),
-  studentVerify: (studentId: string) =>
-    api.post('/auth/student/verify', { studentId }),
+  studentVerify: (studentId: string, password: string) =>
+    api.post('/auth/student/verify', { studentId, password }),
+  requestStudentPasswordReset: (studentId: string) => api.post('/auth/student/request-reset', { studentId }),
+  changeStudentPassword: (currentPassword: string, newPassword: string) =>
+    api.post('/auth/student/change-password', { currentPassword, newPassword }),
+  getStudentResetRequests: () => api.get('/auth/student/reset-requests'),
+  resolveStudentResetRequest: (id: number) => api.post(`/auth/student/reset-requests/${id}/resolve`),
   requestPasswordReset: (email: string) =>
     api.post('/auth/request-reset', { email }),
   resetPassword: (email: string, code: string, newPassword: string) =>
@@ -184,7 +190,7 @@ export const authApi = {
 export const teachersApi = {
   getProfile: () => cachedGet('/teachers/me'),
   getAll: () => cachedGet('/teachers'),
-  create: (data: { email: string; password: string; name: string; role?: string }) =>
+  create: (data: { email: string; password: string; name: string; role?: string; provisionRequestId?: string }) =>
     api.post('/teachers', data).then((res) => {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
@@ -196,7 +202,7 @@ export const teachersApi = {
     }),
   updatePassword: (id: number, password: string) =>
     api.patch(`/teachers/${id}/password`, { password }),
-  updateRole: (id: number, role: 'teacher' | 'admin' | 'viewer') =>
+  updateRole: (id: number, role: 'teacher' | 'admin') =>
     api.patch(`/teachers/${id}/role`, { role }).then((res) => {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
@@ -211,6 +217,7 @@ export const teachersApi = {
 
 // Classes
 export const classesApi = {
+  getHistoryOptions: () => cachedGet('/classes/options', { params: { includeDeleted: true } }),
   getAll: () => cachedGet('/classes').then((res) => ({
     ...res,
     data: Array.isArray(res.data) ? sortClassesByName(res.data) : res.data,
@@ -234,11 +241,11 @@ export const classesApi = {
     invalidateGetCache(['/classes', '/students', '/exams', '/dashboard']);
     return res;
   }),
-  delete: (id: number, deleteStudents = true) => api.delete(`/classes/${id}`, { params: { deleteStudents } }).then((res) => {
+  delete: (id: number, deleteStudents = false) => api.delete(`/classes/${id}`, { params: { deleteStudents } }).then((res) => {
     invalidateGetCache(['/classes', '/students', '/exams', '/dashboard']);
     return res;
   }),
-  clearStudents: (id: number, deleteStudentRecords = true) =>
+  clearStudents: (id: number, deleteStudentRecords = false) =>
     api.post(`/classes/${id}/clear-students`, { deleteStudentRecords }).then((res) => {
       invalidateGetCache(['/classes', '/students', '/dashboard']);
       return res;
@@ -264,10 +271,10 @@ export const studentsApi = {
   getById: (id: number) => cachedGet(`/students/${id}`),
   getExams: (id: number) => cachedGet(`/students/${id}/exams`, undefined, 20_000),
   getExamPreview: (id: number, examId: number) => cachedGet(`/students/${id}/exams/${examId}`, undefined, 20_000),
-  getExamResult: (id: number, examId: number) =>
-    api.get(`/students/${id}/exams/${examId}/result`),
-  getExamHistory: (id: number, examId: number) =>
-    api.get(`/students/${id}/exams/${examId}/history`),
+  getExamResult: (id: number, examId: number, sessionId?: number) =>
+    api.get(`/students/${id}/exams/${examId}/result`, { params: { sessionId } }),
+  getExamHistory: (id: number, examId: number, sessionId?: number) =>
+    api.get(`/students/${id}/exams/${examId}/history`, { params: { sessionId } }),
   bulkImport: (
     students: { studentId: string; name: string; schoolName: string }[],
     classId: number,
@@ -312,7 +319,7 @@ export const examsApi = {
     invalidateGetCache(['/exams', '/classes', '/students', '/dashboard']);
     return res;
   }),
-  copy: (id: number) => api.post(`/exams/${id}/copy`).then((res) => {
+  copy: (id: number, input?: { classIds: number[]; schoolName: string; folderName: string; requestId: string }) => api.post(`/exams/${id}/copy`, input ?? {}).then((res) => {
     invalidateGetCache(['/exams', '/classes', '/students', '/dashboard']);
     return res;
   }),
@@ -324,13 +331,18 @@ export const examsApi = {
     invalidateGetCache(['/exams', '/students', '/dashboard']);
     return res;
   }),
-  start: (examId: number, studentId: number) =>
-    api.post(`/exams/${examId}/start`, { studentId }).then((res) => {
+  start: (examId: number, studentId: number, classId?: number) =>
+    api.post(`/exams/${examId}/start`, { studentId, classId }).then((res) => {
       invalidateGetCache(['/students', '/exams/results', '/dashboard']);
       return res;
     }),
-  startPractice: (examId: number) =>
-    api.post(`/exams/${examId}/practice/start`).then((res) => {
+  startPractice: (examId: number, classId?: number) =>
+    api.post(`/exams/${examId}/practice/start`, { classId }).then((res) => {
+      invalidateGetCache(['/students', '/exams/results', '/dashboard']);
+      return res;
+    }),
+  startNewRun: (examId: number, requestId: string, classId?: number) =>
+    api.post(`/exams/${examId}/runs`, { requestId, classId }).then(res => {
       invalidateGetCache(['/students', '/exams/results', '/dashboard']);
       return res;
     }),
@@ -382,14 +394,14 @@ export const examsApi = {
       invalidateGetCache(['/students', '/exams/results', '/dashboard']);
       return res;
     }),
-  getResults: (classId?: number | null, examId?: number | null, date?: string) =>
-    cachedGet('/exams/results', { params: { ...(classId ? { classId } : {}), ...(examId ? { examId } : {}), ...(date ? { date } : {}) } }, 20_000),
+  getResults: (classId?: number | null, examId?: number | null, date?: string, history: 'current' | 'all' = 'current', attemptNo?: number) =>
+    cachedGet('/exams/results', { params: { history, ...(attemptNo ? { attemptNo } : {}), ...(classId ? { classId } : {}), ...(examId ? { examId } : {}), ...(date ? { date } : {}) } }, 20_000),
 };
 
 // Questions
 export const questionsApi = {
   getByExam: (examId: number) => cachedGet(`/questions/exam/${examId}`),
-  uploadImage: (file: File) =>
+  uploadImage: (file: File, examId?: number) =>
     new Promise<{ data: { imageUrl: string } }>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -397,6 +409,7 @@ export const questionsApi = {
           fileName: file.name,
           mimeType: file.type,
           data: String(reader.result ?? ''),
+          ...(examId ? { examId } : {}),
         }).then(resolve).catch(reject);
       };
       reader.onerror = () => reject(new Error('圖片讀取失敗'));
@@ -456,27 +469,27 @@ export const writingApi = {
       responseType: 'blob',
     }),
   /** 依考卷匯出整班／全考卷研究指標 CSV（可選 classId） */
-  exportExamMetricsCsv: (examId: number, classId?: number | null, date?: string) =>
+  exportExamMetricsCsv: (examId: number, classId?: number | null, date?: string, history: 'current' | 'all' = 'current', attemptNo?: number) =>
     api.get(`/writing/exams/${examId}/metrics/export`, {
-      params: { ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
+      params: { history, ...(attemptNo ? { attemptNo } : {}), ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
       responseType: 'blob',
     }),
   /** 依考卷匯出完整原始 log（事件／快照／AI 使用） */
-  exportExamRawLogCsv: (examId: number, classId?: number | null, date?: string) =>
+  exportExamRawLogCsv: (examId: number, classId?: number | null, date?: string, history: 'current' | 'all' = 'current', attemptNo?: number) =>
     api.get(`/writing/exams/${examId}/raw-log/export`, {
-      params: { ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
+      params: { history, ...(attemptNo ? { attemptNo } : {}), ...(classId != null ? { classId } : {}), ...(date ? { date } : {}) },
       responseType: 'blob',
     }),
 };
 
 export const reviewApi = {
-  requestExamReview: (studentId: number, examId: number) =>
-    api.post(`/students/${studentId}/exams/${examId}/review-request`).then((res) => {
+  requestExamReview: (studentId: number, examId: number, sessionId?: number) =>
+    api.post(`/students/${studentId}/exams/${examId}/review-request`, undefined, { params: { sessionId } }).then((res) => {
       invalidateGetCache(['/students', '/dashboard']);
       return res;
     }),
-  resolveExamReview: (studentId: number, examId: number) =>
-    api.post(`/students/${studentId}/exams/${examId}/review-resolve`).then((res) => {
+  resolveExamReview: (studentId: number, examId: number, sessionId?: number) =>
+    api.post(`/students/${studentId}/exams/${examId}/review-resolve`, undefined, { params: { sessionId } }).then((res) => {
       invalidateGetCache(['/students', '/dashboard']);
       return res;
     }),
@@ -526,13 +539,13 @@ export const dashboardApi = {
 export function warmTeacherData(role: string | null) {
   const run = () => {
     prefetchGet('/dashboard/stats', undefined);
-    if (role === 'admin' || role === 'viewer') {
+    if (role === 'admin') {
       prefetchGet('/cheat/alerts', undefined);
     }
-    if (role === 'admin' || role === 'viewer') {
+    if (role === 'admin') {
       prefetchGet('/exams', { params: {} });
     }
-    if (role === 'admin' || role === 'viewer') {
+    if (role === 'admin') {
       prefetchGet('/classes', undefined);
     }
     if (role === 'admin') {

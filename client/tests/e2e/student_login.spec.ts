@@ -4,7 +4,8 @@ test('Student login and dashboard flow', async ({ page }) => {
   await page.goto('/student/login');
   
   // Fill in student login details from seed data
-  await page.fill('input[placeholder="輸入你的學號"]', '411200001');
+  await page.fill('#student-id', '411200001');
+  await page.fill('#student-password', 'Aa12345!');
   await page.click('button[type="submit"]');
   await expect(page.getByText('確認學生資料')).toBeVisible({ timeout: 10000 });
   await expect(page.getByText('示範學校')).toBeVisible();
@@ -12,5 +13,5 @@ test('Student login and dashboard flow', async ({ page }) => {
 
   // Verify successful login and redirect to exams page
   await page.waitForURL(/\/student\/exams/);
-  await expect(page.getByText('王小明')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('heading', { name: /王小明/ })).toBeVisible({ timeout: 10000 });
 });

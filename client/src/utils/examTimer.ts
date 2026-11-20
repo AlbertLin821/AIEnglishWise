@@ -14,7 +14,7 @@ export function computeTimeRemainingSeconds(
     }
     const start = typeof startedAt === 'string' ? new Date(startedAt) : startedAt;
     const endMs = start.getTime() + timeLimitMinutes * 60 * 1000;
-    return Math.max(0, Math.floor((endMs - now.getTime()) / 1000));
+    return Math.max(0, Math.ceil((endMs - now.getTime()) / 1000));
   })();
 
   if (examEndTime == null) {
@@ -24,7 +24,7 @@ export function computeTimeRemainingSeconds(
     typeof examEndTime === 'string' ? new Date(examEndTime) : examEndTime;
   const untilExamEnd = Math.max(
     0,
-    Math.floor((examEnd.getTime() - now.getTime()) / 1000),
+    Math.ceil((examEnd.getTime() - now.getTime()) / 1000),
   );
   return Math.min(fromSessionLimit, untilExamEnd);
 }

@@ -3,11 +3,15 @@ import {
   UseGuards, Request, ParseIntPipe,
 } from '@nestjs/common';
 import { ExamsService } from './exams.service';
+import { parseRunSelection } from './run-selection';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsOptional, IsInt, IsDateString, IsArray, ArrayMinSize, Min, ValidateNested, IsObject } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsInt, IsDateString, IsArray, ArrayMinSize, Min, Max, IsUUID, ValidateNested, IsObject, MaxLength, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateExamDto {
+  @IsOptional() @IsString() @MaxLength(120) schoolName?: string;
+  @IsOptional() @IsString() @MaxLength(120) folderName?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(100) maxRuns?: number;
   @IsNotEmpty() @IsString() title: string;
   @IsOptional() @IsString() instructions?: string;
   @IsOptional() @IsObject() aiSettings?: Record<string, any>;
@@ -25,6 +29,9 @@ export class CreateExamDto {
 }
 
 export class UpdateExamDto {
+  @IsOptional() @IsString() @MaxLength(120) schoolName?: string;
+  @IsOptional() @IsString() @MaxLength(120) folderName?: string;
+  @IsOptional() @IsInt() @Min(1) @Max(100) maxRuns?: number;
   @IsOptional() @IsString() title?: string;
   @IsOptional() @IsString() instructions?: string;
   @IsOptional() @IsObject() aiSettings?: Record<string, any>;
@@ -35,7 +42,22 @@ export class UpdateExamDto {
   @IsOptional() @IsInt() timeLimit?: number;
   @IsOptional() @IsDateString() startTime?: string;
   @IsOptional() @IsDateString() endTime?: string;
-  @IsOptional() @IsString() status?: string;
+  @IsOptional() @IsIn(['draft','published','closed']) status?: string;
+}
+
+export class StartSessionDto {
+  @IsOptional() @IsInt() @Min(1) classId?: number;
+  @IsOptional() @IsInt() studentId?: number;
+}
+export class StartRunDto extends StartSessionDto {
+  @IsUUID() requestId: string;
+}
+
+class CopyExamDto {
+  @IsOptional() @IsArray() @ArrayMinSize(1) @IsInt({ each: true }) @Min(1, { each: true }) classIds?: number[];
+  @IsOptional() @IsString() @MaxLength(120) schoolName?: string;
+  @IsOptional() @IsString() @MaxLength(120) folderName?: string;
+  @IsOptional() @IsUUID() requestId?: string;
 }
 
 export class SubmitAnswerDto {
@@ -118,7 +140,7 @@ export class ExamsController {
   // === Teacher endpoints（須為教師／管理員 JWT）===
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findAll(
     @Request() req: any,
     @Query('classId') classId?: string,
@@ -135,7 +157,7 @@ export class ExamsController {
 
   @Get('options')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findOptions(
     @Request() req: any,
     @Query('classId') classId?: string,
@@ -149,7 +171,7 @@ export class ExamsController {
   /** 須置於 :id 之前，避免 results 被當成數字 id */
   @Get('results')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   getResultsByQuery(
     @Request() req: any,
     @Query('classId') classId?: string,
@@ -157,6 +179,8 @@ export class ExamsController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('date') date?: string,
+    @Query('history') history?: string,
+    @Query('attemptNo') attemptNo?: string,
   ) {
     return this.examsService.getResults(
       req.user,
@@ -165,12 +189,13 @@ export class ExamsController {
       page ? parseInt(page, 10) : undefined,
       limit ? parseInt(limit, 10) : undefined,
       date,
+      parseRunSelection(history, attemptNo),
     );
   }
 
   @Get('results/:classId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   getResults(
     @Request() req: any,
     @Param('classId', ParseIntPipe) classId: number,
@@ -189,42 +214,42 @@ export class ExamsController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.examsService.findById(id, req.user);
   }
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   create(@Body() dto: CreateExamDto, @Request() req: any) {
     return this.examsService.create({ ...dto, createdBy: req.user.id }, req.user);
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateExamDto, @Request() req: any) {
     return this.examsService.update(id, dto, req.user);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   delete(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.examsService.delete(id, req.user);
   }
 
   @Post(':id/publish')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   publish(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.examsService.publish(id, req.user);
   }
 
   @Post(':id/unpublish')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   unpublish(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.examsService.unpublish(id, req.user);
   }
@@ -232,23 +257,29 @@ export class ExamsController {
   @Post(':id/copy')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
-  copy(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
-    return this.examsService.copy(id, req.user);
+  copy(@Param('id', ParseIntPipe) id: number, @Request() req: any, @Body() body: CopyExamDto) {
+    return this.examsService.copy(id, req.user, body);
   }
 
   // === Student endpoints（學生 JWT + 後端 ownership 檢查）===
+  @Post(':id/runs')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  startRun(@Param('id', ParseIntPipe) examId: number, @Request() req: any, @Body() body: StartRunDto) {
+    return this.examsService.startNewRun(req.user.id, examId, body.requestId, body.classId);
+  }
   @Post(':id/start')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('student')
-  startExam(@Param('id', ParseIntPipe) examId: number, @Request() req: any) {
-    return this.examsService.startSession(req.user.id, examId);
+  startExam(@Param('id', ParseIntPipe) examId: number, @Request() req: any, @Body() body: StartSessionDto) {
+    return this.examsService.startSession(req.user.id, examId, undefined, body.classId);
   }
 
   @Post(':id/practice/start')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('student')
-  startPractice(@Param('id', ParseIntPipe) examId: number, @Request() req: any) {
-    return this.examsService.startPracticeSession(req.user.id, examId);
+  startPractice(@Param('id', ParseIntPipe) examId: number, @Request() req: any, @Body() body: StartSessionDto) {
+    return this.examsService.startPracticeSession(req.user.id, examId, undefined, body.classId);
   }
 
   @Post('sessions/:sessionId/answer')

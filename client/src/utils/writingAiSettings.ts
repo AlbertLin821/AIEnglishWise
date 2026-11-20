@@ -4,9 +4,10 @@ export type WritingAiSettings = {
   revisionPrompts: string[];
   revisionTopics: ('grammar' | 'structure' | 'both' | 'custom')[];
   scorePrompt: string;
-  feedbackLanguage: 'en-zh' | 'en-vi';
+  feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
+  feedbackLanguagePolicy?: 'teacher' | 'student';
 };
 
 export const defaultWritingAiSettings: WritingAiSettings = {
-  revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['', '', ''], revisionTopics: ['both', 'both', 'both'], scorePrompt: '', feedbackLanguage: 'en-zh',
+  revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['', '', ''], revisionTopics: ['both', 'both', 'both'], scorePrompt: '', feedbackLanguage: 'en-zh', feedbackLanguagePolicy: 'student',
 };

@@ -43,7 +43,7 @@ export class ClassesController {
   constructor(private classesService: ClassesService) {}
 
   @Get()
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findAll(
     @Request() req: any,
     @Query('page') page?: string,
@@ -57,19 +57,19 @@ export class ClassesController {
   }
 
   @Get('options')
-  @Roles('admin', 'viewer', 'teacher')
-  findOptions(@Request() req: any) {
-    return this.classesService.findOptions(req.user);
+  @Roles('admin', 'teacher')
+  findOptions(@Request() req: any, @Query('includeDeleted') includeDeleted?: string) {
+    return this.classesService.findOptions(req.user, includeDeleted === 'true');
   }
 
   @Get(':id')
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.classesService.findById(id, req.user);
   }
 
   @Get(':id/stats')
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   getStats(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.classesService.getClassStats(id, req.user);
   }
@@ -87,13 +87,13 @@ export class ClassesController {
   }
 
   @Put(':id')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateClassDto, @Request() req: any) {
     return this.classesService.update(id, dto, req.user);
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   delete(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: any,
@@ -103,13 +103,13 @@ export class ClassesController {
   }
 
   @Post(':id/clear-students')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   clearStudents(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ClearStudentsDto,
     @Request() req: any,
   ) {
-    return this.classesService.clearStudents(id, req.user, dto.deleteStudentRecords !== false);
+    return this.classesService.clearStudents(id, req.user, dto.deleteStudentRecords === true);
   }
 
   @Post(':id/teachers')

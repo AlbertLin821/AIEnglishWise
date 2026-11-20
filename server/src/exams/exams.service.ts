@@ -1,7 +1,10 @@
+import { teacherSessionWhere } from '../auth/session-access';
+import { selectWritingRuns, type RunSelection } from './run-selection';
+import { applyRunDefinition, runQuestions, createRunDefinition } from './run-definition';
 import { resultDateWhere } from './result-date.util';
-import { parseAiSettings } from '../writing/ai-settings';
+import { parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScoringService } from '../scoring/scoring.service';
@@ -11,6 +14,8 @@ import { mapSessionsWithReviewFlags } from './sessionReviewFlags';
 import {
   ensureClassAccess,
   ensureExamAccess,
+  ensureExamManageAccess,
+  ensureClassManageAccess,
   isAdminRole,
   type TeacherActor,
 } from '../auth/access';
@@ -87,10 +92,10 @@ export class ExamsService {
     });
   }
 
-  private async markSessionSubmitted(sessionId: number, allowedStatuses: string[] = ['in_progress']) {
+  private async markSessionSubmitted(sessionId: number, allowedStatuses: string[] = ['in_progress'], reason = 'timeout') {
     const result = await this.prisma.examSession.updateMany({
       where: { id: sessionId, status: { in: allowedStatuses } },
-      data: { status: 'submitted', submittedAt: new Date() },
+      data: { status: 'submitted', submittedAt: new Date(), submissionReason: reason },
     });
     if (result.count > 0) {
       await this.prisma.examSession.updateMany({
@@ -125,14 +130,17 @@ export class ExamsService {
       deletedAt: null,
       AND: andWhere,
     };
+    const permitted = actor.role === 'admin' ? null : new Set((await this.prisma.teacherClass.findMany({ where: { teacherId: actor.id, class: { deletedAt: null } }, select: { classId: true } })).map(row => row.classId));
     const include = {
+      creator: { select: { id: true, name: true } },
       examClasses: { include: { class: { select: { id: true, name: true } } } },
-      _count: { select: { questions: true, sessions: true } },
+      _count: { select: { questions: true, sessions: { where: await teacherSessionWhere(this.prisma, actor) } } },
     };
+    const decorate = <T extends { examClasses: Array<{ classId: number }> }>(rows: T[]) => rows.map(row => ({ ...row, canManage: permitted === null || row.examClasses.length > 0 && row.examClasses.every(item => permitted.has(item.classId)), examClasses: permitted === null ? row.examClasses : row.examClasses.filter(item => permitted.has(item.classId)) }));
     const orderBy: any = { createdAt: 'desc' };
 
     if (page === undefined && limit === undefined) {
-      return this.prisma.exam.findMany({ where, include, orderBy });
+      return decorate(await this.prisma.exam.findMany({ where, include, orderBy }));
     }
 
     const p = page || 1;
@@ -149,7 +157,7 @@ export class ExamsService {
       }),
       this.prisma.exam.count({ where }),
     ]);
-    return { items, total, page: p, limit: l, totalPages: Math.ceil(total / l) };
+    return { items: decorate(items), total, page: p, limit: l, totalPages: Math.ceil(total / l) };
   }
 
   async findOptions(actor: TeacherActor, classId?: number) {
@@ -174,19 +182,25 @@ export class ExamsService {
 
   async findById(id: number, actor: TeacherActor) {
     await ensureExamAccess(this.prisma, actor, id);
-    return this.prisma.exam.findFirst({
+    const row = await this.prisma.exam.findFirst({
       where: { id, deletedAt: null },
       include: {
         questions: { orderBy: { orderNum: 'asc' } },
-        examClasses: { include: { class: { select: { id: true, name: true } } } },
+        examClasses: { where: actor.role === 'admin' ? {} : { class: { teachers: { some: { teacherId: actor.id } } } }, include: { class: { select: { id: true, name: true } } } },
       },
     });
+    let canManage = actor.role === 'admin';
+    if (!canManage) { try { await ensureExamManageAccess(this.prisma, actor, id); canManage = true; } catch { /* Shared papers remain readable without cross-class edit rights. */ } }
+    return row ? { ...row, canManage } : row;
   }
 
   async create(data: {
     title: string;
+    schoolName?: string;
+    folderName?: string;
     instructions?: string;
     aiSettings?: unknown;
+    maxRuns?: number;
     typeInstructions?: Prisma.InputJsonValue;
     classIds: number[];
     difficulty?: string;
@@ -201,13 +215,16 @@ export class ExamsService {
       throw new BadRequestException('至少選擇一個適用班級');
     }
     for (const classId of uniqueClassIds) {
-      await ensureClassAccess(this.prisma, actor, classId);
+      await ensureClassManageAccess(this.prisma, actor, classId);
     }
     const kind = data.kind === 'practice' ? 'practice' : 'assessment';
     return this.prisma.$transaction(async (tx) => {
       const exam = await tx.exam.create({
         data: {
           title: data.title,
+          schoolName: data.schoolName?.trim() ?? '',
+          folderName: data.folderName?.trim() ?? '',
+          maxRuns: data.maxRuns ?? 1,
           aiSettings: parseAiSettings(data.aiSettings),
           instructions: data.instructions?.trim() || null,
           typeInstructions: data.typeInstructions ?? undefined,
@@ -233,8 +250,11 @@ export class ExamsService {
     id: number,
     data: Partial<{
       title: string;
+      schoolName: string;
+      folderName: string;
       instructions: string;
       aiSettings: unknown;
+      maxRuns: number;
       typeInstructions: Prisma.InputJsonValue;
       classIds: number[];
       difficulty: string;
@@ -246,75 +266,68 @@ export class ExamsService {
     }>,
     actor: TeacherActor,
   ) {
-    await ensureExamAccess(this.prisma, actor, id);
+    await ensureExamManageAccess(this.prisma, actor, id);
 
     const { classIds, typeInstructions, aiSettings, ...rest } = data;
     const currentExam = await this.prisma.exam.findUniqueOrThrow({ where: { id }, select: { status: true, kind: true, timeLimit: true } });
+    if (data.kind && data.kind !== currentExam.kind && await this.prisma.examSession.count({ where: { examId: id } })) throw new BadRequestException('此卷已有作答紀錄，請複製考卷後變更測驗／練習模式');
     if (currentExam.status === 'published' && currentExam.kind !== 'practice' && data.timeLimit !== undefined && data.timeLimit !== currentExam.timeLimit) {
       throw new BadRequestException('請先將考卷改回草稿，再修改總時間');
     }
+    const shouldPublish = data.status === 'published' || (currentExam.status === 'published' && data.status !== 'draft' && data.status !== 'closed');
     const updateData: any = {
       ...rest,
       ...(aiSettings !== undefined ? { aiSettings: parseAiSettings(aiSettings) } : {}),
       ...(data.instructions !== undefined ? { instructions: data.instructions.trim() || null } : {}),
       ...(typeInstructions !== undefined ? { typeInstructions: typeInstructions ?? Prisma.DbNull } : {}),
     };
+    if (updateData.status === 'published') delete updateData.status;
     if (data.startTime) updateData.startTime = parseTeacherExamDate(data.startTime);
     if (data.endTime) updateData.endTime = parseTeacherExamDate(data.endTime);
     if (data.kind !== undefined) {
       updateData.kind = data.kind === 'practice' ? 'practice' : 'assessment';
     }
 
-    if (classIds !== undefined) {
-      const uniqueClassIds = [...new Set(classIds)].filter((cid) => Number.isInteger(cid) && cid > 0);
-      if (uniqueClassIds.length === 0) {
-        throw new BadRequestException('至少選擇一個適用班級');
-      }
-      for (const classId of uniqueClassIds) {
-        await ensureClassAccess(this.prisma, actor, classId);
-      }
-      return this.prisma.$transaction(async (tx) => {
+    const targets = classIds === undefined ? undefined : [...new Set(classIds)].filter(cid => Number.isInteger(cid) && cid > 0);
+    if (targets && !targets.length) throw new BadRequestException('至少選擇一個適用班級');
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${id} FOR UPDATE`;
+      await ensureExamManageAccess(tx, actor, id);
+      if (targets) {
+        for (const classId of targets) await ensureClassManageAccess(tx, actor, classId);
         await tx.examClass.deleteMany({ where: { examId: id } });
-        await tx.examClass.createMany({
-          data: uniqueClassIds.map((classId) => ({ examId: id, classId })),
-        });
-        const hasExamFieldUpdates = Object.keys(updateData).length > 0;
-        if (hasExamFieldUpdates) {
-          return tx.exam.update({
-            where: { id },
-            data: updateData,
-            include: {
-              examClasses: { include: { class: { select: { id: true, name: true } } } },
-            },
-          });
-        }
-        return tx.exam.findUniqueOrThrow({
-          where: { id },
-          include: {
-            examClasses: { include: { class: { select: { id: true, name: true } } } },
-          },
-        });
-      });
-    }
-
-    return this.prisma.exam.update({ where: { id }, data: updateData });
+        await tx.examClass.createMany({ data: targets.map(classId => ({ examId: id, classId })) });
+      }
+      const updated = await tx.exam.update({ where: { id }, data: updateData, include: { examClasses: { include: { class: { select: { id: true, name: true } } } } } });
+      return shouldPublish ? this.publishWithin(tx, id, actor) : updated;
+    });
   }
 
   async delete(id: number, actor: TeacherActor) {
-    await ensureExamAccess(this.prisma, actor, id);
+    await ensureExamManageAccess(this.prisma, actor, id);
     return this.prisma.exam.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
   }
 
-  async copy(id: number, actor: TeacherActor) {
+  async copy(id: number, actor: TeacherActor, input: { classIds?: number[]; schoolName?: string; folderName?: string; requestId?: string } = {}) {
+    if (actor.role !== 'admin') throw new ForbiddenException('僅管理員可複製至指定班級');
+    const targets = [...new Set(input.classIds ?? [])];
+    for (const classId of targets) await ensureClassManageAccess(this.prisma, actor, classId);
+    if (input.requestId) {
+      const previous = await this.prisma.exam.findUnique({ where: { copyRequestId: input.requestId }, include: { examClasses: true } });
+      if (previous) {
+        if (previous.sourceExamId !== id || previous.createdBy !== actor.id || previous.schoolName !== (input.schoolName?.trim() ?? '') || previous.folderName !== (input.folderName?.trim() ?? '') || JSON.stringify(previous.examClasses.map(row => row.classId).sort()) !== JSON.stringify([...targets].sort())) throw new ConflictException('複製請求內容不同');
+        return previous;
+      }
+    }
     await ensureExamAccess(this.prisma, actor, id);
     const source = await this.prisma.exam.findFirst({
       where: { id, deletedAt: null },
       include: {
         examClasses: true,
-        questions: { orderBy: { orderNum: 'asc' } },
+        questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } },
       },
     });
     if (!source) throw new NotFoundException('考卷不存在');
@@ -323,11 +336,25 @@ export class ExamsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      if (input.requestId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.requestId}))`;
+        const replay = await tx.exam.findUnique({ where: { copyRequestId: input.requestId }, include: { examClasses: true } });
+        if (replay) {
+          if (replay.sourceExamId !== id || replay.createdBy !== actor.id || replay.schoolName !== (input.schoolName?.trim() ?? '') || replay.folderName !== (input.folderName?.trim() ?? '') || JSON.stringify(replay.examClasses.map(row => row.classId).sort()) !== JSON.stringify([...targets].sort())) throw new ConflictException('複製請求內容不同');
+          return replay;
+        }
+      }
+      if (await tx.class.count({ where: { id: { in: targets }, deletedAt: null } }) !== targets.length) throw new ConflictException('目標班級已停用，請重新選擇');
       const exam = await tx.exam.create({
         data: {
           title: `${source.title}（複製）`,
+          sourceExamId: source.id,
+          copyRequestId: input.requestId,
+          schoolName: input.schoolName?.trim() ?? '',
+          folderName: input.folderName?.trim() ?? '',
           instructions: source.instructions,
           aiSettings: parseAiSettings(source.aiSettings),
+          maxRuns: source.maxRuns,
           typeInstructions: source.typeInstructions ?? undefined,
           difficulty: source.difficulty,
           kind: source.kind,
@@ -337,7 +364,7 @@ export class ExamsService {
           status: 'draft',
           createdBy: actor.id,
           examClasses: {
-            create: source.examClasses.map((row) => ({ classId: row.classId })),
+            create: targets.map(classId => ({ classId })),
           },
           questions: {
             create: source.questions.map((q) => ({
@@ -354,6 +381,7 @@ export class ExamsService {
               orderNum: q.orderNum,
               timeLimit: q.timeLimit,
               maxPoints: q.maxPoints,
+              ...(q.learningMaterial ? { learningMaterial: { create: { exampleZh: q.learningMaterial.exampleZh, explanations: q.learningMaterial.explanations ?? [], version: 1 } } } : {}),
             })),
           },
         },
@@ -366,29 +394,28 @@ export class ExamsService {
     });
   }
 
-  async publish(id: number, actor: TeacherActor) {
-    await ensureExamAccess(this.prisma, actor, id);
-    const exam = await this.prisma.exam.findFirst({ where: { id, deletedAt: null } });
+  private async publishWithin(tx: Prisma.TransactionClient, id: number, actor: TeacherActor) {
+    const exam = await tx.exam.findFirst({ where: { id, deletedAt: null }, include: { questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } } } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
-    const questions = await this.prisma.question.findMany({ where: { examId: id }, select: { timeLimit: true } });
-    if (questions.length === 0) {
-      throw new BadRequestException('考卷尚未建立題目，無法發放');
-    }
-    if (exam.kind !== 'practice' && questions.some((question) => !question.timeLimit)) {
-      throw new BadRequestException('請先設定每題的作答時間');
-    }
-    if (exam.kind !== 'practice' && questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit) {
-      throw new BadRequestException('各題作答時間總和須等於考卷總時間');
-    }
-    return this.prisma.exam.update({
-      where: { id },
-      data: { status: 'published' },
+    if (!exam.questions.length) throw new BadRequestException('考卷尚未建立題目，無法發放');
+    if (exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
+    if (exam.kind !== 'practice' && (exam.questions.some(question => !question.timeLimit) || exam.questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit)) throw new BadRequestException('請設定每題時間，各題總和須等於考卷總時間');
+    const version = exam.publishedVersion + 1;
+    await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
+    return tx.exam.update({ where: { id }, data: { status: 'published', publishedVersion: version } });
+  }
+  async publish(id: number, actor: TeacherActor) {
+    await ensureExamManageAccess(this.prisma, actor, id);
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${id} FOR UPDATE`;
+      await ensureExamManageAccess(tx, actor, id);
+      return this.publishWithin(tx, id, actor);
     });
   }
 
   /** 將已發放考卷改回草稿；僅在尚無任何學生考試紀錄時允許，避免影響已進入或已交卷資料 */
   async unpublish(id: number, actor: TeacherActor) {
-    await ensureExamAccess(this.prisma, actor, id);
+    await ensureExamManageAccess(this.prisma, actor, id);
     const exam = await this.prisma.exam.findFirst({ where: { id, deletedAt: null } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
     if (exam.status !== 'published') {
@@ -404,199 +431,82 @@ export class ExamsService {
     });
   }
 
-  async startSession(studentId: number, examId: number) {
-    const student = await this.prisma.student.findUnique({
-      where: { id: studentId },
-      select: { id: true, classes: { select: { classId: true } } },
-    });
-    if (!student) throw new NotFoundException('學生不存在');
-    const classIds = student.classes.map((row) => row.classId);
-    if (classIds.length === 0) {
-      throw new BadRequestException('學生尚未加入任何班級');
-    }
-    const exam = await this.prisma.exam.findFirst({
-      where: {
-        id: examId,
-        deletedAt: null,
-        examClasses: { some: { classId: { in: classIds } } },
-      },
-      include: { questions: { orderBy: { orderNum: 'asc' } } },
-    });
-
-    if (!exam) throw new NotFoundException('考卷不存在或未分配給此班級');
-    if (exam.kind === 'practice') {
-      throw new BadRequestException('此為練習卷，請使用練習模式進入');
-    }
-    if (exam.status !== 'published') throw new BadRequestException('考卷未開放');
-    if (exam.questions.length === 0) throw new BadRequestException('考卷尚未建立題目');
-
-    const now = new Date();
-    if (now < exam.startTime || now > exam.endTime) {
-      throw new BadRequestException('不在考試時間內');
-    }
-
-    const existingSession = await this.prisma.examSession.findUnique({
-      where: { studentId_examId: { studentId: student.id, examId } },
-    });
-
-    if (
-      existingSession &&
-      (existingSession.status === 'submitted' ||
-        existingSession.status === 'graded' ||
-        existingSession.submittedAt)
-    ) {
-      throw new BadRequestException('已完成此考試');
-    }
-
-    if (existingSession && (existingSession.status === 'in_progress' || existingSession.status === 'paused')) {
-      const session = await this.prisma.examSession.findUniqueOrThrow({
-        where: { id: existingSession.id },
-        include: { exam: true, answers: true },
-      });
-      const timeRemainingSeconds = computeTimeRemainingSeconds(
-        session.startedAt,
-        exam.timeLimit,
-        now,
-        exam.endTime,
-      );
-      if (timeRemainingSeconds <= 0) {
-        await this.markSessionSubmitted(session.id, ['in_progress', 'paused']);
-        throw new BadRequestException('作答時間已結束，系統已自動交卷');
-      }
-      return {
-        session,
-        questions: exam.questions,
-        timeLimit: exam.timeLimit,
-        timeRemainingSeconds,
-      };
-    }
-
-    try {
-      const session = await this.prisma.examSession.upsert({
-        where: { studentId_examId: { studentId: student.id, examId } },
-        update: { status: 'in_progress', startedAt: new Date() },
-        create: {
-          studentId: student.id,
-          examId,
-          status: 'in_progress',
-          startedAt: new Date(),
-        },
-        include: { exam: true, answers: true },
-      });
-
-      const timeRemainingSeconds = computeTimeRemainingSeconds(
-        session.startedAt,
-        exam.timeLimit,
-        now,
-        exam.endTime,
-      );
-      return {
-        session,
-        questions: exam.questions,
-        timeLimit: exam.timeLimit,
-        timeRemainingSeconds,
-      };
-    } catch (e: unknown) {
-      // 並行請求（例如 React Strict Mode 雙次掛載）可能同時 create，第二筆撞 unique
-      if (e && typeof e === 'object' && 'code' in e && (e as { code: string }).code === 'P2002') {
-        const session = await this.prisma.examSession.findUniqueOrThrow({
-          where: { studentId_examId: { studentId: student.id, examId } },
-          include: { exam: true, answers: true },
-        });
-        if (session.status === 'submitted' || session.status === 'graded' || session.submittedAt) {
-          throw new BadRequestException('已完成此考試');
-        }
-        const timeRemainingSeconds = computeTimeRemainingSeconds(
-          session.startedAt,
-          exam.timeLimit,
-          now,
-          exam.endTime,
-        );
-        if (timeRemainingSeconds <= 0) {
-          await this.markSessionSubmitted(session.id, ['in_progress', 'paused']);
-          throw new BadRequestException('作答時間已結束，系統已自動交卷');
-        }
-        return {
-          session,
-          questions: exam.questions,
-          timeLimit: exam.timeLimit,
-          timeRemainingSeconds,
-        };
-      }
-      throw e;
-    }
+  async startSession(studentId: number, examId: number, requestId?: string, selectedClassId?: number) {
+    return this.startStudentRun(studentId, examId, 'assessment', requestId, selectedClassId);
   }
 
-  async startPracticeSession(studentId: number, examId: number) {
+  async startPracticeSession(studentId: number, examId: number, requestId?: string, selectedClassId?: number) {
+    return this.startStudentRun(studentId, examId, 'practice', requestId, selectedClassId);
+  }
+
+  async startNewRun(studentId: number, examId: number, requestId: string, selectedClassId?: number) {
+    const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: { kind: true } });
+    if (!exam) throw new NotFoundException('考卷不存在');
+    return this.startStudentRun(studentId, examId, exam.kind === 'practice' ? 'practice' : 'assessment', requestId, selectedClassId);
+  }
+
+  private async startStudentRun(studentId: number, examId: number, kind: 'assessment' | 'practice', requestId?: string, selectedClassId?: number) {
     const student = await this.prisma.student.findUnique({
-      where: { id: studentId },
-      select: { id: true, classes: { select: { classId: true } } },
+      where: { id: studentId, deletedAt: null },
+      select: { id: true, feedbackLanguage: true, classes: { where: { removedAt: null, class: { deletedAt: null } }, select: { classId: true } } },
     });
     if (!student) throw new NotFoundException('學生不存在');
-    const classIds = student.classes.map((row) => row.classId);
-    if (classIds.length === 0) {
-      throw new BadRequestException('學生尚未加入任何班級');
-    }
-    const exam = await this.prisma.exam.findFirst({
-      where: {
-        id: examId,
-        deletedAt: null,
-        kind: 'practice',
-        examClasses: { some: { classId: { in: classIds } } },
-      },
-      include: { questions: { orderBy: { orderNum: 'asc' } } },
+    const classIds = student.classes.map(row => row.classId);
+    if (!classIds.length) throw new BadRequestException('學生尚未加入任何班級');
+    const liveExam = await this.prisma.exam.findFirst({
+      where: { id: examId, deletedAt: null, examClasses: { some: { classId: { in: classIds } } } },
+      include: { examClasses: { where: { classId: { in: classIds } }, select: { classId: true } }, questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } } },
     });
-    if (!exam) throw new NotFoundException('練習卷不存在或未分配給此班級');
-    if (exam.status !== 'published') throw new BadRequestException('練習卷未開放');
-    if (exam.questions.length === 0) throw new BadRequestException('練習卷尚未建立題目');
+    if (!liveExam) throw new NotFoundException('考卷不存在或未分配給此班級');
+    if (liveExam.status !== 'published') throw new BadRequestException('考卷未開放');
+    const publication = liveExam.publishedVersion ? await this.prisma.examPublicationVersion.findUnique({ where: { examId_version: { examId, version: liveExam.publishedVersion } } }) : null;
+    const saved = publication?.content as unknown as { exam: Record<string, unknown>; questions: unknown[] } | undefined;
+    const exam = saved ? { ...liveExam, ...saved.exam, examClasses: liveExam.examClasses, questions: saved.questions, startTime: new Date(String(saved.exam.startTime)), endTime: new Date(String(saved.exam.endTime)) } as typeof liveExam : liveExam;
+    if (exam.kind !== kind) throw new BadRequestException('請使用對應的測驗或練習入口');
+    if (exam.status !== 'published') throw new BadRequestException('考卷未開放');
+    if (!exam.questions.length) throw new BadRequestException('考卷尚未建立題目');
+    const now = new Date();
+    if (kind === 'assessment' && (now < exam.startTime || now > exam.endTime)) throw new BadRequestException('不在考試時間內');
 
-    const existingSession = await this.prisma.examSession.findUnique({
-      where: { studentId_examId: { studentId: student.id, examId } },
-      select: { id: true, status: true, submittedAt: true },
-    });
-    if (
-      existingSession &&
-      (existingSession.status === 'submitted' ||
-        existingSession.status === 'graded' ||
-        existingSession.submittedAt)
-    ) {
-      throw new BadRequestException('此練習已送出，請至成績頁查看批改結果');
-    }
-
-    let session = await this.prisma.examSession.upsert({
-      where: { studentId_examId: { studentId: student.id, examId } },
-      update: {
-        status: 'in_progress',
-        submittedAt: null,
-        resultFlag: null,
-      },
-      create: {
-        studentId: student.id,
-        examId,
-        aiSettingsSnapshot: parseAiSettings(exam.aiSettings),
-        status: 'in_progress',
-        startedAt: new Date(),
-      },
-      include: { exam: true, answers: true },
-    });
-
-    if (session.aiSettingsSnapshot == null) {
-      await this.prisma.examSession.updateMany({
-        where: { id: session.id, aiSettingsSnapshot: { equals: Prisma.DbNull } },
-        data: { aiSettingsSnapshot: parseAiSettings(exam.aiSettings) },
+    const session = await this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'writing-run:' + studentId + ':' + examId}))`;
+      if (requestId) {
+        const previous = await tx.examSession.findUnique({ where: { startRequestId: requestId }, include: { exam: true, answers: true } });
+        if (previous) {
+          if (previous.studentId !== studentId || previous.examId !== examId) throw new ForbiddenException('作答請求不屬於此學生或試卷');
+          if (selectedClassId && selectedClassId !== previous.classId) throw new ConflictException('同一作答請求不能更換班級');
+          return previous;
+        }
+      }
+      const latest = await tx.examSession.findFirst({ where: { studentId, examId }, orderBy: { attemptNo: 'desc' }, include: { exam: true, answers: true } });
+      if (latest && ['in_progress', 'paused'].includes(latest.status) && !latest.submittedAt) {
+        if (selectedClassId && latest.classId && selectedClassId !== latest.classId) throw new ConflictException('請先完成目前班級的作答場次，再開始其他班級');
+        return latest;
+      }
+      if (latest && !requestId && (latest.submittedAt || ['submitted', 'graded'].includes(latest.status))) throw new BadRequestException(kind === 'practice' ? '此練習已送出，請至成績頁查看批改結果' : '已完成此考試');
+      const eligibleClasses = exam.examClasses.map(row => row.classId);
+      if (selectedClassId && !eligibleClasses.includes(selectedClassId)) throw new ForbiddenException('此班級未指派此卷或學生不屬於此班級');
+      if (!selectedClassId && eligibleClasses.length !== 1) throw new BadRequestException('請選擇本次作答所屬班級');
+      const classId = selectedClassId ?? eligibleClasses[0];
+      if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage), ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
+      const count = await tx.examSession.count({ where: { studentId, examId } });
+      if (count >= exam.maxRuns) throw new BadRequestException('已達本卷作答場次上限');
+      return tx.examSession.create({
+        data: { studentId, examId, attemptNo: (latest?.attemptNo ?? 0) + 1, startRequestId: requestId, status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage) },
+        include: { exam: true, answers: true },
       });
-      session = await this.prisma.examSession.findUniqueOrThrow({
-        where: { id: session.id }, include: { exam: true, answers: true },
-      });
+    });
+    await applyRunDefinition(this.prisma, session);
+    const definitionQuestions = await runQuestions(this.prisma, session.id, exam.questions);
+    const timeRemainingSeconds = kind === 'practice' ? Math.max(0, session.exam.timeLimit) * 60 : computeTimeRemainingSeconds(session.startedAt, session.exam.timeLimit, now, session.exam.endTime);
+    if (kind === 'assessment' && timeRemainingSeconds <= 0 && ['in_progress', 'paused'].includes(session.status)) {
+      await this.markSessionSubmitted(session.id, ['in_progress', 'paused']);
+      throw new BadRequestException('作答時間已結束，系統已自動交卷');
     }
-
-    return {
-      session,
-      questions: exam.questions,
-      timeLimit: exam.timeLimit,
-      timeRemainingSeconds: Math.max(0, exam.timeLimit) * 60,
-      kind: 'practice' as const,
-    };
+    const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
+    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: settings.revisionLimit, scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
+    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => question);
+    return { session: studentSession, questions, timeLimit: session.exam.timeLimit, timeRemainingSeconds, serverNow: Date.now(), kind };
   }
 
   async submitAnswer(
@@ -610,6 +520,7 @@ export class ExamsService {
       where: { id: sessionId },
       include: { exam: true },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) throw new NotFoundException('考試工作階段不存在');
     if (session.studentId !== studentId) {
       throw new ForbiddenException('無權存取此考試工作階段');
@@ -629,19 +540,21 @@ export class ExamsService {
         throw new BadRequestException('作答時間已結束');
       }
     }
-    const question = await this.prisma.question.findUnique({
+    const currentQuestion = await this.prisma.question.findUnique({
       where: { id: questionId },
       select: { id: true, examId: true, type: true },
     });
+    const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question || question.examId !== session.examId) {
       throw new BadRequestException('題目不屬於此考卷');
     }
     if (!isPractice) {
-      const orderedQuestions = await this.prisma.question.findMany({
+      const liveOrderedQuestions = await this.prisma.question.findMany({
         where: { examId: session.examId },
         orderBy: { orderNum: 'asc' },
         select: { id: true, timeLimit: true },
       });
+      const orderedQuestions = await runQuestions(this.prisma, sessionId, liveOrderedQuestions);
       const deadline = questionDeadline(session.startedAt, orderedQuestions, questionId);
       const startsAt = questionStartsAt(session.startedAt, orderedQuestions, questionId);
       if (startsAt !== null && Date.now() < startsAt) {
@@ -760,6 +673,7 @@ export class ExamsService {
       where: { id: sessionId },
       include: { exam: true },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) throw new NotFoundException('考試工作階段不存在');
     if (session.studentId !== studentId) {
       throw new ForbiddenException('無權存取此考試工作階段');
@@ -777,10 +691,11 @@ export class ExamsService {
       return { ok: true, events: 0, snapshots: 0, aiUsages: 0 };
     }
 
-    const questions = await this.prisma.question.findMany({
+    const liveQuestions = await this.prisma.question.findMany({
       where: { examId: session.examId },
       select: { id: true, type: true },
     });
+    const questions = await runQuestions(this.prisma, sessionId, liveQuestions);
     const validQuestionIds = new Set(questions.map((question) => question.id));
     const validWritingQuestionIds = new Set(
       questions.filter((question) => isWritingQuestionType(question.type)).map((question) => question.id),
@@ -891,10 +806,11 @@ export class ExamsService {
     }>,
   ) {
     if (!answers?.length) return;
-    const questionRows = await this.prisma.question.findMany({
+    const liveQuestionRows = await this.prisma.question.findMany({
       where: { examId },
       select: { id: true, type: true },
     });
+    const questionRows = await runQuestions(this.prisma, sessionId, liveQuestionRows);
     const questionMap = new Map(questionRows.map((q) => [q.id, q.type]));
     const latestByQuestion = new Map<number, {
       content: string;
@@ -970,6 +886,7 @@ export class ExamsService {
       where: { id: sessionId },
       include: { exam: true },
     });
+    await applyRunDefinition(this.prisma, existing);
     if (!existing) throw new NotFoundException('考試工作階段不存在');
     if (existing.studentId !== studentId) {
       throw new ForbiddenException('無權存取此考試工作階段');
@@ -981,23 +898,26 @@ export class ExamsService {
       throw new BadRequestException('目前狀態無法交卷');
     }
 
-    const orderedQuestions = existing.exam.kind === 'practice' ? [] : await this.prisma.question.findMany({
+    const liveOrderedQuestions = existing.exam.kind === 'practice' ? [] : await this.prisma.question.findMany({
       where: { examId: existing.examId },
       orderBy: { orderNum: 'asc' },
       select: { id: true, timeLimit: true },
     });
+    const orderedQuestions = await runQuestions(this.prisma, sessionId, liveOrderedQuestions);
     const onTimeAnswers = answers?.filter((answer) => {
       const deadline = questionDeadline(existing.startedAt, orderedQuestions, Number(answer.questionId));
       const startsAt = questionStartsAt(existing.startedAt, orderedQuestions, Number(answer.questionId));
       return (startsAt === null || Date.now() >= startsAt) && (deadline === null || Date.now() <= deadline + 5000);
     });
     await this.upsertAnswersBeforeSubmit(sessionId, existing.examId, onTimeAnswers);
-    const submitted = await this.markSessionSubmitted(sessionId);
+    const timedOut = existing.exam.kind !== 'practice' && existing.startedAt && Date.now() >= Math.min(existing.startedAt.getTime() + existing.exam.timeLimit * 60_000, existing.exam.endTime.getTime());
+    const submitted = await this.markSessionSubmitted(sessionId, ['in_progress'], timedOut ? 'timeout' : 'manual');
     if (!submitted) {
       throw new BadRequestException('已交卷');
     }
 
     const session = await this.prisma.examSession.findUniqueOrThrow({ where: { id: sessionId } });
+    await applyRunDefinition(this.prisma, session);
 
     return session;
   }
@@ -1006,6 +926,7 @@ export class ExamsService {
     const now = new Date();
     const exams = await this.prisma.exam.findMany({
       where: {
+        kind: { not: 'practice' },
         deletedAt: null,
         status: { in: ['published', 'closed'] },
         endTime: { lt: now },
@@ -1024,7 +945,7 @@ export class ExamsService {
     if (exams.length === 0) return;
 
     const students = await this.prisma.student.findMany({
-      where: { classes: { some: { classId } } },
+      where: { deletedAt: null, classes: { some: { classId, removedAt: null, class: { deletedAt: null } } } },
       select: { id: true },
     });
     if (students.length === 0) return;
@@ -1095,6 +1016,7 @@ export class ExamsService {
         status: { in: ['in_progress', 'paused'] },
         student: { classes: { some: { classId } } },
         exam: {
+          kind: { not: 'practice' },
           deletedAt: null,
           examClasses: { some: { classId } },
           ...(examId ? { id: examId } : {}),
@@ -1109,6 +1031,7 @@ export class ExamsService {
     });
 
     for (const session of sessions) {
+      await applyRunDefinition(this.prisma, session);
       const startedAt = session.startedAt ? new Date(session.startedAt) : null;
       const timeLimitMs = Math.max(0, Number(session.exam.timeLimit) || 0) * 60_000;
       const timeLimitEndedAt = startedAt && timeLimitMs > 0
@@ -1131,7 +1054,7 @@ export class ExamsService {
     }
   }
 
-  async getResults(actor: TeacherActor, classId?: number, examId?: number, page?: number, limit?: number, date?: string) {
+  async getResults(actor: TeacherActor, classId?: number, examId?: number, page?: number, limit?: number, date?: string, selection?: RunSelection) {
     const dateWhere = resultDateWhere(date);
     if (classId !== undefined) {
       await ensureClassAccess(this.prisma, actor, classId);
@@ -1164,8 +1087,9 @@ export class ExamsService {
     }
     await this.settleResultsForClasses(examClassIds, examId);
 
-    const where: Prisma.ExamSessionWhereInput = {
+    let where: Prisma.ExamSessionWhereInput = {
       ...dateWhere,
+      AND: [await teacherSessionWhere(this.prisma, actor, examClassIds)],
       ...(classId !== undefined
         ? {
             student: { classes: { some: { classId } } },
@@ -1177,13 +1101,16 @@ export class ExamsService {
           }),
       ...(examId !== undefined ? { examId } : {}),
     };
+    where = await selectWritingRuns(this.prisma, where, selection);
     const include = {
       student: {
         select: {
           id: true,
           studentId: true,
           name: true,
+          deletedAt: true,
           classes: {
+            where: { classId: { in: examClassIds } },
             select: { class: { select: { id: true, name: true } } },
             orderBy: { classId: 'asc' as const },
           },
@@ -1192,6 +1119,8 @@ export class ExamsService {
       exam: { select: { id: true, title: true, kind: true, startTime: true, examClasses: { select: { classId: true } } } },
       answers: {
         select: {
+          questionId: true,
+          sessionId: true,
           aiScore: true,
           aiModel: true,
           writingScore: true,
@@ -1211,6 +1140,7 @@ export class ExamsService {
 
     if (page === undefined && limit === undefined) {
       const rows = await this.prisma.examSession.findMany({ where, include, orderBy });
+      await Promise.all(rows.map(row => applyRunDefinition(this.prisma, row)));
       return mapSessionsWithReviewFlags(rows);
     }
 
@@ -1229,6 +1159,7 @@ export class ExamsService {
       this.prisma.examSession.count({ where }),
     ]);
 
+    await Promise.all(items.map(row => applyRunDefinition(this.prisma, row)));
     return {
       items: mapSessionsWithReviewFlags(items),
       total,

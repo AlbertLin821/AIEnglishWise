@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from './prisma/prisma.service';
-import { isAdminRole, isViewerRole, type TeacherActor } from './auth/access';
+import type { TeacherActor } from './auth/access';
+import { teacherSessionWhere } from './auth/session-access';
 import { computeTimeRemainingSeconds } from './exams/exam-time.util';
 
 @Injectable()
@@ -8,7 +9,7 @@ export class AppService {
   constructor(private prisma: PrismaService) {}
 
   getHello(): string {
-    return 'WriteWise AI API';
+    return 'OutWise AI API';
   }
 
   async getActiveAnnouncements() {
@@ -90,31 +91,19 @@ export class AppService {
 
   async getDashboardStats(actor: TeacherActor) {
     const now = new Date();
-    const teacherExamScope =
-      !isAdminRole(actor.role) && !isViewerRole(actor.role)
-        ? {
-            examClasses: {
-              some: {
-                class: {
-                  teachers: {
-                    some: { teacherId: actor.id },
-                  },
-                },
-              },
-            },
-          }
-        : undefined;
-    
+    const sessionScope = await teacherSessionWhere(this.prisma, actor);
+
     // Active participants: a session is active only while its own time limit is still valid.
     const activeSessionCandidates = await this.prisma.examSession.findMany({
       where: {
         status: 'in_progress',
+        student: { deletedAt: null },
+        ...sessionScope,
         exam: {
           deletedAt: null,
           status: 'published',
           startTime: { lte: now },
           endTime: { gte: now },
-          ...(teacherExamScope ?? {}),
         },
       },
       select: {
@@ -136,13 +125,7 @@ export class AppService {
     const pendingAlerts = await this.prisma.cheatLog.count({
       where: {
         resolution: null,
-        ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
-          ? {
-              session: {
-                exam: teacherExamScope,
-              },
-            }
-          : {}),
+        session: sessionScope,
       },
     });
 
@@ -152,32 +135,20 @@ export class AppService {
       where: {
         status: { in: ['submitted', 'graded'] },
         submittedAt: { gte: todayStartTaipeiUtc },
-        ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
-          ? {
-              exam: teacherExamScope,
-            }
-          : {}),
+        ...sessionScope,
       },
     });
 
     const sessionsAwaitingScore = await this.prisma.examSession.count({
       where: {
         status: 'submitted',
-        ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
-          ? {
-              exam: teacherExamScope,
-            }
-          : {}),
+        ...sessionScope,
       },
     });
 
     const sessionsPendingReview = await this.prisma.examSession.count({
       where: {
-        ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
-          ? {
-              exam: teacherExamScope,
-            }
-          : {}),
+        ...sessionScope,
         answers: { some: { aiModel: 'pending_review' } },
       },
     });
@@ -186,11 +157,7 @@ export class AppService {
       where: {
         reviewRequestedAt: { not: null },
         reviewStatus: { in: ['open', 'regrading'] },
-        ...(!isAdminRole(actor.role) && !isViewerRole(actor.role)
-          ? {
-              exam: teacherExamScope,
-            }
-          : {}),
+        ...sessionScope,
       },
       orderBy: { reviewRequestedAt: 'desc' },
       take: 10,
@@ -215,7 +182,7 @@ export class AppService {
             studentId: row.student.id,
             examId: row.exam.id,
           }))
-        : [{ id: 1, type: 'info', message: '系統運行正常', time: new Date() }];
+        : [];
 
     return {
       activeSessions,

@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Request, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseIntPipe, Post, Query, Request, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { IsString, IsUUID } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import { WritingPracticeService } from './writing-practice.service';
+import { parseRunSelection } from '../exams/run-selection';
 
 class PracticeWritingBodyDto {
   @IsString()
@@ -17,6 +18,14 @@ class PracticeRevisionBodyDto extends PracticeWritingBodyDto {
 @Controller('api/writing')
 export class WritingPracticeController {
   constructor(private writingPracticeService: WritingPracticeService) {}
+
+  @Get('sessions/:sessionId/questions/:questionId/versions')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  versions(@Param('sessionId', ParseIntPipe) sessionId: number, @Param('questionId', ParseIntPipe) questionId: number, @Query('cursor') cursor: string | undefined, @Request() req: any) {
+    return this.writingPracticeService.versions(sessionId, questionId, req.user, cursor);
+  }
 
   @Post('sessions/:sessionId/questions/:questionId/ai-revision')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -81,7 +90,7 @@ export class WritingPracticeController {
 
   @Get('students/:studentId/exams/:examId/metrics')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   getMetrics(
     @Param('studentId', ParseIntPipe) studentId: number,
     @Param('examId', ParseIntPipe) examId: number,
@@ -92,7 +101,7 @@ export class WritingPracticeController {
 
   @Get('students/:studentId/exams/:examId/metrics/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   async exportMetrics(
     @Param('studentId', ParseIntPipe) studentId: number,
     @Param('examId', ParseIntPipe) examId: number,
@@ -114,11 +123,13 @@ export class WritingPracticeController {
 
   @Get('exams/:examId/metrics/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   async exportExamMetrics(
     @Param('examId', ParseIntPipe) examId: number,
     @Query('classId') classIdRaw: string | undefined,
     @Query('date') date: string | undefined,
+    @Query('history') history: string | undefined,
+    @Query('attemptNo') attemptNo: string | undefined,
     @Request() req: any,
     @Res() res: Response,
   ) {
@@ -131,6 +142,7 @@ export class WritingPracticeController {
       req.user,
       classId,
       date,
+      parseRunSelection(history, attemptNo),
     );
     const suffix = classId ? `-class${classId}` : '';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -143,11 +155,13 @@ export class WritingPracticeController {
 
   @Get('exams/:examId/raw-log/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   async exportExamRawLog(
     @Param('examId', ParseIntPipe) examId: number,
     @Query('classId') classIdRaw: string | undefined,
     @Query('date') date: string | undefined,
+    @Query('history') history: string | undefined,
+    @Query('attemptNo') attemptNo: string | undefined,
     @Request() req: any,
     @Res() res: Response,
   ) {
@@ -160,6 +174,7 @@ export class WritingPracticeController {
       req.user,
       classId,
       date,
+      parseRunSelection(history, attemptNo),
     );
     const suffix = classId ? `-class${classId}` : '';
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

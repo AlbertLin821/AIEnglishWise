@@ -173,7 +173,7 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // Teacher joins the monitoring room
   @SubscribeMessage('teacher:join')
   async handleTeacherJoin(@ConnectedSocket() client: Socket) {
-    if (!['admin', 'viewer'].includes(String(client.data.user?.role || ''))) {
+    if (!['admin'].includes(String(client.data.user?.role || ''))) {
       return { status: 'forbidden' };
     }
     await client.join('teachers');

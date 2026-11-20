@@ -1,0 +1,20 @@
+/* Hallmark · checked: 2026-11-20 · genre: modern-minimal · built: the project · redesign: polish · v2.0.0 */
+.writing-version-review{min-width:0;border-top:1px solid var(--color-border);padding-top:var(--spacing-md,16px);margin-top:var(--spacing-md,16px)}
+.writing-version-review summary{cursor:pointer;min-height:44px;padding:var(--space-sm) 0;font-weight:600}
+.writing-version-review p{overflow-wrap:anywhere;margin:12px 0;line-height:1.65}
+.writing-version-review label{display:flex;flex-direction:column;gap:8px;min-width:0;margin:12px 0}
+.writing-version-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.writing-version-grid section{min-width:0;padding:16px;border:1px solid var(--color-border);border-radius:var(--radius-sm,4px)}
+.writing-version-actions{display:flex;flex-wrap:wrap;gap:12px}
+.writing-version-review pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.7;margin:12px 0}
+.writing-version-meta{font-size:var(--font-size-sm,14px);color:var(--color-text-secondary)}
+.writing-version-review ins{color:var(--color-text);text-decoration:underline double;text-underline-offset:3px;background:var(--color-bg-alt)}
+.writing-version-review del{color:var(--color-text);text-decoration:line-through;background:var(--color-bg-alt)}
+.writing-version-diff{min-width:0}
+@media(max-width:640px){.writing-version-grid{grid-template-columns:minmax(0,1fr)}}
+.writing-semantic-analysis{border-top:1px solid var(--color-border);padding-top:var(--spacing-md,16px);margin-top:var(--spacing-md,16px)}
+.writing-semantic-analysis article{border-top:1px solid var(--color-border);margin-top:var(--spacing-md,16px);padding-top:var(--spacing-md,16px);min-width:0}
+.writing-semantic-analysis h5,.writing-semantic-analysis h6{font-size:inherit;line-height:1.5;margin:12px 0}
+.writing-semantic-analysis ol{padding-inline-start:24px}
+.writing-semantic-analysis li{margin:20px 0}
+.writing-semantic-analysis blockquote{margin:8px 0;padding:12px;background:var(--color-bg-alt);overflow-wrap:anywhere}

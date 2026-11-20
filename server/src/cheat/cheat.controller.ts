@@ -33,7 +33,7 @@ export class CheatController {
 
   @Get('alerts')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer')
+  @Roles('admin')
   getPendingAlerts(
     @Request() req: any,
     @Query('page') page?: string,
@@ -50,7 +50,7 @@ export class CheatController {
 
   @Get('session/:sessionId')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('teacher', 'admin', 'viewer')
+  @Roles('teacher', 'admin')
   getSessionLogs(@Param('sessionId', ParseIntPipe) sessionId: number, @Request() req: any) {
     return this.cheatService.getLogsBySession(sessionId, req.user);
   }

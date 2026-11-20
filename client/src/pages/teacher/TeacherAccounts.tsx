@@ -5,6 +5,7 @@ import { getTeacherRole } from '../../utils/teacherRole';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import ActionMenu from '../../components/ActionMenu';
 import PasswordInput from '../../components/PasswordInput';
+import { PlatformTeacherProvisioning } from './PlatformTeacherProvisioning';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -19,14 +20,14 @@ type TeacherImportRow = {
 };
 
 type ImportMode = 'text' | 'excel';
-type TeacherRole = 'teacher' | 'admin' | 'viewer';
+type TeacherRole = 'teacher' | 'admin';
 
 function roleLabel(role: string, t: (path: string) => string): string {
   switch (role) {
     case 'admin':
       return t('accounts.roles.admin');
-    case 'viewer':
-      return t('accounts.roles.viewer');
+    case 'disabled':
+      return t('accounts.roles.disabled');
     case 'teacher':
       return t('accounts.roles.teacher');
     default:
@@ -51,8 +52,8 @@ function detectTeacherImportColumn(value: string): keyof TeacherImportRow | null
 function normalizeRole(value: string): string {
   const normalized = value.trim().toLowerCase();
   if (['admin', '管理員'].includes(normalized)) return 'admin';
-  if (['viewer', '檢視', '檢視者'].includes(normalized)) return 'viewer';
-  return 'teacher';
+  if (['teacher', '教師', '老師', ''].includes(normalized)) return 'teacher';
+  return normalized;
 }
 
 function parseTeacherImportRows(rows: unknown[][]): TeacherImportRow[] {
@@ -410,6 +411,7 @@ const TeacherAccounts: React.FC = () => {
         </div>
       </div>
 
+      <PlatformTeacherProvisioning onCreated={() => void loadTeachers()} />
       <div className="card">
         <div className="flex justify-between items-center flex-wrap gap-md mb-md">
           <h4>{t('accounts.currentList')}</h4>
@@ -462,7 +464,6 @@ const TeacherAccounts: React.FC = () => {
                       >
                         <option value="teacher">{t('accounts.roles.teacher')}</option>
                         <option value="admin">{t('accounts.roles.admin')}</option>
-                        <option value="viewer">{t('accounts.roles.viewer')}</option>
                       </select>
                     </td>
                     <td className="text-sm text-secondary">
@@ -560,7 +561,6 @@ const TeacherAccounts: React.FC = () => {
                 >
                   <option value="teacher">{t('accounts.roles.teacher')}</option>
                   <option value="admin">{t('accounts.roles.admin')}</option>
-                  <option value="viewer">{t('accounts.roles.viewer')}</option>
                 </select>
               </div>
               <div className="modal-actions">

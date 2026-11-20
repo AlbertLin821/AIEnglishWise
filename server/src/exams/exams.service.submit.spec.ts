@@ -8,6 +8,7 @@ describe('ExamsService submit flows', () => {
   let service: ExamsService;
   const mockScoreSubmittedSession = jest.fn().mockResolvedValue({ objective: [], writing: { queued: 0 } });
   const mockPrisma = {
+    examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn((fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma)),
     $queryRaw: jest.fn().mockResolvedValue([{ c: 1 }]),
     examSession: {

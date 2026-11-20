@@ -1,0 +1,17 @@
+**
+!server
+!server/dist
+!server/dist/**
+!server/prisma
+!server/prisma/**
+!client
+!client/dist
+!client/dist/**
+!speaking
+!speaking/apps
+!speaking/apps/api
+!speaking/apps/api/dist
+!speaking/apps/api/dist/**
+!speaking/apps/web
+!speaking/apps/web/dist
+!speaking/apps/web/dist/**

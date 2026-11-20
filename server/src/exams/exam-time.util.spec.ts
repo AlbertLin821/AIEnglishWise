@@ -1,6 +1,11 @@
 import { computeTimeRemainingSeconds } from './exam-time.util';
 
 describe('computeTimeRemainingSeconds', () => {
+  it('does not report timeout during the final fraction of a second', () => {
+    const start = new Date('2026-11-20T00:00:00Z');
+    expect(computeTimeRemainingSeconds(start, 1, new Date(start.getTime() + 59999))).toBe(1);
+    expect(computeTimeRemainingSeconds(start, 1, new Date(start.getTime() + 60000))).toBe(0);
+  });
   it('新開考：無 startedAt 時回傳完整分鐘數轉秒', () => {
     expect(computeTimeRemainingSeconds(null, 30, new Date('2026-01-01T12:00:00Z'))).toBe(1800);
   });

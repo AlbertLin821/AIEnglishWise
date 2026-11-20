@@ -75,6 +75,7 @@ export class ReorderDto {
 }
 
 class UploadQuestionImageDto {
+  @IsOptional() @IsInt() @Min(1) examId?: number;
   @IsString() fileName: string;
   @IsString() mimeType: string;
   @IsString() data: string;
@@ -86,19 +87,19 @@ export class QuestionsController {
   constructor(private questionsService: QuestionsService) {}
 
   @Get('exam/:examId')
-  @Roles('admin', 'viewer')
+  @Roles('admin', 'teacher')
   findByExam(@Param('examId', ParseIntPipe) examId: number, @Request() req: any) {
     return this.questionsService.findByExam(examId, req.user);
   }
 
   @Post('exam/:examId')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   create(@Param('examId', ParseIntPipe) examId: number, @Body() dto: CreateQuestionBody, @Request() req: any) {
-    return this.questionsService.create({ examId, ...dto }, req.user);
+    return this.questionsService.create({ ...dto, examId }, req.user);
   }
 
   @Post('exam/:examId/bulk')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   bulkCreate(
     @Param('examId', ParseIntPipe) examId: number,
     @Body() dto: BulkCreateDto,
@@ -108,25 +109,25 @@ export class QuestionsController {
   }
 
   @Post('image')
-  @Roles('admin')
-  uploadImage(@Body() dto: UploadQuestionImageDto) {
-    return this.questionsService.saveQuestionImage(dto);
+  @Roles('admin', 'teacher')
+  uploadImage(@Body() dto: UploadQuestionImageDto, @Request() req: any) {
+    return this.questionsService.saveQuestionImage(dto, req.user);
   }
 
   @Put('reorder')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   reorder(@Body() dto: ReorderDto, @Request() req: any) {
     return this.questionsService.reorder(dto.questions, req.user);
   }
 
   @Put(':id')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateQuestionBody, @Request() req: any) {
     return this.questionsService.update(id, dto, req.user);
   }
 
   @Delete(':id')
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   delete(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.questionsService.delete(id, req.user);
   }

@@ -40,7 +40,8 @@ test.describe('考試倒數與錨定', () => {
     });
 
     await page.goto('/student/login');
-    await page.fill('input[placeholder="輸入你的學號"]', '411200001');
+    await page.fill('#student-id', '411200001');
+    await page.fill('#student-password', 'Aa12345!');
     await page.click('button[type="submit"]');
     await page.getByRole('button', { name: '確認進入考試' }).click();
     await page.waitForURL(/\/student\/exams/, { timeout: 20_000 });

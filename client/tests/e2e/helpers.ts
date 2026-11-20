@@ -1,8 +1,9 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function studentLogin(page: Page, studentId = '411200001') {
+export async function studentLogin(page: Page, studentId = '411200001', password = 'Aa12345!') {
   await page.goto('/student/login');
-  await page.locator('input[placeholder="輸入你的學號"]').fill(studentId);
+  await page.locator('#student-id').fill(studentId);
+  await page.locator('#student-password').fill(password);
   await page.locator('button[type="submit"]').click();
   await page.getByRole('button', { name: '確認進入考試' }).click();
   await expect(page).toHaveURL(/\/student\/exams/);

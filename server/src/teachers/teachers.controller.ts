@@ -21,6 +21,7 @@ import {
   MinLength,
   IsArray,
   ValidateNested,
+  IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -44,11 +45,12 @@ export class UpdateOwnPasswordDto {
 
 export class UpdateTeacherRoleDto {
   @IsString()
-  @IsIn(['teacher', 'admin', 'viewer'])
+  @IsIn(['teacher', 'admin'])
   role: string;
 }
 
 export class CreateTeacherDto {
+  @IsOptional() @IsUUID() provisionRequestId?: string;
   @IsEmail()
   email: string;
 
@@ -81,7 +83,7 @@ export class BulkImportTeacherRowDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['teacher', 'admin', 'viewer'])
+  @IsIn(['teacher', 'admin'])
   role?: string;
 }
 
@@ -98,7 +100,7 @@ export class TeachersController {
   constructor(private teachersService: TeachersService) {}
 
   @Get('me')
-  @Roles('teacher', 'admin', 'viewer')
+  @Roles('teacher', 'admin')
   getProfile(@Request() req: any) {
     return this.teachersService.findById(req.user.id);
   }
@@ -122,7 +124,7 @@ export class TeachersController {
   }
 
   @Patch('me/password')
-  @Roles('teacher', 'admin', 'viewer')
+  @Roles('teacher', 'admin')
   updateOwnPassword(@Request() req: { user: { id: number } }, @Body() dto: UpdateOwnPasswordDto) {
     return this.teachersService.updateOwnPassword(
       req.user.id,

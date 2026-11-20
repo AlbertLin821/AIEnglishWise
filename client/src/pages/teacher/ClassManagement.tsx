@@ -10,14 +10,20 @@ import {
 } from '../../utils/sessionScore';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import ActionMenu from '../../components/ActionMenu';
-import { CLASS_SORT_MODES, sortClassesByName, type ClassSortMode } from '../../utils/classSort';
+import { sortClassesByName, type ClassSortMode } from '../../utils/classSort';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTableVirtualizer } from '../../hooks/useTableVirtualizer';
 
 /** 單一考試場次之狀態說明（不含總分，總分另欄呈現） */
-function sessionStatusLine(session: any): string {
+function sessionStatusLine(session: any, en = false): string {
+  if (en) {
+    const title = session.exam?.title ?? 'Assessment';
+    const pending = session.answers?.some((answer: any) => answer.aiModel === 'pending_review');
+    const states: Record<string, string> = { graded: 'Graded', submitted: 'Submitted, awaiting grading', in_progress: 'In progress', paused: 'Paused', pending: 'Not started' };
+    return `${title}: ${pending ? 'Manual review required' : states[session.status] ?? session.status}`;
+  }
   const ex = session.exam;
   const title = ex?.title ?? '考卷';
   const now = new Date();
@@ -42,11 +48,11 @@ function sessionStatusLine(session: any): string {
   }
 }
 
-function gradedWeightedSummary(sessions: any[] | undefined): string {
+function gradedWeightedSummary(sessions: any[] | undefined, en = false): string {
   if (!sessions?.length) return '—';
   const parts = sessions
     .filter((s) => s.status === 'graded' && hasCompleteScores(s.answers))
-    .map((s) => `${s.exam?.title ?? '考卷'} ${formatSessionTotalScore(s.answers)} 分`);
+    .map((s) => `${s.exam?.title ?? '考卷'} ${formatSessionTotalScore(s.answers)} ${en ? 'points' : '分'}`);
   return parts.length ? parts.join('；') : '—';
 }
 
@@ -264,7 +270,7 @@ const ClassManagement: React.FC = () => {
   const navigate = useNavigate();
   const { notify } = useToast();
   const confirm = useConfirm();
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
   const [classes, setClasses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showClassModal, setShowClassModal] = useState(false);
@@ -276,7 +282,7 @@ const ClassManagement: React.FC = () => {
   });
   const [classSortMode, setClassSortMode] = useState<ClassSortMode>(() => {
     const saved = localStorage.getItem('classSortMode');
-    return saved === 'nameDesc' || saved === 'createdDesc' || saved === 'createdAsc' ? saved : 'nameAsc';
+    return saved === 'nameDesc' || saved === 'createdDesc' || saved === 'createdAsc' || saved === 'countDesc' ? saved : 'nameAsc';
   });
   const [showClassImport, setShowClassImport] = useState(false);
   const [classImportMode, setClassImportMode] = useState<ClassImportMode | null>(null);
@@ -334,7 +340,7 @@ const ClassManagement: React.FC = () => {
       return '';
     }
   })();
-  const canManageStudents = teacherRole === 'admin';
+  const canManageStudents = teacherRole === 'admin' || teacherRole === 'teacher';
 
   const fetchClasses = async () => {
     try {
@@ -358,7 +364,7 @@ const ClassManagement: React.FC = () => {
     try {
       const [classRes, teachersRes] = await Promise.all([
         classesApi.getById(classId),
-        teachersApi.getAll(),
+        teacherRole === 'admin' ? teachersApi.getAll() : Promise.resolve({ data: [] }),
       ]);
       setSelectedClass(classRes.data);
       setAllTeachers(teachersRes.data);
@@ -512,14 +518,18 @@ const ClassManagement: React.FC = () => {
   };
 
   const deleteClass = async (id: number) => {
+    const name = classes.find((item: any) => item.id === id)?.name || selectedClass?.name || String(id);
     if (!(await confirm({
-      message: t('classes.confirmDelete'),
+      message: t('classes.confirmDelete', { name }),
       title: t('classes.deleteTitle'),
       confirmLabel: t('classes.deleteConfirm'),
       tone: 'danger',
+      focusCancel: true,
     }))) return;
+    if (!(await confirm({ message: t('classes.finalDelete', { name }), title: t('classes.deleteTitle'), confirmLabel: t('classes.deleteConfirm'),
+      cancelLabel: locale === 'en' ? 'Cancel' : '取消', tone: 'danger', confirmFirst: true, focusCancel: true }))) return;
     try {
-      await classesApi.delete(id, true);
+      await classesApi.delete(id, false);
       if (selectedClass?.id === id) {
         setSelectedClass(null);
       }
@@ -534,9 +544,12 @@ const ClassManagement: React.FC = () => {
       title: t('classes.clearTitle'),
       confirmLabel: t('classes.clearConfirm'),
       tone: 'danger',
+      focusCancel: true,
     }))) return;
+    if (!(await confirm({ message: t('classes.finalClear', { name: selectedClass.name }), confirmLabel: t('classes.clearConfirm'),
+      cancelLabel: locale === 'en' ? 'Cancel' : '取消', tone: 'danger', confirmFirst: true, focusCancel: true }))) return;
     try {
-      const res = await classesApi.clearStudents(selectedClass.id, true);
+      const res = await classesApi.clearStudents(selectedClass.id, false);
       const deletedStudentCount = Number(res.data?.deletedStudentCount || 0);
       const removedMemberships = Number(res.data?.removedMemberships || 0);
       await fetchStudents(selectedClass.id);
@@ -643,11 +656,16 @@ const ClassManagement: React.FC = () => {
   };
 
   const removeStudentFromClass = async (id: number) => {
+    const student = students.find((item: any) => item.id === id);
+    const name = student ? `${student.name} (${student.studentId})` : String(id);
     if (!(await confirm({
-      message: t('classes.confirmRemoveStudent'),
-      confirmLabel: t('classes.removeStudentConfirm'),
+      message: `${t('classes.confirmRemoveStudent')}：${name}`,
+      confirmLabel: t('classes.deleteConfirm'),
       tone: 'danger',
+      focusCancel: true,
     }))) return;
+    if (!(await confirm({ message: t('classes.finalDeleteStudent', { name }), confirmLabel: t('classes.deleteConfirm'),
+      cancelLabel: locale === 'en' ? 'Cancel' : '取消', tone: 'danger', confirmFirst: true, focusCancel: true }))) return;
     try {
       await studentsApi.delete(id, selectedClass.id);
       fetchStudents(selectedClass.id);
@@ -907,7 +925,7 @@ const ClassManagement: React.FC = () => {
         {s.sessions?.length ? (
           <ul style={{ margin: 0, paddingLeft: '1.15rem', fontSize: '0.875rem', lineHeight: 1.5 }}>
             {s.sessions.map((sess: any) => (
-              <li key={sess.id}>{sessionStatusLine(sess)}</li>
+              <li key={sess.id}>{sessionStatusLine(sess, locale === 'en')}</li>
             ))}
           </ul>
         ) : (
@@ -915,7 +933,7 @@ const ClassManagement: React.FC = () => {
         )}
       </td>
       <td className="text-sm cell-wrap-sm">
-        {gradedWeightedSummary(s.sessions)}
+        {gradedWeightedSummary(s.sessions, locale === 'en')}
       </td>
       <td className="action-cell">
         <ActionMenu>
@@ -952,14 +970,14 @@ const ClassManagement: React.FC = () => {
             <h3>{t('classes.studentManagementTitle', { name: selectedClass.name })}</h3>
           </div>
           <div className="toolbar">
-            <button className="btn btn-secondary" onClick={openTeacherManageModal}>
+            {teacherRole === 'admin' ? <button className="btn btn-secondary" onClick={openTeacherManageModal}>
               {t('classes.manage')}
-            </button>
+            </button> : null}
             {canManageStudents && (
               <>
-                <button className="btn btn-primary flex items-center gap-xs" onClick={openImportModal}>
+                {teacherRole === 'admin' ? <button className="btn btn-primary flex items-center gap-xs" onClick={openImportModal}>
                   <FileSpreadsheet size={16} /> {t('classes.import')}
-                </button>
+                </button> : null}
                 <button className="btn btn-primary" onClick={() => { setEditingStudent({ studentId: '', name: '', schoolName: '' }); setShowStudentModal(true); }}>
                   {t('classes.addStudent')}
                 </button>
@@ -1026,23 +1044,23 @@ const ClassManagement: React.FC = () => {
               <h3 className="mb-lg">{editingStudent.id ? t('classes.edit') : t('classes.add')}</h3>
               <form onSubmit={handleStudentSave}>
                 <div className="form-group">
-                  <label>{t('classes.studentId')}</label>
-                  <input className="form-input" value={editingStudent.studentId} disabled={!!editingStudent.id} 
+                  <label htmlFor="edit-student-id">{t('classes.studentId')}</label>
+                  <input id="edit-student-id" className="form-input" value={editingStudent.studentId} disabled={!!editingStudent.id}
                     onChange={e => setEditingStudent({...editingStudent, studentId: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>{t('classes.name')}</label>
-                  <input className="form-input" value={editingStudent.name} 
+                  <label htmlFor="edit-student-name">{t('classes.name')}</label>
+                  <input id="edit-student-name" className="form-input" value={editingStudent.name}
                     onChange={e => setEditingStudent({...editingStudent, name: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>{t('classes.school')}</label>
-                  <input className="form-input" value={editingStudent.schoolName ?? ''}
+                  <label htmlFor="edit-student-school">{t('classes.school')}</label>
+                  <input id="edit-student-school" className="form-input" value={editingStudent.schoolName ?? ''}
                     onChange={e => setEditingStudent({...editingStudent, schoolName: e.target.value})} required />
                 </div>
                 <div className="form-group">
-                  <label>{t('classes.className')}</label>
-                  <input className="form-input" value={selectedClass.name} disabled />
+                  <label htmlFor="edit-student-class">{t('classes.className')}</label>
+                  <input id="edit-student-class" className="form-input" value={selectedClass.name} disabled />
                 </div>
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setShowStudentModal(false)}>{t('classes.cancel')}</button>
@@ -1236,7 +1254,7 @@ const ClassManagement: React.FC = () => {
                 </select>
               </div>
 
-              <div className="card mb-md" style={{ padding: '0.875rem' }}>
+              <div className="content-section mb-md" style={{ padding: '0.875rem' }}>
                 <h4 className="mb-sm">可邀請教師</h4>
                 {teachersLoading ? (
                   <div className="spinner" />
@@ -1337,13 +1355,14 @@ const ClassManagement: React.FC = () => {
           <select
             className="form-input"
             style={{ width: 150, padding: '6px 10px' }}
-            value={classSortMode}
+            value=""
             onChange={(e) => setClassSortMode(e.target.value as ClassSortMode)}
             aria-label={t('classSort.aria')}
           >
-            {CLASS_SORT_MODES.map((value) => (
-              <option key={value} value={value}>{t(`classSort.${value}`)}</option>
-            ))}
+            <option value="" disabled>篩選</option>
+            <option value="createdDesc">新增時間</option>
+            <option value="nameAsc">名稱</option>
+            <option value="countDesc">人數</option>
           </select>
           <div className="view-toggle" role="group" aria-label={t('classes.listLayout')!}>
             <button
@@ -1367,10 +1386,10 @@ const ClassManagement: React.FC = () => {
               <LayoutGrid size={18} aria-hidden="true" />
             </button>
           </div>
-          <button className="btn btn-secondary" onClick={() => setShowClassImport(true)}>
+          {teacherRole === 'admin' ? <button className="btn btn-secondary" onClick={() => setShowClassImport(true)}>
             <FileSpreadsheet size={16} /> {t('classes.importClass')}
-          </button>
-          <button className="btn btn-primary" onClick={() => setShowClassModal(true)}>{t('classes.create')}</button>
+          </button> : null}
+          {teacherRole === 'admin' ? <button className="btn btn-primary" onClick={() => setShowClassModal(true)}>{t('classes.create')}</button> : null}
         </div>
       </div>
 
@@ -1464,7 +1483,7 @@ const ClassManagement: React.FC = () => {
                       </tr>
                     ))}
                     {classes.length === 0 && (
-                      <tr><td colSpan={5} className="text-center text-secondary">{t('classes.empty')}</td></tr>
+                      <tr><td colSpan={5} className="text-center text-secondary">{teacherRole === 'teacher' ? t('classes.emptyTeacher') : t('classes.empty')}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -1550,7 +1569,7 @@ const ClassManagement: React.FC = () => {
                 )}
                 {classImportError && <div className="alert alert-danger mb-md">{classImportError}</div>}
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>{t('classes.back')}</button>
+                  <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={() => setClassImportMode(null)}>更換匯入方式</button>
                   <button type="button" className="btn btn-secondary" disabled={classImportParsing} onClick={closeClassImportModal}>{t('classes.cancel')}</button>
                   <button type="button" className="btn btn-primary" disabled={classImportParsing || !selectedClassExcelSheet} onClick={handleLoadSelectedClassExcelSheet}>
                     {classImportParsing ? t('classes.parsing') : t('classes.loadSheet')}
@@ -1589,16 +1608,16 @@ const ClassManagement: React.FC = () => {
             <h3 className="mb-lg">{editingClassId ? t('classes.editClass') : t('classes.createClass')}</h3>
             <form onSubmit={handleClassSave}>
               <div className="form-group">
-                <label>{t('classes.className')}</label>
-                <input className="form-input" value={newClass.name} onChange={e => setNewClass({...newClass, name: e.target.value})} required />
+                <label htmlFor="new-class-name">{t('classes.className')}</label>
+                <input id="new-class-name" className="form-input" value={newClass.name} onChange={e => setNewClass({...newClass, name: e.target.value})} required />
               </div>
               <div className="form-group">
-                <label>{t('classes.description')}</label>
-                <textarea className="form-input" value={newClass.description} onChange={e => setNewClass({...newClass, description: e.target.value})} />
+                <label htmlFor="new-class-description">{t('classes.description')}</label>
+                <textarea id="new-class-description" className="form-input" value={newClass.description} onChange={e => setNewClass({...newClass, description: e.target.value})} />
               </div>
               <div className="modal-actions">
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowClassModal(false); setEditingClassId(null); setNewClass({name:'', description:''}); }}>{t('classes.cancel')}</button>
-                <button type="submit" className="btn btn-primary">{t('classes.save')}</button>
+                <button type="submit" className="btn btn-primary">{editingClassId ? t('classes.save') : '新增'}</button>
               </div>
             </form>
           </div>

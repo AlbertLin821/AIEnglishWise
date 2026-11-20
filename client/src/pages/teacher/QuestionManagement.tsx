@@ -11,6 +11,7 @@ import WritingQuestionEditorFields, {
 } from '../../components/WritingQuestionEditorFields';
 import QuestionImageUploadField from '../../components/QuestionImageUploadField';
 import QuestionStudentPreviewModal from '../../components/QuestionStudentPreviewModal';
+import QuestionLearningMaterial, { materialLabels } from '../../components/QuestionLearningMaterial';
 import { defaultSuggestedWordCount, isWritingQuestionType, writingTypeLabel } from '../../utils/writingQuestionMeta';
 import { questionHtmlToPlainText } from '../../utils/questionRichText';
 import { getWritingHintGuidance } from '../../utils/writingHintGuidance';
@@ -36,6 +37,7 @@ interface Question {
 }
 
 interface Exam {
+  canManage?: boolean;
   id: number;
   title: string;
   timeLimit: number;
@@ -289,7 +291,7 @@ function parseChoiceQuestionsFromRows(rows: unknown[][]): ImportedChoiceQuestion
 }
 
 const QuestionManagement: React.FC = () => {
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
@@ -300,11 +302,15 @@ const QuestionManagement: React.FC = () => {
   const questionClasses = Array.from(new Map(exams.flatMap(ex => (ex.examClasses ?? []).map(ec => [ec.class.id, ec.class] as const))).values());
   const visibleExams = exams.filter(ex => !selectedClassId || ex.examClasses?.some(ec => ec.class.id === Number(selectedClassId)));
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+  const canManageSelected = exams.find(exam => exam.id === selectedExamId)?.canManage !== false;
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [qLoading, setQLoading] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [materialQuestionId, setMaterialQuestionId] = useState<number | null>(null);
+  const materialPanel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (materialQuestionId !== null) { materialPanel.current?.scrollIntoView({ block: 'start' }); materialPanel.current?.focus({ preventScroll: true }); } }, [materialQuestionId]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
   const [importPreview, setImportPreview] = useState<ImportedChoiceQuestion[]>([]);
@@ -533,7 +539,7 @@ const QuestionManagement: React.FC = () => {
     }
     setUploadingImage(true);
     try {
-      const res = await questionsApi.uploadImage(file);
+      const res = await questionsApi.uploadImage(file, selectedExamId ?? undefined);
       setImageUrl(res.data.imageUrl);
     } catch (err: any) {
       const msg = err.response?.data?.message;
@@ -755,7 +761,7 @@ const QuestionManagement: React.FC = () => {
               : t('questions.title')}
           </h3>
         </div>
-        {selectedExamId && (
+        {selectedExamId && canManageSelected && (
           <div className="toolbar">
             <button
               className="btn btn-secondary btn-square"
@@ -953,6 +959,7 @@ const QuestionManagement: React.FC = () => {
                                   </button>
                                 </div>
                                 <RichQuestionEditor
+                                  examId={selectedExamId ?? undefined}
                                   content={contentHtml || content}
                                   placeholder={getPromptPlaceholder(type, t)}
                                   onChange={(value) => {
@@ -1050,12 +1057,14 @@ const QuestionManagement: React.FC = () => {
                           </td>
                           <td>
                             <div className="table-actions">
+                              <button type="button" className="btn btn-xs btn-secondary" onClick={() => setMaterialQuestionId(q.id)}>{materialLabels(locale).title}</button>
                               <button
                                 type="button"
                                 className="btn btn-xs btn-ghost btn-square btn-ghost-secondary"
                                 aria-label={t('questions.edit')}
                                 title={t('questions.edit')}
                                 onClick={() => startEdit(q)}
+                                disabled={!canManageSelected}
                               >
                                 <Pencil size={16} aria-hidden="true" />
                               </button>
@@ -1065,6 +1074,7 @@ const QuestionManagement: React.FC = () => {
                                 aria-label={t('questions.delete')}
                                 title={t('questions.delete')}
                                 onClick={() => handleDelete(q.id)}
+                                disabled={!canManageSelected}
                               >
                                 <Trash2 size={16} aria-hidden="true" />
                               </button>
@@ -1081,13 +1091,13 @@ const QuestionManagement: React.FC = () => {
         </div>
       )}
 
-      {selectedExamId && showAdd && (
+      {selectedExamId && canManageSelected && showAdd && (
         <div className="card mt-lg" style={{ background: 'var(--color-bg-alt)' }}>
           <h4 className="mb-md">{t('questions.addQuestion')}</h4>
           <form onSubmit={handleAdd} className="question-editor-form">
             <div className="mb-md">
-              <label className="form-label">{t('questions.typeLabel')}</label>
-              <select
+              <label className="form-label" htmlFor="new-question-type">{t('questions.typeLabel')}</label>
+              <select id="new-question-type"
                 className="form-input"
                 value={type}
                 onChange={(e) => {
@@ -1187,6 +1197,7 @@ const QuestionManagement: React.FC = () => {
                   </button>
                 </div>
                 <RichQuestionEditor
+                                  examId={selectedExamId ?? undefined}
                   content={contentHtml || content}
                   placeholder={getPromptPlaceholder(type, t)}
                   onChange={(value) => {
@@ -1480,6 +1491,10 @@ const QuestionManagement: React.FC = () => {
         </div>
       )}
 
+      {materialQuestionId !== null && <div ref={materialPanel} tabIndex={-1} className="card mt-lg" role="region" aria-label={materialLabels(locale).title}>
+        <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
+        <button type="button" className="btn btn-secondary mt-md" onClick={() => setMaterialQuestionId(null)}>{materialLabels(locale).close}</button>
+      </div>}
       <QuestionStudentPreviewModal
         open={studentPreviewOpen}
         onClose={() => setStudentPreviewOpen(false)}

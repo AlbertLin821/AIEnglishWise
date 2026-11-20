@@ -1,0 +1,29 @@
+const journeys = [
+ {id:'intro',label:'先認識網站',platform:'OutWise AI',role:'共同入口',stage:'intro',description:'Writing 與 Speaking 是兩個學習區，帳號各自獨立。接著選擇要查看的角色與流程。',steps:['00-outwise-home','03-writing-entry','01-speaking-login']},
+ {id:'writing-teacher',label:'Writing｜老師出題與查成績',platform:'Writing',role:'老師',stage:'teacher',description:'管理員先指派班級；老師管理所屬班級的學生、考卷、教材與成績。',steps:['05-teacher-login','31-teacher-overview','132-writing-teacher-classes','27-students','28-student-create','134-writing-teacher-exams','214-writing-exam-school','215-writing-exam-teacher','22-exam-create','136-writing-question-editor','137-writing-material-editor','135-writing-exam-settings','138-writing-all-runs','139-writing-result-summary','140-writing-analysis','187-writing-teacher-portfolio']},
+ {id:'writing-student',label:'Writing｜學生作答與看回饋',platform:'Writing',role:'學生',stage:'student',description:'使用老師建立的帳號登入，選擇考卷、完成作答，再查看成績與交卷後教材。',steps:['04-student-login','40-student-confirm','41-student-exams','42-exam-intro','43-exam-room','44-submit-confirm','147-writing-student-result','150-writing-material-open','46-writing-practice-working','46-writing-practice-answer','210-writing-student-save-adoption','185-writing-portfolio']},
+ {id:'writing-admin',label:'Writing｜管理員開通與指派',platform:'Writing',role:'管理員',stage:'admin',description:'由管理員開老師帳號與平台權限、建立並指派班級，再交由老師管理。',steps:['03-writing-teacher-login','141-writing-admin-overview','142-writing-admin-accounts','23-account-create','155-platform-provision-success','11-classes','20-class-create','30-class-teachers','12-exams','143-writing-admin-system']},
+ {id:'speaking-teacher',label:'Speaking｜老師出題與查成績',platform:'Speaking',role:'老師',stage:'teacher',description:'老師在授權班級新增學生、編輯題庫並發布測驗，交卷後可回放錄音與覆核成績。',steps:['01-speaking-login','148-speaking-teacher-classes','122-speaking-teacher-accounts','151-speaking-private-bank','152-speaking-task-ai-materials','146-speaking-material-editor','164-class-assessment-publication','89-speaking-class-results','93-speaking-class-next-page','176-teacher-class-attempt-audio','150-speaking-teacher-review']},
+ {id:'speaking-student',label:'Speaking｜學生錄音與看回饋',platform:'Speaking',role:'學生',stage:'student',description:'選擇題目或已發布測驗，錄音作答；交卷後到學習記錄查看分數、回放與範例解析。',steps:['01-speaking-login','156-speaking-student-home','51-speaking-practice','60-READ_ALOUD','128-speaking-recording-ready','70-recording','71-recorded','158-speaking-mock-list','84-mock-active','85-mock-resumed','83-mock-submitted','74-progress-populated','75-attempt-detail','76-playback','148-speaking-material-open','188-speaking-portfolio-zh']},
+ {id:'speaking-admin',label:'Speaking｜管理員開通與題庫',platform:'Speaking',role:'管理員',stage:'admin',description:'管理員開通老師權限並指派班級，管理共用題庫、帳號角色與錄音次數設定。',steps:['01-speaking-login','120-speaking-admin-accounts','153-speaking-three-roles','94-speaking-role-management','90-speaking-admin','91-speaking-task-editor','155-speaking-bank-destination','136-speaking-admin-recording-limit']},
+ {id:'discussion',label:'專項｜動態討論與網路補傳',platform:'Speaking',role:'學生',stage:'student',description:'錄音開始後，考官播放與等待不計入學生 180 秒。斷線或離頁後沿用原錄音補傳。',steps:['164-speaking-discussion-ready','139-speaking-discussion-waiting','138-speaking-discussion-examiner','137-speaking-discussion-student','140-speaking-discussion-180-complete','72-draft-restored','212-discussion-resume-20261120','131-speaking-upload-ack-lost','132-speaking-upload-recovered']},
+ {id:'recovery',label:'專項｜忘記密碼與重設',platform:'兩個學習區',role:'帳號安全',stage:'teacher',description:'老師與管理員透過信箱驗證重設；學生提出申請，由老師或管理員處理，再用預設密碼登入。',steps:['06-forgot-password','07-reset-password','111-student-forgot-password','112-student-reset-requested','113-teacher-password-requests','110-student-change-password','118-speaking-staff-recovery','119-speaking-student-reset-requested','123-speaking-reset-confirm','121-speaking-student-password']},
+ {id:'retirement',label:'專項｜刪除確認與保留歷程',platform:'兩個學習區',role:'老師／管理員',stage:'teacher',description:'學生或班級刪除前有兩次確認；刪除後保留原授權教師與管理員可查看的學習歷程。',steps:['156-student-delete-first','157-student-delete-final','158-student-deleted-history','116-class-delete-confirmation','117-deleted-class-results','124-speaking-class-delete-first','125-speaking-class-delete-final','126-speaking-class-history']},
+ {id:'qa-fixes',label:'本次 QA 修正｜重點檢查',platform:'兩個學習區',role:'老師／學生',stage:'intro',description:'從目前公網重新擷取的修正畫面：首頁、考前檢查、交卷原因、待複閱狀態、單一錄音模式與班級分頁。每張圖保留實際擷取時間；操作驗收記錄另見修復報告。',steps:['00-outwise-home','31-teacher-overview','216-writing-account-security','227-writing-sidebar-open','228-writing-classes-english','40-student-confirm','42-exam-intro','217-writing-fullscreen-denied','225-writing-exam-timeout-feedback','218-writing-manual-review','219-writing-contact-teacher-confirmation','223-writing-results-no-class','60-READ_ALOUD','78-material-hint','220-speaking-class-students','221-speaking-class-publications','149-speaking-class-results','222-speaking-student-accounts']},
+];
+function attachJourneys(screens) {
+ const ids=new Set(screens.map(s=>s.id));
+ for(const journey of journeys)for(const id of journey.steps)if(!ids.has(id))throw new Error(`Unknown review step: ${journey.id}/${id}`);
+ return screens.map(screen=>{
+  const memberships=journeys.filter(j=>j.steps.includes(screen.id)).map(j=>j.id);
+  if(!memberships.length){
+   const url=new URL(screen.url),speaking=url.pathname.startsWith('/speaking/');
+   const admin=/管理員|管理端|admin|role-management|帳號角色/.test(screen.title+' '+screen.id);
+   const teacher=/\/teacher\/|\/teaching|教師|老師/.test(url.pathname+' '+screen.title);
+   const login=/login|forgot-password|reset-password/.test(url.pathname);
+   memberships.push(login?'intro':speaking?(admin?'speaking-admin':teacher?'speaking-teacher':'speaking-student'):(admin?'writing-admin':teacher?'writing-teacher':url.pathname==='/'?'intro':'writing-student'));
+  }
+  return {...screen,journeyIds:memberships};
+ });
+}
+module.exports={journeys,attachJourneys};

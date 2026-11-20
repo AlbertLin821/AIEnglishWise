@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.git
+**/.env
+**/.env.*
+**/*.log
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+**/coverage
+**/uploads
+.secrets
+_codex_artifacts
+review
+speaking/source
+**/skills

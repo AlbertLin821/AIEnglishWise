@@ -1,0 +1,38 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../_codex_artifacts/ui-review');
+const destination = path.resolve(__dirname, '../_codex_artifacts/teacher-review');
+fs.mkdirSync(destination, { recursive: true });
+const catalog = JSON.parse(fs.readFileSync(path.join(root, 'catalog.json'), 'utf8'));
+const screens = catalog.map((screen) => ({ ...screen, url: '', liveUrl: '', beforeImages: {}, images: Object.fromEntries(Object.entries(screen.images).map(([variant, relative]) => {
+  const target = path.resolve(root, relative);
+  if (!target.startsWith(root + path.sep)) throw new Error('Image outside review directory');
+  return [variant, 'data:image/png;base64,' + fs.readFileSync(target).toString('base64')];
+})) }));
+if (screens.some(screen => screen.captureRunId !== 'refresh-20261120-all')) throw new Error('Offline package requires the complete current capture run');
+const html = require('./ui-review/render.cjs')({ screens, offline: true });
+if (/https?:\/\/127\.0\.0\.1|system@writewise|CompletionTest123|SystemDemo123/.test(html)) throw new Error('Offline package contains local-only links or credentials');
+const output = path.join(destination, 'OutWise-AI-UI-離線審查.html');
+fs.writeFileSync(output, html, 'utf8');
+fs.writeFileSync(path.join(root, 'offline-review.html'), html, 'utf8');
+const sourceBytes = Buffer.from(html, 'utf8');
+const compressed = require('node:zlib').deflateRawSync(sourceBytes, { level: 9 });
+const fileName = Buffer.from(path.basename(output), 'utf8');
+const crcTable = Array.from({ length: 256 }, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  return value >>> 0;
+});
+let crc = 0xffffffff;
+for (const byte of sourceBytes) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+crc = (crc ^ 0xffffffff) >>> 0;
+const local = Buffer.alloc(30), central = Buffer.alloc(46), zipEnd = Buffer.alloc(22);
+local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x800, 6); local.writeUInt16LE(8, 8); local.writeUInt16LE(33, 12);
+local.writeUInt32LE(crc, 14); local.writeUInt32LE(compressed.length, 18); local.writeUInt32LE(sourceBytes.length, 22); local.writeUInt16LE(fileName.length, 26);
+central.writeUInt32LE(0x02014b50); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x800, 8); central.writeUInt16LE(8, 10); central.writeUInt16LE(33, 14);
+central.writeUInt32LE(crc, 16); central.writeUInt32LE(compressed.length, 20); central.writeUInt32LE(sourceBytes.length, 24); central.writeUInt16LE(fileName.length, 28);
+zipEnd.writeUInt32LE(0x06054b50); zipEnd.writeUInt16LE(1, 8); zipEnd.writeUInt16LE(1, 10); zipEnd.writeUInt32LE(central.length + fileName.length, 12); zipEnd.writeUInt32LE(local.length + fileName.length + compressed.length, 16);
+const zip = Buffer.concat([local, fileName, compressed, central, fileName, zipEnd]);
+fs.writeFileSync(path.join(root, 'offline-review.zip'), zip);
+fs.writeFileSync(path.join(destination, 'OutWise-AI-UI-離線審查.zip'), zip);
+console.log(JSON.stringify({ output, screens: screens.length, images: screens.reduce((sum, screen) => sum + Object.keys(screen.images).length, 0), bytes: Buffer.byteLength(html) }));

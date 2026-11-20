@@ -1,0 +1,13 @@
+.password-reset-list { list-style: none; padding: 0; margin: 0; }
+.password-reset-request { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg); padding-block: var(--space-lg); }
+.password-reset-request + .password-reset-request { border-top: 1px solid var(--color-border); }
+.password-reset-request h2 { font-size: 1.125rem; }
+.password-reset-request dl { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }
+.password-reset-request dl > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-sm); }
+.password-reset-request dt { color: var(--color-text-secondary); }
+.password-reset-request dd { margin: 0; overflow-wrap: anywhere; }
+.password-reset-request > button { min-height: 44px; }
+@media (max-width: 640px) {
+  .password-reset-request { grid-template-columns: minmax(0, 1fr); }
+  .password-reset-request > button { width: 100%; }
+}

@@ -1,0 +1,359 @@
+// SpeakingWise AI — Prisma schema (draft)
+// 目標：PostgreSQL 16 + Prisma 6
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── 列舉 ───────────────────────────
+
+enum Locale {
+  ZH_TW
+  EN
+  VI
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum ExamType {
+  TOEIC
+  TOEFL
+  IELTS
+}
+
+enum Mode {
+  EXAM // 考試區：限時、獨立完成
+  PRACTICE // 練習區：分層應架 + AI 回饋
+}
+
+enum TaskType {
+  // TOEIC
+  READ_ALOUD // 朗讀
+  DESCRIBE_PICTURE // 照片描述
+  RESPOND_QUESTIONS // 回答問題
+  RESPOND_USING_INFORMATION // 依據資料回答
+  EXPRESS_OPINION // 表達意見
+  // TOEFL
+  LISTEN_AND_REPEAT // 聽後複誦
+  TAKE_INTERVIEW // 訪談回答
+  // IELTS
+  IELTS_PART_1 // 日常訪談
+  IELTS_PART_2 // 長篇口說
+  IELTS_PART_3 // 深入討論
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  SCORING
+  SCORED
+  FAILED
+}
+
+enum RecordingStatus {
+  UPLOADING
+  UPLOADED
+  TRANSCRIBING
+  TRANSCRIBED
+  FAILED
+}
+
+enum SessionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+// ─────────────────────────── 使用者 ───────────────────────────
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(STUDENT)
+  locale       Locale   @default(ZH_TW)
+  level        String? // beginner / intermediate / advanced
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions       ExamSession[]
+  attempts       Attempt[]
+  progress       ProgressSnapshot[]
+  aiUsages       AiUsage[]
+
+  @@index([locale])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+// ─────────────────────────── 考試與題目 ───────────────────────────
+
+model Exam {
+  id       String   @id @default(uuid()) @db.Uuid
+  type     ExamType
+  name     String
+  subtitle String?
+  locale   Locale   @default(ZH_TW)
+  createdAt DateTime @default(now())
+
+  sections ExamSection[]
+  tasks    Task[]
+
+  @@map("exams")
+}
+
+model ExamSection {
+  id     String @id @default(uuid()) @db.Uuid
+  examId String @db.Uuid
+  order  Int
+  title  String
+
+  exam Exam  @relation(fields: [examId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@unique([examId, order])
+  @@map("exam_sections")
+}
+
+model Task {
+  id          String   @id @default(uuid()) @db.Uuid
+  examId      String   @db.Uuid
+  sectionId   String?  @db.Uuid
+  taskType    TaskType
+  order       Int
+  questionNo  String? // "Q5" / "第 8 題"
+  title       String
+  prompt      String // 英文題目文字
+  subtitle    String?
+  content     Json // 題型特有資料（短文 / 圖片 / 資料表 / 題卡 / 對話稿 / 句子陣列）
+  timing      Json // { prepareSec, answerSec, maxAnswerSec, questionPlayCount }
+  assets      Json? // 圖片、mp3 音檔、表格物件 key
+  difficulty  Int      @default(1)
+  isOfficial  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  exam    Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  section ExamSection? @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  hints   Hint[]
+  attempts Attempt[]
+
+  @@unique([examId, taskType, order])
+  @@index([examId, taskType])
+  @@map("tasks")
+}
+
+// 階層提示：Hint 1 = 方向，Hint 2 = 句型，Hint 3 = 示範
+model Hint {
+  id        String  @id @default(uuid()) @db.Uuid
+  taskId    String  @db.Uuid
+  level     Int // 1..3
+  locale    Locale
+  text      String
+  source    String  @default("curated") // curated | ai
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, level, locale])
+  @@map("hints")
+}
+
+// ─────────────────────────── 答題流程 ───────────────────────────
+
+model ExamSession {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @db.Uuid
+  examId      String        @db.Uuid
+  mode        Mode
+  status      SessionStatus @default(NOT_STARTED)
+  startedAt   DateTime?
+  endsAt      DateTime?
+  submittedAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items ExamSessionItem[]
+
+  @@index([userId, status])
+  @@map("exam_sessions")
+}
+
+model ExamSessionItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @db.Uuid
+  taskId    String   @db.Uuid
+  order     Int
+  state     Json // { phase, prepareRemaining, answerRemaining, locked }
+
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  task    Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, taskId])
+  @@map("exam_session_items")
+}
+
+model Attempt {
+  id          String        @id @default(uuid()) @db.Uuid
+  userId      String        @db.Uuid
+  taskId      String        @db.Uuid
+  sessionId   String?       @db.Uuid
+  mode        Mode
+  status      AttemptStatus @default(IN_PROGRESS)
+  notes       String? // 準備筆記（IELTS P2）
+  startedAt   DateTime      @default(now())
+  submittedAt DateTime?
+
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task       Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recordings Recording[]
+  score      Score?
+
+  @@index([userId, startedAt])
+  @@index([taskId])
+  @@map("attempts")
+}
+
+model Recording {
+  id          String          @id @default(uuid()) @db.Uuid
+  attemptId   String          @db.Uuid
+  objectKey   String // S3/MinIO key
+  mimeType    String
+  durationMs  Int
+  sizeBytes   Int
+  status      RecordingStatus @default(UPLOADING)
+  error       String?
+  createdAt   DateTime        @default(now())
+
+  attempt   Attempt    @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  transcript Transcript?
+  chunks    RecordingChunk[]
+
+  @@index([attemptId])
+  @@map("recordings")
+}
+
+// 分段上傳切片（弱網續傳）
+model RecordingChunk {
+  id         String @id @default(uuid()) @db.Uuid
+  recordingId String @db.Uuid
+  index      Int
+  etag       String?
+
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  @@unique([recordingId, index])
+  @@map("recording_chunks")
+}
+
+model Transcript {
+  id          String   @id @default(uuid()) @db.Uuid
+  recordingId String   @unique @db.Uuid
+  text        String
+  language    String   @default("en")
+  segments    Json // [{ start, end, text, confidence }]
+  words       Json? // [{ word, start, end, confidence }] — 用於聽後複誦 diff
+  provider    String
+  createdAt   DateTime @default(now())
+
+  recording Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+
+  @@map("transcripts")
+}
+
+// ─────────────────────────── 評分 ───────────────────────────
+
+model Score {
+  id         String   @id @default(uuid()) @db.Uuid
+  attemptId  String   @unique @db.Uuid
+  overall    Int // 0..100
+  dimensions Json // { pronunciation, fluency, grammar, vocabulary, taskResponse }
+  details    Json // 各維度理由、關鍵錯誤、annotated spans
+  sampleAnswer String?
+  model      String
+  promptVersion String
+  usage      Json?
+  createdAt  DateTime @default(now())
+
+  attempt  Attempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  feedback Feedback[]
+
+  @@map("scores")
+}
+
+model Feedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  scoreId   String   @db.Uuid
+  locale    Locale
+  kind      String // strength | improvement | pronunciation | grammar | advice
+  title     String
+  body      String
+  position  Json? // { start, end, quote, issue, suggestion }
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  score Score @relation(fields: [scoreId], references: [id], onDelete: Cascade)
+
+  @@map("feedbacks")
+}
+
+// ─────────────────────────── 學習歷程 ───────────────────────────
+
+model ProgressSnapshot {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  date         DateTime @db.Date
+  attempts     Int      @default(0)
+  totalMinutes Int      @default(0)
+  avgOverall   Float?
+  byTaskType   Json
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+  @@map("progress_snapshots")
+}
+
+// ─────────────────────────── AI 用量 ───────────────────────────
+
+model AiUsage {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  provider   String
+  model      String
+  feature    String // stt | score | advice | tts
+  promptName String
+  inputTokens  Int @default(0)
+  outputTokens Int @default(0)
+  costMicros  BigInt @default(0)
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("ai_usages")
+}

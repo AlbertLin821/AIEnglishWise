@@ -10,6 +10,7 @@ describe('research export for assessment activities', () => {
         rubricSubscores: { taskCompletion: 4, coherenceCohesion: 3.5, lexicalResource: 4, grammaticalRangeAccuracy: 3 } }],
     };
     const db: any = {
+      examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       exam: { findFirst: jest.fn(async () => ({ id: 12, examClasses: [{ classId: 7 }] })), findUnique: jest.fn(async () => ({ kind: 'assessment' })) },
       class: { findUnique: jest.fn(async () => ({ id: 7 })) },
       teacherClass: { findFirst: jest.fn(async () => ({})), findUnique: jest.fn(async () => ({})), findMany: jest.fn(async () => [{ classId: 7 }]) },

@@ -3,7 +3,7 @@ export function getLocalizedAiFeedback(
   locale: 'zh-TW' | 'en',
 ): string {
   const original = String(feedback ?? '').trim();
-  if (/VI:\s*\S/i.test(original)) return sanitizeTechnicalAiFailureFeedback(original);
+  if (/(?:^|\s)(?:EN|ZH|VI):\s*\S/i.test(original)) return sanitizeTechnicalAiFailureFeedback(original);
   const raw = stripEmbeddedOverallFeedback(original);
   if (!raw) return '';
   if (/VI:\s*\S/i.test(raw)) return raw;
@@ -87,7 +87,7 @@ export function formatBilingualAiFeedback(feedback: string | null | undefined): 
     .replace(/[ \t]+(VI:)/gi, '\n$1')
     .replace(/[ \t]+(ZH:)/gi, '\n$1')
     .replace(/[ \t]+(EN:)/gi, '\n$1')
-    .replace(/^(EN:)/i, '$1 ')
+    .replace(/^(EN:)\s*/i, '$1 ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

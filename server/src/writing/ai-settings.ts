@@ -6,7 +6,8 @@ export type WritingAiSettings = {
   revisionPrompts: string[];
   revisionTopics: ('grammar' | 'structure' | 'both' | 'custom')[];
   scorePrompt: string;
-  feedbackLanguage: 'en-zh' | 'en-vi';
+  feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
+  feedbackLanguagePolicy?: 'teacher' | 'student';
 };
 
 export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
   scoreLimit: 1,
   scorePrompt: '',
   feedbackLanguage: 'en-zh',
+  feedbackLanguagePolicy: 'student',
 };
 
 export function parseAiSettings(value: unknown): WritingAiSettings {
@@ -24,7 +26,8 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
   if (typeof value !== 'object' || Array.isArray(value) ||
       !Number.isInteger(settings.revisionLimit) || settings.revisionLimit < 1 || settings.revisionLimit > 99 ||
       !Number.isInteger(settings.scoreLimit ?? 1) || (settings.scoreLimit ?? 1) < 1 || (settings.scoreLimit ?? 1) > 99 ||
-      !['en-zh', 'en-vi'].includes(settings.feedbackLanguage) ||
+      !['en-zh', 'en-vi', 'zh-TW', 'en', 'vi'].includes(settings.feedbackLanguage) ||
+      (settings.feedbackLanguagePolicy !== undefined && !['teacher', 'student'].includes(settings.feedbackLanguagePolicy)) ||
       !Array.isArray(settings.revisionPrompts) || settings.revisionPrompts.length < 1 || settings.revisionPrompts.length > 99 ||
       settings.revisionPrompts.some((text) => typeof text !== 'string' || text.length > 12000) ||
       (settings.revisionTopics != null && (!Array.isArray(settings.revisionTopics) || settings.revisionTopics.length < 1 || settings.revisionTopics.length > 99 ||
@@ -40,10 +43,20 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
       settings.revisionTopics?.[index] ?? (settings.revisionPrompts[index]?.trim() ? 'custom' : 'both')),
     scorePrompt: settings.scorePrompt.trim(),
     feedbackLanguage: settings.feedbackLanguage,
+    feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
   };
 }
 
+export function resolveRunAiSettings(value: unknown, studentPreference: string | undefined): WritingAiSettings {
+  const settings = parseAiSettings(value);
+  if (settings.feedbackLanguagePolicy !== 'student') return settings;
+  return { ...settings, feedbackLanguage: ['en-zh', 'en-vi', 'zh-TW', 'en', 'vi'].includes(studentPreference ?? '')
+    ? studentPreference as WritingAiSettings['feedbackLanguage'] : DEFAULT_AI_SETTINGS.feedbackLanguage };
+}
+
 export function feedbackLanguageRule(language: WritingAiSettings['feedbackLanguage']): string {
+  const single = language === 'zh-TW' ? ['ZH', 'Taiwan Traditional Chinese'] : language === 'en' ? ['EN', 'English'] : language === 'vi' ? ['VI', 'Vietnamese'] : null;
+  if (single) return `Final language contract: write ALL feedback explanations in ${single[1]} only. Start the complete feedback with one ${single[0]}: block. Do not add another language block or repeat a translation. This overrides earlier bilingual template instructions. Preserve English student quotations, target words and corrected English examples in English. JSON keys and numeric score labels remain unchanged.`;
   return language === 'en-vi'
     ? 'Every feedback section and assessment explanation MUST contain English followed by Vietnamese. Use EN: and VI: labels. Do not output Chinese. Keep English student quotations and corrected English examples in English.'
     : 'Every feedback section and assessment explanation MUST contain English followed by Taiwan Traditional Chinese. Use EN: and ZH: labels.';
@@ -52,11 +65,23 @@ export function feedbackLanguageRule(language: WritingAiSettings['feedbackLangua
 // Replace language directives in the built-in templates, before inserting teacher/student text.
 export function localizeBuiltInPrompt(prompt: string, language: WritingAiSettings['feedbackLanguage']): string {
   prompt = prompt.replace(/^Do not use labels such as.*$/gm, '');
-  if (language !== 'en-vi') return prompt;
+  if (language === 'en-zh' || language === 'zh-TW') return prompt;
+  const target = language === 'en' ? 'English' : 'Vietnamese';
   return prompt
-    .replace(/Taiwan-standard Traditional Chinese|Taiwan Traditional Chinese|Traditional Chinese/g, 'Vietnamese')
+    .replace(/Taiwan-standard Traditional Chinese|Taiwan Traditional Chinese|Traditional Chinese/g, target)
     .replace(/^.*(?:Simplified Chinese|Mainland Chinese|Taiwan common terms).*$/gm, '')
-    .replace(/\[[^\]\n]*[\u3400-\u9fff][^\]\n]*\]/g, '[Provide the corresponding explanation in Vietnamese.]');
+    .replace(/\[[^\]\n]*[\u3400-\u9fff][^\]\n]*\]/g, `[Provide the corresponding explanation in ${target}.]`);
+}
+
+export function hasSingleLanguageFeedback(text: string, language: WritingAiSettings['feedbackLanguage']): boolean {
+  const label = language === 'zh-TW' ? 'ZH' : language === 'en' ? 'EN' : language === 'vi' ? 'VI' : null;
+  if (!label || text.length > 24000) return false;
+  const blocks = [...text.matchAll(/(?:^|\n)\s*(EN|ZH|VI):/g)];
+  if (blocks.length !== 1 || blocks[0][1] !== label || !new RegExp(`^\\s*${label}:\\s*\\S`).test(text)) return false;
+  const body = text.slice(text.indexOf(':') + 1).trim();
+  if (language === 'zh-TW') return /[\u3400-\u9fff]/.test(body);
+  if (/[\u3400-\u9fff]/.test(body)) return false;
+  return language === 'en' || /[\u0100-\u01ff\u1ea0-\u1eff]/.test(body);
 }
 
 export function hasCompleteVietnameseAssessment(text: string): boolean {

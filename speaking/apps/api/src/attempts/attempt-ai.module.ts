@@ -1,0 +1,97 @@
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { z } from 'zod';
+import type { AiGateway } from '@speakingwise/ai';
+import { CAFP_DIMENSIONS } from '@speakingwise/shared';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { readTeachingAiSettings } from '../ai/teaching-settings.js';
+import { publicCafp } from '../common/public-score.js';
+import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
+
+type Actor = { id: string; role?: string };
+const request = z.object({ requestId: z.string().uuid(), kind: z.enum(['advice', 'score']) }).strict();
+const half = z.number().min(1).max(5).refine(value => Number.isInteger(value*2));
+const review = z.object({ requestId: z.string().uuid(), reason: z.string().trim().min(4).max(4000), dimensions: z.object({ complexity: half, accuracy: half, fluency: half, pragmaticsCohesion: half }).strict() }).strict();
+@Injectable()
+export class AttemptAiService {
+  constructor(private readonly db: PrismaService, @Inject('AI_GATEWAY') private readonly ai: AiGateway) {}
+  private async access(actor: Actor, id: string) {
+    const attempt = await this.db.attempt.findUnique({ where: { id }, include: { recordings: { include: { transcript: true } }, score: true } });
+    if (!attempt) throw new NotFoundException();
+    if (actor.id !== attempt.userId && actor.role !== 'ADMIN') {
+      if (actor.role !== 'TEACHER' || !attempt.classId || !await this.db.speakingClass.findFirst({ where: { id: attempt.classId, teacherId: actor.id } })) throw new NotFoundException();
+    }
+    return attempt;
+  }
+  async history(actor: Actor, id: string) {
+    const attempt = await this.access(actor, id);
+    const settings = readTeachingAiSettings((attempt.assessmentSnapshot as { aiSettings?: unknown } | null)?.aiSettings);
+    const rows = await this.db.speakingAiRequest.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' } });
+    const legacyUsed = attempt.score || attempt.recordings.some(row => row.scoreRequestedAt && row.status !== 'FAILED') ? 1 : 0;
+    const used = (kind: string) => rows.filter(row => row.kind === kind && (row.status === 'complete' || row.leaseUntil && row.leaseUntil > new Date())).length;
+    return { limits: { advice: settings.adviceLimit, score: settings.scoreLimit }, used: { advice: used('advice'), score: legacyUsed+used('score') }, requests: rows.map(({ leaseUntil: _lease, ...row }) => row), reviews: await this.db.speakingScoreReview.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { name: true } } } }) };
+  }
+  async generate(actor: Actor, id: string, body: z.infer<typeof request>) {
+    const attempt = await this.access(actor, id);
+    if (attempt.userId !== actor.id) throw new ForbiddenException('Only the student can request practice feedback');
+    if (attempt.mode !== 'PRACTICE') throw new BadRequestException('Additional advice and scoring apply to practice only');
+    const recording = attempt.recordings.find(row => row.transcript?.text.trim() && row.transcript.provider !== 'synthetic' && !['BLANK','TOO_SHORT','NO_VALID_ANSWER'].includes(row.error ?? ''));
+    if (!recording?.transcript) throw new BadRequestException('A valid transcribed answer is required');
+    const snapshot = attempt.assessmentSnapshot as { taskType?: string; content?: unknown; teacherReference?: unknown; feedbackLocale?: string; aiSettings?: unknown } | null;
+    const settings = readTeachingAiSettings(snapshot?.aiSettings), limit = body.kind === 'advice' ? settings.adviceLimit : settings.scoreLimit;
+    const claimed = await this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM attempts WHERE id=${id}::uuid FOR UPDATE`;
+      const existing = await tx.speakingAiRequest.findUnique({ where: { id: body.requestId } });
+      if (existing && (existing.attemptId !== id || existing.kind !== body.kind)) throw new ConflictException('Request belongs to different content');
+      if (existing?.status === 'complete') return { row: existing, cached: true, ordinal: 0 };
+      if (existing?.leaseUntil && existing.leaseUntil > new Date()) throw new ConflictException('Request is processing');
+      const legacy = body.kind === 'score' && (await tx.score.count({ where: { attemptId: id } }) > 0 || await tx.recording.count({ where: { attemptId: id, scoreRequestedAt: { not: null }, status: { not: 'FAILED' } } }) > 0) ? 1 : 0;
+      const used = legacy + await tx.speakingAiRequest.count({ where: { attemptId: id, kind: body.kind, id: { not: body.requestId }, OR: [{ status: 'complete' }, { leaseUntil: { gt: new Date() } }] } });
+      if (used >= limit) throw new ForbiddenException({ code: 'AI_QUOTA_EXHAUSTED', message: 'This feedback allowance is exhausted' });
+      const data = { status: 'pending', leaseUntil: new Date(Date.now()+180000), errorCode: null };
+      const row = existing ? await tx.speakingAiRequest.update({ where: { id: existing.id }, data }) : await tx.speakingAiRequest.create({ data: { id: body.requestId, attemptId: id, kind: body.kind, limitSnapshot: limit, ...data } });
+      return { row, cached: false, ordinal: used };
+    });
+    if (claimed.cached) return claimed.row;
+    try {
+      if (this.ai.name === 'synthetic') throw new Error('AI_UNAVAILABLE');
+      const instruction = body.kind === 'advice' ? [settings.advicePrompt, settings.advicePlan[claimed.ordinal] ?? ''].filter(Boolean).join('\n') : settings.scorePrompt;
+      const locale = snapshot?.feedbackLocale === 'EN' ? 'en' : snapshot?.feedbackLocale === 'VI' ? 'vi' : 'zh-TW';
+      const result = await this.ai.score({ transcript: recording.transcript.text, taskType: snapshot?.taskType ?? 'UNKNOWN', prompt: JSON.stringify({ question: attempt.promptSnapshot, material: snapshot?.content, gradingReference: snapshot?.teacherReference, teacherFeedbackFocus: instruction }), locale });
+      if (result.provider === 'synthetic' || !result.cafp) throw new Error('AI_UNAVAILABLE');
+      const cafp = publicCafp(result.cafp) as Record<string, unknown>;
+      const output = body.kind === 'advice' ? { revisions: cafp.revisions, revisionException: cafp.revisionException, overallEvaluation: cafp.overallEvaluation } : cafp;
+      const committed = await this.db.speakingAiRequest.updateMany({ where: { id: body.requestId, status: 'pending', AND: [{ leaseUntil: claimed.row.leaseUntil }, { leaseUntil: { gt: new Date() } }] }, data: { status: 'complete', leaseUntil: null, resultJson: { assessment: output, model: result.model, promptVersion: result.promptVersion, provider: result.provider, kind: body.kind } as Prisma.InputJsonValue } });
+      if (!committed.count) throw new ConflictException('Request lease changed; reload the saved result');
+      return this.db.speakingAiRequest.findUniqueOrThrow({ where: { id: body.requestId } });
+    } catch {
+      const saved = await this.db.speakingAiRequest.findUnique({ where: { id: body.requestId } });
+      if (saved?.status === 'complete') return saved;
+      await this.db.speakingAiRequest.updateMany({ where: { id: body.requestId, status: 'pending', leaseUntil: claimed.row.leaseUntil }, data: { status: 'failed', leaseUntil: null, errorCode: 'AI_UNAVAILABLE' } });
+      throw new ServiceUnavailableException({ code: 'AI_UNAVAILABLE', message: 'Feedback unavailable. This failed request does not consume the allowance. Retry the same request.' });
+    }
+  }
+  async review(actor: Actor, id: string, body: z.infer<typeof review>) {
+    if (!['ADMIN','TEACHER'].includes(actor.role ?? '')) throw new ForbiddenException();
+    const attempt = await this.access(actor, id);
+    if (!attempt.score) throw new BadRequestException('An AI score is required before teacher review');
+    const existing = await this.db.speakingScoreReview.findUnique({ where: { requestId: body.requestId } });
+    if (existing) {
+      if (existing.attemptId !== id || existing.reviewerId !== actor.id || existing.reason !== body.reason || CAFP_DIMENSIONS.some(key => (existing.dimensions as Record<string,number>)[key] !== body.dimensions[key])) throw new ConflictException('Review request content changed');
+      return existing;
+    }
+    const mean = CAFP_DIMENSIONS.reduce((sum,key) => sum+body.dimensions[key], 0)/4;
+    return this.db.speakingScoreReview.create({ data: { attemptId: id, reviewerId: actor.id, requestId: body.requestId, scoreId: attempt.score.id, dimensions: body.dimensions, overall: Math.floor(mean*2+0.5)/2, reason: body.reason } });
+  }
+}
+@Controller('attempt-ai') @UseGuards(JwtAuthGuard)
+class AttemptAiController {
+  constructor(private readonly service: AttemptAiService) {}
+  @Get(':id') history(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string) { return this.service.history(actor,id); }
+  @Post(':id') generate(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(request)) body: z.infer<typeof request>) { return this.service.generate(actor,id,body); }
+  @Post(':id/reviews') review(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(review)) body: z.infer<typeof review>) { return this.service.review(actor,id,body); }
+}
+@Module({ controllers: [AttemptAiController], providers: [AttemptAiService] })
+export class AttemptAiModule {}

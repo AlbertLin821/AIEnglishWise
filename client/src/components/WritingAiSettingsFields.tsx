@@ -18,10 +18,14 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
   return <fieldset className="form-group writing-ai-settings">
     <legend className={hideHeading ? 'exam-setup-sr-only' : 'form-label'}>AI 回饋設定 {!hideHeading && <Help id="ai-settings-help">學生開始練習時會保存設定；之後修改不影響已開始的練習。</Help>}</legend>
     <div className="writing-ai-settings__label"><label className="form-label" htmlFor="ai-feedback-language">語言</label><Help id="ai-language-help">選擇語言即可；只需填教學重點，題目、學生文章、輸出語言與必要格式由系統處理。</Help></div>
-    <select id="ai-feedback-language" className="form-input" value={value.feedbackLanguage}
-      onChange={(event) => onChange({ ...value, feedbackLanguage: event.target.value as WritingAiSettings['feedbackLanguage'] })}>
+    <select id="ai-feedback-language" className="form-input" value={value.feedbackLanguagePolicy === 'student' ? 'student' : value.feedbackLanguage}
+      onChange={(event) => onChange(event.target.value === 'student' ? { ...value, feedbackLanguagePolicy: 'student' } : { ...value, feedbackLanguagePolicy: 'teacher', feedbackLanguage: event.target.value as WritingAiSettings['feedbackLanguage'] })}>
+      <option value="student">依學生回饋語言偏好</option>
       <option value="en-zh">英文＋繁體中文</option>
       <option value="en-vi">英文＋越南語</option>
+      <option value="zh-TW">繁體中文</option>
+      <option value="en">English</option>
+      <option value="vi">Tiếng Việt</option>
     </select>
     {practice && <>
       <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-revision-limit">AI 建議次數</label><Help id="ai-revision-limit-help">輸入每位學生每題可使用的 AI 建議次數（1～99 次）。每次建議可選不同主題。</Help></div>

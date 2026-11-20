@@ -54,7 +54,7 @@ type WritingExamWorkspaceProps = {
   scoreUsed?: number;
   scoreUnavailable?: boolean;
   revisionUnavailable?: boolean;
-  revisionHistory?: { id: number; round: number; feedback: string; aiUsageLogId?: number }[];
+  revisionHistory?: { id: number; round: number; feedback: string; aiUsageLogId?: number; adopted?: boolean }[];
   onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
   onFocus: () => void;
   onBlur: () => void;
@@ -68,6 +68,7 @@ type WritingExamWorkspaceProps = {
   onHintClose?: () => void;
   onAiRevision?: () => void;
   onAiScore?: () => void;
+  onAdoptRevision?: (usageLogId: number) => void;
   onFeedbackPanelOpen?: (kind: 'revision' | 'score', aiUsageLogId?: number) => void;
   onFeedbackPanelClose?: (kind: 'revision' | 'score') => void;
   revisionFeedback?: string | null;
@@ -111,6 +112,7 @@ export default function WritingExamWorkspace({
   onHintClose,
   onAiRevision,
   onAiScore,
+  onAdoptRevision,
   onFeedbackPanelOpen,
   onFeedbackPanelClose,
   revisionFeedback,
@@ -265,7 +267,7 @@ export default function WritingExamWorkspace({
                 <img
                   src={imageSrc}
                   alt={question.imageAlt || tr('exam.questionImageAlt')}
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
                 />
               </div>
@@ -417,7 +419,7 @@ export default function WritingExamWorkspace({
                     <span>{revisionLimit != null && revisionUsed >= revisionLimit ? (locale === 'en' ? 'All advice rounds used. You can still review previous feedback.' : '建議次數已用完，仍可查看歷次回饋。') : revisionUnavailable ? (locale === 'en' ? 'Checking advice status or waiting for AI feedback.' : '正在確認使用狀態或等待 AI 回饋。') : hasDraft ? tr('practice.aiRevisionHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
                 </div>
-                {revisionHistory.map((entry) => <button key={entry.id} type="button" className="exam-feedback-view-btn"
+                {revisionHistory.map((entry) => <button key={entry.id} type="button" className="exam-feedback-view-btn exam-feedback-view-btn--history"
                   onClick={() => openFeedbackPanel('revision', entry.feedback, entry.aiUsageLogId)}>
                   {locale === 'en' ? `View advice ${entry.round}` : `查看第 ${entry.round} 次建議`}
                 </button>)}
@@ -679,6 +681,13 @@ export default function WritingExamWorkspace({
                   <div className="exam-ai-feedback-panel__body text-pre-wrap">
                     {renderAiFeedbackMarkup(aiPanel.body)}
                   </div>
+                  {aiPanel.kind === 'revision' && aiPanel.aiUsageLogId && onAdoptRevision && <div className="p-md">
+                    <p className="text-sm">{tr('practice.adoptionHelp')}</p>
+                    <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy || !hasDraft || revisionHistory.some(entry => entry.aiUsageLogId === aiPanel.aiUsageLogId && entry.adopted)}
+                      onClick={() => onAdoptRevision(aiPanel.aiUsageLogId!)}>
+                      {revisionHistory.some(entry => entry.aiUsageLogId === aiPanel.aiUsageLogId && entry.adopted) ? tr('practice.adoptionSaved') : tr('practice.saveAdoption')}
+                    </button>
+                  </div>}
                 </div>
               ) : null}
             </aside>

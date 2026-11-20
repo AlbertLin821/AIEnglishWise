@@ -13,6 +13,7 @@ import {
 } from '../../utils/sessionScore';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import ActionMenu from '../../components/ActionMenu';
+import SearchMultiSelect from '../../components/SearchMultiSelect';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTableVirtualizer } from '../../hooks/useTableVirtualizer';
@@ -25,7 +26,7 @@ function toPositiveIdOrNull(value: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function readSavedFilters(): { classId: number | null; examId: number | null; date: string } {
+function readSavedFilters(): { classId: number | null; examId: number | null; date: string; classIds?: number[]; examIds?: number[] } {
   try {
     const raw = localStorage.getItem(RESULTS_FILTER_STORAGE_KEY);
     if (!raw) return { classId: null, examId: null, date: '' };
@@ -34,6 +35,8 @@ function readSavedFilters(): { classId: number | null; examId: number | null; da
       classId: toPositiveIdOrNull(parsed?.classId),
       examId: toPositiveIdOrNull(parsed?.examId),
       date: /^\d{4}-\d{2}-\d{2}$/.test(parsed?.date) ? parsed.date : '',
+      classIds: Array.isArray(parsed?.classIds) ? parsed.classIds.filter((id: unknown) => Number.isInteger(id) && Number(id) > 0) : undefined,
+      examIds: Array.isArray(parsed?.examIds) ? parsed.examIds.filter((id: unknown) => Number.isInteger(id) && Number(id) > 0) : undefined,
     };
   } catch {
     return { classId: null, examId: null, date: '' };
@@ -43,7 +46,7 @@ function readSavedFilters(): { classId: number | null; examId: number | null; da
 const ResultsView: React.FC = () => {
   const role = getTeacherRole();
   const canGrade = role === 'admin';
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
   const navigate = useNavigate();
   const { notify } = useToast();
   const confirm = useConfirm();
@@ -70,8 +73,23 @@ const ResultsView: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
   /** null = 不篩考卷（該班級全部） */
   const [selectedExamId, setSelectedExamId] = useState<number | null>(initialExamId);
+  const readIds = (name: string, initial: number | null) => {
+    const value = searchParams.get(name);
+    return value === null ? (searchParams.has(name === 'classIds' ? 'classId' : 'examId') ? (initial ? [initial] : []) : ((name === 'classIds' ? savedFilters.classIds : savedFilters.examIds) ?? (initial ? [initial] : []))) : value.split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
+  };
+  const [classIds, setClassIds] = useState<number[]>(() => readIds('classIds', initialClassId));
+  const [examIds, setExamIds] = useState<number[]>(() => readIds('examIds', initialExamId));
+  const [historyScope, setHistoryScope] = useState<'current'|'all'>(searchParams.get('history') === 'all' ? 'all' : 'current');
+  const [attemptNumber, setAttemptNumber] = useState(searchParams.get('attemptNo') ?? '');
+  const filterSelectionKey = `${classIds.join(',')}:${examIds.join(',')}:${historyScope}:${attemptNumber}`;
+  const fetchSelectedResults = async () => {
+    const combinations: [number | null, number | undefined][] = [];
+    for (const classId of (classIds.length ? classIds : [null])) for (const examId of (examIds.length ? examIds : [undefined])) combinations.push([classId, examId]);
+    const responses = await Promise.all(combinations.map(([classId, examId]) => examsApi.getResults(classId, examId, selectedDate || undefined, historyScope, Number(attemptNumber) || undefined)));
+    return { data: [...new Map(responses.flatMap(response => response.data).map((row: any) => [row.id, row])).values()] };
+  };
   const [selectedDate, setSelectedDate] = useState(searchParams.get('date') ?? savedFilters.date);
-  const resultFilterKey = `${selectedClassId ?? ''}:${selectedExamId ?? ''}:${selectedDate}`;
+  const resultFilterKey = `${filterSelectionKey}:${selectedDate}`;
   const currentFilterRef = useRef(resultFilterKey);
   currentFilterRef.current = resultFilterKey;
   const [loading, setLoading] = useState(false);
@@ -80,7 +98,7 @@ const ResultsView: React.FC = () => {
   const [exportingResearch, setExportingResearch] = useState<'metrics' | 'raw' | null>(null);
 
   useEffect(() => {
-    classesApi.getOptions().then(res => {
+    classesApi.getHistoryOptions().then(res => {
       const nextClasses = Array.isArray(res.data) ? res.data : [];
       setClasses(nextClasses);
       setSelectedClassId((current) =>
@@ -91,7 +109,7 @@ const ResultsView: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    examsApi.getOptions(selectedClassId ?? undefined).then((res) => {
+    examsApi.getOptions().then((res) => {
       if (active) setExams(Array.isArray(res.data) ? res.data : []);
     });
     return () => { active = false; };
@@ -101,13 +119,17 @@ const ResultsView: React.FC = () => {
     try {
       localStorage.setItem(
         RESULTS_FILTER_STORAGE_KEY,
-        JSON.stringify({ classId: selectedClassId, examId: selectedExamId, date: selectedDate }),
+        JSON.stringify({ classId: selectedClassId, examId: selectedExamId, classIds, examIds, date: selectedDate }),
       );
     } catch {
       /* localStorage may be blocked. */
     }
 
     const next = new URLSearchParams(searchParams);
+    next.set('history', historyScope);
+    if (attemptNumber) next.set('attemptNo', attemptNumber); else next.delete('attemptNo');
+    if (classIds.length) next.set('classIds', classIds.join(',')); else next.delete('classIds');
+    if (examIds.length) next.set('examIds', examIds.join(',')); else next.delete('examIds');
     if (selectedClassId) next.set('classId', String(selectedClassId));
     else next.delete('classId');
     if (selectedExamId) next.set('examId', String(selectedExamId));
@@ -117,10 +139,10 @@ const ResultsView: React.FC = () => {
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
-  }, [selectedClassId, selectedExamId, selectedDate, searchParams, setSearchParams]);
+  }, [selectedClassId, selectedExamId, selectedDate, filterSelectionKey, searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (!selectedClassId && selectedExamId === null) {
+    if (!classIds.length && !examIds.length) {
       setResults([]);
       setLoading(false);
       return;
@@ -128,8 +150,7 @@ const ResultsView: React.FC = () => {
     let active = true;
     setResults([]);
     setLoading(true);
-    examsApi
-      .getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined)
+    fetchSelectedResults()
       .then((res) => {
         if (!active) return;
         setResults(res.data);
@@ -137,10 +158,10 @@ const ResultsView: React.FC = () => {
       })
       .catch(() => { if (active) { setLoading(false); notify(t('results.loadFailed'), 'error'); } });
     return () => { active = false; };
-  }, [selectedClassId, selectedExamId, selectedDate]);
+  }, [filterSelectionKey, selectedDate]);
 
   useEffect(() => {
-    if (!selectedClassId && selectedExamId === null) return;
+    if (!classIds.length && !examIds.length) return;
     const hasActiveAiWork = results.some(
       (row) => row.hasAiQueued || row.hasAiGrading || row.status === 'submitted',
     );
@@ -148,8 +169,7 @@ const ResultsView: React.FC = () => {
 
     let active = true;
     const timer = window.setInterval(() => {
-      examsApi
-        .getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined)
+      fetchSelectedResults()
         .then((res) => { if (active) setResults(res.data); })
         .catch(() => {
           /* Keep the current table while the next poll retries. */
@@ -157,12 +177,14 @@ const ResultsView: React.FC = () => {
     }, 5000);
 
     return () => { active = false; window.clearInterval(timer); };
-  }, [results, selectedClassId, selectedExamId, selectedDate]);
+  }, [results, filterSelectionKey, selectedDate]);
 
   const calculateTotal = (answers: any[]) =>
     hasCompleteScores(answers) ? `${formatSessionTotalScore(answers)}${t('results.scoreSuffix')}` : t('results.scoreEmpty');
 
   const statusLabel = (row: any) => {
+    if (row.hasPendingReview) return { text: locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱', className: 'badge-warning' };
+    if (row.status === 'cancelled') return { text: t('results.status.cancelled'), className: 'badge-secondary' };
     if (row.resultFlag === 'absent' || row.resultFlag === 'blank' || row.resultFlag === 'violation') {
       return { text: t('results.status.graded'), className: 'badge-success' };
     }
@@ -222,7 +244,7 @@ const ResultsView: React.FC = () => {
     setRegradingSessionId(sessionId);
     try {
       await scoringApi.scoreSession(sessionId);
-      const res = await examsApi.getResults(selectedClassId, selectedExamId ?? undefined, selectedDate || undefined);
+      const res = await fetchSelectedResults();
       if (currentFilterRef.current === requestFilterKey) setResults(res.data);
       notify(t('results.regradeSuccess'), 'success');
     } catch {
@@ -263,7 +285,7 @@ const ResultsView: React.FC = () => {
         }),
         failed ? 'warning' : 'success',
       );
-      const r = await examsApi.getResults(selectedClassId, selectedExamId, selectedDate || undefined);
+      const r = await fetchSelectedResults();
       if (currentFilterRef.current === requestFilterKey) setResults(r.data);
     } catch {
       notify(t('results.batchFailed'), 'error');
@@ -292,7 +314,7 @@ const ResultsView: React.FC = () => {
       const res =
         kind === 'metrics'
           ? await writingApi.exportExamMetricsCsv(selectedExamId, classId, selectedDate || undefined)
-          : await writingApi.exportExamRawLogCsv(selectedExamId, classId, selectedDate || undefined);
+          : await writingApi.exportExamRawLogCsv(selectedExamId, classId, selectedDate || undefined, historyScope, Number(attemptNumber) || undefined);
       const suffix = `${classId ? `-class${classId}` : ''}${selectedDate ? `-${selectedDate}` : ''}`;
       const name =
         kind === 'metrics'
@@ -354,7 +376,7 @@ const ResultsView: React.FC = () => {
       for (const questionNumber of questionNumbers) {
         const a = sorted.find(answer => Number(answer.question?.orderNum) === questionNumber);
         const key = t('results.export.question', { n: questionNumber });
-        row[key] = a
+        row[key] = a && hasCompleteScores([a])
           ? earnedPointsOnQuestion(a.aiScore, a.question?.maxPoints)
           : '';
         row[`${key} AI (0–100)`] = a?.aiScore ?? '';
@@ -377,7 +399,7 @@ const ResultsView: React.FC = () => {
   ) => (
     <tr key={r.id} data-index={opts?.index} ref={opts?.measureRef}>
       <td>{r.student.studentId}</td>
-      <td className="cell-nowrap"><b>{r.student.name}</b></td>
+      <td className="cell-nowrap"><b>{r.student.name}</b>{r.student.deletedAt ? <span className="text-sm text-secondary"> ({locale === 'en' ? 'Deleted account' : '已刪帳號'})</span> : null}</td>
       <td className="cell-wrap-sm">{(r.student?.classes ?? []).map((item: any) => item.class?.name).filter(Boolean).join('、')}</td>
       <td className="cell-wrap-sm">{r.exam.title}</td>
       <td className="cell-nowrap">{resultDate(r) || '—'}</td>
@@ -406,7 +428,7 @@ const ResultsView: React.FC = () => {
             disabled={typeof r.student?.id !== 'number'}
             onClick={() => {
               if (typeof r.student?.id === 'number') {
-                navigate(`/teacher/result/${r.student.id}?examId=${r.examId ?? r.exam.id}&sessionId=${r.id}`);
+                navigate(`/teacher/result/${r.student.id}?examId=${r.examId ?? r.exam.id}&sessionId=${r.id}&from=${encodeURIComponent('/teacher/results?' + searchParams.toString())}`);
               }
             }}
           >{t('results.viewDetail')}</button>
@@ -469,7 +491,9 @@ const ResultsView: React.FC = () => {
         </div>
       </div>
 
-      <div className="mb-lg action-group">
+      <div className="mb-lg results-filter-grid">
+        <div className="field-min-sm"><label className="form-label" htmlFor="results-history">{locale === 'en' ? 'History scope' : '場次範圍'}</label><select id="results-history" className="form-input" value={historyScope} onChange={event=>setHistoryScope(event.target.value as 'current'|'all')}><option value="current">{locale === 'en' ? 'Current run per student' : '各學生目前場次'}</option><option value="all">{locale === 'en' ? 'All runs' : '全部歷史場次'}</option></select></div>
+        <div className="field-min-sm"><label className="form-label" htmlFor="results-attempt">{locale === 'en' ? 'Attempt number (optional)' : '作答次序（選填）'}</label><input id="results-attempt" className="form-input" type="number" min={1} max={1000} value={attemptNumber} onChange={event=>setAttemptNumber(event.target.value)} /></div>
         <div className="field-min-sm">
           <label className="form-label" htmlFor="results-date">{t('results.date')}</label>
           <input id="results-date" className="form-input" type="date" value={selectedDate}
@@ -478,40 +502,11 @@ const ResultsView: React.FC = () => {
         </div>
         <div className="field-min-sm">
           <label className="form-label">{t('results.classLabel')}</label>
-          <select
-            className="form-input"
-            value={selectedClassId || ''}
-            onChange={(e) => {
-              const next = e.target.value ? Number(e.target.value) : null;
-              setSelectedClassId(next);
-              setSelectedExamId(null);
-            }}
-          >
-            <option value="">{t('results.selectPlaceholder')}</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <SearchMultiSelect label={t('results.classLabel')} options={classes.map(c => ({ id: c.id, label: `${c.name}${c.deletedAt ? (locale === 'en' ? ' (Deleted)' : '（已刪除）') : ''}` }))} selected={classIds} onChange={ids => { setClassIds(ids); setSelectedClassId(ids.length === 1 ? ids[0] : null); }} />
         </div>
         <div className="field-min-md">
           <label className="form-label">{t('results.examLabel')}</label>
-          <select
-            className="form-input"
-            value={selectedExamId === null ? '' : String(selectedExamId)}
-            onChange={(e) => {
-              const v = e.target.value;
-              setSelectedExamId(v === '' ? null : Number(v));
-            }}
-          >
-            <option value="">{t('results.selectPlaceholder')}</option>
-            {exams.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.title}
-              </option>
-            ))}
-          </select>
+          <SearchMultiSelect label={t('results.examLabel')} options={exams.map(ex => ({ id: ex.id, label: ex.title }))} selected={examIds} onChange={ids => { setExamIds(ids); setSelectedExamId(ids.length === 1 ? ids[0] : null); }} />
         </div>
       </div>
 
@@ -540,7 +535,7 @@ const ResultsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {results.length === 0 && <tr><td colSpan={9}>{t('results.empty')}</td></tr>}
+                {results.length === 0 && <tr><td colSpan={9}>{classIds.length === 0 && examIds.length === 0 ? (locale === 'en' ? 'Select a class to view results.' : '請先選擇班級以查看成績。') : t('results.empty')}</td></tr>}
                 {resultsVirtual.enabled ? (
                   <>
                     {resultsVirtual.paddingTop > 0 && (

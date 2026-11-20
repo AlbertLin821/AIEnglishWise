@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
+import PasswordInput from '../../components/PasswordInput';
 import { authApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 
@@ -16,6 +17,8 @@ type VerifiedStudent = {
 
 const StudentLogin: React.FC = () => {
   const [studentId, setStudentId] = useState('');
+  const [password, setPassword] = useState('');
+  const tokenRef = useRef('');
   const [verifiedStudent, setVerifiedStudent] = useState<VerifiedStudent | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,8 +33,9 @@ const StudentLogin: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await authApi.studentVerify(studentId.trim());
-      localStorage.setItem('studentToken', response.data.accessToken);
+      const response = await authApi.studentVerify(studentId.trim(), password);
+      tokenRef.current = response.data.accessToken;
+      setPassword('');
       setVerifiedStudent(response.data.student);
     } catch (err: any) {
       setError(err.response?.data?.message || t('login.errorNotFound'));
@@ -42,6 +46,7 @@ const StudentLogin: React.FC = () => {
 
   const confirmStudent = () => {
     if (!verifiedStudent) return;
+    localStorage.setItem('studentToken', tokenRef.current);
     localStorage.setItem('student', JSON.stringify(verifiedStudent));
     navigate('/student/exams');
   };
@@ -93,7 +98,6 @@ const StudentLogin: React.FC = () => {
                 id="student-id"
                 name="studentId"
                 type="text"
-                inputMode="numeric"
                 autoComplete="username"
                 spellCheck={false}
                 className="form-input"
@@ -102,6 +106,12 @@ const StudentLogin: React.FC = () => {
                 onChange={(e) => setStudentId(e.target.value)}
                 required
               />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="student-password">{t('login.password')}</label>
+              <PasswordInput id="student-password" name="password" autoComplete="current-password"
+                value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={128} />
             </div>
 
             {error && <div className="alert alert-danger mb-md" role="alert" aria-live="assertive">{error}</div>}
@@ -115,6 +125,7 @@ const StudentLogin: React.FC = () => {
               {loading ? <span className="spinner" role="status" aria-label={t('login.query')} /> : t('login.query')}
             </button>
           </form>
+          <p className="mt-md text-sm"><Link to="/student/forgot-password">{t('login.forgot')}</Link></p>
         </div>
       </div>
 

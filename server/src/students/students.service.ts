@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { STUDENT_PRIVATE_FIELDS } from '../auth/public-student';
+import { PortfolioQuery, portfolioDates } from './portfolio-query';
+import { teacherSessionWhere, ensureSessionAccess } from '../auth/session-access';
+import { applyRunDefinition, applyAnswerDefinitions } from '../exams/run-definition';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ensureClassAccess,
@@ -9,6 +13,15 @@ import {
   type TeacherActor,
 } from '../auth/access';
 import { ScoringService } from '../scoring/scoring.service';
+import * as bcrypt from 'bcryptjs';
+import { DEFAULT_STUDENT_PASSWORD } from '../auth/auth.service';
+import { retireStudentAccounts, withStudentTransaction } from './student-retirement';
+
+const SERVER_VERSION_LABELS: Record<string, string> = {
+  'server:save': 'Server save', 'server:submit': 'Submission', 'server:ai_request': 'Draft sent for advice',
+  'server:ai_feedback': 'Advice and original draft', 'server:adopt': 'Saved draft when advice was accepted',
+  'server:score': 'Scoring result', 'server:score_unavailable': 'Scoring unavailable',
+};
 
 @Injectable()
 export class StudentsService {
@@ -18,6 +31,26 @@ export class StudentsService {
     private prisma: PrismaService,
     private scoringService: ScoringService,
   ) {}
+
+  async portfolio(studentId: number, actor: TeacherActor, query: PortfolioQuery) {
+    if (actor.role !== 'student') await ensureStudentAccess(this.prisma, actor, studentId);
+    if (query.classId && actor.role !== 'student') await ensureClassAccess(this.prisma, actor, query.classId);
+    const student = await this.prisma.student.findUniqueOrThrow({ where: { id: studentId }, select: { name: true, deletedAt: true } });
+    const scope = actor.role === 'student' ? (query.classId ? { classId: query.classId } : {}) : await teacherSessionWhere(this.prisma, actor, query.classId ? [query.classId] : undefined);
+    const sessions = await this.prisma.examSession.findMany({ where: { studentId, status: { in: ['submitted', 'graded'] }, startedAt: portfolioDates(query.from, query.to), ...(query.examId ? { examId: query.examId } : {}), ...(query.mode && query.mode !== 'all' ? { exam: { kind: query.mode } } : {}), AND: [scope] }, take: 201, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], include: {
+      exam: true, answers: { include: { question: { select: { id: true, content: true, imageUrl: true, imageAlt: true, word1: true, word2: true, options: true, orderNum: true, type: true, maxPoints: true } } } }, writingSnapshots: { orderBy: { capturedAt: 'asc' } },
+    } });
+    if (sessions.length > 200) throw new BadRequestException('此範圍超過 200 場，請縮小日期或試卷範圍');
+    const deletedClasses = new Set((await this.prisma.class.findMany({ where: { id: { in: sessions.flatMap(session => session.classId ? [session.classId] : []) }, deletedAt: { not: null } }, select: { id: true } })).map(row => row.id));
+    for (const session of sessions) await applyRunDefinition(this.prisma, session);
+    return { name: student.name, platform: 'Writing', generatedAt: new Date().toISOString(), items: sessions.map(session => ({
+      id: String(session.id), assessmentId: String(session.examId), assessmentTitle: session.exam.title, title: `${session.exam.title} · Run ${session.attemptNo}`, mode: session.exam.kind, startedAt: session.startedAt?.toISOString() ?? null, submittedAt: session.submittedAt?.toISOString() ?? null, deleted: Boolean(student.deletedAt || session.exam.deletedAt || (session.classId && deletedClasses.has(session.classId))),
+      sections: session.answers.sort((a, b) => a.question.orderNum - b.question.orderNum).map(answer => ({ title: `Q${answer.question.orderNum} · ${answer.question.type.replace(/_/g, ' ')}`, prompt: [answer.question.content, answer.question.word1, answer.question.word2, Array.isArray(answer.question.options) ? answer.question.options.map(option => typeof option === 'object' && option ? `${(option as { label?: string }).label ?? ''} ${(option as { text?: string }).text ?? ''}`.trim() : String(option)).join('\n') : '', answer.question.imageAlt].filter(Boolean).join('\n'), ...(answer.question.imageUrl ? { image: { url: answer.question.imageUrl, alt: answer.question.imageAlt ?? '' } } : {}), dimensions: Object.entries((answer.rubricSubscores ?? {}) as Record<string, unknown>).flatMap(([key, value]) => typeof value === 'number' && Number.isFinite(value) ? [{ label: key.replace(/([A-Z])/g, ' $1'), score: value, max: 5 }] : []), response: answer.content ?? '',
+        score: answer.aiScore == null ? 'Not scored' : `${answer.aiScore} / 100${answer.writingScore == null ? '' : ` · Writing ${answer.writingScore} / 5`}${answer.rubricSubscores ? '\n' + Object.entries(answer.rubricSubscores as Record<string, unknown>).map(([key, value]) => `${key}: ${value} / 5`).join('\n') : ''}`,
+        feedback: answer.aiFeedback ?? 'No feedback', versions: session.writingSnapshots.filter(row => row.questionId === answer.questionId).map(row => ({ at: row.capturedAt.toISOString(), source: row.serverRecorded ? SERVER_VERSION_LABELS[row.snapshotType] ?? 'Server save' : 'Browser-reported snapshot', text: row.content ?? '' })),
+      })),
+    })) };
+  }
 
   cancelBulkImport(importSessionId: string) {
     const normalized = String(importSessionId || '').trim();
@@ -47,10 +80,10 @@ export class StudentsService {
     const p = page || 1;
     const l = limit || 20;
     const skip = (p - 1) * l;
-    const where = {};
+    const where = { deletedAt: null };
     const orderBy: any = { studentId: 'asc' };
     const [items, total] = await Promise.all([
-      this.prisma.student.findMany({
+      this.prisma.student.findMany({ omit: STUDENT_PRIVATE_FIELDS,
         where,
         include: {
           classes: {
@@ -77,11 +110,12 @@ export class StudentsService {
 
   async findByClass(classId: number, actor: TeacherActor, page?: number, limit?: number) {
     await ensureClassAccess(this.prisma, actor, classId);
-    const where = { classes: { some: { classId } } };
+    const where = { deletedAt: null, classes: { some: { classId, removedAt: null } } };
     /** 班級學生列表僅需分數權重與場次狀態，精簡 query 以降低大量學生時延遲 */
     const include = {
       sessions: {
         where: {
+          AND: [await teacherSessionWhere(this.prisma, actor, [classId])],
           exam: {
             examClasses: {
               some: { classId },
@@ -96,12 +130,14 @@ export class StudentsService {
           answers: {
             select: {
               aiScore: true,
+              aiModel: true,
               question: { select: { maxPoints: true } },
             },
           },
         },
       },
       classes: {
+        where: { removedAt: null, class: { deletedAt: null, ...(actor.role === 'admin' ? {} : { teachers: { some: { teacherId: actor.id } } }) } },
         include: {
           class: { select: { id: true, name: true } },
         },
@@ -111,7 +147,7 @@ export class StudentsService {
     const orderBy: any = { studentId: 'asc' };
 
     if (page === undefined && limit === undefined) {
-      return this.prisma.student.findMany({ where, include, orderBy });
+      return this.prisma.student.findMany({ omit: STUDENT_PRIVATE_FIELDS, where, include, orderBy });
     }
 
     const p = page || 1;
@@ -119,7 +155,7 @@ export class StudentsService {
     const skip = (p - 1) * l;
 
     const [items, total] = await Promise.all([
-      this.prisma.student.findMany({
+      this.prisma.student.findMany({ omit: STUDENT_PRIVATE_FIELDS,
         where,
         include,
         orderBy,
@@ -135,7 +171,8 @@ export class StudentsService {
   async findById(id: number, actor: TeacherActor) {
     await ensureStudentAccess(this.prisma, actor, id);
     const visibleClassIds = await this.getActorVisibleClassIds(actor);
-    return this.prisma.student.findUnique({
+    const sessionScope = await teacherSessionWhere(this.prisma, actor);
+    return this.prisma.student.findUnique({ omit: STUDENT_PRIVATE_FIELDS,
       where: { id },
       include: {
         classes: {
@@ -148,6 +185,7 @@ export class StudentsService {
         sessions: {
           where: visibleClassIds
             ? {
+                AND: [sessionScope],
                 exam: {
                   examClasses: {
                     some: {
@@ -221,7 +259,7 @@ export class StudentsService {
         throwIfCancelled();
         const studentIds = validRows.map((row) => row.studentId);
         const existingStudents = await tx.student.findMany({
-          where: { studentId: { in: studentIds } },
+          where: { accountKey: { in: studentIds }, deletedAt: null },
           select: { id: true, studentId: true, name: true, schoolName: true },
         });
         const existingByStudentId = new Map(
@@ -235,7 +273,7 @@ export class StudentsService {
 
         if (rowsToCreate.length > 0) {
           await tx.student.createMany({
-            data: rowsToCreate,
+            data: await Promise.all(rowsToCreate.map(async (row) => ({ ...row, accountKey: row.studentId, passwordHash: await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, 12) }))),
           });
         }
 
@@ -248,14 +286,14 @@ export class StudentsService {
           await Promise.all(
             changedRows.map((row) =>
               tx.student.update({
-                where: { studentId: row.studentId },
+                where: { accountKey: row.studentId, deletedAt: null },
                 data: { name: row.name, schoolName: row.schoolName },
               })),
           );
         }
 
         const allStudents = await tx.student.findMany({
-          where: { studentId: { in: studentIds } },
+          where: { accountKey: { in: studentIds }, deletedAt: null },
           select: { id: true },
         });
 
@@ -269,6 +307,7 @@ export class StudentsService {
             })),
             skipDuplicates: true,
           });
+          await tx.studentClass.updateMany({ where: { classId, studentId: { in: allStudents.map(student => student.id) }, removedAt: { not: null } }, data: { removedAt: null } });
         }
 
         results.created += rowsToCreate.length;
@@ -290,17 +329,23 @@ export class StudentsService {
     actor: TeacherActor,
   ) {
     await ensureClassManageAccess(this.prisma, actor, data.classId);
-    return this.prisma.$transaction(async (tx) => {
+    if (!data.studentId.trim() || !data.name.trim() || !data.schoolName.trim()) throw new BadRequestException('學號、姓名與校名不可空白');
+    return withStudentTransaction(this.prisma, async (tx) => {
+      await ensureClassManageAccess(tx, actor, data.classId);
+      const existing = await tx.student.findUnique({ where: { accountKey: data.studentId.trim() }, select: { id: true } });
+      if (existing && actor.role !== 'admin') await ensureStudentManageAccess(tx, actor, existing.id);
       const student = await tx.student.upsert({
-        where: { studentId: data.studentId.trim() },
-        update: {
+        where: { accountKey: data.studentId.trim() },
+        update: actor.role === 'admin' ? {
           name: data.name.trim(),
           schoolName: data.schoolName.trim(),
-        },
+        } : {},
         create: {
           studentId: data.studentId.trim(),
+          accountKey: data.studentId.trim(),
           name: data.name.trim(),
           schoolName: data.schoolName.trim(),
+          passwordHash: await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, 12),
         },
       });
       await tx.studentClass.upsert({
@@ -310,16 +355,17 @@ export class StudentsService {
             classId: data.classId,
           },
         },
-        update: {},
+        update: { removedAt: null },
         create: {
           studentId: student.id,
           classId: data.classId,
         },
       });
-      return tx.student.findUniqueOrThrow({
+      return tx.student.findUniqueOrThrow({ omit: STUDENT_PRIVATE_FIELDS,
         where: { id: student.id },
         include: {
           classes: {
+            where: { removedAt: null, class: { deletedAt: null, ...(actor.role === 'admin' ? {} : { teachers: { some: { teacherId: actor.id } } }) } },
             include: {
               class: { select: { id: true, name: true } },
             },
@@ -331,46 +377,43 @@ export class StudentsService {
   }
 
   async update(id: number, data: { name?: string; schoolName?: string }, actor: TeacherActor) {
-    await ensureStudentManageAccess(this.prisma, actor, id);
-    return this.prisma.student.update({
-      where: { id },
-      data: {
-        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
-        ...(data.schoolName !== undefined ? { schoolName: data.schoolName.trim() } : {}),
-      },
+    if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim())) throw new BadRequestException('姓名不可空白');
+    if (data.schoolName !== undefined && typeof data.schoolName !== 'string') throw new BadRequestException('校名格式錯誤');
+    return withStudentTransaction(this.prisma, async (tx) => {
+      const classIds = await ensureStudentManageAccess(tx, actor, id);
+      if (actor.role !== 'admin') for (const classId of classIds) await ensureClassManageAccess(tx, actor, classId);
+      return tx.student.update({ omit: STUDENT_PRIVATE_FIELDS,
+        where: { id, deletedAt: null },
+        data: {
+          ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+          ...(data.schoolName !== undefined ? { schoolName: data.schoolName.trim() } : {}),
+        },
+      });
     });
   }
 
   async delete(id: number, actor: TeacherActor, classId?: number) {
-    const classIds = await ensureStudentManageAccess(this.prisma, actor, id);
-    if (classId !== undefined) {
-      if (!classIds.includes(classId)) {
-        return { ok: true, removedClassId: classId, deletedStudent: false };
+    return withStudentTransaction(this.prisma, async (tx) => {
+      const classIds = await ensureStudentManageAccess(tx, actor, id);
+      if (classId !== undefined) {
+        await ensureClassManageAccess(tx, actor, classId);
+        if (!classIds.includes(classId)) return { ok: true, removedClassId: classId, deletedStudent: false, historyRetained: true };
+        await tx.studentClass.update({ where: { studentId_classId: { studentId: id, classId } }, data: { removedAt: new Date() } });
+        const remaining = await tx.studentClass.count({ where: { studentId: id, removedAt: null, class: { deletedAt: null } } });
+        if (remaining) return { ok: true, removedClassId: classId, deletedStudent: false, historyRetained: true };
+      } else if (actor.role !== 'admin') {
+        throw new ForbiddenException('老師刪除學生時必須指定所屬班級');
       }
-      await ensureClassManageAccess(this.prisma, actor, classId);
-      await this.prisma.studentClass.delete({
-        where: {
-          studentId_classId: {
-            studentId: id,
-            classId,
-          },
-        },
-      });
-      const remaining = await this.prisma.studentClass.count({ where: { studentId: id } });
-      if (remaining === 0) {
-        await this.prisma.student.delete({ where: { id } });
-        return { ok: true, removedClassId: classId, deletedStudent: true };
-      }
-      return { ok: true, removedClassId: classId, deletedStudent: false };
-    }
-    return this.prisma.student.delete({ where: { id } });
+      await retireStudentAccounts(tx, [id], actor.id);
+      return { ok: true, removedClassId: classId, deletedStudent: true, historyRetained: true };
+    });
   }
 
   async getStudentExams(studentId: number) {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
       include: {
-        classes: { select: { classId: true } },
+        classes: { where: { removedAt: null, class: { deletedAt: null } }, select: { classId: true } },
       },
     });
     if (!student) return [];
@@ -390,7 +433,7 @@ export class StudentsService {
       },
       include: {
         questions: { select: { id: true } },
-        sessions: { where: { studentId: student.id } },
+        sessions: { where: { studentId: student.id }, orderBy: { attemptNo: 'desc' } },
       },
     });
 
@@ -405,6 +448,9 @@ export class StudentsService {
       startTime: exam.startTime,
       endTime: exam.endTime,
       sessionStatus: exam.sessions[0]?.status || 'not_started',
+      usedRuns: exam.sessions.length,
+      maxRuns: exam.maxRuns,
+      canStartNewRun: exam.sessions.length < exam.maxRuns,
     }));
   }
 
@@ -412,7 +458,7 @@ export class StudentsService {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
       include: {
-        classes: { select: { classId: true } },
+        classes: { where: { removedAt: null, class: { deletedAt: null } }, select: { classId: true } },
       },
     });
     if (!student) return null;
@@ -428,6 +474,7 @@ export class StudentsService {
         examClasses: { some: { classId: { in: classIds } } },
       },
       include: {
+        examClasses: { where: { classId: { in: classIds } }, select: { classId: true, class: { select: { name: true } } } },
         questions: { select: { id: true, type: true } },
         sessions: {
           where: { studentId: student.id },
@@ -465,10 +512,12 @@ export class StudentsService {
       startTime: exam.startTime,
       endTime: exam.endTime,
       sessionStatus,
+      sessionClassId: exam.sessions[0]?.classId ?? null,
+      classes: exam.examClasses.map(row => ({ id: row.classId, name: row.class.name })),
     };
   }
 
-  async getStudentExamResult(studentId: number, examId: number) {
+  async getStudentExamResult(studentId: number, examId: number, requestedSessionId?: number) {
     const student = await this.prisma.student.findUnique({
       where: { id: studentId },
       include: {
@@ -501,7 +550,7 @@ export class StudentsService {
           orderBy: { orderNum: 'asc' },
         },
         sessions: {
-          where: { studentId: student.id },
+          where: { studentId: student.id, ...(requestedSessionId ? { id: requestedSessionId } : {}) },
           orderBy: { id: 'desc' },
           take: 1,
           include: {
@@ -529,6 +578,12 @@ export class StudentsService {
     if (!exam) return null;
 
     const session = exam.sessions[0] ?? null;
+    if (session) {
+      await applyRunDefinition(this.prisma, { id: session.id, exam, answers: session.answers });
+      await applyAnswerDefinitions(this.prisma, session.answers);
+    }
+    if (requestedSessionId && !session) throw new NotFoundException('找不到此作答場次');
+    const runs = await this.prisma.examSession.findMany({ where: { studentId, examId }, orderBy: { attemptNo: 'desc' }, select: { id: true, attemptNo: true, status: true, startedAt: true, submittedAt: true } });
     const queueState = session
       ? this.scoringService.getWritingQueueSessionState(session.id)
       : { state: 'idle' as const, position: null, total: 0 };
@@ -537,8 +592,10 @@ export class StudentsService {
     const hasPendingReview = session?.answers.some((answer) => answer.aiModel === 'pending_review') ?? false;
 
     return {
+      runs,
       exam: {
         id: exam.id,
+        kind: exam.kind,
         title: exam.title,
         instructions: exam.instructions,
         timeLimit: exam.timeLimit,
@@ -549,9 +606,11 @@ export class StudentsService {
       session: session
         ? {
             id: session.id,
+            attemptNo: session.attemptNo,
             status: session.status,
             startedAt: session.startedAt,
             submittedAt: session.submittedAt,
+            submissionReason: session.submissionReason,
             reviewRequestedAt: session.reviewRequestedAt,
             reviewResolvedAt: session.reviewResolvedAt,
             reviewStatus: session.reviewStatus,
@@ -568,12 +627,13 @@ export class StudentsService {
     };
   }
 
-  async getStudentExamHistory(studentId: number, examId: number, actor: TeacherActor) {
+  async getStudentExamHistory(studentId: number, examId: number, actor: TeacherActor, requestedSessionId?: number) {
     await ensureStudentAccess(this.prisma, actor, studentId);
     await ensureExamAccess(this.prisma, actor, examId);
 
     const session: any = await this.prisma.examSession.findFirst({
-      where: { studentId, examId },
+      where: { studentId, examId, ...(requestedSessionId ? { id: requestedSessionId } : {}) },
+      orderBy: { attemptNo: 'desc' },
       include: {
         exam: {
           select: {
@@ -627,7 +687,9 @@ export class StudentsService {
         },
       },
     } as any);
+    await applyRunDefinition(this.prisma, session);
     if (!session) return null;
+    await ensureSessionAccess(this.prisma, actor, session.id);
 
     return {
       session: {
@@ -645,11 +707,12 @@ export class StudentsService {
     };
   }
 
-  async requestExamReview(studentId: number, examId: number) {
+  async requestExamReview(studentId: number, examId: number, requestedSessionId?: number) {
     const session = await this.prisma.examSession.findFirst({
       where: {
         studentId,
         examId,
+        ...(requestedSessionId ? { id: requestedSessionId } : {}),
         exam: {
           deletedAt: null,
           examClasses: {
@@ -664,6 +727,7 @@ export class StudentsService {
       select: { id: true, status: true },
       orderBy: { id: 'desc' },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) {
       throw new NotFoundException('找不到考試紀錄');
     }
@@ -685,17 +749,20 @@ export class StudentsService {
     });
   }
 
-  async resolveExamReview(studentId: number, examId: number, actor: TeacherActor) {
+  async resolveExamReview(studentId: number, examId: number, actor: TeacherActor, requestedSessionId?: number) {
     await ensureStudentAccess(this.prisma, actor, studentId);
     const session = await this.prisma.examSession.findFirst({
       where: {
         studentId,
         examId,
+        ...(requestedSessionId ? { id: requestedSessionId } : {}),
         exam: { deletedAt: null },
       },
       select: { id: true, examId: true, status: true, reviewStatus: true },
       orderBy: { id: 'desc' },
     });
+    await applyRunDefinition(this.prisma, session);
+    if (session) await ensureSessionAccess(this.prisma, actor, session.id);
     if (!session) {
       throw new NotFoundException('找不到考試紀錄');
     }

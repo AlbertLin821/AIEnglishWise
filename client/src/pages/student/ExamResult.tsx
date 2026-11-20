@@ -1,16 +1,18 @@
 import React from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { reviewApi, studentsApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { useToast } from '../../components/ToastProvider';
+import { useConfirm } from '../../components/ConfirmProvider';
 import {
   earnedPointsOnQuestion,
   formatSessionTotalScore,
 } from '../../utils/sessionScore';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import AiFeedbackDisplay from '../../components/AiFeedbackDisplay';
+import QuestionLearningMaterial from '../../components/QuestionLearningMaterial';
 import { parseStructuredWritingFeedback } from '../../utils/parseStructuredWritingFeedback';
 
 type AnswerRow = {
@@ -48,8 +50,10 @@ function resolveWritingScore(answer: AnswerRow): number | null {
 }
 
 type StudentExamResultPayload = {
+  runs?: Array<{ id: number; attemptNo: number; status: string; startedAt: string | null }>;
   exam: {
     id: number;
+    kind?: string;
     title: string;
     questionCount: number;
     timeLimit: number;
@@ -58,6 +62,7 @@ type StudentExamResultPayload = {
     id: number;
     status: string;
     submittedAt?: string | null;
+    submissionReason?: string | null;
     reviewRequestedAt?: string | null;
     reviewResolvedAt?: string | null;
     reviewStatus?: string | null;
@@ -87,20 +92,26 @@ function statusLabel(session: NonNullable<StudentExamResultPayload['session']>, 
 const ExamResult: React.FC = () => {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedSessionId = searchParams.get('sessionId');
   const { t, locale } = useStudentLocale();
   const { notify } = useToast();
+  const confirm = useConfirm();
   const [result, setResult] = React.useState<StudentExamResultPayload | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [reviewSubmitting, setReviewSubmitting] = React.useState(false);
 
   const studentData = localStorage.getItem('student');
-  const student = studentData ? JSON.parse(studentData) : null;
+  const student = React.useMemo(() => {
+    try { return studentData ? JSON.parse(studentData) : null; }
+    catch { return null; }
+  }, [studentData]);
 
   const fetchResult = React.useCallback(async () => {
     if (!student?.id || !examId) return;
     try {
-      const response = await studentsApi.getExamResult(student.id, Number(examId));
+      const response = await studentsApi.getExamResult(student.id, Number(examId), requestedSessionId ? Number(requestedSessionId) : undefined);
       if (!response.data) {
         setError(t('result.error'));
         return;
@@ -112,7 +123,7 @@ const ExamResult: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [examId, student?.id, t]);
+  }, [examId, student?.id, t, requestedSessionId]);
 
   React.useEffect(() => {
     if (!student) {
@@ -127,7 +138,7 @@ const ExamResult: React.FC = () => {
   }, [student, examId, navigate, fetchResult]);
 
   React.useEffect(() => {
-    if (!result?.session) return;
+    if (!result?.session || result.session.hasPendingReview) return;
     const shouldPoll =
       result.session.status === 'submitted' ||
       result.session.hasAiQueued ||
@@ -173,13 +184,14 @@ const ExamResult: React.FC = () => {
   }
 
   const session = result.session;
-  const showQueueBlock =
+  const showQueueBlock = !session.hasPendingReview && (
     session.status === 'submitted' ||
     session.hasAiQueued ||
-    session.hasAiGrading;
-  const isFullyGraded = session.status === 'graded' && !session.hasAiQueued && !session.hasAiGrading;
+    session.hasAiGrading);
+  const isFullyGraded = session.status === 'graded' && !session.hasPendingReview && !session.hasAiQueued && !session.hasAiGrading;
   const scoreAnswers = sortedAnswers.map((answer) => ({
     aiScore: answer.aiScore,
+    aiModel: answer.aiModel,
     question: answer.question ? { maxPoints: answer.question.maxPoints } : undefined,
   }));
   const totalScoreLabel = formatSessionTotalScore(scoreAnswers);
@@ -189,9 +201,16 @@ const ExamResult: React.FC = () => {
       : null;
   const handleReviewRequest = async () => {
     if (!student?.id || !examId || reviewSubmitting || session.reviewStatus === 'open') return;
+    if (!(await confirm({
+      title: locale === 'en' ? 'Contact your teacher' : '向老師反映',
+      message: locale === 'en' ? 'Your assigned teacher will receive a review request linked to this exam, your answer and grading feedback. Send this request?' : '將通知這份考卷的授權老師，並附上你的作答場次、答案與批改結果，請老師複閱。確定送出嗎？',
+      confirmLabel: locale === 'en' ? 'Send request' : '確認送出',
+      cancelLabel: locale === 'en' ? 'Cancel' : '取消',
+      focusCancel: true,
+    }))) return;
     setReviewSubmitting(true);
     try {
-      await reviewApi.requestExamReview(student.id, Number(examId));
+      await reviewApi.requestExamReview(student.id, Number(examId), session.id);
       await fetchResult();
       notify(t('result.reviewRequested'), 'success');
     } catch {
@@ -208,7 +227,10 @@ const ExamResult: React.FC = () => {
           <div className="flex justify-center text-success mb-lg">
             <CheckCircle size={64} />
           </div>
-          <h2 className="mb-lg text-center">{t('result.title')}</h2>
+          <h2 className="mb-lg text-center">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h2>
+          {session.submissionReason && <p role="status" className="text-center">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Time is up. Your answers were submitted automatically.' : '時間到，已自動繳交。') : (locale === 'en' ? 'You submitted your answers manually.' : '你已手動繳交。')}</p>}
+          {session.hasPendingReview && <p role="status" className="text-center">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
+          {result.runs && result.runs.length > 1 && <div className="form-group"><label className="form-label" htmlFor="result-run">{locale === 'en' ? 'Session' : '作答場次'}</label><select id="result-run" className="form-input" value={session.id} onChange={event => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('sessionId', event.target.value); return next; })}>{result.runs.map(run => <option key={run.id} value={run.id}>{locale === 'en' ? 'Session' : '第'} {run.attemptNo}{locale === 'en' ? '' : ' 次'} · {run.startedAt ? new Date(run.startedAt).toLocaleString() : ''}</option>)}</select></div>}
 
           <div className="flex flex-col gap-sm text-sm mb-lg">
             <div><span className="font-bold">{t('result.examTitle')}：</span>{result.exam.title}</div>
@@ -222,7 +244,7 @@ const ExamResult: React.FC = () => {
           </div>
 
           {showQueueBlock ? (
-            <div className="card mb-lg" style={{ background: 'var(--color-bg-alt)' }}>
+            <div className="content-section mb-lg" style={{ background: 'var(--color-bg-alt)' }}>
               <h3 className="mb-sm">{t('result.queueTitle')}</h3>
               {session.queueState.position && session.queueState.total ? (
                 <p className="text-lg font-bold mb-xs">
@@ -248,7 +270,7 @@ const ExamResult: React.FC = () => {
             </div>
           ) : null}
 
-          <div className="card mb-lg">
+          <div className="content-section mb-lg">
             <div className="flex justify-between items-center gap-md flex-wrap">
               <span className="font-bold">{t('result.scoreLabel')}</span>
               <span className="text-2xl font-bold text-primary">
@@ -258,7 +280,7 @@ const ExamResult: React.FC = () => {
           </div>
 
           {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
-            <div className="card mb-lg exam-result-overall">
+            <div className="content-section mb-lg exam-result-overall">
               <h3 className="exam-result-block__label mb-sm">{t('result.overallFeedback')}</h3>
               {session.overallFeedbackVi ? <p lang="vi" className="exam-result-overall__text mb-sm">{session.overallFeedbackVi}</p> : null}
               {session.overallFeedbackZh ? (
@@ -275,7 +297,7 @@ const ExamResult: React.FC = () => {
           <div className="flex flex-col gap-md exam-result-questions">
             {sortedAnswers.map((answer, index) => {
               const maxPoints = Math.max(1, Number(answer.question?.maxPoints) || 100);
-              const hasScore = answer.aiScore !== null && answer.aiScore !== undefined;
+              const hasScore = answer.aiScore !== null && answer.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading'].includes(answer.aiModel ?? '');
               const earned = hasScore ? earnedPointsOnQuestion(answer.aiScore, answer.question?.maxPoints) : null;
               const isWritingType = ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
                 String(answer.question?.type),
@@ -295,7 +317,7 @@ const ExamResult: React.FC = () => {
                 (feedbackPending ? t('result.scorePending') : t('result.scoreUnavailable'));
 
               return (
-                <article key={answer.id} className="card exam-result-question">
+                <article key={answer.id} className="content-section exam-result-question">
                   <header className="exam-result-question__header">
                     <div className="exam-result-question__title-wrap">
                       <h4 className="mb-0">
@@ -345,6 +367,7 @@ const ExamResult: React.FC = () => {
                       pendingLabel={t('result.pendingFeedback')}
                     />
                   </section>
+                  {answer.question && <QuestionLearningMaterial questionId={answer.question.id} sessionId={session.id} locale={locale} />}
                 </article>
               );
             })}
@@ -358,7 +381,7 @@ const ExamResult: React.FC = () => {
               onClick={handleReviewRequest}
             >
               <AlertCircle size={16} />
-              {session.reviewStatus === 'open' ? '已通知老師' : '有疑慮'}
+              {session.reviewStatus === 'open' ? (locale === 'en' ? 'Sent to teacher' : '已送出') : (locale === 'en' ? 'Contact teacher' : '向老師反映')}
             </button>
             <Link to="/student/exams" className="btn btn-primary">{t('result.backList')}</Link>
             <Link to="/" className="btn btn-secondary">{t('result.home')}</Link>

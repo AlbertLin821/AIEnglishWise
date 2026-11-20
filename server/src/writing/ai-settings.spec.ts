@@ -1,7 +1,16 @@
-import { parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment } from './ai-settings';
+import { parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment, feedbackLanguageRule, hasSingleLanguageFeedback } from './ai-settings';
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 
 describe('activity AI settings', () => {
+  it.each(['zh-TW', 'en', 'vi'] as const)('accepts and enforces %s feedback without adding a translation', language => {
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, feedbackLanguage: language }).feedbackLanguage).toBe(language);
+    expect(feedbackLanguageRule(language)).toContain('only');
+    const text = { 'zh-TW': 'ZH: 請補充理由，原句 "I agree." 可保留。', en: 'EN: Add a reason for your position.', vi: 'VI: Hãy bổ sung lý do cho quan điểm.' }[language];
+    expect(hasSingleLanguageFeedback(text, language)).toBe(true);
+    expect(hasSingleLanguageFeedback(text + '\nEN: Unrequested translation.', language)).toBe(false);
+    const prompt = buildPracticeRevisionPrompt({ questionType: 'essay_writing', promptText: 'Task', studentAnswer: 'English draft.', feedbackLanguage: language });
+    expect(prompt).toContain('English draft.'); expect(prompt).toContain('Start the complete feedback with one');
+  });
   it('rejects partial Vietnamese assessment blocks', () => {
     expect(hasCompleteVietnameseAssessment('EN: Good work.\nVI: Bài viết tốt.')).toBe(true);
     expect(hasCompleteVietnameseAssessment('EN: ' + 'Detailed feedback. '.repeat(40) + '\nVI: Tốt.')).toBe(false);
@@ -11,7 +20,7 @@ describe('activity AI settings', () => {
     expect(parseAiSettings(null)).toEqual(DEFAULT_AI_SETTINGS);
     for (const change of [
       { revisionLimit: 0 }, { revisionLimit: 100 }, { revisionLimit: 2.5 }, { revisionLimit: '2' }, { scoreLimit: 0 }, { scoreLimit: 100 }, { scoreLimit: 2.5 }, { scoreLimit: '4' }, { revisionPrompts: [] },
-      { revisionPrompts: ['', 1] }, { feedbackLanguage: 'vi' }, { scorePrompt: 'x'.repeat(12001) },
+      { revisionPrompts: ['', 1] }, { feedbackLanguage: 'fr' }, { scorePrompt: 'x'.repeat(12001) },
     ]) expect(() => parseAiSettings({ ...DEFAULT_AI_SETTINGS, ...change })).toThrow();
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, scoreLimit: 4 }).scoreLimit).toBe(4);
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 4 }).revisionTopics).toHaveLength(4);

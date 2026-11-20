@@ -21,17 +21,23 @@ const TARGET_STUDENT_IDS = ['411200002'];
 
 async function main() {
   for (const studentId of TARGET_STUDENT_IDS) {
-    const student = await prisma.student.findUnique({ where: { studentId } });
+    const student = await prisma.student.findUnique({ where: { accountKey: studentId } });
     if (!student) {
       console.warn(`[e2e-reset] 找不到學號 ${studentId}，略過`);
       continue;
     }
     const sessions = await prisma.examSession.findMany({ where: { studentId: student.id } });
-    for (const s of sessions) {
-      await prisma.answer.deleteMany({ where: { sessionId: s.id } });
-      await prisma.cheatLog.deleteMany({ where: { sessionId: s.id } });
-    }
-    const deleted = await prisma.examSession.deleteMany({ where: { studentId: student.id } });
+    const deleted = await prisma.$transaction(async tx => {
+      const scope = { sessionId: { in: sessions.map(session => session.id) } };
+      await tx.$executeRawUnsafe('ALTER TABLE writing_snapshots DISABLE TRIGGER writing_version_guard');
+      await tx.writingRevisionAnalysis.deleteMany({ where: scope });
+      await tx.answer.deleteMany({ where: scope });
+      await tx.writingSnapshot.deleteMany({ where: scope });
+      await tx.aiRevisionAttempt.deleteMany({ where: scope });
+      const result = await tx.examSession.deleteMany({ where: { studentId: student.id } });
+      await tx.$executeRawUnsafe('ALTER TABLE writing_snapshots ENABLE TRIGGER writing_version_guard');
+      return result;
+    });
     console.log(`[e2e-reset] 學號 ${studentId}：已刪除 ${deleted.count} 筆 session`);
   }
 }

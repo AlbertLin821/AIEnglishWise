@@ -24,7 +24,7 @@ export class AppController {
 
   @Get('api/dashboard/stats')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('teacher', 'admin', 'viewer')
+  @Roles('teacher', 'admin')
   async getStats(@Request() req: any) {
     return this.appService.getDashboardStats(req.user);
   }

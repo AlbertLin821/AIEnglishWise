@@ -1,12 +1,17 @@
+import { teacherSessionWhere, ensureSessionAccess } from '../auth/session-access';
+import { applyRunDefinition, runQuestions } from '../exams/run-definition';
 import { resultDateWhere } from '../exams/result-date.util';
+import { selectWritingRuns, type RunSelection } from '../exams/run-selection';
 import { ConflictException } from '@nestjs/common';
-import { parseAiSettings } from './ai-settings';
+import { parseAiSettings, hasSingleLanguageFeedback } from './ai-settings';
+import { writingVersions } from './writing-versions';
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -45,6 +50,7 @@ export class WritingPracticeService {
       where: { id: sessionId },
       include: { exam: true },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) throw new NotFoundException('練習工作階段不存在');
     if (session.studentId !== studentId) {
       throw new ForbiddenException('無權存取此練習工作階段');
@@ -56,6 +62,10 @@ export class WritingPracticeService {
       throw new BadRequestException('練習已結束，請重新開始');
     }
     return session;
+  }
+
+  versions(sessionId: number, questionId: number, actor: TeacherActor, cursor?: string) {
+    return writingVersions(this.prisma, actor, sessionId, questionId, cursor);
   }
 
   private async upsertAnswer(sessionId: number, questionId: number, content: string) {
@@ -80,7 +90,8 @@ export class WritingPracticeService {
 
   async revisionState(sessionId: number, studentId: number, questionId: number) {
     const session = await this.assertPracticeSession(sessionId, studentId);
-    const question = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
+    const currentQuestion = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
+    const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question) throw new BadRequestException('題目不屬於此練習卷');
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings);
     const rows = await this.prisma.aiRevisionAttempt.findMany({
@@ -93,17 +104,20 @@ export class WritingPracticeService {
       orderBy: { createdAt: 'asc' },
     });
     const recentScores = scoreRows.filter((row) => row.aiResponse != null || row.createdAt.getTime() > Date.now() - 600000);
+    const accepted = await this.prisma.aiUsageLog.findMany({ where: { sessionId, questionId, featureType: AI_USAGE_FEATURES.AI_REVISION, adopted: true }, select: { id: true } });
+    const acceptedIds = new Set(accepted.map(row => row.id));
     return { limit: settings.revisionLimit, used: active.filter((row) => row.status === 'succeeded').length,
       pending: active.some((row) => row.status === 'pending'),
       scoreLimit: settings.scoreLimit, scoreUsed: recentScores.filter((row) => row.aiResponse != null).length,
       scorePending: recentScores.some((row) => row.aiResponse == null),
-      history: active.filter((row) => row.status === 'succeeded').map((row) => this.publicRevision(row)) };
+      history: active.filter((row) => row.status === 'succeeded').map((row) => ({ ...this.publicRevision(row), adopted: row.usageLogId != null && acceptedIds.has(row.usageLogId) })) };
   }
 
   async aiRevision(sessionId: number, studentId: number, questionId: number, content: string, requestId: string) {
     if (!content.trim()) throw new BadRequestException('請先輸入文章');
     const session = await this.assertPracticeSession(sessionId, studentId);
-    const question = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
+    const currentQuestion = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
+    const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question) throw new BadRequestException('題目不屬於此練習卷');
     // Only reserve the round inside the transaction; never hold a database lock while calling AI.
     const reservation = await this.prisma.$transaction(async (tx) => {
@@ -152,13 +166,18 @@ export class WritingPracticeService {
     if (reservation.cached) return this.publicRevision(reservation.attempt);
     const attempt = reservation.attempt;
     try {
-      const result = await this.scoringService.scoreAI(attempt.promptSnapshot);
+      const validate = (result: { feedback: string }) => {
       const feedback = result.feedback;
       if (!feedback?.trim() || feedback === 'AI 已完成評分。') throw new BadRequestException('AI 未回傳有效建議');
       const language = reservation.settings.feedbackLanguage;
       if (language === 'en-vi' && (!/EN:\s*\S/i.test(feedback) || !/VI:\s*\S/i.test(feedback))) {
         throw new BadRequestException('AI 未回傳完整英文與越南語建議，請重試');
       }
+      if (['zh-TW', 'en', 'vi'].includes(language) && !hasSingleLanguageFeedback(feedback, language)) throw new BadRequestException('AI 未依指定語言回傳完整建議，請重試');
+      };
+      const result = await this.scoringService.scoreAI(attempt.promptSnapshot, validate);
+      validate(result);
+      const feedback = result.feedback;
       return await this.prisma.$transaction(async (tx) => {
         const claimed = await tx.aiRevisionAttempt.updateMany({
           where: { id: attempt.id, status: 'pending' },
@@ -177,16 +196,18 @@ export class WritingPracticeService {
       await this.prisma.aiRevisionAttempt.updateMany({
         where: { id: attempt.id, status: 'pending' }, data: { status: 'failed', completedAt: new Date() },
       });
-      throw error;
+      if (error instanceof BadRequestException || error instanceof ConflictException) throw error;
+      throw new ServiceUnavailableException('AI 建議暫時無法完成，未扣除次數。請稍後重試。');
     }
   }
 
   async aiScore(sessionId: number, studentId: number, questionId: number, content: string) {
     if (!content.trim()) throw new BadRequestException('請先輸入文章');
     const session = await this.assertPracticeSession(sessionId, studentId);
-    const question = await this.prisma.question.findFirst({
+    const currentQuestion = await this.prisma.question.findFirst({
       where: { id: questionId, examId: session.examId },
     });
+    const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question) throw new BadRequestException('題目不屬於此練習卷');
 
     const reservation = await this.prisma.$transaction(async (tx) => {
@@ -224,7 +245,7 @@ export class WritingPracticeService {
     const draftText = priorRevision?.inputContent ?? priorRevision?.studentTextBefore ?? content;
     const diff = computeWordDiffStats(draftText, content);
 
-    const graded = await this.scoringService.runPracticeScoreForAnswer(sessionId, answer.id);
+    const graded = await this.scoringService.runPracticeScoreForAnswer(sessionId, answer.id, content);
 
     const usage = await this.prisma.aiUsageLog.update({
       where: { id: reservation.id }, data: {
@@ -249,49 +270,56 @@ export class WritingPracticeService {
     };
     } catch (error) {
       await this.prisma.aiUsageLog.deleteMany({ where: { id: reservation.id, aiResponse: null } });
-      throw error;
+      if (error instanceof BadRequestException || error instanceof ConflictException) throw error;
+      throw new ServiceUnavailableException('AI 評分暫時無法完成，未扣除次數。請稍後重試。');
     }
   }
 
   async adoptSuggestion(sessionId: number, studentId: number, usageLogId: number) {
     await this.assertPracticeSession(sessionId, studentId);
+    return this.prisma.$transaction(async (tx) => {
+      const usage = await tx.aiUsageLog.findUnique({
+        where: { id: usageLogId },
+      });
+      if (!usage || usage.sessionId !== sessionId) {
+        throw new NotFoundException('找不到此 AI 建議紀錄');
+      }
+      if (usage.featureType !== AI_USAGE_FEATURES.AI_REVISION) {
+        throw new BadRequestException('僅 AI 建議可標記為已接受');
+      }
+      const revision = await tx.aiRevisionAttempt.findFirst({ where: { usageLogId, sessionId, questionId: usage.questionId ?? undefined, status: 'succeeded' } });
+      if (!revision) throw new BadRequestException('此建議沒有可驗證的伺服器產生紀錄');
+      await tx.$queryRaw`SELECT id FROM ai_usage_logs WHERE id = ${usageLogId} FOR UPDATE`;
+      const latest = await tx.aiUsageLog.findUniqueOrThrow({ where: { id: usageLogId } });
+      if (latest.adopted) return { adopted: true, draftDiff: computeWordDiffStats(latest.studentTextBefore ?? latest.inputContent ?? '', latest.studentTextAfter ?? '') };
+      await tx.$queryRaw`SELECT id FROM answers WHERE session_id = ${sessionId} AND question_id = ${usage.questionId} FOR UPDATE`;
+      const answer = usage.questionId
+        ? await tx.answer.findUnique({
+            where: {
+              sessionId_questionId: { sessionId, questionId: usage.questionId },
+            },
+          })
+        : null;
+      const afterText = answer?.content ?? usage.studentTextBefore ?? '';
+      const beforeText = usage.studentTextBefore ?? usage.inputContent ?? '';
+      const diff = computeWordDiffStats(beforeText, afterText);
+      const existing =
+        usage.adoptedChanges && typeof usage.adoptedChanges === 'object'
+          ? (usage.adoptedChanges as Record<string, unknown>)
+          : {};
 
-    const usage = await this.prisma.aiUsageLog.findUnique({
-      where: { id: usageLogId },
+      await tx.aiUsageLog.update({
+        where: { id: usageLogId },
+        data: {
+          adopted: true,
+          adoptedAt: new Date(),
+          studentTextAfter: afterText,
+          adoptedChanges: { ...existing, ...diff, uptake: true } as Prisma.InputJsonValue,
+        },
+      });
+
+      return { adopted: true, draftDiff: diff };
     });
-    if (!usage || usage.sessionId !== sessionId) {
-      throw new NotFoundException('找不到此 AI 建議紀錄');
-    }
-    if (usage.featureType !== AI_USAGE_FEATURES.AI_REVISION) {
-      throw new BadRequestException('僅 AI 建議可標記為已接受');
-    }
-
-    const answer = usage.questionId
-      ? await this.prisma.answer.findUnique({
-          where: {
-            sessionId_questionId: { sessionId, questionId: usage.questionId },
-          },
-        })
-      : null;
-    const afterText = answer?.content ?? usage.studentTextBefore ?? '';
-    const beforeText = usage.studentTextBefore ?? usage.inputContent ?? '';
-    const diff = computeWordDiffStats(beforeText, afterText);
-    const existing =
-      usage.adoptedChanges && typeof usage.adoptedChanges === 'object'
-        ? (usage.adoptedChanges as Record<string, unknown>)
-        : {};
-
-    await this.prisma.aiUsageLog.update({
-      where: { id: usageLogId },
-      data: {
-        adopted: true,
-        adoptedAt: new Date(),
-        studentTextAfter: afterText,
-        adoptedChanges: { ...existing, ...diff, uptake: true } as Prisma.InputJsonValue,
-      },
-    });
-
-    return { adopted: true, draftDiff: diff };
   }
 
   private buildSessionMetricsRows(session: {
@@ -408,7 +436,7 @@ export class WritingPracticeService {
     }
 
     const session = await this.prisma.examSession.findFirst({
-      where: { studentId, examId },
+      where: { studentId, examId, AND: [await teacherSessionWhere(this.prisma, actor)] },
       include: {
         student: { select: { studentId: true, name: true } },
         writingEvents: { orderBy: { createdAt: 'asc' } },
@@ -421,16 +449,19 @@ export class WritingPracticeService {
         },
       },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) return [];
+    await ensureSessionAccess(this.prisma, actor, session.id);
     return this.buildSessionMetricsRows(session);
   }
 
   async exportWritingMetricsCsv(studentId: number, examId: number, actor: TeacherActor) {
     const rows = await this.getWritingMetrics(studentId, examId, actor);
     const session = await this.prisma.examSession.findFirst({
-      where: { studentId, examId },
+      where: { studentId, examId, AND: [await teacherSessionWhere(this.prisma, actor)] },
       include: { student: { select: { studentId: true, name: true } } },
     });
+    await applyRunDefinition(this.prisma, session);
     if (!session) {
       return `${WRITING_METRICS_CSV_HEADER}\n`;
     }
@@ -455,6 +486,7 @@ export class WritingPracticeService {
     actor: TeacherActor,
     classId?: number | null,
     date?: string,
+    selection?: RunSelection,
   ) {
     await ensureExamAccess(this.prisma, actor, examId);
     if (classId != null && Number.isFinite(classId) && classId > 0) {
@@ -467,7 +499,7 @@ export class WritingPracticeService {
     });
     if (!exam) throw new NotFoundException('考卷不存在');
 
-    const sessionWhere: Prisma.ExamSessionWhereInput = { examId, ...resultDateWhere(date) };
+    const sessionWhere: Prisma.ExamSessionWhereInput = { examId, ...resultDateWhere(date), AND: [await teacherSessionWhere(this.prisma, actor, classId ? [classId] : undefined)] };
     if (classId != null && Number.isFinite(classId) && classId > 0) {
       sessionWhere.student = { classes: { some: { classId } } };
     }
@@ -481,7 +513,7 @@ export class WritingPracticeService {
     }
 
     const sessions = await this.prisma.examSession.findMany({
-      where: sessionWhere,
+      where: await selectWritingRuns(this.prisma, sessionWhere, selection),
       include: {
         student: { select: { studentId: true, name: true } },
         writingEvents: { orderBy: { createdAt: 'asc' } },
@@ -524,6 +556,7 @@ export class WritingPracticeService {
     actor: TeacherActor,
     classId?: number | null,
     date?: string,
+    selection?: RunSelection,
   ) {
     await ensureExamAccess(this.prisma, actor, examId);
     if (classId != null && Number.isFinite(classId) && classId > 0) {
@@ -536,7 +569,7 @@ export class WritingPracticeService {
     });
     if (!exam) throw new NotFoundException('考卷不存在');
 
-    const sessionWhere: Prisma.ExamSessionWhereInput = { examId, ...resultDateWhere(date) };
+    const sessionWhere: Prisma.ExamSessionWhereInput = { examId, ...resultDateWhere(date), AND: [await teacherSessionWhere(this.prisma, actor, classId ? [classId] : undefined)] };
     if (classId != null && Number.isFinite(classId) && classId > 0) {
       sessionWhere.student = { classes: { some: { classId } } };
     }
@@ -550,7 +583,7 @@ export class WritingPracticeService {
     }
 
     const sessions = await this.prisma.examSession.findMany({
-      where: sessionWhere,
+      where: await selectWritingRuns(this.prisma, sessionWhere, selection),
       include: {
         student: { select: { studentId: true, name: true } },
         answers: { orderBy: { questionId: 'asc' } },

@@ -1,0 +1,11 @@
+node_modules
+dist
+build
+coverage
+.turbo
+
+# antislop 套件是外部取得的原始檔，不做格式改動
+skills
+
+# 原始素材
+source

@@ -1,8 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
 import { ValidationPipe } from '@nestjs/common';
-import { json, static as serveStatic, urlencoded, type NextFunction, type Request, type Response } from 'express';
-import { join } from 'path';
+import { json, urlencoded, type NextFunction, type Request, type Response } from 'express';
 import { getCorsOrigins } from './cors-origins';
+import { ImageCredentialsInterceptor } from './questions/image-credentials.interceptor';
 
 export function configureApp(app: INestApplication): void {
   const http = app.getHttpAdapter().getInstance();
@@ -11,10 +11,7 @@ export function configureApp(app: INestApplication): void {
 
   app.use(json({ limit: '20mb' }));
   app.use(urlencoded({ extended: true, limit: '20mb' }));
-  app.use('/api/uploads', serveStatic(join(process.cwd(), 'uploads'), {
-    fallthrough: false,
-    maxAge: '30d',
-  }));
+  app.useGlobalInterceptors(new ImageCredentialsInterceptor());
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');

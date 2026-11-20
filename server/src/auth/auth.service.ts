@@ -1,21 +1,34 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import * as nodemailer from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { ensureStudentManageAccess, type TeacherActor } from './access';
+
+export const DEFAULT_STUDENT_PASSWORD = 'Aa12345!';
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly teacherLoginFailures = new Map<string, { count: number; firstAt: number; lockedUntil?: number }>();
   private readonly passwordResetFailures = new Map<string, { count: number; firstAt: number; lockedUntil?: number }>();
+  private readonly studentLoginFailures = new Map<string, { count: number; firstAt: number; lockedUntil?: number }>();
+  private readonly studentResetRequests = new Map<string, number>();
 
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
   ) {}
+
+  async studentFeedbackPreference(studentId: number, feedbackLanguage?: string) {
+    const student = await this.prisma.student.findUnique({ where: { id: studentId, deletedAt: null }, select: { id: true, feedbackLanguage: true } });
+    if (!student) throw new NotFoundException('學生不存在');
+    if (feedbackLanguage === undefined) return { feedbackLanguage: student.feedbackLanguage };
+    if (!['en-zh', 'en-vi', 'zh-TW', 'en', 'vi'].includes(feedbackLanguage)) throw new BadRequestException('不支援的回饋語言');
+    return this.prisma.student.update({ where: { id: studentId, deletedAt: null }, data: { feedbackLanguage }, select: { feedbackLanguage: true } });
+  }
 
   private assertNotRateLimited(key: string, bucket: Map<string, { count: number; firstAt: number; lockedUntil?: number }>) {
     const now = Date.now();
@@ -68,7 +81,8 @@ export class AuthService {
 
   async login(email: string, password: string) {
     const teacher = await this.validateTeacher(email, password);
-    const payload = { sub: teacher.id, email: teacher.email, role: teacher.role };
+    if (!['admin', 'teacher'].includes(teacher.role)) throw new UnauthorizedException('帳號角色尚未啟用');
+    const payload = { sub: teacher.id, email: teacher.email, role: teacher.role, authVersion: teacher.authVersion };
     try {
       const accessToken = this.jwtService.sign(payload);
       return {
@@ -90,51 +104,21 @@ export class AuthService {
   }
 
   async hashPassword(password: string): Promise<string> {
+    if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+      throw new BadRequestException('密碼須至少 8 個字元，且不得超過 72 UTF-8 位元組');
+    }
     return bcrypt.hash(password, 12);
   }
 
-  async validateStudent(studentId: string) {
-    const student = await this.prisma.student.findUnique({
-      where: { studentId: studentId.trim() },
-      include: {
-        classes: {
-          include: {
-            class: { select: { id: true, name: true } },
-          },
-          orderBy: { classId: 'asc' },
-        },
-      },
-    });
-
-    if (!student) {
-      throw new UnauthorizedException('查無此學號，請確認後重新輸入');
-    }
-
-    // Check if locked
-    if (student.lockedUntil && student.lockedUntil > new Date()) {
-      const remainMinutes = Math.ceil(
-        (student.lockedUntil.getTime() - Date.now()) / 60000,
-      );
-      throw new UnauthorizedException(
-        `帳號已鎖定，請 ${remainMinutes} 分鐘後再試`,
-      );
-    }
-
-    // Reset attempts on success
-    await this.prisma.student.update({
-      where: { id: student.id },
-      data: { loginAttempts: 0, lockedUntil: null },
-    });
-
-    return student;
-  }
-
-  async verifyStudent(studentId: string) {
+  async verifyStudent(studentId: string, password: string) {
     const normalized = String(studentId || '').trim();
+    this.assertNotRateLimited(normalized, this.studentLoginFailures);
     const student = await this.prisma.student.findUnique({
-      where: { studentId: normalized },
+      where: { accountKey: normalized, deletedAt: null },
+      omit: { passwordHash: false },
       include: {
         classes: {
+          where: { removedAt: null, class: { deletedAt: null } },
           include: {
             class: { select: { id: true, name: true } },
           },
@@ -143,58 +127,130 @@ export class AuthService {
       },
     });
 
-    if (!student) {
-      throw new UnauthorizedException('查無此學號，請確認後重新輸入');
-    }
-    if (student.lockedUntil && student.lockedUntil > new Date()) {
-      const remainMinutes = Math.ceil((student.lockedUntil.getTime() - Date.now()) / 60000);
-      throw new UnauthorizedException(`帳號已鎖定，請 ${remainMinutes} 分鐘後再試`);
-    }
-
-    if (student.loginAttempts >= 5) {
-      await this.prisma.student.update({
-        where: { id: student.id },
-        data: {
-          lockedUntil: new Date(Date.now() + 15 * 60 * 1000),
-        },
-      });
-      throw new UnauthorizedException('登入嘗試次數過多，請 15 分鐘後再試');
+    if (!student || !student.passwordHash || typeof password !== 'string' ||
+      (student.lockedUntil && student.lockedUntil > new Date()) ||
+      !(await bcrypt.compare(password, student.passwordHash))) {
+      this.recordFailure(normalized, this.studentLoginFailures);
+      throw new UnauthorizedException('學號或密碼錯誤，請確認後重新輸入');
     }
 
     await this.prisma.student.update({
       where: { id: student.id },
       data: { loginAttempts: 0, lockedUntil: null },
     });
+    this.clearFailure(normalized, this.studentLoginFailures);
 
     const accessToken = this.jwtService.sign(
-      { sub: student.id, studentId: student.studentId, role: 'student', type: 'student' },
+      { sub: student.id, studentId: student.studentId, role: 'student', type: 'student', authVersion: student.authVersion },
       { expiresIn: process.env.STUDENT_JWT_EXPIRES_IN || '8h' },
     );
 
-    return { student, accessToken };
+    const { passwordHash: _passwordHash, ...publicStudent } = student;
+    return { student: publicStudent, accessToken };
+  }
+
+  async requestStudentPasswordReset(studentId: string) {
+    const normalized = String(studentId || '').trim();
+    const response = { message: '若學號有效，重設申請已送交所屬老師與管理員，請向老師確認處理進度。' };
+    const last = this.studentResetRequests.get(normalized);
+    if (last && Date.now() - last < 60_000) return response;
+    if (this.studentResetRequests.size > 10_000) this.studentResetRequests.clear();
+    this.studentResetRequests.set(normalized, Date.now());
+    const student = await this.prisma.student.findUnique({ where: { accountKey: normalized, deletedAt: null }, select: { id: true } });
+    if (!student) return response;
+    try {
+      await this.prisma.studentPasswordResetRequest.create({ data: { studentId: student.id } });
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'P2002') throw error;
+    }
+    return response;
+  }
+
+  async listStudentPasswordResets(actor: TeacherActor) {
+    return this.prisma.studentPasswordResetRequest.findMany({
+      where: { status: 'pending', student: { deletedAt: null, ...(actor.role === 'admin' ? {} : {
+        classes: { some: { removedAt: null, class: { deletedAt: null, teachers: { some: { teacherId: actor.id } } } } },
+      }) } },
+      select: { id: true, requestedAt: true, student: { select: {
+        id: true, studentId: true, name: true, classes: {
+          where: { removedAt: null, class: { deletedAt: null, ...(actor.role === 'admin' ? {} : { teachers: { some: { teacherId: actor.id } } }) } },
+          select: { class: { select: { id: true, name: true } } },
+        },
+      } } },
+      orderBy: { requestedAt: 'asc' },
+      take: 500,
+    });
+  }
+
+  async resolveStudentPasswordReset(requestId: number, actor: TeacherActor) {
+    const request = await this.prisma.studentPasswordResetRequest.findUnique({ where: { id: requestId }, include: { student: { select: { deletedAt: true, studentId: true } } } });
+    if (!request) throw new NotFoundException('申請不存在');
+    if (request.student.deletedAt) throw new NotFoundException('學生帳號已刪除');
+    await ensureStudentManageAccess(this.prisma, actor, request.studentId);
+    const passwordHash = await this.hashPassword(DEFAULT_STUDENT_PASSWORD);
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.studentPasswordResetRequest.updateMany({
+        where: { id: requestId, status: 'pending' },
+        data: { status: 'resolved', handledAt: new Date(), handledBy: actor.id },
+      });
+      if (!claimed.count) throw new ConflictException('此申請已處理，請重新整理');
+      await tx.student.update({ where: { id: request.studentId, deletedAt: null }, data: {
+        passwordHash, passwordChangedAt: new Date(), authVersion: { increment: 1 }, loginAttempts: 0, lockedUntil: null,
+      } });
+    });
+    this.clearFailure(request.student.studentId, this.studentLoginFailures);
+    this.studentResetRequests.delete(request.student.studentId);
+    return { message: '已重設為預設密碼，學生可重新登入並修改密碼。' };
+  }
+
+  async changeStudentPassword(id: number, currentPassword: string, newPassword: string) {
+    const key = `change:${id}`;
+    this.assertNotRateLimited(key, this.studentLoginFailures);
+    const student = await this.prisma.student.findUnique({ where: { id, deletedAt: null }, omit: { passwordHash: false } });
+    if (!student?.passwordHash || !(await bcrypt.compare(currentPassword, student.passwordHash))) {
+      this.recordFailure(key, this.studentLoginFailures);
+      throw new ForbiddenException('目前密碼錯誤');
+    }
+    const passwordHash = await this.hashPassword(newPassword);
+    const changed = await this.prisma.student.updateMany({
+      where: { id, authVersion: student.authVersion, passwordHash: student.passwordHash },
+      data: { passwordHash, passwordChangedAt: new Date(), authVersion: { increment: 1 } },
+    });
+    if (!changed.count) throw new ConflictException('密碼已變更，請重新登入');
+    this.clearFailure(key, this.studentLoginFailures);
+    return { message: '密碼已更新，請重新登入。' };
   }
   
   async requestPasswordReset(email: string) {
     const normalizedEmail = String(email || '').trim().toLowerCase();
     this.assertNotRateLimited(normalizedEmail, this.passwordResetFailures);
     const teacher = await this.prisma.teacher.findUnique({ where: { email: normalizedEmail } });
-    if (!teacher) {
+    if (!teacher || !['admin', 'teacher'].includes(teacher.role)) {
       this.recordFailure(normalizedEmail, this.passwordResetFailures);
       return { message: '若此電子郵件存在，6 位數驗證碼將會寄出' };
     }
 
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
+    const tokenHash = crypto.createHash('sha256').update(`${teacher.id}:${code}`).digest('hex');
     const expires = new Date(Date.now() + 10 * 60 * 1000);
 
-    await this.prisma.teacher.update({
-      where: { id: teacher.id },
+    const claimed = await this.prisma.teacher.updateMany({
+      where: { id: teacher.id, OR: [{ resetRequestedAt: null }, { resetRequestedAt: { lte: new Date(Date.now() - 60_000) } }] },
       data: {
-        resetPasswordToken: code,
+        resetPasswordToken: tokenHash,
         resetPasswordExpires: expires,
+        resetRequestedAt: new Date(),
+        resetAttempts: 0,
       },
     });
-
-    await this.sendPasswordResetEmail(normalizedEmail, teacher.name, code);
+    if (!claimed.count) return { message: '若此電子郵件存在，6 位數驗證碼將會寄出' };
+    try {
+      await this.sendPasswordResetEmail(normalizedEmail, teacher.name, code);
+    } catch {
+      await this.prisma.teacher.updateMany({ where: { id: teacher.id, resetPasswordToken: tokenHash },
+        data: { resetPasswordToken: null, resetPasswordExpires: null, resetRequestedAt: null } });
+      throw new BadRequestException('系統目前無法寄送驗證信，請稍後再試或聯絡管理員');
+    }
 
     this.clearFailure(normalizedEmail, this.passwordResetFailures);
     return { message: '若此電子郵件存在，6 位數驗證碼將會寄出' };
@@ -206,7 +262,7 @@ export class AuthService {
     const secure = String(process.env.SMTP_SECURE || 'true').toLowerCase() === 'true';
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const fromName = process.env.MAIL_FROM_NAME || 'WriteWise AI';
+    const fromName = process.env.MAIL_FROM_NAME || 'OutWise AI';
     const fromEmail = process.env.MAIL_FROM_EMAIL || user;
 
     if (!user || !pass || !fromEmail) {
@@ -235,8 +291,8 @@ export class AuthService {
       ].join('\n'),
       html: `
         <div style="font-family: Arial, 'Noto Sans TC', sans-serif; line-height: 1.7; color: #222;">
-          <h2 style="margin: 0 0 12px;">WriteWise AI</h2>
-          <p>您好 ${name || ''}：</p>
+          <h2 style="margin: 0 0 12px;">OutWise AI</h2>
+          <p>您好：</p>
           <p>您已申請重設密碼，請在系統中輸入以下 <strong>6 位數驗證碼</strong>：</p>
           <p style="font-size: 28px; letter-spacing: 6px; font-weight: 700; color: #7a4b2f;">${code}</p>
           <p>驗證碼有效時間為 <strong>10 分鐘</strong>。</p>
@@ -248,29 +304,29 @@ export class AuthService {
 
   async resetPassword(email: string, code: string, newPassword: string) {
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    const teacher = await this.prisma.teacher.findFirst({
-      where: {
-        email: normalizedEmail,
-        resetPasswordToken: code,
-        resetPasswordExpires: { gt: new Date() },
-      },
-    });
+    this.assertNotRateLimited(normalizedEmail, this.passwordResetFailures);
+    const teacher = await this.prisma.teacher.findUnique({ where: { email: normalizedEmail } });
+    const tokenHash = teacher ? crypto.createHash('sha256').update(`${teacher.id}:${code}`).digest('hex') : '';
 
-    if (!teacher) {
+    if (!teacher || !['admin', 'teacher'].includes(teacher.role) || teacher.resetAttempts >= 5 ||
+      teacher.resetPasswordToken !== tokenHash || !teacher.resetPasswordExpires || teacher.resetPasswordExpires <= new Date()) {
+      if (teacher) await this.prisma.teacher.updateMany({ where: { id: teacher.id, resetAttempts: { lt: 5 } }, data: { resetAttempts: { increment: 1 } } });
       this.recordFailure(normalizedEmail, this.passwordResetFailures);
       throw new BadRequestException('驗證碼無效或已過期');
     }
 
     const passwordHash = await this.hashPassword(newPassword);
 
-    await this.prisma.teacher.update({
-      where: { id: teacher.id },
+    const changed = await this.prisma.teacher.updateMany({
+      where: { id: teacher.id, resetPasswordToken: tokenHash, resetPasswordExpires: { gt: new Date() }, resetAttempts: { lt: 5 } },
       data: {
         passwordHash,
         resetPasswordToken: null,
         resetPasswordExpires: null,
+        authVersion: { increment: 1 },
       },
     });
+    if (!changed.count) throw new BadRequestException('驗證碼無效或已過期');
 
     this.clearFailure(normalizedEmail, this.passwordResetFailures);
     return { message: '密碼重設成功，請重新登入' };

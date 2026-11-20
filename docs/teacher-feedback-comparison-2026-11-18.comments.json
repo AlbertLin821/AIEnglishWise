@@ -1,0 +1,235 @@
+{
+  "format": "writewise-ui-review",
+  "version": 1,
+  "packageId": "2026-11-17-105",
+  "date": "2026-11-18T13:53:29.929Z",
+  "reviewer": "Ken",
+  "notes": {
+    "01-speaking-login::desktop": {
+      "status": "changes",
+      "comment": "最上面橫bar 那個可以換一個名字嗎？Language Learning with AI",
+      "updatedAt": "2026-11-18T13:01:01.082Z"
+    },
+    "06-forgot-password::desktop": {
+      "status": "changes",
+      "comment": "這裡應該是忘記帳號？ 目前沒有密碼",
+      "updatedAt": "2026-11-18T12:25:51.669Z"
+    },
+    "07-reset-password::desktop": {
+      "status": "changes",
+      "comment": "這是學生可以重設密碼？ 還是老師端協助重設？",
+      "updatedAt": "2026-11-18T12:26:31.173Z"
+    },
+    "12-exams::desktop": {
+      "status": "changes",
+      "comment": "考卷的部分可否先創一個資料夾（可能是學校/老師姓名/班級）後再新增考卷 老師只能在自己的班級內出考卷  管理員可以把考卷複製給資料夾（學校/老師/班級）\n另外，好像沒看到哪裡可以設定「AI建議次數] 及AI評分的細節設定。我是想說，若在考卷裡面再進行設定呢？ \n也就是新增考卷後，在練習區 才有AI建議次數（可設定次數） 及「每次回饋的內容」設定 \nAI評分也可以設定次數 及回饋方法（prompt & 語言（可選中文、英文、越南語（這三個為主）但如果可以有其他：如：日文？法文？西文？在後面選單？）這個功能會很複雜嗎？",
+      "updatedAt": "2026-11-18T12:44:30.849Z"
+    },
+    "15-result-detail::desktop": {
+      "status": "changes",
+      "comment": "這個啊 因為我可能設定好幾份考卷，但點開後全部作答過後的考卷結果都在這裡呈現。若在上一層點選班級 / 試卷後 只呈現該次的成績。不然練習多次後會很亂。全部都呈現出來。或～這邊新增一個按鈕，選定哪一次練習。或全部呈現",
+      "updatedAt": "2026-11-18T12:31:11.074Z"
+    },
+    "14-results::desktop": {
+      "status": "changes",
+      "comment": "一樣可以按照批次，日期 考卷 每次不同 不要全部呈現",
+      "updatedAt": "2026-11-18T12:32:44.004Z"
+    },
+    "19-ai-queue::desktop": {
+      "status": "changes",
+      "comment": "AI評分的內容：分數的部分，可否明顯一點？ 如：用表格？ 目前跟評語混再一起，比較難看出。",
+      "updatedAt": "2026-11-18T12:35:28.963Z"
+    },
+    "31-teacher-overview::desktop": {
+      "status": "changes",
+      "comment": "老師只能針對那個班級進行新增刪除 查找成績。其他班級皆不可以。\n",
+      "updatedAt": "2026-11-18T12:36:43.214Z"
+    },
+    "32-viewer-overview::desktop": {
+      "status": "changes",
+      "comment": "檢視者是什麼角色？\n目前只需要管理員（最大）老師（只能管該班級） 學生（只能進入該班級）",
+      "updatedAt": "2026-11-18T12:37:24.620Z"
+    },
+    "40-student-confirm::desktop": {
+      "status": "changes",
+      "comment": "這裡你思考需要輸入密碼的必要嗎？ 我是怕之後資訊安全會有問題？",
+      "updatedAt": "2026-11-18T12:38:00.372Z"
+    },
+    "41-student-exams::desktop": {
+      "status": "changes",
+      "comment": "還是改測驗區(Test)  vs. 練習區(Practice)  中英文呈現",
+      "updatedAt": "2026-11-18T12:38:46.037Z"
+    },
+    "42-exam-intro::desktop": {
+      "status": "approved",
+      "comment": "看到了 那我前面的意見刪除",
+      "updatedAt": "2026-11-18T12:39:07.970Z"
+    },
+    "46-writing-practice-answer::desktop": {
+      "status": "changes",
+      "comment": "記得每個版次都要記錄喔！（這個希望在後台可以讓老師點選觀看下載？）\n有些老師希望可以看到歷程。還是我們再更大膽一點：可以做一個對比：把學生第二版 跟第一版 作比較？ AI即時探測？把第二版跟第一版的差異點標示出來？計算比例？修改單字幾處？ 修改文法幾處？ 修改句子幾個？ \n目前規劃：\n1. 表層修改(Micro)\t拼字、文法、標點、同義詞替換、句型合併（原意不變）\tDiff 比對 + Embedding 相似度（高） + 詞庫比對\t文法修正數、詞彙升級率、句型改寫比例\n2. 深層修改(Macro)\t新增例證、因果推導、整段增刪、段落順序重組（原意改變或擴充）\t段落 Diff + Embedding 相似度（低） + LLM 語意分類\t新增論據數、結構調整次數、內容擴充幅度\n3. 語用語篇連貫性(Coherence)\t轉折詞（However, Consequently 等）增補、前後句語意重疊度、客觀語氣調整\t連接詞字典統計 + 相鄰句 Embedding 相似度計算 + LLM 語氣判定\t邏輯連接詞增補數、前後句語意連貫度分數變化",
+      "updatedAt": "2026-11-18T12:56:40.230Z"
+    },
+    "46-writing-practice-working::desktop": {
+      "status": "approved",
+      "comment": "練習題目可以設定可以練習幾次嗎？ 有些學生可能想同一個題目練習兩次三次？",
+      "updatedAt": "2026-11-18T12:57:09.622Z"
+    },
+    "47-writing-result::desktop": {
+      "status": "changes",
+      "comment": "同前，成績的部分可否醒目顯示？ 目前埋沒在評語中。",
+      "updatedAt": "2026-11-18T12:57:38.503Z"
+    },
+    "50-speaking-home::desktop": {
+      "status": "changes",
+      "comment": "蠻美的，可以一樣幫我改成測驗(Test) or 練習（Practice） \n想問：目前口說寫作都用同一個帳號儲存嗎？",
+      "updatedAt": "2026-11-18T13:04:06.928Z"
+    },
+    "51-speaking-practice::desktop": {
+      "status": "changes",
+      "comment": "口說題型：可以不要用測驗的名字嗎？ ",
+      "updatedAt": "2026-11-18T13:37:11.738Z"
+    },
+    "54-speaking-materials::desktop": {
+      "status": "changes",
+      "comment": "依照前面的題型後，讓老師自己輸入相關題目內容。各種題型需要的： 皆需要計時倒數\n1. 朗讀句子\t單題\t不需要\t示範音檔\t重點發音單字標記\t準備 45s + 作答 45s\n2. 圖片描述\t單題\t必備（1 張）\t情境引言音檔\t圖片標準要素清單 (Ground Truth)\t準備 45s + 作答 30/45s\n3. 回答問題\t題組（3小題）\t選填（情境圖）\t情境音檔 + 3 題問題音檔\t各小題得分檢核點\t每小題獨立作答秒數 (15s/30s)\n4. 依資訊回答問題\t題組（3小題）\t必備（圖表圖）\t招呼語 + 3 題問題音檔\t圖表純文字事實庫 (Fact Sheet)\t讀表 45s + 各小題作答 (15s/30s)\n5. 短篇陳述意見\t單題\t不需要\t題目音檔\t正反方參考論點庫\t準備 45s + 作答 60s\n6. 聽力覆誦\t題組（7小題）\t必備（場景圖）\t7 題覆誦目標音檔\t7 句標準答案文字（前端隱藏）\t0s 準備 + 各句獨立作答 (8-12s)\n7. 情境訪談題\t題組（4-6小題）\t面試官頭像/影片\t主題引言 + 4-6 題提問音檔\t各題認知層次與評分要點\t0s 準備 + 每題作答 45s\n8. 雙向深度討論\t動態對話\t考官頭像\t開場音檔 + 即時串流 TTS\tAI 考官追問策略 Prompt + 備用題庫\t全場總計時 180s（動態輪流發言）",
+      "updatedAt": "2026-11-18T13:16:17.392Z"
+    },
+    "55-speaking-settings::desktop": {
+      "status": "changes",
+      "comment": "介面語言？ 應該不需要，這個由老師設定即可",
+      "updatedAt": "2026-11-18T13:16:42.863Z"
+    },
+    "78-material-hint::desktop": {
+      "status": "changes",
+      "comment": "這個跟寫作一樣，由老師設定提示次數 及批改次數。學生依照次數點開。提示內容由老師輸入即可。\n評分的內容，我好像還沒有給你？我傳gemini的對話給你參考\n",
+      "updatedAt": "2026-11-18T13:28:29.195Z"
+    },
+    "53-speaking-progress::desktop": {
+      "status": "changes",
+      "comment": "最後可以讓學生匯出pdf檔案？把整個練習做成一個學習檔案？ ",
+      "updatedAt": "2026-11-18T13:29:35.433Z"
+    },
+    "87-question-audio-segments::desktop": {
+      "status": "changes",
+      "comment": "分段重聽真的可以嗎？若可以！這個功能真的很需要！",
+      "updatedAt": "2026-11-18T13:30:54.719Z"
+    },
+    "92-learning-trends::desktop": {
+      "status": "approved",
+      "comment": "其實若可以把每次練習的成績做成一頁，幾次練習就有幾頁。然後最後可以匯出pdf。目前這樣呈現很好",
+      "updatedAt": "2026-11-18T13:32:41.484Z"
+    },
+    "53-speaking-progress-empty::desktop": {
+      "status": "changes",
+      "comment": "ok 這邊可以匯出pdf學習歷程就很好",
+      "updatedAt": "2026-11-18T13:33:18.146Z"
+    },
+    "77-material-empty::desktop": {
+      "status": "approved",
+      "comment": "若可以查詢也不錯。不過記得老師只能看該班級！ 管理員可以派給班級～",
+      "updatedAt": "2026-11-18T13:35:01.690Z"
+    },
+    "60-DESCRIBE_PICTURE::desktop": {
+      "status": "changes",
+      "comment": "可以！很可以！但不要寫多益托福雅思！ 英文在前 中文在後（小一點） 畢竟我們是英語學習的平台",
+      "updatedAt": "2026-11-18T13:38:41.690Z"
+    },
+    "60-EXPRESS_OPINION::desktop": {
+      "status": "changes",
+      "comment": "同前面 不要多益 Express an Opinion",
+      "updatedAt": "2026-11-18T13:39:02.515Z"
+    },
+    "60-IELTS_PART_1::desktop": {
+      "status": "changes",
+      "comment": "這個幫我改 Short responses (30 secs) ",
+      "updatedAt": "2026-11-18T13:41:08.506Z"
+    },
+    "60-IELTS_PART_2::desktop": {
+      "status": "changes",
+      "comment": "一樣 Extended responses (1 min)",
+      "updatedAt": "2026-11-18T13:41:23.961Z"
+    },
+    "60-IELTS_PART_3::desktop": {
+      "status": "changes",
+      "comment": "Extended talk (3 mins) ",
+      "updatedAt": "2026-11-18T13:41:41.897Z"
+    },
+    "60-LISTEN_AND_REPEAT::desktop": {
+      "status": "changes",
+      "comment": "Listen and repeat ",
+      "updatedAt": "2026-11-18T13:41:51.210Z"
+    },
+    "60-READ_ALOUD::desktop": {
+      "status": "changes",
+      "comment": "Read aloud ",
+      "updatedAt": "2026-11-18T13:42:02.405Z"
+    },
+    "60-RESPOND_QUESTIONS::desktop": {
+      "status": "changes",
+      "comment": "這個可以刪除 不需要了",
+      "updatedAt": "2026-11-18T13:42:45.893Z"
+    },
+    "60-RESPOND_USING_INFORMATION::desktop": {
+      "status": "changes",
+      "comment": "這個要有上傳圖片區喔",
+      "updatedAt": "2026-11-18T13:43:05.304Z"
+    },
+    "60-TAKE_INTERVIEW::desktop": {
+      "status": "changes",
+      "comment": "這個改成 情境口說 1. 需要有情境說明（可以是文字或上傳音檔） 2. 題目可以選擇幾題～（不限4題）",
+      "updatedAt": "2026-11-18T13:43:46.544Z"
+    },
+    "70-recording::desktop": {
+      "status": "approved",
+      "comment": "目前看不出來～波形？",
+      "updatedAt": "2026-11-18T13:44:18.429Z"
+    },
+    "72-draft-restored::desktop": {
+      "status": "changes",
+      "comment": "錄音草稿這邊 讓老師設定是否可以重錄。\n也就是，老師設定兩次，他們可以錄音兩次。\n每次都需要記錄他們的內容喔（只需要文字就好）\n若設定一次，就是不能重錄喔",
+      "updatedAt": "2026-11-18T13:46:52.702Z"
+    },
+    "73-speaking-score::desktop": {
+      "status": "changes",
+      "comment": "應該是可以的！就一個表格後，底下評語。基本評語我用在gemini 請參考",
+      "updatedAt": "2026-11-18T13:47:31.950Z"
+    },
+    "75-attempt-detail::desktop": {
+      "status": "changes",
+      "comment": "目前看不到",
+      "updatedAt": "2026-11-18T13:47:43.912Z"
+    },
+    "80-home-en::desktop": {
+      "status": "changes",
+      "comment": "口說首頁？en? ",
+      "updatedAt": "2026-11-18T13:49:42.660Z"
+    },
+    "80-home-vi::desktop": {
+      "status": "approved",
+      "comment": "越南語嗎XD\n",
+      "updatedAt": "2026-11-18T13:49:55.606Z"
+    },
+    "81-speaking-mobile-menu::mobile": {
+      "status": "approved",
+      "comment": "可以自動改語言嗎？太好了",
+      "updatedAt": "2026-11-18T13:50:09.078Z"
+    },
+    "84-mock-active::mobile": {
+      "status": "approved",
+      "comment": "考試才需要鎖喔！練習不用",
+      "updatedAt": "2026-11-18T13:50:31.035Z"
+    },
+    "85-mock-resumed::mobile": {
+      "status": "changes",
+      "comment": "可不可以在錄音一次，就要透過老師設定喔！",
+      "updatedAt": "2026-11-18T13:50:50.161Z"
+    },
+    "88-speaking-teacher::desktop": {
+      "status": "approved",
+      "comment": "記得老師只能管自己班級內的喔！管理員才能管全部",
+      "updatedAt": "2026-11-18T13:52:00.353Z"
+    }
+  },
+  "source": "C:/Users/Administrator/Desktop/WriteWise-SpeakWise-UI-已解壓縮/WriteWise-SpeakWise-UI-含評語.html"
+}

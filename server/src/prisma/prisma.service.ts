@@ -57,6 +57,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const adapter = new PrismaPg(pool);
     super({
       adapter: adapter,
+      omit: { student: { passwordHash: true } },
     });
     this.pool = pool;
   }

@@ -1,5 +1,6 @@
 type ScoreAnswer = {
   aiScore?: unknown;
+  aiModel?: string | null;
   question?: { maxPoints?: unknown };
 };
 
@@ -50,16 +51,16 @@ export function sessionEarnedPoints(
 export function formatSessionTotalScore(
   answers: ScoreAnswer[] | undefined | null,
 ): string {
-  if (!answers?.length) return '—';
+  if (!hasCompleteScores(answers)) return '—';
   return `${sessionEarnedPoints(answers)} / ${sessionMaxPoints(answers)}`;
 }
 
 export function hasCompleteScores(
-  answers: { aiScore?: unknown }[] | undefined | null,
+  answers: { aiScore?: unknown; aiModel?: string | null }[] | undefined | null,
 ): boolean {
   return Boolean(
     answers?.length &&
-      answers.every((a) => a.aiScore !== null && a.aiScore !== undefined),
+      answers.every((a) => a.aiScore !== null && a.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading'].includes(a.aiModel ?? '')),
   );
 }
 

@@ -9,6 +9,7 @@ describe('practice AI score quota', () => {
     const logs: any[] = [];
     let lock = Promise.resolve();
     const db: any = {
+      examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       examSession: { findUnique: jest.fn(async () => session), findUniqueOrThrow: jest.fn(async () => session) },
       question: { findFirst: jest.fn(async () => ({ id: 30 })) },
       answer: { upsert: jest.fn(async () => ({ id: 40 })) },
@@ -57,7 +58,7 @@ describe('practice AI score quota', () => {
   it('releases a failed reservation for retry', async () => {
     const { service, ai, logs } = setup();
     ai.runPracticeScoreForAnswer.mockRejectedValueOnce(new Error('Provider failed'));
-    await expect(service.aiScore(1, 10, 30, 'Draft')).rejects.toThrow('Provider failed');
+    await expect(service.aiScore(1, 10, 30, 'Draft')).rejects.toMatchObject({ status: 503, message: expect.stringContaining('未扣除次數') });
     expect(logs).toHaveLength(0);
     await expect(service.aiScore(1, 10, 30, 'Draft')).resolves.toMatchObject({ aiScore: 80 });
   });

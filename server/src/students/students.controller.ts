@@ -14,14 +14,21 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { StudentsService } from './students.service';
+import { PortfolioQuery } from './portfolio-query';
+function optionalSessionId(value?: string): number | undefined {
+  if (value === undefined) return undefined;
+  const id = Number(value);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new BadRequestException('作答場次格式錯誤');
+  return id;
+}
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsInt, IsArray, ValidateNested, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsInt, IsArray, ValidateNested, IsOptional, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class StudentImportItem {
-  @IsNotEmpty() @IsString() studentId: string;
-  @IsNotEmpty() @IsString() name: string;
-  @IsNotEmpty() @IsString() schoolName: string;
+  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
+  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
+  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
 }
 
 export class BulkImportDto {
@@ -43,10 +50,15 @@ export class CancelImportDto {
 }
 
 export class CreateStudentDto {
-  @IsNotEmpty() @IsString() studentId: string;
-  @IsNotEmpty() @IsString() name: string;
-  @IsNotEmpty() @IsString() schoolName: string;
-  @IsInt() classId: number;
+  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
+  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
+  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
+  @IsInt() @Min(1) classId: number;
+}
+
+export class UpdateStudentDto {
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(128) name?: string;
+  @IsOptional() @IsString() @MaxLength(200) schoolName?: string;
 }
 
 @Controller('api/students')
@@ -59,9 +71,17 @@ export class StudentsController {
     }
   }
 
+  @Get(':id/portfolio')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher', 'student')
+  portfolio(@Param('id', ParseIntPipe) id: number, @Query() query: PortfolioQuery, @Request() req: any) {
+    if (req.user.role === 'student') this.assertStudentSelf(req, id);
+    return this.studentsService.portfolio(id, req.user, query);
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   list(
     @Request() req: { user: { id: number; role: string } },
     @Query('classId') classIdStr: string | undefined,
@@ -111,20 +131,22 @@ export class StudentsController {
     @Param('id', ParseIntPipe) id: number,
     @Param('examId', ParseIntPipe) examId: number,
     @Request() req: any,
+    @Query('sessionId') sessionId?: string,
   ) {
     this.assertStudentSelf(req, id);
-    return this.studentsService.getStudentExamResult(id, examId);
+    return this.studentsService.getStudentExamResult(id, examId, optionalSessionId(sessionId));
   }
 
   @Get(':id/exams/:examId/history')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   getStudentExamHistory(
     @Param('id', ParseIntPipe) id: number,
     @Param('examId', ParseIntPipe) examId: number,
     @Request() req: any,
+    @Query('sessionId') sessionId?: string,
   ) {
-    return this.studentsService.getStudentExamHistory(id, examId, req.user);
+    return this.studentsService.getStudentExamHistory(id, examId, req.user, optionalSessionId(sessionId));
   }
 
   @Post(':id/exams/:examId/review-request')
@@ -134,9 +156,10 @@ export class StudentsController {
     @Param('id', ParseIntPipe) id: number,
     @Param('examId', ParseIntPipe) examId: number,
     @Request() req: any,
+    @Query('sessionId') sessionId?: string,
   ) {
     this.assertStudentSelf(req, id);
-    return this.studentsService.requestExamReview(id, examId);
+    return this.studentsService.requestExamReview(id, examId, optionalSessionId(sessionId));
   }
 
   @Post(':id/exams/:examId/review-resolve')
@@ -146,13 +169,14 @@ export class StudentsController {
     @Param('id', ParseIntPipe) id: number,
     @Param('examId', ParseIntPipe) examId: number,
     @Request() req: any,
+    @Query('sessionId') sessionId?: string,
   ) {
-    return this.studentsService.resolveExamReview(id, examId, req.user);
+    return this.studentsService.resolveExamReview(id, examId, req.user, optionalSessionId(sessionId));
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'viewer', 'teacher')
+  @Roles('admin', 'teacher')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.studentsService.findById(id, req.user);
   }
@@ -173,26 +197,29 @@ export class StudentsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   create(@Body() dto: CreateStudentDto, @Request() req: any) {
     return this.studentsService.create(dto, req.user);
   }
 
   @Put(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: Partial<CreateStudentDto>, @Request() req: any) {
+  @Roles('admin', 'teacher')
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStudentDto, @Request() req: any) {
     return this.studentsService.update(id, dto, req.user);
   }
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
+  @Roles('admin', 'teacher')
   delete(
     @Param('id', ParseIntPipe) id: number,
     @Request() req: any,
     @Query('classId') classId?: string,
   ) {
+    if (classId !== undefined && (!/^\d+$/.test(classId) || Number(classId) < 1 || !Number.isSafeInteger(Number(classId)))) {
+      throw new BadRequestException('classId 無效');
+    }
     return this.studentsService.delete(
       id,
       req.user,

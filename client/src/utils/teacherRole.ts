@@ -1,4 +1,4 @@
-export function getTeacherRole(): 'admin' | 'teacher' | 'viewer' | string {
+export function getTeacherRole(): 'admin' | 'teacher' | string {
   try {
     const raw = localStorage.getItem('teacher');
     if (!raw) return 'teacher';
@@ -21,5 +21,5 @@ export function getTeacherEmail(): string {
 }
 
 export function canViewAiQueue(): boolean {
-  return getTeacherEmail() === 'albertlin94821@gmail.com';
+  return getTeacherRole() === 'admin';
 }

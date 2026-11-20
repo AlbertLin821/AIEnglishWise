@@ -1,8 +1,9 @@
+import RunClassChoice, { type RunClass } from '../../components/RunClassChoice';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import ExamTypeInstructionsBlock from '../../components/ExamTypeInstructionsBlock';
-import { studentsApi } from '../../api';
+import { examsApi, studentsApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import type { TypeInstructionsMap } from '../../utils/examTypeInstructions';
 
@@ -18,6 +19,8 @@ type PracticePreview = {
   startTime: string;
   endTime: string;
   sessionStatus: string;
+  sessionClassId?: number | null;
+  classes?: RunClass[];
 };
 
 const StudentPracticeIntro: React.FC = () => {
@@ -27,6 +30,12 @@ const StudentPracticeIntro: React.FC = () => {
   const [exam, setExam] = useState<PracticePreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [proceeding, setProceeding] = useState(false);
+  const [classId, setClassId] = useState(0);
+  const ongoing = ['in_progress', 'paused'].includes(exam?.sessionStatus ?? '');
+  const classes = exam?.classes ?? [];
+  const effectiveClassId = ongoing ? exam?.sessionClassId ?? undefined : classId || (classes.length === 1 ? classes[0].id : undefined);
+  const classReady = ongoing || classes.length <= 1 || Boolean(effectiveClassId);
 
   const studentData = localStorage.getItem('student');
   const student = studentData ? JSON.parse(studentData) : null;
@@ -59,8 +68,16 @@ const StudentPracticeIntro: React.FC = () => {
     void fetchExam();
   }, [examId, navigate, student?.id, t]);
 
-  const handleProceed = () => {
-    navigate(`/student/practice/${examId}`);
+  const handleProceed = async () => {
+    if (proceeding || !classReady) return;
+    setProceeding(true);
+    try {
+      const requestId = new URLSearchParams(window.location.search).get('newRun');
+      if (requestId) await examsApi.startNewRun(Number(examId), requestId, effectiveClassId);
+      else await examsApi.startPractice(Number(examId), effectiveClassId);
+      navigate(`/student/practice/${examId}`);
+    } catch { setError(t('examIntro.error')); }
+    finally { setProceeding(false); }
   };
 
   if (loading) {
@@ -108,7 +125,7 @@ const StudentPracticeIntro: React.FC = () => {
             typeInstructions={exam.typeInstructions}
           />
 
-          <div className="card" style={{ background: 'var(--color-bg-alt)' }}>
+          <div className="content-section" style={{ background: 'var(--color-bg-alt)' }}>
             <h4 className="mb-sm">{t('examIntro.examInfo')}</h4>
             <div className="flex flex-col gap-xs text-sm text-secondary">
               <div>{t('examIntro.questions')}: {exam.questionCount}</div>
@@ -118,11 +135,12 @@ const StudentPracticeIntro: React.FC = () => {
             </div>
           </div>
 
+          {!ongoing && classes.length > 1 && <RunClassChoice classes={classes} value={classId} onChange={setClassId} />}
           <div className="flex flex-col-reverse sm:flex-row justify-between gap-md mt-xl">
             <button className="btn btn-secondary" onClick={() => navigate('/student/exams')}>
               {t('examIntro.back')}
             </button>
-            <button className="btn btn-primary" onClick={handleProceed}>
+            <button className="btn btn-primary" onClick={handleProceed} disabled={proceeding || !classReady}>
               {exam.sessionStatus === 'in_progress' ? t('practice.introContinue') : t('practice.introStart')}
             </button>
           </div>

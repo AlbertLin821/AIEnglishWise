@@ -39,7 +39,7 @@ test('全站：管理端各頁面與手機版無執行錯誤', async ({ page }) 
 test('全站：成績日期、單筆詳情與真實 CSV 下載', async ({ page }) => {
   await adminLogin(page);
   await page.goto(`/teacher/results?classId=${fixture.classId}&examId=${fixture.examId}`);
-  await expect(page.getByRole('cell', { name: 'Audit timed exam', exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Audit timed exam', exact: true }).first()).toBeVisible();
   await page.locator('#results-date').fill('2000-01-01');
   await expect(page.getByText('目前條件下沒有成績紀錄。')).toBeVisible();
   await page.locator('#results-date').fill(fixture.date);
@@ -50,7 +50,7 @@ test('全站：成績日期、單筆詳情與真實 CSV 下載', async ({ page }
   const csv = fs.readFileSync((await file.path())!, 'utf8');
   expect(csv).toContain('"answer"');
   expect(csv).toContain('""cefrLevel"":""B2""');
-  await page.locator('tbody .action-menu__trigger').click();
+  await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Q2: B2', exact: true }) }).locator('.action-menu__trigger').click();
   await page.getByRole('button', { name: '查看細節', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`sessionId=${fixture.sessionId}`));
   await expect(page.getByText('Task Completion (TC)', { exact: true })).toBeVisible();
@@ -68,14 +68,23 @@ test('全站：練習恢復、既有 AI 建議、完成練習與 CEFR 成績', a
   await expect(page.getByText(/B2/).first()).toBeVisible({ timeout: 15000 });
 });
 
-test('全站：首頁維持 WriteWise、語言切換與登入入口', async ({ page }) => {
+test('全站：OutWise AI 介紹首頁可前往獨立 Writing 入口', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'WriteWise AI', exact: true })).toBeVisible();
-  await expect(page.getByText('SpeakWise', { exact: false })).toHaveCount(0);
-  await page.getByRole('button', { name: 'English', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await page.getByRole('button', { name: '繁中', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', /zh/);
-  expect(await page.locator('a[href="/student/login"]').count()).toBeGreaterThan(0);
-  expect(await page.locator('a[href="/teacher/login"]').count()).toBeGreaterThan(0);
+  await expect(page.getByRole('link', { name: 'OutWise AI 首頁', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /讓英文/ })).toBeVisible();
+  await page.getByRole('link', { name: '進入寫作區', exact: true }).click();
+  await expect(page).toHaveURL(/\/speaking\/writing\/login$/);
+  await expect(page.locator('a[href="/student/login"]')).toBeVisible();
+  await expect(page.locator('a[href="/teacher/login"]')).toBeVisible();
+});
+
+test('學生結果頁不因讀取登入資料而持續重抓結果', async ({ page }) => {
+  let requests = 0;
+  page.on('request', request => { if (request.url().includes(`/students/${fixture.studentId}/exams/${fixture.examId}/result`)) requests++; });
+  await studentLogin(page, fixture.studentNumber);
+  await page.goto(`/student/result/${fixture.examId}`);
+  await expect(page.getByText(/B2/).first()).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(requests).toBeGreaterThan(0);
+  expect(requests).toBeLessThanOrEqual(3);
 });

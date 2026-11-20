@@ -1,16 +1,33 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, writeFile, unlink } from 'fs/promises';
 import { extname, join } from 'path';
 import { PrismaService } from '../prisma/prisma.service';
-import { ensureExamAccess, ensureQuestionAccess, type TeacherActor } from '../auth/access';
+import { ensureExamAccess, ensureExamManageAccess, ensureQuestionAccess, type TeacherActor } from '../auth/access';
 import { normalizeQuestionContent } from './question-content.util';
+import { validateQuestionImage } from './image-probe';
 
 @Injectable()
 export class QuestionsService {
   constructor(private prisma: PrismaService) {}
 
-  private async ensureTimingEditable(examId: number) {
+  private async validateImageReferences(examId: number, actor: TeacherActor, value: unknown) {
+    if (actor.role === 'admin') return;
+    const files = [...new Set([...JSON.stringify(value ?? {}).matchAll(/\/api\/uploads\/questions\/([a-zA-Z0-9-]+\.(?:png|jpg|jpeg|webp|gif))/g)].map(match => match[1]))];
+    for (const fileName of files) {
+      const upload = await this.prisma.questionImageAsset.findUnique({ where: { fileName } });
+      if (upload?.uploadedBy === actor.id && upload.examId === examId) continue;
+      const references = await this.prisma.question.findMany({ where: { OR: [{ imageUrl: { contains: fileName } }, { contentHtml: { contains: fileName } }] }, select: { examId: true } });
+      let allowed = false;
+      for (const source of references) {
+        try { await ensureExamAccess(this.prisma, actor, source.examId); allowed = true; break; } catch { /* Another class does not grant permission to reuse its image. */ }
+      }
+      if (!allowed) throw new BadRequestException('圖片不屬於可存取的考卷，請在此卷重新上傳');
+    }
+  }
+
+  private async ensureTimingEditable(examId: number, actor: TeacherActor) {
+    await ensureExamManageAccess(this.prisma, actor, examId);
     const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: { status: true, kind: true } });
     if (exam?.status === 'published' && exam.kind !== 'practice') {
       throw new BadRequestException('請先將考卷改回草稿，再修改題目時間或內容');
@@ -42,7 +59,8 @@ export class QuestionsService {
     timeLimit?: number;
   }, actor: TeacherActor) {
     await ensureExamAccess(this.prisma, actor, data.examId);
-    await this.ensureTimingEditable(data.examId);
+    await this.ensureTimingEditable(data.examId, actor);
+    await this.validateImageReferences(data.examId, actor, data);
     const {
       content,
       contentHtml,
@@ -78,7 +96,8 @@ export class QuestionsService {
     timeLimit?: number;
   }, actor: TeacherActor) {
     const question = await ensureQuestionAccess(this.prisma, actor, id);
-    await this.ensureTimingEditable(question);
+    await this.ensureTimingEditable(question, actor);
+    await this.validateImageReferences(question, actor, data);
     const {
       content,
       contentHtml,
@@ -106,7 +125,11 @@ export class QuestionsService {
 
   async delete(id: number, actor: TeacherActor) {
     const question = await ensureQuestionAccess(this.prisma, actor, id);
-    await this.ensureTimingEditable(question);
+    await this.ensureTimingEditable(question, actor);
+    if (await this.prisma.examSessionDefinition.findFirst({ where: { session: { examId: question } }, select: { sessionId: true } })) {
+      throw new BadRequestException('此卷已有作答快照，請複製考卷後刪改題目，以保留原作答與評分參照');
+    }
+    if (await this.prisma.examPublicationVersion.findFirst({ where: { examId: question }, select: { id: true } })) throw new BadRequestException('此題已納入發布版本，請複製考卷後刪改，以保留原版本參照');
     return this.prisma.question.delete({ where: { id } });
   }
 
@@ -116,7 +139,8 @@ export class QuestionsService {
     actor: TeacherActor,
   ) {
     await ensureExamAccess(this.prisma, actor, examId);
-    await this.ensureTimingEditable(examId);
+    await this.ensureTimingEditable(examId, actor);
+    await this.validateImageReferences(examId, actor, questions);
     const lastQuestion = await this.prisma.question.findFirst({
       where: { examId },
       orderBy: { orderNum: 'desc' },
@@ -136,8 +160,8 @@ export class QuestionsService {
         contentJson,
       });
       return {
-        examId,
         ...rest,
+        examId,
         ...normalizedContent,
         orderNum: baseOrder + i + 1,
       };
@@ -145,7 +169,9 @@ export class QuestionsService {
     return this.prisma.question.createMany({ data });
   }
 
-  async saveQuestionImage(dto: { fileName: string; mimeType: string; data: string }) {
+  async saveQuestionImage(dto: { fileName: string; mimeType: string; data: string; examId?: number }, actor: TeacherActor) {
+    if (dto.examId) await ensureExamManageAccess(this.prisma, actor, dto.examId);
+    else if (actor.role !== 'admin') throw new BadRequestException('請先選擇所屬班級的考卷再上傳圖片');
     const allowed = new Map([
       ['image/jpeg', '.jpg'],
       ['image/png', '.png'],
@@ -167,19 +193,21 @@ export class QuestionsService {
     if (buffer.length === 0 || buffer.length > 12 * 1024 * 1024) {
       throw new BadRequestException('圖片大小需小於 12MB');
     }
+    await validateQuestionImage(buffer, mimeType);
     const uploadRoot = join(process.cwd(), 'uploads', 'questions');
     await mkdir(uploadRoot, { recursive: true });
-    const fallbackExt = extname(String(dto.fileName || '')).toLowerCase();
-    const safeExt = [...allowed.values()].includes(fallbackExt) ? fallbackExt : ext;
+    const safeExt = ext;
     const fileName = `${Date.now()}-${randomUUID()}${safeExt}`;
     await writeFile(join(uploadRoot, fileName), buffer);
+    try { await this.prisma.questionImageAsset.create({ data: { fileName, examId: dto.examId, uploadedBy: actor.id, mimeType, sizeBytes: buffer.length } }); }
+    catch (error) { await unlink(join(uploadRoot, fileName)).catch(() => undefined); throw error; }
     return { imageUrl: `/api/uploads/questions/${fileName}` };
   }
 
   async reorder(questions: { id: number; orderNum: number }[], actor: TeacherActor) {
     for (const q of questions) {
       const examId = await ensureQuestionAccess(this.prisma, actor, q.id);
-      await this.ensureTimingEditable(examId);
+      await this.ensureTimingEditable(examId, actor);
     }
     const updates = questions.map((q) =>
       this.prisma.question.update({

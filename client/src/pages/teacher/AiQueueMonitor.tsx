@@ -1,5 +1,4 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
 import { scoringApi } from '../../api';
 import { canViewAiQueue } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -15,15 +14,16 @@ const AiQueueMonitor: React.FC = () => {
   const { t } = useTeacherLocale();
   const [data, setData] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
+  const [failed, setFailed] = React.useState(false);
 
   React.useEffect(() => {
     if (!canViewAiQueue()) return;
     const load = () => {
       scoringApi.getQueueOverview()
-        .then((res) => setData(res.data))
+        .then((res) => { setData(res.data); setFailed(false); })
         .catch((err) => {
           console.error(err);
-          setData({ total: 0, queued: 0, grading: 0, items: [] });
+          setFailed(true);
         })
         .finally(() => setLoading(false));
     };
@@ -33,11 +33,12 @@ const AiQueueMonitor: React.FC = () => {
   }, []);
 
   if (!canViewAiQueue()) {
-    return <Navigate to="/teacher/overview" replace />;
+    return <div className="card" role="status"><h3>{t('aiQueue.title')}</h3><p className="mt-md">此帳號沒有 AI 評分佇列的檢視權限。</p></div>;
   }
 
   return (
     <div className="fade-in">
+      {failed && <p role="alert">{t('aiQueue.loadFailed')}</p>}
       <div className="page-header">
         <div>
           <h3>{t('aiQueue.title')}</h3>
@@ -47,15 +48,15 @@ const AiQueueMonitor: React.FC = () => {
       <div className="dashboard-grid mb-lg">
         <div className="card">
           <h4 className="text-secondary">{t('aiQueue.total')}</h4>
-          <div className="numeric-display">{data?.total ?? 0}</div>
+          <div className="numeric-display">{data?.total ?? '…'}</div>
         </div>
         <div className="card">
           <h4 className="text-secondary">{t('aiQueue.queued')}</h4>
-          <div className="numeric-display">{data?.queued ?? 0}</div>
+          <div className="numeric-display">{data?.queued ?? '…'}</div>
         </div>
         <div className="card">
           <h4 className="text-secondary">{t('aiQueue.grading')}</h4>
-          <div className="numeric-display text-warning">{data?.grading ?? 0}</div>
+          <div className="numeric-display text-warning">{data?.grading ?? '…'}</div>
         </div>
       </div>
 
@@ -94,7 +95,7 @@ const AiQueueMonitor: React.FC = () => {
                     </td>
                   </tr>
                 ))}
-                {(data?.items ?? []).length === 0 && (
+                {data && (data.items ?? []).length === 0 && (
                   <tr>
                     <td colSpan={8} className="text-center text-secondary py-lg">{t('aiQueue.empty')}</td>
                   </tr>

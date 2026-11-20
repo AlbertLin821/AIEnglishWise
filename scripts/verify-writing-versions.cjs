@@ -1,0 +1,131 @@
+const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), { randomUUID } = require('node:crypto');
+const { chromium, expect } = require('../client/node_modules/@playwright/test');
+const dotenv = require('../server/node_modules/dotenv'), bcrypt = require('../server/node_modules/bcryptjs');
+const { PrismaClient } = require('../server/node_modules/@prisma/client'), { PrismaPg } = require('../server/node_modules/@prisma/adapter-pg'), { Pool } = require('../server/node_modules/pg');
+const { WritingPracticeService } = require('../server/dist/src/writing/writing-practice.service');
+const { ScoringService } = require('../server/dist/src/scoring/scoring.service');
+const root = path.resolve(__dirname, '..'), env = dotenv.parse(fs.readFileSync(path.join(root, 'server/.env'))), database = env.DB_URL || env.DATABASE_URL;
+const parsed = new URL(database); assert(['localhost', '127.0.0.1'].includes(parsed.hostname) && parsed.pathname === '/writewise_ui_development');
+const pool = new Pool({ connectionString: database }), db = new PrismaClient({ adapter: new PrismaPg(pool) });
+const tag = `versions-${Date.now()}`, review = require('./fresh-review-paths.cjs').output, out = path.join(root, '_codex_artifacts/writing-versions'); fs.mkdirSync(out, { recursive: true });
+const checks = [], screens = [], errors = []; let teacher, outsider, student, classroom, exam, browser, page;
+async function api(route, token, method = 'GET', body, status = 200) {
+  const res = await fetch('http://127.0.0.1:3000/api' + route, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text(); assert.equal(res.status, status, `${method} ${route}: ${text.slice(0,400)}`); return res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text;
+}
+async function capture(id, title) {
+  const screen = { ...require('./fresh-review-paths.cjs').metadata(), id, title, group: '不可變寫作版次', brandVersion: 'outwise-sections-v1', url: page.url(), note: '具名臨時測試資料。儲存、採用、交卷、授權與版次保護以實際 API／資料庫驗證；AI 供應者使用明示的 synthetic-version-fixture 替身，分數不代表正式模型品質。', images: {} };
+  for (const [variant, viewport] of [['desktop', { width: 1440, height: 1000 }], ['mobile', { width: 390, height: 844 }]]) {
+    await page.setViewportSize(viewport); await page.mouse.move(0,0); await page.evaluate(() => { window.scrollTo(0,0); document.querySelector('main')?.scrollTo(0,0); });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    if (page.url().includes('/student/practice/')) {
+      assert(await page.getByRole('button', { name: '查看第 1 次建議', exact: true }).evaluate(button => button.scrollHeight <= button.clientHeight + 1 && button.scrollWidth <= button.clientWidth + 1), 'Advice history text must fit its button');
+      assert.notEqual(await page.locator('.exam-actions-bar').evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)', 'Sticky actions must have an opaque surface');
+    }
+    const file = `screens/${id}-${variant}.png`; await page.screenshot({ path: path.join(review, file), fullPage: true }); screen.images[variant] = file;
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 }); screen.visibleText = await page.locator('body').innerText(); screens.push(screen);
+}
+async function main() {
+  const hash = await bcrypt.hash('Version123!', 4);
+  teacher = await db.teacher.create({ data: { email: `${tag}@example.invalid`, name: '版次驗收教師', role: 'teacher', passwordHash: hash } });
+  outsider = await db.teacher.create({ data: { email: `${tag}-outside@example.invalid`, name: '跨班驗收教師', role: 'teacher', passwordHash: hash } });
+  classroom = await db.class.create({ data: { name: '版次保存驗收班', createdBy: teacher.id, teachers: { create: { teacherId: teacher.id } } } });
+  student = await db.student.create({ data: { studentId: tag, accountKey: tag, name: 'UI FIXTURE 版次驗收學生', passwordHash: hash, classes: { create: { classId: classroom.id } } } });
+  exam = await db.exam.create({ data: { title: 'UI FIXTURE 不可變版次驗收', createdBy: teacher.id, kind: 'practice', status: 'published', maxRuns: 2, timeLimit: 30, startTime: new Date(Date.now()-60000), endTime: new Date(Date.now()+86400000), aiSettings: { revisionLimit: 3, scoreLimit: 3, revisionPrompts: ['', '', ''], revisionTopics: ['both','both','both'], scorePrompt: '', feedbackLanguage: 'en-zh' }, examClasses: { create: { classId: classroom.id } }, questions: { create: { type: 'essay_writing', content: 'Write about a quiet place.', answer: 'PRIVATE REFERENCE', orderNum: 1 } } }, include: { questions: true } });
+  const st = (await api('/auth/student/verify', null, 'POST', { studentId: student.studentId, password: 'Version123!' }, 201)).accessToken;
+  const tt = (await api('/auth/login', null, 'POST', { email: teacher.email, password: 'Version123!' }, 201)).accessToken;
+  const ot = (await api('/auth/login', null, 'POST', { email: outsider.email, password: 'Version123!' }, 201)).accessToken;
+  const started = await api(`/exams/${exam.id}/runs`, st, 'POST', { requestId: randomUUID(), classId: classroom.id }, 201), sessionId = started.session.id, questionId = exam.questions[0].id;
+  const where = { sessionId, questionId, serverRecorded: true };
+  const save = content => api(`/exams/sessions/${sessionId}/answer`, st, 'POST', { questionId, content }, 201);
+  const original = 'UI FIXTURE: I likes a quiet library.', revised = 'UI FIXTURE: I like the quiet library because I can read.';
+  await save(original); const initial = await db.writingSnapshot.findFirstOrThrow({ where }); assert.equal(initial.snapshotType, 'server:save'); assert.equal(initial.content, original);
+  await Promise.all(Array.from({ length: 5 }, () => save(original))); assert.equal(await db.writingSnapshot.count({ where }), 1);
+  await assert.rejects(db.$transaction(async tx => { await tx.answer.update({ where: { sessionId_questionId: { sessionId, questionId } }, data: { content: 'ROLLED BACK' } }); throw new Error('rollback fixture'); }), /rollback fixture/);
+  assert.equal(await db.writingSnapshot.count({ where }), 1);
+  checks.push('Actual HTTP save creates one server version; five identical retries add none; a rolled-back write leaves no version');
+  let aiCalls = 0;
+  const scoring = new ScoringService(db, { get: (_key, fallback) => fallback });
+  scoring.scoreAI = async () => { aiCalls++; return { feedback: 'EN: UI FIXTURE: Check the verb.\nZH: 介面驗收資料：請檢查動詞。', model: 'synthetic-version-fixture' }; };
+  let editDuringGrade = false;
+  scoring.callBatchGradingModel = async prompt => {
+    const payload = JSON.parse(prompt.split('Submitted writing sessions:')[1].trim());
+    const sessions = Array.isArray(payload) ? payload : payload.sessions;
+    if (editDuringGrade) await save('UI FIXTURE: Changed while AI was responding.');
+    return { modelUsed: 'synthetic-version-fixture', raw: JSON.stringify({ sessions: sessions.map(s => ({ sessionId: s.sessionId, overallFeedbackEn: 'UI FIXTURE: Clear reason.', overallFeedbackZh: '介面驗收資料：理由清楚。', items: s.items.map(i => ({ answerId: i.answerId, questionId: i.questionId, aiScore: 82, aiFeedback: 'EN: UI FIXTURE: Clear reason.\nZH: 介面驗收資料：理由清楚。', writingScore: 4, cefrLevel: 'B2', rubricSubscores: { taskCompletion: 4, coherenceCohesion: 3.5, lexicalResource: 4, grammaticalRangeAccuracy: 3 } })) })) }) };
+  };
+  const service = new WritingPracticeService(db, scoring);
+  const requestId = randomUUID(), revision = await service.aiRevision(sessionId, student.id, questionId, original, requestId);
+  await service.aiRevision(sessionId, student.id, questionId, original, requestId); assert.equal(aiCalls, 1);
+  await assert.rejects(service.aiRevision(sessionId, student.id, questionId, revised, requestId), /內容不同/);
+  for (const type of ['server:ai_request','server:ai_feedback']) assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: type } }), 1);
+  await save(revised);
+  const adoptRoute = `/writing/sessions/${sessionId}/ai-usage/${revision.aiUsageLogId}/adopt`;
+  browser = await chromium.launch({ channel: 'chrome', headless: true }); page = await browser.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:5196/student/login'); await page.locator('#student-id').fill(student.studentId); await page.locator('#student-password').fill('Version123!'); await page.locator('form button[type=submit]').click(); await page.getByRole('button', { name: '確認進入考試', exact: true }).click(); await page.waitForURL('**/student/exams');
+  await page.goto(`http://127.0.0.1:5196/student/practice/${exam.id}`); await expect(page.locator('textarea').first()).toHaveValue(revised);
+  await page.getByRole('button', { name: '查看第 1 次建議', exact: true }).click();
+  await page.getByRole('button', { name: '儲存目前稿件並標記採用', exact: true }).click(); await expect(page.getByRole('button', { name: '採用紀錄已保存', exact: true })).toBeDisabled();
+  await page.reload(); await page.getByRole('button', { name: '查看第 1 次建議', exact: true }).click(); await expect(page.getByRole('button', { name: '採用紀錄已保存', exact: true })).toBeDisabled();
+  await capture('210-writing-student-save-adoption', '學生保存採用紀錄：保留目前稿件，重整後顯示已保存');
+  await page.close();
+  await Promise.all(Array.from({ length: 4 }, () => api(adoptRoute, st, 'POST', {}, 201)));
+  const adopted = await db.writingSnapshot.findFirstOrThrow({ where: { ...where, snapshotType: 'server:adopt' } }); assert.equal(adopted.content, revised);
+  await save('UI FIXTURE: A later edit.'); await api(adoptRoute, st, 'POST', {}, 201);
+  assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: 'server:adopt' } }), 1); assert.equal((await db.writingSnapshot.findUniqueOrThrow({ where: { id: adopted.id } })).content, revised);
+  checks.push('Real revision service with explicit provider fixture captures request and response; altered replay rejected; concurrent/repeated adoption preserves the first saved draft');
+  const failedService = new WritingPracticeService(db, { scoreAI: async () => { throw new Error('synthetic provider unavailable'); } });
+  await assert.rejects(failedService.aiRevision(sessionId, student.id, questionId, revised, randomUUID()), /synthetic provider unavailable/);
+  assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: 'server:ai_request' } }), 2); assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: 'server:ai_feedback' } }), 1);
+  await service.aiScore(sessionId, student.id, questionId, revised);
+  const scored = await db.writingSnapshot.findFirstOrThrow({ where: { ...where, snapshotType: 'server:score' } }); assert.equal(Number(scored.recordedScore), 82); assert.equal(scored.recordedModel, 'synthetic-version-fixture'); assert.equal(scored.content, revised);
+  editDuringGrade = true;
+  await assert.rejects(service.aiScore(sessionId, student.id, questionId, revised), /評分期間作答已修改/);
+  editDuringGrade = false;
+  assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: 'server:score' } }), 1);
+  assert.equal(await db.aiUsageLog.count({ where: { sessionId, featureType: 'ai_score' } }), 1);
+  checks.push('Real scoring parser and conditional persistence: a concurrent edit rejects the old grade, creates no misattributed score version and refunds the unsuccessful score request');
+  await db.answer.update({ where: { sessionId_questionId: { sessionId, questionId } }, data: { aiScore: 0, aiModel: 'pending_review', aiFeedback: 'UI FIXTURE: unavailable' } });
+  await db.answer.update({ where: { sessionId_questionId: { sessionId, questionId } }, data: { aiScore: 82, aiModel: 'ai_queued' } });
+  const unavailable = await db.writingSnapshot.findMany({ where: { ...where, snapshotType: 'server:score_unavailable' } }); assert.equal(unavailable.length, 2); assert(unavailable.every(row => row.recordedScore === null && row.recordedWritingScore === null));
+  await save(revised + ' More detail.');
+  const lastSave = await db.writingSnapshot.findFirstOrThrow({ where: { ...where, snapshotType: 'server:save' }, orderBy: { id: 'desc' } }); assert.equal(lastSave.recordedScore, null);
+  checks.push('Provider failure retains request without a fabricated response; score/model frozen; queue/failure states and later text edits never inherit a stale score');
+  await api(`/exams/sessions/${sessionId}/telemetry`, st, 'POST', { snapshots: [{ questionId, content: 'BROWSER REPORTED', snapshotType: 'server:score', capturedAt: '2099-01-01T00:00:00Z' }] }, 201);
+  const spoofed = await db.writingSnapshot.findFirstOrThrow({ where: { sessionId, serverRecorded: false } });
+  await assert.rejects(db.writingSnapshot.update({ where: { id: initial.id }, data: { content: 'TAMPER' } }), /append-only/);
+  await assert.rejects(db.writingSnapshot.delete({ where: { id: initial.id } }), /append-only/);
+  await assert.rejects(db.writingSnapshot.create({ data: { sessionId, questionId, serverRecorded: true, content: 'FORGED' } }), /server operation/);
+  await assert.rejects(db.writingSnapshot.update({ where: { id: spoofed.id }, data: { serverRecorded: true } }), /append-only/);
+  const fakeUsage = await db.aiUsageLog.create({ data: { sessionId, questionId, featureType: 'ai_revision', inputContent: 'FORGED' } });
+  await api(`/writing/sessions/${sessionId}/ai-usage/${fakeUsage.id}/adopt`, st, 'POST', {}, 400);
+  checks.push('Database rejects direct overwrite, delete, sealed insert and telemetry promotion; browser timestamp/source cannot impersonate server history; unverified advice cannot be adopted');
+  const final = revised + ' Submitted final draft.';
+  await api(`/exams/sessions/${sessionId}/submit`, st, 'POST', { answers: [{ questionId, content: final }] }, 201);
+  await api(`/exams/sessions/${sessionId}/submit`, st, 'POST', {}, 400);
+  const submitted = await db.writingSnapshot.findFirstOrThrow({ where: { ...where, snapshotType: 'server:submit' } }); assert.equal(submitted.content, final); assert.equal(await db.writingSnapshot.count({ where: { ...where, snapshotType: 'server:submit' } }), 1);
+  const versionsRoute = `/writing/sessions/${sessionId}/questions/${questionId}/versions`, history = await api(versionsRoute, tt);
+  assert(history.items.some(row => row.source === 'server:score' && row.score === 82)); assert(history.items.some(row => row.source === 'snapshot:server:score' && row.score === null)); assert(!JSON.stringify(history).includes('PRIVATE REFERENCE'));
+  await api(versionsRoute, ot, 'GET', null, 403); await api(versionsRoute, st, 'GET', null, 403);
+  const portfolio = await api(`/students/${student.id}/portfolio?examId=${exam.id}`, tt); assert(portfolio.items[0].sections[0].versions.some(row => row.source === 'Submission' && row.text === final));
+  checks.push('Final submission has exactly one frozen version; teacher API and portfolio include it; student/cross-class access rejected; private reference excluded');
+  page = await browser.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await page.goto('http://127.0.0.1:5196/teacher/login'); await page.locator('#teacher-email').fill(teacher.email); await page.locator('#teacher-password').fill('Version123!'); await page.locator('form button[type=submit]').click(); await page.waitForURL(/\/teacher\/(overview|dashboard)$/);
+  await page.goto(`http://127.0.0.1:5196/teacher/result/${student.id}?examId=${exam.id}&sessionId=${sessionId}`); await page.getByText('保存版次與前後稿比對', { exact: true }).click();
+  await expect(page.locator('dl[aria-label="Writing rubric"]')).toHaveCount(0);
+  await page.getByRole('combobox', { name: '比對前稿', exact: true }).selectOption(`snapshot:${initial.id}`); await page.getByRole('combobox', { name: '比對後稿', exact: true }).selectOption(`snapshot:${submitted.id}`);
+  await expect(page.locator('.writing-version-grid section').last()).toContainText(final); await capture('207-writing-server-submission-version', '伺服器保存版次：初次儲存與交卷原稿');
+  await page.getByRole('combobox', { name: '比對後稿', exact: true }).selectOption(`snapshot:${scored.id}`); await expect(page.getByText('此版分數: 82 / 100', { exact: true })).toBeVisible(); await capture('208-writing-frozen-score-version', '評分版次保留當時原文、分數、回饋與模型');
+  await page.getByRole('combobox', { name: '比對後稿', exact: true }).selectOption(`snapshot:${adopted.id}`); await expect(page.locator('.writing-version-grid section').last()).toContainText(revised); await capture('209-writing-adoption-version', '採用建議保留已存稿，後續修改與重送不覆寫');
+  const download = page.waitForEvent('download'); await page.locator('.writing-version-grid section').last().getByRole('button', { name: '下載此稿 TXT', exact: true }).click(); assert.equal(fs.readFileSync(await (await download).path(), 'utf8'), revised);
+  await api(`/students/${student.id}?classId=${classroom.id}`, tt, 'DELETE'); await api(versionsRoute, tt);
+  assert.equal((await db.writingSnapshot.findUniqueOrThrow({ where: { id: initial.id } })).content, original);
+  checks.push('Chrome desktop/mobile draft selection, source labels, historical score, exact TXT download and overflow; student retirement preserves teacher-accessible server versions');
+  assert.deepEqual(errors, []);
+  const manifestPath = path.join(review, 'manifest.json'), manifest = JSON.parse(fs.readFileSync(manifestPath)), ids = new Set(screens.map(row => row.id)); manifest.screens = [...manifest.screens.filter(row => !ids.has(row.id)), ...screens]; manifest.generatedAt = new Date().toISOString(); fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  const report = { passed: true, checks, states: screens.length, screenshots: screens.length * 2 }; fs.writeFileSync(path.join(out, 'verification.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
+}
+main().catch(async error => { console.error(error); await page?.screenshot({ path: path.join(out, 'failure.png'), fullPage: true }).catch(() => {}); process.exitCode = 1; }).finally(async () => {
+  await browser?.close(); await require('./test-fixture-cleanup.cjs').deleteWritingFixtures(db, [exam?.id].filter(Boolean)); if (exam) await db.exam.deleteMany({ where: { id: exam.id } }); if (student) await db.student.delete({ where: { id: student.id } }); if (classroom) await db.class.delete({ where: { id: classroom.id } }); if (outsider) await db.teacher.delete({ where: { id: outsider.id } }); if (teacher) await db.teacher.delete({ where: { id: teacher.id } }); await db.$disconnect(); await pool.end();
+});

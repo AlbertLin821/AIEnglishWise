@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Layout from '../../components/Layout';
-import { announcementsApi, studentsApi } from '../../api';
+import api, { getServerOrigin, announcementsApi, studentsApi } from '../../api';
+import { PortfolioExport } from '../../../../speaking/packages/ui/src/components/PortfolioExport';
+import type { PortfolioData } from '../../../../speaking/packages/shared/src/portfolio';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { getStudentString } from '../../i18n/studentMessages';
 
@@ -16,6 +18,9 @@ interface Exam {
   startTime: string;
   endTime: string;
   sessionStatus: string;
+  usedRuns?: number;
+  maxRuns?: number;
+  canStartNewRun?: boolean;
 }
 
 interface Announcement {
@@ -38,7 +43,10 @@ const StudentExams: React.FC = () => {
   const { t, locale } = useStudentLocale();
 
   const studentData = localStorage.getItem('student');
-  const student = studentData ? JSON.parse(studentData) : null;
+  const student = useMemo(() => {
+    try { return studentData ? JSON.parse(studentData) : null; }
+    catch { return null; }
+  }, [studentData]);
 
   useEffect(() => {
     if (!student) {
@@ -146,6 +154,7 @@ const StudentExams: React.FC = () => {
       </div>
 
       <div className="mt-xl">
+        {exam.maxRuns && exam.maxRuns > 1 ? <p className="mb-sm text-sm text-secondary">{locale === 'en' ? 'Sessions' : '作答場次'}: {exam.usedRuns ?? 0} / {exam.maxRuns}</p> : null}
         {exam.kind === 'practice' ? (
           exam.sessionStatus === 'submitted' || exam.sessionStatus === 'graded' ? (
             <button className="btn btn-secondary w-full" onClick={() => handleViewResult(exam.id)}>
@@ -169,6 +178,7 @@ const StudentExams: React.FC = () => {
             {exam.sessionStatus === 'in_progress' ? t('exams.continue') : t('exams.readFirst')}
           </button>
         )}
+        {['submitted', 'graded'].includes(exam.sessionStatus) && exam.canStartNewRun && <button className="btn btn-primary w-full mt-sm" onClick={() => navigate(`/student/${exam.kind === 'practice' ? 'practice' : 'exam'}/${exam.id}/intro?newRun=${crypto.randomUUID()}`)}>{locale === 'en' ? 'Start another session' : '再作答一次'}</button>}
       </div>
     </div>
   );
@@ -202,6 +212,7 @@ const StudentExams: React.FC = () => {
         </p>
       </div>
 
+      {student && <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
       {announcements.length > 0 && (() => {
         const activeIndex = Math.min(announcementIndex, announcements.length - 1);
         const announcement = announcements[activeIndex];

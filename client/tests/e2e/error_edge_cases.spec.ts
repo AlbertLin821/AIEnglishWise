@@ -13,7 +13,8 @@ test.describe('錯誤與權限（非完整快樂路徑）', () => {
 
   test('學生登入後造訪不存在的考卷會提示並返回考卷列表', async ({ page }) => {
     await page.goto('/student/login');
-    await page.fill('input[placeholder="輸入你的學號"]', '411200001');
+    await page.fill('#student-id', '411200001');
+    await page.fill('#student-password', 'Aa12345!');
     await page.click('button[type="submit"]');
     await page.getByRole('button', { name: '確認進入考試' }).click();
     await page.waitForURL(/\/student\/exams/, { timeout: 20_000 });
@@ -33,7 +34,8 @@ test.describe('錯誤與權限（非完整快樂路徑）', () => {
     });
 
     await page.goto('/student/login');
-    await page.fill('input[placeholder="輸入你的學號"]', '411200001');
+    await page.fill('#student-id', '411200001');
+    await page.fill('#student-password', 'Aa12345!');
     await page.click('button[type="submit"]');
 
     await expect(page.getByText('伺服器錯誤')).toBeVisible({ timeout: 15_000 });

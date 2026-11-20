@@ -12,6 +12,11 @@ const AntiCheatMonitor: React.FC = () => {
   const [alerts, setAlerts] = useState<any[]>([]);
   const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
   const [totalAlerts, setTotalAlerts] = useState(0);
+  const [page, setPage] = useState(1);
+  const [recentPage, setRecentPage] = useState(1);
+  const [recentTotal, setRecentTotal] = useState(0);
+  const pagesRef = useRef({ page, recentPage });
+  pagesRef.current = { page, recentPage };
   const [loading, setLoading] = useState(true);
   const [resolvingIds, setResolvingIds] = useState<Set<number>>(() => new Set());
   const socketRef = useRef<Socket | null>(null);
@@ -24,8 +29,8 @@ const AntiCheatMonitor: React.FC = () => {
     fetchingRef.current = true;
     try {
       const [pendingRes, recentRes] = await Promise.all([
-        cheatApi.getAlerts(1, 100),
-        cheatApi.getAlerts(1, 100, 'recent'),
+        cheatApi.getAlerts(pagesRef.current.page, 10),
+        cheatApi.getAlerts(pagesRef.current.recentPage, 10, 'recent'),
       ]);
       const pendingData = pendingRes.data;
       const recentData = recentRes.data;
@@ -34,12 +39,15 @@ const AntiCheatMonitor: React.FC = () => {
       setAlerts(pendingItems);
       setRecentAlerts(recentItems.filter((item: any) => item.resolution !== null));
       setTotalAlerts(Array.isArray(pendingData) ? pendingData.length : Number(pendingData?.total ?? pendingItems.length));
+      setRecentTotal(Array.isArray(recentData) ? recentData.length : Number(recentData?.total ?? recentItems.length));
     } catch (err) { console.error(err); }
     finally {
       fetchingRef.current = false;
       setLoading(false);
     }
   };
+
+  useEffect(() => { void fetchAlerts(); }, [page, recentPage]);
 
   useEffect(() => {
     fetchAlerts();
@@ -146,7 +154,7 @@ const AntiCheatMonitor: React.FC = () => {
       ) : (
         <div className="flex flex-col gap-md">
           {alerts.map((alert) => (
-            <div key={alert.id} className="card border-l-4" style={{ borderLeft: '5px solid var(--color-danger)' }}>
+            <div key={alert.id} className="card" style={{ borderColor: 'var(--color-danger)' }}>
               <div className="flex justify-between items-start flex-wrap gap-md">
                 <div className="min-w-0">
                   <div className="action-group mb-sm">
@@ -174,6 +182,11 @@ const AntiCheatMonitor: React.FC = () => {
         </div>
       )}
 
+      <div className="action-group mt-md" aria-label="待處理紀錄分頁">
+        <button className="btn btn-secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</button>
+        <span>第 {page} / {Math.max(1, Math.ceil(totalAlerts / 10))} 頁</span>
+        <button className="btn btn-secondary" disabled={page * 10 >= totalAlerts} onClick={() => setPage(p => p + 1)}>下一頁</button>
+      </div>
       <div className="mt-xl">
         <div className="mb-md">
           <h4>{t('cheat.recentTitle')}</h4>
@@ -210,6 +223,11 @@ const AntiCheatMonitor: React.FC = () => {
             })}
           </div>
         )}
+        <div className="action-group mt-md" aria-label="已處理紀錄分頁">
+          <button className="btn btn-secondary" disabled={recentPage === 1} onClick={() => setRecentPage(p => p - 1)}>上一頁</button>
+          <span>第 {recentPage} / {Math.max(1, Math.ceil(recentTotal / 10))} 頁</span>
+          <button className="btn btn-secondary" disabled={recentPage * 10 >= recentTotal} onClick={() => setRecentPage(p => p + 1)}>下一頁</button>
+        </div>
       </div>
     </div>
   );

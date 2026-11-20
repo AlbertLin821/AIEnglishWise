@@ -22,6 +22,7 @@ describe('classifyAiScoringError', () => {
 describe('ScoringService', () => {
   let service: ScoringService;
   const mockPrisma = {
+    examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
     answer: {
       findMany: jest.fn(),
       findUnique: jest.fn(),
@@ -76,6 +77,18 @@ describe('ScoringService', () => {
       clearTimeout(timer);
       (service as any).writingQueueTimer = null;
     }
+  });
+
+  it.each(['zh-TW', 'en', 'vi'] as const)('validates complete single-language batch results for %s', feedbackLanguage => {
+    const text = { 'zh-TW': 'ZH: 請補充支持論點的例子。', en: 'EN: Add an example supporting the claim.', vi: 'VI: Hãy thêm ví dụ để hỗ trợ ý kiến.' }[feedbackLanguage];
+    const field = { 'zh-TW': 'overallFeedbackZh', en: 'overallFeedbackEn', vi: 'overallFeedbackVi' }[feedbackLanguage];
+    const expected = [{ sessionId: 1, aiSettings: { feedbackLanguage }, items: [{ answerId: 10, questionId: 20, type: 'essay_writing', maxPoints: 100 }] }];
+    const row = { sessionId: 1, overallFeedbackEn: '', overallFeedbackZh: '', overallFeedbackVi: '', [field]: text.slice(4), items: [{ answerId: 10, questionId: 20, aiScore: 80, aiFeedback: text }] };
+    const parse = (value: unknown) => (service as any).parseWritingBatchResponse(JSON.stringify({ sessions: [value] }), expected);
+    expect(parse(row)[0].items[0].aiFeedback).toBe(text);
+    expect(() => parse({ ...row, items: [{ ...row.items[0], aiFeedback: text + '\nEN: Unrequested translation.' }] })).toThrow('single feedback language');
+    const extra = field === 'overallFeedbackEn' ? 'overallFeedbackZh' : 'overallFeedbackEn';
+    expect(() => parse({ ...row, [extra]: 'Unrequested summary' })).toThrow('single feedback language');
   });
 
   it('renders nested JSON feedback as readable sectioned text', () => {

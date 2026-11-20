@@ -21,3 +21,10 @@ tmp-i18n/
 speakwise/
 scripts/_i18n-*.cjs
 server/activity-ai-verification.json
+
+# Local design screenshots, caches and nested audit artifacts
+.hallmark/
+.impeccable/hook.cache.json
+**/_codex_artifacts/
+**/.turbo/
+speaking/source/

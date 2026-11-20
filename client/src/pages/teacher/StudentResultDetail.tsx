@@ -1,7 +1,9 @@
 import { selectResultSessions, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { studentsApi, scoringApi, reviewApi } from '../../api';
+import api, { getServerOrigin, studentsApi, scoringApi, reviewApi } from '../../api';
+import { PortfolioExport } from '../../../../speaking/packages/ui/src/components/PortfolioExport';
+import type { PortfolioData } from '../../../../speaking/packages/shared/src/portfolio';
 import type { AxiosError } from 'axios';
 import {
   earnedPointsOnQuestion,
@@ -19,6 +21,7 @@ import QuestionRichContent from '../../components/QuestionRichContent';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
+import { WritingVersionReview } from '../../components/WritingVersionReview';
 
 function sortSessionAnswers(answers: any[] | undefined) {
   return [...(answers || [])].sort(
@@ -27,7 +30,7 @@ function sortSessionAnswers(answers: any[] | undefined) {
 }
 
 function manualGradeControlsEnabled() {
-  return false;
+  return true;
 }
 
 function formatQuestionOptions(options: unknown): string | null {
@@ -66,7 +69,7 @@ const AnswerCard: React.FC<{
   savingAnswerId: number | null;
   onSave: (answerId: number, aiScore: number, aiFeedback: string) => Promise<void>;
 }> = ({ ans, idx, isViewer, savingAnswerId, onSave }) => {
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
   const pending = ans.aiModel === 'pending_review';
   const aiQueued = ans.aiModel === 'ai_queued';
@@ -104,7 +107,6 @@ const AnswerCard: React.FC<{
       className="rounded-lg overflow-hidden"
       style={{
         border: '1px solid var(--color-border)',
-        borderLeft: '4px solid var(--color-primary)',
         boxShadow: 'var(--shadow-sm)',
         background: 'var(--color-bg-card)',
       }}
@@ -139,7 +141,7 @@ const AnswerCard: React.FC<{
 
       <div className="p-md flex flex-col gap-md">
         <section>
-          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">{t('studentResult.promptSection')}</h5>
+          <h5 className="text-xs font-bold text-secondary tracking-wide mb-xs">{t('studentResult.promptSection')}</h5>
           <div
             className="p-md rounded-md text-sm"
             style={{
@@ -174,7 +176,7 @@ const AnswerCard: React.FC<{
         </section>
 
         <section>
-          <h5 className="text-xs font-bold text-secondary uppercase tracking-wide mb-xs">{t('studentResult.answerSection')}</h5>
+          <h5 className="text-xs font-bold text-secondary tracking-wide mb-xs">{t('studentResult.answerSection')}</h5>
           <div
             className="p-md rounded-md text-sm"
             style={{
@@ -190,7 +192,7 @@ const AnswerCard: React.FC<{
         {(ans.timeSpentSeconds != null || ans.writingDurationSeconds != null) && (
           <div
             className="text-xs flex flex-wrap gap-x-lg gap-y-xs py-sm px-md rounded-md"
-            style={{ background: '#f8fafc', color: 'var(--color-text-secondary)' }}
+            style={{ background: 'var(--palette-f8fafc)', color: 'var(--color-text-secondary)' }}
           >
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -203,7 +205,7 @@ const AnswerCard: React.FC<{
 
         <div
           className="text-xs flex flex-wrap gap-x-lg gap-y-xs py-sm px-md rounded-md"
-          style={{ background: '#f1f5f9', color: 'var(--color-text-secondary)' }}
+          style={{ background: 'var(--palette-f1f5f9)', color: 'var(--color-text-secondary)' }}
         >
           <span>
             <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -224,7 +226,7 @@ const AnswerCard: React.FC<{
         {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
           <div
             className="text-xs flex flex-wrap gap-x-lg gap-y-xs py-sm px-md rounded-md"
-            style={{ background: '#f8fafc', color: 'var(--color-text-secondary)' }}
+            style={{ background: 'var(--palette-f8fafc)', color: 'var(--color-text-secondary)' }}
           >
             <span>
               <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -259,7 +261,7 @@ const AnswerCard: React.FC<{
           </div>
         )}
 
-        {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(ans.question?.type) && (
+        {!pending && !aiQueued && !aiGrading && ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(ans.question?.type) && (
           <dl className="form-grid mb-md" aria-label="Writing rubric">
             {RUBRIC_COLUMNS.map(([key, label], index) => (
               <div key={key}><dt className="text-sm text-secondary">{label}</dt>
@@ -288,7 +290,7 @@ const AnswerCard: React.FC<{
         {manualGradeControlsEnabled() && pending && !isViewer && (
           <div
             className="p-md rounded-md border border-dashed"
-            style={{ borderColor: '#94a3b8', background: 'var(--color-bg)' }}
+            style={{ borderColor: 'var(--palette-94a3b8)', background: 'var(--color-bg)' }}
           >
             <div className="flex flex-col gap-md sm:flex-row sm:flex-wrap sm:items-end">
               <div className="flex flex-col gap-xs w-full sm:w-[8rem] sm:shrink-0">
@@ -333,6 +335,7 @@ const AnswerCard: React.FC<{
           </div>
         )}
       </div>
+      <div className="px-md pb-md"><WritingVersionReview sessionId={ans.sessionId} questionId={ans.questionId} locale={locale} /></div>
     </article>
   );
 };
@@ -407,7 +410,7 @@ const StudentResultDetail: React.FC = () => {
     }
     setResolvingReviewSessionId(session.id);
     try {
-      await reviewApi.resolveExamReview(targetStudentId, examId);
+      await reviewApi.resolveExamReview(targetStudentId, examId, session.id);
       reloadStudent();
       notify(t('studentResult.resolveSuccess'), 'success');
     } catch {
@@ -428,11 +431,12 @@ const StudentResultDetail: React.FC = () => {
             {t('studentResult.subtitle', { studentId: student.studentId })}
           </p>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={() => navigate(-1)}>
+        <button type="button" className="btn btn-secondary" onClick={() => { const from = searchParams.get('from'); from?.startsWith('/teacher/results?') ? navigate(from) : navigate(-1); }}>
           {t('studentResult.back')}
         </button>
       </div>
 
+      <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
       {student.sessions.length === 0 ? (
         <div className="card text-center py-3xl text-secondary">{t('studentResult.noSessions')}</div>
       ) : (
@@ -475,10 +479,11 @@ const StudentResultDetail: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex flex-col items-start lg:items-end gap-sm shrink-0">
+                    {session.submissionReason && <p className="text-sm text-secondary">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Submitted automatically at timeout' : '時間到，自動繳交') : (locale === 'en' ? 'Submitted manually' : '學生手動繳交')}</p>}
                     <span
                       className={`badge ${session.status === 'graded' ? 'badge-success' : 'badge-warning'}`}
                     >
-                      {session.status === 'graded' ? t('studentResult.graded') : t('studentResult.pending')}
+                      {answersSorted.some(answer => answer.aiModel === 'pending_review') ? (locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱') : session.status === 'graded' ? t('studentResult.graded') : t('studentResult.pending')}
                     </span>
                     {resultFlagBadge && (
                       <span className={`badge ${resultFlagBadge.className}`}>
@@ -547,7 +552,7 @@ const StudentResultDetail: React.FC = () => {
                 {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
                   <div
                     className="p-md mb-lg rounded-md text-sm"
-                    style={{ background: '#f0f9ff', border: '1px solid #bae6fd' }}
+                    style={{ background: 'var(--palette-f0f9ff)', border: '1px solid var(--color-border)' }}
                   >
                     <div className="font-bold mb-xs">{t('studentResult.overallFeedback')}</div>
                     {session.overallFeedbackVi && <p lang="vi">{session.overallFeedbackVi}</p>}

@@ -905,7 +905,8 @@ Student draft:
 ${params.studentAnswer}
 
 Return valid JSON only:
-{ "feedback": "<full formative feedback using the Final Output Format above>" }`;
+{ "feedback": "<full formative feedback using the Final Output Format above>" }
+The feedback value MUST be one plain-text STRING. Preserve the complete language block labels required by the mandatory system rules inside that string. Do not turn headings or EN/ZH/VI labels into JSON object keys.`;
 }
 
 export function buildWritingTypeScoreInstructions(): string {

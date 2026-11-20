@@ -20,9 +20,12 @@ WriteWise AI 是由 HALL Lab 開發的 AI 英文寫作自學與評量平台，�
 
 - `client/`：React + Vite 前端
 - `server/`：NestJS + Prisma 後端
+- `speaking/`：整合自 NKuST-speaking 的口說平台，帳號獨立
 - `docs/`：部署與開發文件
 
 ## 驗證
+
+首頁提供口說與寫作兩個入口。整合啟動與部署方式見 [口說整合說明](docs/speaking-integration.md)。
 
 全站檢查結果與獨立測試環境的重跑步驟，請見 [全站檢查報告](docs/full-site-audit-2026-11-16.md)。老師需求與修復內容見 [修復紀錄](docs/teacher-fixes-2026-11-16.md)。
 

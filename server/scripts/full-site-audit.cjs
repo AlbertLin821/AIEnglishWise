@@ -39,15 +39,15 @@ async function main(){
  const post=(route,token,body,status=[200,201])=>api('POST',route,token,body,status);
  const get=(route,token,status=200)=>api('GET',route,token,undefined,status);
  try {
-  const home=await fetch('http://127.0.0.1:3107/');assert.equal(await home.text(),'WriteWise AI API');assert.equal(home.headers.get('x-content-type-options'),'nosniff');
+  const home=await fetch('http://127.0.0.1:3107/');assert.equal(await home.text(),'OutWise AI API');assert.equal(home.headers.get('x-content-type-options'),'nosniff');
   await get('/exams',null,401);
   const admin=(await post('/auth/login',null,{email:'system@writewise.example',password:'SystemDemo123!'})).data;
   const teacher=(await post('/auth/login',null,{email:'teacher@writewise.example',password:'TeacherDemo123!'})).data;
-  const viewer=(await post('/auth/login',null,{email:'viewer@writewise.example',password:'ViewerDemo123!'})).data;
-  const token=admin.accessToken;assert(token&&teacher.accessToken&&viewer.accessToken);
+  await post('/auth/login',null,{email:'viewer@writewise.example',password:'ViewerDemo123!'},401);
+  const token=admin.accessToken;assert(token&&teacher.accessToken);
   await post('/auth/login',null,{email:'system@writewise.example',password:'incorrect'},401);
-  await post('/classes',viewer.accessToken,{name:'Forbidden'},403);
-  checks.push('real teacher/admin/viewer login, invalid login, JWT and role protection, production middleware');
+  await post('/classes',teacher.accessToken,{name:'Forbidden'},403);
+  checks.push('teacher/admin login, inactive legacy role rejected, JWT and role protection, production middleware');
   const temporary=(await post('/teachers',token,{email:`audit-${randomUUID()}@example.invalid`,password:'AuditOriginal123!',name:'Audit reset account',role:'teacher'})).data;
   await post('/auth/request-reset',null,{email:temporary.email});assert(/^\d{6}$/.test(capturedResetCode));
   await post('/auth/reset-password',null,{email:temporary.email,code:capturedResetCode==='000000'?'111111':'000000',newPassword:'AuditReset123!'},400);
@@ -65,7 +65,7 @@ async function main(){
   const classB=(await post('/classes',token,{name:'Audit graduate '+Date.now()})).data;
   await post(`/classes/${classA.id}/teachers`,token,{teacherId:teacher.teacher.id});
   const student=(await post('/students',token,{studentId:'AUDIT'+Date.now(),name:'Audit Student',schoolName:'Synthetic school',classId:classA.id})).data;
-  const login=(await post('/auth/student/verify',null,{studentId:student.studentId})).data;
+  const login=(await post('/auth/student/verify',null,{studentId:student.studentId,password:'Aa12345!'})).data;
   const st=login.accessToken;assert(st);
   await get('/exams',st,403);
   await get(`/students/${student.id+100000}/exams`,st,403);

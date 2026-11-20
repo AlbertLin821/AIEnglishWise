@@ -1,0 +1,7 @@
+ALTER TABLE exam_sessions DROP CONSTRAINT exam_sessions_exam_id_fkey, ADD CONSTRAINT exam_sessions_exam_id_fkey FOREIGN KEY(exam_id) REFERENCES exams(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE answers DROP CONSTRAINT answers_session_id_fkey, ADD CONSTRAINT answers_session_id_fkey FOREIGN KEY(session_id) REFERENCES exam_sessions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE answers DROP CONSTRAINT answers_question_id_fkey, ADD CONSTRAINT answers_question_id_fkey FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE writing_snapshots DROP CONSTRAINT writing_snapshots_session_id_fkey, ADD CONSTRAINT writing_snapshots_session_id_fkey FOREIGN KEY(session_id) REFERENCES exam_sessions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE writing_snapshots DROP CONSTRAINT writing_snapshots_question_id_fkey, ADD CONSTRAINT writing_snapshots_question_id_fkey FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE ai_revision_attempts DROP CONSTRAINT ai_revision_attempts_session_id_fkey, ADD CONSTRAINT ai_revision_attempts_session_id_fkey FOREIGN KEY(session_id) REFERENCES exam_sessions(id) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE ai_revision_attempts DROP CONSTRAINT ai_revision_attempts_question_id_fkey, ADD CONSTRAINT ai_revision_attempts_question_id_fkey FOREIGN KEY(question_id) REFERENCES questions(id) ON DELETE RESTRICT ON UPDATE CASCADE;

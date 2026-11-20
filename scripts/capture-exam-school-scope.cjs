@@ -1,0 +1,11 @@
+process.env.UI_REVIEW_RESUME='1';process.env.UI_REVIEW_URL='https://tape-rod-sas-albert.trycloudflare.com';
+const {chromium}=require('../client/node_modules/playwright'),fs=require('node:fs');
+const r=require('./capture-ui-review.cjs'),c=JSON.parse(fs.readFileSync('.secrets/hpserver-deploy.json','utf8'));
+async function main(){const browser=await chromium.launch({channel:'chrome',headless:true});
+async function login(role){const p=await browser.newPage({viewport:{width:1440,height:1000}});await p.goto(r.base+'/teacher/login');await p.locator('input[type=email]').fill(c.writing[role].email);await p.locator('input[type=password]').fill(c.writing[role].password);await p.locator('button[type=submit]').click();await p.waitForURL('**/teacher/overview');await p.getByText('目前作答人數',{exact:true}).waitFor();await p.goto(r.base+'/teacher/exams');await p.locator('#exam-school-filter option').nth(1).waitFor({state:'attached'});return p;}
+async function snap(p,id,title){await r.snap(p,id,title,'考卷學校與老師分類','目前公網部署重新擷取。使用示範帳號與班級，先選學校、再選出題老師；原有授權範圍不變。');}
+try{const a=await login('admin');await snap(a,'12-exams','考卷管理：先選學校與出題老師');await snap(a,'144-writing-admin-exams','管理員考卷：依學校與老師查找');
+const p=await login('teacher');await snap(p,'134-writing-teacher-exams','教師考卷：未選擇老師前不顯示清單');await p.locator('#exam-school-filter').selectOption(JSON.stringify(''));await snap(p,'214-writing-exam-school','已選學校：接著選擇出題老師');await p.locator('#exam-teacher-filter').selectOption(await p.locator('#exam-teacher-filter option').nth(1).getAttribute('value'));await p.getByRole('table').waitFor();await snap(p,'215-writing-exam-teacher','所選老師的考卷與範圍內搜尋');
+await p.getByRole('button',{name:'新增考卷',exact:true}).click();await p.getByRole('dialog').waitFor();await snap(p,'22-exam-create','新增考卷／AI 與計時設定');await p.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();await p.getByRole('button',{name:'操作',exact:true}).first().click();await p.getByRole('button',{name:'設定',exact:true}).click();await p.getByRole('dialog').waitFor();await snap(p,'135-writing-exam-settings','考卷設定：教師語言優先與 AI 次數');await snap(p,'200-writing-feedback-language','寫作 AI 回饋設定：學生偏好與五種教師指定語言');
+}finally{r.persist();await browser.close();}}
+main().catch(e=>{console.error(e);process.exitCode=1;});

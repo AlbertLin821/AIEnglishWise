@@ -1,10 +1,16 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+async function bootstrap() {
+  const entry = window.location.pathname;
+  if (entry === '/writing') {
+    window.location.replace('/speaking/writing/login');
+    return;
+  }
+  const [{ default: App }, { default: DesignProvider }, { createRoot }, { StrictMode, createElement }] = await Promise.all([
+    import('./App.tsx'), import('./components/DesignProvider'), import('react-dom/client'), import('react'),
+  ]);
+  await import('./styles/astryx.css');
+  createRoot(document.getElementById('root')!).render(
+    createElement(StrictMode, null, createElement(DesignProvider, null, createElement(App))),
+  );
+}
+void bootstrap();
+export {};

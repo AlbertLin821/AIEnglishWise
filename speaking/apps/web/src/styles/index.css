@@ -1,0 +1,64 @@
+/* Hallmark · checked: 2026-11-20 · genre: modern-minimal · built: the project · redesign: polish · v2.0.0 */
+/* Critique: preserve the teaching workspace; verify form contrast, clear states and readable score tables. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+@import 'tailwindcss';
+@import '@speakingwise/ui/styles.css';
+
+@source '../../../../packages/ui/src';
+@source '../';
+
+/*
+ * Tailwind 工具色對應到 packages/ui 的語意 token，
+ * 元件只用工具類別，不直接寫色碼。
+ */
+@theme inline {
+  --color-brand: var(--color-primary);
+  --color-brand-hover: var(--color-primary-hover);
+  --color-brand-active: var(--color-primary-active);
+  --color-brand-light: var(--sw-teal-100);
+  --color-brand-lighter: var(--sw-teal-050);
+
+  --color-header: var(--sw-navy-900);
+  --color-ink: var(--ww-ink-900);
+  --color-ink-soft: var(--ww-ink-600);
+  --color-ink-light: var(--ww-ink-300);
+  --color-line: var(--ww-slate-200);
+  --color-line-strong: var(--color-border-strong);
+  --color-slate-050: var(--ww-slate-050);
+  --color-canvas: var(--ww-slate-050);
+
+  --color-danger: var(--sw-red-600);
+  --color-danger-light: var(--ww-coral-100);
+  --color-record: var(--sw-red-600);
+
+  --font-sans: var(--font-family);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+
+    /* 長短頁共用捲軸空間，切頁時內容寬度才不會改變。 */
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-family);
+    color: var(--color-text);
+    background: var(--color-bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 鍵焦指示只移除預設外框，換成品牌色外框 */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@supports not (scrollbar-gutter: stable) {
+  html {
+    overflow-y: scroll;
+  }
+}

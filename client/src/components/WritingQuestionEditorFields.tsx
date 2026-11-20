@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { useId, useState, useLayoutEffect, useRef } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import RichQuestionEditor from './RichQuestionEditor';
 import QuestionStudentPreviewModal from './QuestionStudentPreviewModal';
 import { defaultSuggestedWordCount, isWritingQuestionType } from '../utils/writingQuestionMeta';
@@ -112,6 +113,11 @@ export default function WritingQuestionEditorFields({
   imageAlt = '',
   getImageSrc,
 }: WritingQuestionEditorFieldsProps) {
+  const directionsRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = directionsRef.current;
+    if (el) { el.style.height = 'auto'; el.style.height = `${Math.max(100, el.scrollHeight)}px`; }
+  }, [directionsHtml, type]);
   const fieldIdPrefix = useId();
   const [previewOpen, setPreviewOpen] = useState(false);
   const isEssay = type === 'essay';
@@ -150,6 +156,7 @@ export default function WritingQuestionEditorFields({
         <div className="form-group mb-md">
           <label className={labelClass}>作答說明</label>
           <textarea
+            ref={directionsRef}
             className={inputClass}
             rows={compact ? 3 : 4}
             placeholder={getDirectionsPlaceholder(type)}
@@ -309,8 +316,8 @@ export default function WritingQuestionEditorFields({
           ) : null}
           <div className="flex items-center justify-between gap-sm mb-sm">
             <span className={hintLabelClass} aria-live="polite">提示數量：{hintHtmls.length}</span>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onHintsChange([...hintHtmls, ''])}>
-              新增提示
+            <button type="button" aria-label="新增提示" title="新增提示" className="btn btn-secondary btn-sm" onClick={() => onHintsChange([...hintHtmls, ''])}>
+              <Plus size={18} aria-hidden="true" />
             </button>
           </div>
           <p className="text-sm text-secondary">可新增或刪除提示；空白提示不會儲存或顯示給學生。</p>
@@ -319,7 +326,7 @@ export default function WritingQuestionEditorFields({
             const hint = { level: index + 1, value };
             const guidance = getWritingHintGuidance(hint.level);
             return (
-              <div key={hint.level} className="form-group mb-sm">
+              <div key={hint.level} className="form-group mb-sm writing-hint-editor">
                 <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-writing-hint-${hint.level}`}>
                   {guidance.label}
                 </label>
@@ -329,7 +336,7 @@ export default function WritingQuestionEditorFields({
                   aria-label={`刪除提示 ${hint.level}`}
                   onClick={() => onHintsChange(hintHtmls.filter((_, hintIndex) => hintIndex !== index))}
                 >
-                  刪除
+                  <Trash2 size={18} aria-hidden="true" />
                 </button>
                 <textarea
                   id={`${fieldIdPrefix}-writing-hint-${hint.level}`}

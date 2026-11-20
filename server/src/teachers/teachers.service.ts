@@ -38,17 +38,24 @@ export class TeachersService {
   async create(data: any) {
     const email = String(data.email || '').trim().toLowerCase();
     const name = String(data.name || '').trim();
-    const password = String(data.password || '').trim();
+    const password = String(data.password || '');
     const role = String(data.role || 'teacher').trim();
 
     if (!email || !name || !password) {
       throw new BadRequestException('電子郵件、姓名與密碼不可空白');
     }
-    if (!['teacher', 'admin', 'viewer'].includes(role)) {
+    if (!['teacher', 'admin'].includes(role)) {
       throw new BadRequestException('角色無效');
     }
     if (password.length < 8) {
       throw new BadRequestException('密碼至少須 8 個字元');
+    }
+    if (data.provisionRequestId) {
+      const previous = await this.prisma.teacher.findUnique({ where: { provisionRequestId: data.provisionRequestId } });
+      if (previous) {
+        if (previous.email !== email || previous.name !== name || previous.role !== role || !await bcrypt.compare(password, previous.passwordHash)) throw new ConflictException('同一開通請求的資料不一致');
+        return { id: previous.id, email, name, role: previous.role, createdAt: previous.createdAt };
+      }
     }
 
     const existing = await this.prisma.teacher.findUnique({
@@ -60,15 +67,22 @@ export class TeachersService {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    return this.prisma.teacher.create({
+    try { return await this.prisma.teacher.create({
       data: {
         email,
         name,
         passwordHash,
         role,
+        provisionRequestId: data.provisionRequestId,
       },
       select: { id: true, email: true, name: true, role: true, createdAt: true },
-    });
+    }); } catch (error) {
+      if (data.provisionRequestId && (error as { code?: string }).code === 'P2002') {
+        const previous = await this.prisma.teacher.findUnique({ where: { provisionRequestId: data.provisionRequestId } });
+        if (previous && previous.email === email && previous.name === name && previous.role === role && await bcrypt.compare(password, previous.passwordHash)) return { id: previous.id, email, name, role, createdAt: previous.createdAt };
+      }
+      throw error;
+    }
   }
 
   async bulkImport(rows: BulkImportTeacherRow[]) {
@@ -89,8 +103,8 @@ export class TeachersService {
         results.errors.push(`${row.email || '（空白電子郵件）'}: 電子郵件、姓名與密碼不可空白`);
         continue;
       }
-      if (!['teacher', 'admin', 'viewer'].includes(role)) {
-        results.errors.push(`${email}: 角色無效（僅允許 teacher/admin/viewer）`);
+      if (!['teacher', 'admin'].includes(role)) {
+        results.errors.push(`${email}: 角色無效（僅允許 teacher/admin）`);
         continue;
       }
       if (password.length < 8) {
@@ -130,6 +144,9 @@ export class TeachersService {
             name: row.name,
             role: row.role || 'teacher',
             passwordHash,
+            authVersion: { increment: 1 },
+            resetPasswordToken: null,
+            resetPasswordExpires: null,
           },
         });
         results.updated += 1;
@@ -169,14 +186,14 @@ export class TeachersService {
     const passwordHash = await bcrypt.hash(trimmed, 12);
     return this.prisma.teacher.update({
       where: { id },
-      data: { passwordHash },
+      data: { passwordHash, authVersion: { increment: 1 }, resetPasswordToken: null, resetPasswordExpires: null },
       select: { id: true, email: true, name: true, role: true, createdAt: true },
     });
   }
 
   async updateRole(actorId: number, targetId: number, role: string) {
     const nextRole = String(role || '').trim().toLowerCase();
-    if (!['teacher', 'admin', 'viewer'].includes(nextRole)) {
+    if (!['teacher', 'admin'].includes(nextRole)) {
       throw new BadRequestException('角色無效');
     }
     if (actorId === targetId) {
@@ -200,7 +217,7 @@ export class TeachersService {
 
     return this.prisma.teacher.update({
       where: { id: targetId },
-      data: { role: nextRole },
+      data: { role: nextRole, authVersion: { increment: 1 } },
       select: { id: true, email: true, name: true, role: true, createdAt: true },
     });
   }
@@ -228,7 +245,7 @@ export class TeachersService {
     const passwordHash = await bcrypt.hash(next, 12);
     await this.prisma.teacher.update({
       where: { id },
-      data: { passwordHash },
+      data: { passwordHash, authVersion: { increment: 1 }, resetPasswordToken: null, resetPasswordExpires: null },
     });
     return { ok: true };
   }

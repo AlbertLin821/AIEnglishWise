@@ -1,0 +1,9 @@
+# Dependencies and generated Prisma clients are unchanged from the full QA build.
+FROM outwise-ai-runtime:20261120 AS runtime
+COPY server/dist/ /app/server/dist/
+COPY server/prisma/ /app/server/prisma/
+COPY speaking/apps/api/dist/ /app/speaking/apps/api/dist/
+
+FROM outwise-ai-gateway:20261120 AS gateway
+COPY client/dist/ /usr/share/nginx/html/
+COPY speaking/apps/web/dist/ /usr/share/nginx/html/speaking/

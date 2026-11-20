@@ -1,0 +1,283 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import type { Job } from 'bullmq';
+import { randomUUID } from 'node:crypto';
+
+import { Prisma } from '@prisma/client';
+
+import type { AiGateway, TranscriptResult } from '@speakingwise/ai';
+import { taskUnits } from '@speakingwise/shared';
+
+import { PrismaService } from '../prisma/prisma.service.js';
+import { publicCafp } from '../common/public-score.js';
+import { timingEvidence } from './timing-evidence.js';
+import { readTeachingAiSettings } from '../ai/teaching-settings.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
+import { StorageService } from '../storage/storage.service.js';
+import { SPEAKING_SCORING_QUEUE } from '../recordings/recordings.service.js';
+
+/** Prisma 的 Json 欄位只接受 InputJsonValue，這裡集中處理轉型。 */
+function toJson(value: unknown): Prisma.InputJsonValue {
+  return value as Prisma.InputJsonValue;
+}
+
+/** 強項與建議的標題，跟回饋內文用同一種語言。 */
+const FEEDBACK_TITLES: Record<string, { strength: string; improvement: string }> = {
+  'zh-TW': { strength: '做得好', improvement: '可以更好' },
+  en: { strength: 'What worked', improvement: 'What to improve' },
+  vi: { strength: 'Điểm tốt', improvement: 'Có thể cải thiện' },
+};
+
+/** 資料庫 enum 轉成 shared 的語言代碼。 */
+function localeFromEnum(value: string): string {
+  if (value === 'EN') return 'en';
+  if (value === 'VI') return 'vi';
+  return 'zh-TW';
+}
+
+interface ScoringJob {
+  recordingId: string;
+}
+
+@Injectable()
+@Processor(SPEAKING_SCORING_QUEUE)
+export class ScoringProcessor extends WorkerHost {
+  private readonly logger = new Logger(ScoringProcessor.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+    private readonly realtime: RealtimeGateway,
+    @Inject('AI_GATEWAY') private readonly ai: AiGateway,
+  ) {
+    super();
+  }
+
+  async process(job: Job<ScoringJob>): Promise<void> {
+    const { recordingId } = job.data;
+
+    const recording = await this.prisma.recording.findUnique({
+      where: { id: recordingId },
+      include: {
+        transcript: true,
+        attempt: {
+          select: {
+            id: true,
+            status: true,
+            mode: true,
+            sessionId: true,
+            userId: true,
+            taskId: true,
+            questionIndex: true,
+            promptSnapshot: true,
+            assessmentSnapshot: true,
+            user: { select: { locale: true } },
+          },
+        },
+      },
+    });
+
+    if (!recording) {
+      this.logger.warn(`找不到錄音 ${recordingId}，略過`);
+      return;
+    }
+    if (recording.attempt.status === 'SCORED') return;
+
+    const userId = recording.attempt.userId;
+    const locale = localeFromEnum((recording.attempt.assessmentSnapshot as { feedbackLocale?: string | null } | null)?.feedbackLocale ?? recording.attempt.user.locale);
+    const processingToken = randomUUID();
+    const claimed = await this.prisma.recording.updateMany({ where: { id: recordingId, OR: [{ processingLeaseUntil: null }, { processingLeaseUntil: { lte: new Date() } }] }, data: { processingToken, processingLeaseUntil: new Date(Date.now() + 180000) } });
+    if (!claimed.count) throw new Error('Recording processing is already in progress');
+
+    try {
+      await this.prisma.attempt.update({
+        where: { id: recording.attempt.id },
+        data: { status: 'SUBMITTED' },
+      });
+      await this.prisma.recording.update({
+        where: { id: recordingId },
+        data: { status: 'TRANSCRIBING' },
+      });
+
+      const transcript: TranscriptResult = recording.transcript ? {
+        text: recording.transcript.text, language: recording.transcript.language,
+        segments: recording.transcript.segments as unknown as TranscriptResult['segments'], words: recording.transcript.words as unknown as TranscriptResult['words'], provider: recording.transcript.provider,
+      } : await this.ai.transcribe({ audio: await this.storage.get(recording.objectKey), mimeType: recording.mimeType, locale: 'en' });
+      if (transcript.provider === 'synthetic') {
+        await this.prisma.recording.update({ where: { id: recordingId }, data: { status: 'FAILED', error: 'AI_UNAVAILABLE' } });
+        await this.prisma.attempt.update({ where: { id: recording.attempt.id }, data: { status: 'FAILED' } });
+        this.realtime.emitToUser(userId, 'score:failed', { recordingId, message: 'AI_UNAVAILABLE' });
+        return;
+      }
+
+      await this.prisma.transcript.upsert({
+        where: { recordingId },
+        create: {
+          recordingId,
+          text: transcript.text,
+          language: transcript.language,
+          segments: toJson(transcript.segments),
+          words: toJson(transcript.words),
+          provider: transcript.provider,
+        },
+        update: {
+          text: transcript.text,
+          segments: toJson(transcript.segments),
+          words: toJson(transcript.words),
+          provider: transcript.provider,
+        },
+      });
+
+      await this.prisma.recording.update({
+        where: { id: recordingId },
+        data: { status: 'TRANSCRIBED' },
+      });
+
+      this.realtime.emitToUser(userId, 'transcript:ready', {
+        recordingId,
+        text: transcript.text,
+        segments: transcript.segments,
+        provider: transcript.provider,
+      });
+
+      if (!transcript.text.trim()) {
+        await this.prisma.recording.update({ where: { id: recordingId }, data: { status: 'FAILED', error: 'NO_VALID_ANSWER' } });
+        await this.prisma.attempt.update({ where: { id: recording.attempt.id }, data: { status: 'FAILED' } });
+        this.realtime.emitToUser(userId, 'score:failed', { recordingId, message: 'NO_VALID_ANSWER' });
+        return;
+      }
+      const requested = await this.prisma.recording.findUnique({ where: { id: recordingId }, select: { scoreRequestedAt: true } });
+      if (!requested?.scoreRequestedAt) return;
+      if (recording.attempt.mode === 'EXAM' && (!recording.attempt.sessionId || !await this.prisma.examSession.findFirst({ where: { id: recording.attempt.sessionId, userId, status: 'SUBMITTED' }, select: { id: true } }))) return;
+      await this.prisma.attempt.update({ where: { id: recording.attempt.id }, data: { status: 'SCORING' } });
+
+      const task = await this.prisma.task.findUnique({
+        where: { id: recording.attempt.taskId },
+      });
+
+      const settings = readTeachingAiSettings((recording.attempt.assessmentSnapshot as { aiSettings?: unknown } | null)?.aiSettings);
+      const discussion = await this.prisma.discussionRound.findMany({ where: { run: { attempt: { id: recording.attempt.id } } }, orderBy: { index: 'asc' }, select: { question: true, studentText: true } });
+      const score = await this.ai.score({
+        transcript: transcript.text,
+        taskType: (recording.attempt.assessmentSnapshot as { taskType?: string } | null)?.taskType ?? task?.taskType ?? 'UNKNOWN',
+        prompt: recording.attempt.promptSnapshot ? [recording.attempt.promptSnapshot, JSON.stringify({ material: (recording.attempt.assessmentSnapshot as { content?: unknown } | null)?.content ?? {}, teacherGradingReference: (recording.attempt.assessmentSnapshot as { teacherReference?: unknown } | null)?.teacherReference ?? null, teacherFeedbackFocus: settings.scorePrompt, discussionTurns: discussion })].join('\nTask material:\n') : (task ? [task.prompt, JSON.stringify(task.content), 'Current question:', taskUnits(task).find((unit) => unit.index === recording.attempt.questionIndex)?.prompt ?? task.prompt].join('\n') : ''),
+        locale,
+      });
+      if (score.provider === 'synthetic') throw new Error('AI_UNAVAILABLE');
+
+      await this.prisma.score.upsert({
+        where: { attemptId: recording.attempt.id },
+        create: {
+          attemptId: recording.attempt.id,
+          overall: score.overall,
+          dimensions: toJson(score.dimensions),
+          details: toJson({
+            provider: score.provider,
+            strengths: score.strengths,
+            improvements: score.improvements,
+            ...(score.cafp ? { cafp: score.cafp } : {}),
+            questionSnapshot: recording.attempt.assessmentSnapshot ?? null,
+            timingEvidence: timingEvidence(transcript, recording.durationMs),
+          }),
+          sampleAnswer: score.sampleAnswer ?? null,
+          model: score.model,
+          promptVersion: score.promptVersion,
+        },
+        update: {
+          overall: score.overall,
+          dimensions: toJson(score.dimensions),
+          details: toJson({
+            provider: score.provider,
+            strengths: score.strengths,
+            improvements: score.improvements,
+            ...(score.cafp ? { cafp: score.cafp } : {}),
+            questionSnapshot: recording.attempt.assessmentSnapshot ?? null,
+            timingEvidence: timingEvidence(transcript, recording.durationMs),
+          }),
+          sampleAnswer: score.sampleAnswer ?? null,
+          model: score.model,
+          promptVersion: score.promptVersion,
+        },
+      });
+
+      await this.prisma.feedback.deleteMany({
+        where: { score: { attemptId: recording.attempt.id } },
+      });
+
+      const scoreRow = await this.prisma.score.findUniqueOrThrow({
+        where: { attemptId: recording.attempt.id },
+        select: { id: true },
+      });
+
+      const titles = FEEDBACK_TITLES[locale] ?? FEEDBACK_TITLES['zh-TW']!;
+
+      const feedbackRows = [
+        ...score.strengths.map((body, index) => ({
+          kind: 'strength',
+          title: titles.strength,
+          body,
+          order: index,
+        })),
+        ...score.improvements.map((body, index) => ({
+          kind: 'improvement',
+          title: titles.improvement,
+          body,
+          order: score.strengths.length + index,
+        })),
+      ];
+
+      if (feedbackRows.length > 0) {
+        await this.prisma.feedback.createMany({
+          data: feedbackRows.map((row) => ({
+            ...row,
+            scoreId: scoreRow.id,
+            locale:
+              locale === 'en'
+                ? ('EN' as const)
+                : locale === 'vi'
+                  ? ('VI' as const)
+                  : ('ZH_TW' as const),
+          })),
+        });
+      }
+
+      await this.prisma.attempt.update({
+        where: { id: recording.attempt.id },
+        data: { status: 'SCORED' },
+      });
+
+      this.realtime.emitToUser(userId, 'score:ready', {
+        recordingId,
+        attemptId: recording.attempt.id,
+        overall: score.overall,
+        dimensions: score.dimensions,
+        strengths: score.strengths,
+        improvements: score.improvements,
+        provider: score.provider,
+        ...(score.cafp ? { cafp: publicCafp(score.cafp) } : {}),
+      });
+    } catch (error) {
+      this.logger.error(`Scoring failed ${recordingId}: ${error instanceof Error ? error.name : 'UnknownError'}`);
+
+      await this.prisma.recording.update({
+        where: { id: recordingId },
+        data: { status: 'FAILED', error: 'AI_UNAVAILABLE' },
+      });
+
+      await this.prisma.attempt.update({
+        where: { id: recording.attempt.id },
+        data: { status: 'FAILED' },
+      });
+
+      this.realtime.emitToUser(userId, 'score:failed', {
+        recordingId,
+        message: 'AI_UNAVAILABLE',
+      });
+
+      throw error;
+    } finally {
+      await this.prisma.recording.updateMany({ where: { id: recordingId, processingToken }, data: { processingToken: null, processingLeaseUntil: null } });
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { authApi } from '../../api';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 const ResetPassword: React.FC = () => {
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(searchParams.get('email') || '');
   const [code, setCode] = useState('');
@@ -88,6 +88,7 @@ const ResetPassword: React.FC = () => {
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
                 />
+                <p className="text-sm text-secondary mt-sm" aria-live="polite">{newPassword.length === 0 ? (locale === 'en' ? 'Use 8–128 characters.' : '請使用 8 至 128 個字元。') : newPassword.length < 8 ? (locale === 'en' ? `Add ${8 - newPassword.length} more characters.` : `還需要 ${8 - newPassword.length} 個字元。`) : newPassword.length > 128 ? (locale === 'en' ? 'Use no more than 128 characters.' : '密碼不可超過 128 個字元。') : (locale === 'en' ? 'Password meets the requirements.' : '密碼符合規則。')}</p>
               </div>
 
               <div className="form-group">

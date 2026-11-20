@@ -6,6 +6,12 @@ import { defaultWritingAiSettings } from '../utils/writingAiSettings';
 import AiFeedbackDisplay from './AiFeedbackDisplay';
 
 describe('AI settings and bilingual display', () => {
+  it.each(['en', 'zh-TW'] as const)('preserves configured Chinese, English and bilingual feedback in %s UI', locale => {
+    for (const feedback of ['ZH: 請補充理由。', 'EN: Add reasons.', 'EN: Add reasons.\nZH: 請補充理由。']) {
+      const html = renderToStaticMarkup(React.createElement(AiFeedbackDisplay, { locale, feedback }));
+      for (const line of feedback.split('\n')) expect(html).toContain(line);
+    }
+  });
   it('only shows the configured number of prompt editors and keeps scoring separate', () => {
     const render = (revisionLimit: number) => renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
       value: { ...defaultWritingAiSettings, revisionLimit }, practice: true, onChange: () => undefined }));

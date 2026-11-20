@@ -1,0 +1,34 @@
+/* Hallmark · checked: 2026-11-20 · genre: modern-minimal · built: the project · redesign: polish · v2.0.0 */
+.question-learning-material {
+  min-inline-size: 0;
+}
+.question-learning-material h3 {
+  margin-bottom: var(--space-md);
+}
+.question-learning-material h4 {
+  margin-bottom: var(--space-sm);
+}
+.question-learning-material p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.question-learning-material fieldset {
+  min-inline-size: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-md);
+}
+.question-learning-material .form-group {
+  display: grid;
+  gap: var(--space-sm);
+}
+.question-learning-material textarea {
+  max-inline-size: 100%;
+}
+.question-learning-material ol {
+  display: grid;
+  gap: var(--space-md);
+  list-style: none;
+  padding: 0;
+}

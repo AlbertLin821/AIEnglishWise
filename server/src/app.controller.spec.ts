@@ -12,7 +12,7 @@ describe('AppController', () => {
         {
           provide: AppService,
           useValue: {
-            getHello: () => 'WriteWise AI API',
+            getHello: () => 'OutWise AI API',
             getDashboardStats: jest.fn(),
           },
         },
@@ -24,7 +24,7 @@ describe('AppController', () => {
 
   describe('root', () => {
     it('should return API title string', () => {
-      expect(appController.getHello()).toBe('WriteWise AI API');
+      expect(appController.getHello()).toBe('OutWise AI API');
     });
   });
 });

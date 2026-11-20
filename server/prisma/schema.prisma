@@ -8,11 +8,16 @@ datasource db {
 
 // ============ 老師/管理者 ============
 model Teacher {
+  revisionAnalyses WritingRevisionAnalysis[]
   id           Int              @id @default(autoincrement())
   email        String           @unique
+  provisionRequestId String? @unique @map("provision_request_id")
   passwordHash String           @map("password_hash")
   name         String
   role         String           @default("teacher") // 'admin' | 'teacher' | 'viewer'
+  authVersion  Int              @default(0) @map("auth_version")
+  resetRequestedAt DateTime?    @map("reset_requested_at")
+  resetAttempts Int             @default(0) @map("reset_attempts")
   createdAt    DateTime         @default(now()) @map("created_at")
 
   classes      TeacherClass[]
@@ -20,6 +25,7 @@ model Teacher {
   createdClasses Class[]        @relation("ClassCreator")
   resolvedLogs CheatLog[]
   announcements Announcement[]
+  handledPasswordResets StudentPasswordResetRequest[]
 
   inviteToken   String?          @map("invite_token")
   inviteExpires DateTime?        @map("invite_expires")
@@ -30,6 +36,13 @@ model Teacher {
   @@map("teachers")
 }
 
+model LegacyRoleMigration {
+  teacherId Int @id @map("teacher_id")
+  previousRole String @map("previous_role")
+  disabledAt DateTime @default(now()) @map("disabled_at")
+  @@map("legacy_role_migrations")
+}
+
 // ============ 班級 ============
 model Class {
   id          Int              @id @default(autoincrement())
@@ -37,6 +50,7 @@ model Class {
   description String?
   createdBy   Int              @map("created_by")
   createdAt   DateTime         @default(now()) @map("created_at")
+  deletedAt   DateTime?        @map("deleted_at")
 
   creator     Teacher          @relation("ClassCreator", fields: [createdBy], references: [id])
   teachers    TeacherClass[]
@@ -64,23 +78,47 @@ model TeacherClass {
 // ============ 學生 ============
 model Student {
   id            Int       @id @default(autoincrement())
-  studentId     String    @unique @map("student_id")
+  studentId     String    @map("student_id")
+  accountKey    String?   @unique @map("account_key")
+  deletedAt     DateTime? @map("deleted_at")
   name          String
   schoolName    String    @default("") @map("school_name")
+  feedbackLanguage String @default("en-zh") @map("feedback_language")
   loginAttempts Int       @default(0) @map("login_attempts")
   lockedUntil   DateTime? @map("locked_until")
+  passwordHash  String?   @map("password_hash")
+  authVersion   Int       @default(0) @map("auth_version")
+  passwordChangedAt DateTime? @map("password_changed_at")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   classes       StudentClass[]
   sessions      ExamSession[]
+  passwordResetRequests StudentPasswordResetRequest[]
 
+  @@index([studentId])
   @@map("students")
+}
+
+model StudentPasswordResetRequest {
+  id          Int       @id @default(autoincrement())
+  studentId   Int       @map("student_id")
+  status      String    @default("pending")
+  requestedAt DateTime  @default(now()) @map("requested_at")
+  handledAt   DateTime? @map("handled_at")
+  handledBy   Int?      @map("handled_by")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  handler Teacher? @relation(fields: [handledBy], references: [id], onDelete: SetNull)
+
+  @@index([status, requestedAt])
+  @@index([studentId])
+  @@map("student_password_reset_requests")
 }
 
 // ============ 學生-班級 多對多 ============ 
 model StudentClass {
   studentId Int @map("student_id")
   classId   Int @map("class_id")
+  removedAt DateTime? @map("removed_at")
 
   student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   class     Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
@@ -105,10 +143,17 @@ model ExamClass {
 
 // ============ 考卷 ============
 model Exam {
+  schoolName String @default("") @map("school_name")
+  folderName String @default("") @map("folder_name")
+  sourceExamId Int? @map("source_exam_id")
+  copyRequestId String? @unique @db.Uuid @map("copy_request_id")
+  publishedVersion Int @default(0) @map("published_version")
+  publicationVersions ExamPublicationVersion[]
   id         Int       @id @default(autoincrement())
   title      String
   instructions String? @db.Text
   aiSettings Json? @map("ai_settings")
+  maxRuns Int @default(1) @map("max_runs")
   typeInstructions Json? @map("type_instructions")
   difficulty String?   // 'easy' | 'medium' | 'hard'
   timeLimit  Int       @map("time_limit") // 分鐘
@@ -133,6 +178,7 @@ model Exam {
 
 // ============ 題目 ============
 model Question {
+  revisionAnalyses WritingRevisionAnalysis[]
   id       Int      @id @default(autoincrement())
   examId   Int      @map("exam_id")
   type     String   @default("multiple_choice") // 'multiple_choice', 'multiple_selection', 'essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'
@@ -155,20 +201,47 @@ model Question {
   writingEvents WritingEvent[]
   aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
+  learningMaterial QuestionLearningMaterial?
 
   @@index([examId])
   @@map("questions")
 }
 
+model QuestionImageAsset {
+  fileName String @id @map("file_name")
+  examId Int? @map("exam_id")
+  uploadedBy Int @map("uploaded_by")
+  mimeType String @map("mime_type")
+  sizeBytes Int @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([examId])
+  @@map("question_image_assets")
+}
+
+model QuestionLearningMaterial {
+  questionId Int @id @map("question_id")
+  exampleZh String @default("") @map("example_zh") @db.Text
+  explanations Json @default("[]")
+  version Int @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at")
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  @@map("question_learning_materials")
+}
+
 // ============ 考試作答 Session ============
 model ExamSession {
+  revisionAnalyses WritingRevisionAnalysis[]
   id          Int       @id @default(autoincrement())
   studentId   Int       @map("student_id")
   examId      Int       @map("exam_id")
+  classId Int? @map("class_id")
+  attemptNo Int @default(1) @map("attempt_no")
+  startRequestId String? @unique @map("start_request_id") @db.Uuid
   status      String    @default("pending") // pending | in_progress | paused | submitted | graded
   resultFlag  String?   @map("result_flag") // 'absent' | 'blank' | 'violation'
   startedAt   DateTime? @map("started_at")
   submittedAt DateTime? @map("submitted_at")
+  submissionReason String? @map("submission_reason")
   /** 有非空白作答內容的題目數；列表／監看端可讀此欄，避免每筆都 JOIN answers 即時 COUNT */
   answeredQuestionCount Int @default(0) @map("answered_question_count")
   aiSettingsSnapshot Json? @map("ai_settings_snapshot")
@@ -179,23 +252,46 @@ model ExamSession {
   reviewResolvedAt DateTime? @map("review_resolved_at")
   reviewStatus String? @map("review_status") // 'open' | 'regrading' | 'resolved'
 
-  student     Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  exam        Exam       @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student     Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  exam        Exam       @relation(fields: [examId], references: [id], onDelete: Restrict)
   answers     Answer[]
   cheatLogs   CheatLog[]
   writingSnapshots WritingSnapshot[]
   writingEvents WritingEvent[]
   aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
+  definition ExamSessionDefinition?
 
-  @@unique([studentId, examId])
+  @@unique([studentId, examId, attemptNo])
   @@index([status])
   @@index([resultFlag])
   @@index([reviewRequestedAt])
   @@index([examId, status])
+  @@index([classId, examId])
   @@index([studentId])
   @@index([submittedAt])
   @@map("exam_sessions")
+}
+
+model ExamSessionDefinition {
+  sessionId Int @id @map("session_id")
+  version String @default("writing-run-v1")
+  content Json
+  createdAt DateTime @default(now()) @map("created_at")
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@map("exam_session_definitions")
+}
+
+model ExamPublicationVersion {
+  id Int @id @default(autoincrement())
+  examId Int @map("exam_id")
+  version Int
+  content Json
+  createdBy Int @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  @@unique([examId, version])
+  @@map("exam_publication_versions")
 }
 
 // ============ 答案 ============
@@ -216,8 +312,8 @@ model Answer {
   rubricSubscores Json? @map("rubric_subscores")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  session    ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  session    ExamSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
   @@unique([sessionId, questionId])
   @@map("answers")
@@ -266,9 +362,16 @@ model WritingSnapshot {
   writingDurationSeconds Int?        @map("writing_duration_seconds")
   snapshotType           String      @default("interval") @map("snapshot_type")
   capturedAt             DateTime    @default(now()) @map("captured_at")
+  serverRecorded         Boolean     @default(false) @map("server_recorded")
+  serverEventKey         String?     @unique @map("server_event_key")
+  recordedScore          Decimal?    @map("recorded_score") @db.Decimal(5, 2)
+  recordedWritingScore   Decimal?    @map("recorded_writing_score") @db.Decimal(4, 2)
+  recordedFeedback       String?     @map("recorded_feedback") @db.Text
+  recordedModel          String?     @map("recorded_model")
+  recordedRubric         Json?       @map("recorded_rubric")
 
-  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  question Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  question Question   @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
   @@index([sessionId, capturedAt])
   @@index([sessionId, questionId, capturedAt])
@@ -315,6 +418,33 @@ model AiUsageLog {
   @@map("ai_usage_logs")
 }
 
+model WritingRevisionAnalysis {
+  id String @id @db.Uuid
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  requestedBy Int @map("requested_by")
+  fromKey String @map("from_key")
+  toKey String @map("to_key")
+  locale String
+  inputHash String @map("input_hash")
+  fromContent String @map("from_content") @db.Text
+  toContent String @map("to_content") @db.Text
+  status String @default("pending")
+  model String?
+  embeddingModel String? @map("embedding_model")
+  promptVersion String @map("prompt_version")
+  result Json?
+  errorCode String? @map("error_code")
+  leaseUntil DateTime? @map("lease_until")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  requester Teacher @relation(fields: [requestedBy], references: [id], onDelete: Restrict)
+  @@index([sessionId, questionId])
+  @@map("writing_revision_analyses")
+}
+
 model AiRevisionAttempt {
   id Int @id @default(autoincrement())
   sessionId Int @map("session_id")
@@ -329,8 +459,8 @@ model AiRevisionAttempt {
   usageLogId Int? @map("usage_log_id")
   createdAt DateTime @default(now()) @map("created_at")
   completedAt DateTime? @map("completed_at")
-  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
   @@unique([sessionId, questionId, requestId])
   @@index([sessionId, questionId, status])
   @@map("ai_revision_attempts")

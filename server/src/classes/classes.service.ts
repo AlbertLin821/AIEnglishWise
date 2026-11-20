@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { STUDENT_PRIVATE_FIELDS } from '../auth/public-student';
+import { teacherSessionWhere } from '../auth/session-access';
 import { PrismaService } from '../prisma/prisma.service';
+import { retireStudentAccounts, withStudentTransaction } from '../students/student-retirement';
 import {
   ensureClassAccess,
   ensureClassManageAccess,
@@ -12,14 +15,14 @@ import {
 export class ClassesService {
   constructor(private prisma: PrismaService) {}
 
-  private async deleteOrphanStudents(tx: PrismaService | Prisma.TransactionClient, candidateStudentIds: number[]) {
+  private async deleteOrphanStudents(tx: Prisma.TransactionClient, candidateStudentIds: number[], actorId: number) {
     if (candidateStudentIds.length === 0) {
       return 0;
     }
     const uniqueStudentIds = [...new Set(candidateStudentIds)];
     const remainingClassCounts = await tx.studentClass.groupBy({
       by: ['studentId'],
-      where: { studentId: { in: uniqueStudentIds } },
+      where: { studentId: { in: uniqueStudentIds }, removedAt: null, class: { deletedAt: null } },
       _count: { studentId: true },
     });
     const studentsStillAssigned = new Set(remainingClassCounts.map((row) => row.studentId));
@@ -27,16 +30,13 @@ export class ClassesService {
     if (orphanStudentIds.length === 0) {
       return 0;
     }
-    const deleted = await tx.student.deleteMany({
-      where: { id: { in: orphanStudentIds } },
-    });
-    return deleted.count;
+    return retireStudentAccounts(tx, orphanStudentIds, actorId);
   }
 
   async findAll(actor: TeacherActor, page?: number, limit?: number) {
-    const where = isAdminRole(actor.role) ? {} : { teachers: { some: { teacherId: actor.id } } };
+    const where = { deletedAt: null, ...(isAdminRole(actor.role) ? {} : { teachers: { some: { teacherId: actor.id } } }) };
     const include = {
-      _count: { select: { students: true } },
+      _count: { select: { students: { where: { removedAt: null, student: { deletedAt: null } } } } },
       teachers: {
         include: { teacher: { select: { id: true, name: true, email: true } } },
       },
@@ -63,11 +63,11 @@ export class ClassesService {
     return { items, total, page: p, limit: l, totalPages: Math.ceil(total / l) };
   }
 
-  async findOptions(actor: TeacherActor) {
-    const where = isAdminRole(actor.role) ? {} : { teachers: { some: { teacherId: actor.id } } };
+  async findOptions(actor: TeacherActor, includeDeleted = false) {
+    const where = { ...(includeDeleted ? {} : { deletedAt: null }), ...(isAdminRole(actor.role) ? {} : { teachers: { some: { teacherId: actor.id } } }) };
     return this.prisma.class.findMany({
       where,
-      select: { id: true, name: true },
+      select: { id: true, name: true, deletedAt: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }
@@ -75,7 +75,7 @@ export class ClassesService {
   async findById(id: number, actor: TeacherActor) {
     await ensureClassAccess(this.prisma, actor, id);
     return this.prisma.class.findUnique({
-      where: { id },
+      where: { id, deletedAt: null },
       include: {
         teachers: {
           include: {
@@ -87,11 +87,12 @@ export class ClassesService {
           ],
         },
         students: {
+          where: { removedAt: null, student: { deletedAt: null } },
           include: {
-            student: true,
+            student: { omit: STUDENT_PRIVATE_FIELDS },
           },
         },
-        _count: { select: { students: true } },
+        _count: { select: { students: { where: { removedAt: null, student: { deletedAt: null } } } } },
       },
     });
   }
@@ -140,7 +141,7 @@ export class ClassesService {
     });
 
     const existing = await this.prisma.class.findMany({
-      where: { name: { in: uniqueRows.map((row) => row.name) } },
+      where: { name: { in: uniqueRows.map((row) => row.name) }, deletedAt: null },
       select: { id: true, name: true },
     });
     const existingByName = new Map(existing.map((row) => [row.name.toLowerCase(), row] as const));
@@ -191,44 +192,54 @@ export class ClassesService {
   }
 
   async update(id: number, data: { name?: string; description?: string }, actor: TeacherActor) {
-    await ensureClassManageAccess(this.prisma, actor, id);
-    return this.prisma.class.update({ where: { id }, data });
+    return withStudentTransaction(this.prisma, async tx => {
+      await ensureClassManageAccess(tx, actor, id);
+      return tx.class.update({ where: { id, deletedAt: null }, data });
+    });
   }
 
-  async delete(id: number, actor: TeacherActor, deleteStudents = true) {
+  async delete(id: number, actor: TeacherActor, deleteStudents = false) {
+    if (deleteStudents) throw new BadRequestException('刪除班級不會刪除學生帳號，請另行使用學生刪除功能');
     await ensureClassManageAccess(this.prisma, actor, id);
-    return this.prisma.$transaction(async (tx) => {
+    return withStudentTransaction(this.prisma, async (tx) => {
+      await ensureClassManageAccess(tx, actor, id);
       const linkedStudents = await tx.studentClass.findMany({
-        where: { classId: id },
+        where: { classId: id, removedAt: null },
         select: { studentId: true },
       });
-      const deletedClass = await tx.class.delete({ where: { id } });
+      const deletedClass = await tx.class.update({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
+      await tx.examSession.updateMany({ where: { classId: id, status: { in: ['pending', 'in_progress', 'paused'] } }, data: { status: 'cancelled', resultFlag: 'class_deleted' } });
+      await tx.studentClass.updateMany({ where: { classId: id, removedAt: null }, data: { removedAt: new Date() } });
       const deletedStudentCount = deleteStudents
-        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId))
+        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId), actor.id)
         : 0;
       return {
         deletedClass,
         deletedStudentCount,
+        historyRetained: true,
       };
     });
   }
 
-  async clearStudents(id: number, actor: TeacherActor, deleteStudentRecords = true) {
+  async clearStudents(id: number, actor: TeacherActor, deleteStudentRecords = false) {
     await ensureClassManageAccess(this.prisma, actor, id);
-    return this.prisma.$transaction(async (tx) => {
+    return withStudentTransaction(this.prisma, async (tx) => {
+      await ensureClassManageAccess(tx, actor, id);
       const linkedStudents = await tx.studentClass.findMany({
-        where: { classId: id },
+        where: { classId: id, removedAt: null },
         select: { studentId: true },
       });
-      const removedMemberships = await tx.studentClass.deleteMany({
-        where: { classId: id },
+      const removedMemberships = await tx.studentClass.updateMany({
+        where: { classId: id, removedAt: null },
+        data: { removedAt: new Date() },
       });
       const deletedStudentCount = deleteStudentRecords
-        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId))
+        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId), actor.id)
         : 0;
       return {
         removedMemberships: removedMemberships.count,
         deletedStudentCount,
+        historyRetained: true,
       };
     });
   }
@@ -265,7 +276,7 @@ export class ClassesService {
     await ensureClassAccess(this.prisma, actor, classId);
     const aggregate = await this.prisma.answer.aggregate({
       where: {
-        session: { exam: { examClasses: { some: { classId } } } },
+        session: await teacherSessionWhere(this.prisma, actor, [classId]),
         aiScore: { not: null },
       },
       _avg: { aiScore: true },
