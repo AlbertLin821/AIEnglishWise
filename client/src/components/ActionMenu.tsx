@@ -1,5 +1,5 @@
 import { MoreVertical } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
@@ -16,6 +16,7 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const menuId = useId();
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -54,8 +55,19 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
       setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); triggerRef.current?.focus(); setOpen(false); }
+      if (event.key === 'Tab') { triggerRef.current?.focus(); setOpen(false); }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+      if (!items.length) return;
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+      items[next].focus();
     };
+    panelRef.current?.querySelectorAll<HTMLElement>('button, a[href]').forEach(item => { item.setAttribute('role', 'menuitem'); item.tabIndex = -1; });
+    panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
 
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
@@ -70,6 +82,10 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
     };
   }, [open, updatePosition]);
 
+  useEffect(() => {
+    if (open && pos && !panelRef.current?.contains(document.activeElement)) panelRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [open, pos]);
+
   return (
     <div className="action-menu">
       <button
@@ -79,6 +95,8 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onKeyDown={event => { if (!open && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true); } }}
         onClick={() => setOpen((current) => !current)}
       >
         <MoreVertical size={18} aria-hidden="true" />
@@ -89,6 +107,9 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
             ref={panelRef}
             className="action-menu__panel"
             role="menu"
+            id={menuId}
+            aria-label={label}
+            data-modal-menu={triggerRef.current?.closest('.modal-overlay') ? 'true' : undefined}
             style={{
               top: pos?.top ?? -9999,
               left: pos?.left ?? -9999,

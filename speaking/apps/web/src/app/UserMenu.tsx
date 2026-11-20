@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -15,21 +15,42 @@ export function UserMenu() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const initialFocus = useRef<'first' | 'last'>('first');
 
   useDismiss(containerRef, open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+    if (items?.length) items[initialFocus.current === 'last' ? items.length - 1 : 0]?.focus();
+  }, [open]);
 
   if (!user) return null;
 
   const initial = user.name.trim().charAt(0).toUpperCase() || '?';
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+    }}>
       <button
         ref={buttonRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => { initialFocus.current = 'first'; setOpen((value) => !value); }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            initialFocus.current = event.key === 'ArrowUp' ? 'last' : 'first';
+            if (open) {
+              const items = menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
+              items?.[initialFocus.current === 'last' ? items.length - 1 : 0]?.focus();
+            } else setOpen(true);
+          }
+        }}
         className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-brand text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <span aria-hidden="true">{initial}</span>
@@ -38,8 +59,28 @@ export function UserMenu() {
 
       {open && (
         <div
+          ref={menuRef}
+          id={menuId}
           role="menu"
           aria-label={user.name}
+          onKeyDown={(event) => {
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+            const index = items.indexOf(document.activeElement as HTMLElement);
+            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+              event.preventDefault();
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+                : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+              items[next]?.focus();
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+              buttonRef.current?.focus();
+            } else if (event.key === 'Tab') {
+              setOpen(false);
+              buttonRef.current?.focus();
+            }
+          }}
           className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-md border border-line bg-white shadow-md"
         >
           <div className="flex items-center gap-3 border-b border-line px-3 py-3">
@@ -55,26 +96,35 @@ export function UserMenu() {
           <Link
             to="/settings"
             role="menuitem"
-            onClick={() => setOpen(false)}
+            tabIndex={-1}
+            onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
             className={cn(
               'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-ink',
-              'hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-none',
+              'min-h-11 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
             )}
           >
             <SettingsIcon size={16} />
             {t('nav.settings')}
           </Link>
 
+          <Link to="/account-security" role="menuitem" tabIndex={-1}
+            onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
+            className="flex min-h-11 w-full items-center px-3 py-2.5 text-left text-sm text-ink hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
+            {t('security.title')}
+          </Link>
+
           <button
             type="button"
             role="menuitem"
+            tabIndex={-1}
             onClick={() => {
               setOpen(false);
+              buttonRef.current?.focus();
               void signOut();
             }}
             className={cn(
               'flex w-full items-center gap-2.5 border-t border-line px-3 py-2.5 text-left text-sm text-ink',
-              'hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-none',
+              'min-h-11 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
             )}
           >
             <LogOutIcon size={16} />

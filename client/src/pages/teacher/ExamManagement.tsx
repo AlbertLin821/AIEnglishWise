@@ -48,6 +48,22 @@ const ExamManagement: React.FC = () => {
   const schoolExams = useMemo(() => school ? exams.filter(exam => schoolKey(exam) === school) : [], [exams, school]);
   const teachers = useMemo(() => [...new Map(schoolExams.map(exam => [teacherKey(exam), { id: teacherKey(exam), name: exam.creator?.name || (locale === 'en' ? 'Unassigned author' : '未指定出題老師') }])).values()].sort((a, b) => a.name.localeCompare(b.name, locale)), [schoolExams, locale]);
   const selectedTeacher = teachers.find(item => item.id === teacher);
+  useEffect(() => {
+    if (loading || loadError) return;
+    const nextSchool = schools.includes(school) ? school : schools.length === 1 ? schools[0] : '';
+    const scopedExams = exams.filter(exam => schoolKey(exam) === nextSchool);
+    const authorIds = [...new Set(scopedExams.map(teacherKey))];
+    const nextTeacher = nextSchool === school && authorIds.includes(teacher)
+      ? teacher
+      : authorIds.length === 1 ? authorIds[0] : '';
+    if (nextSchool === school && nextTeacher === teacher) return;
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      nextSchool ? next.set('school', nextSchool) : next.delete('school');
+      nextTeacher ? next.set('teacher', nextTeacher) : next.delete('teacher');
+      return next;
+    }, { replace: true });
+  }, [exams, schools, school, teacher, loading, loadError, setParams]);
   const visibleExams = selectedTeacher ? schoolExams.filter(exam => teacherKey(exam) === teacher && [exam.title, exam.folderName, ...(exam.examClasses ?? []).map((row: { class: { name: string } }) => row.class.name)].filter(Boolean).join(' ').toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())) : [];
   const selectScope = (key: 'school' | 'teacher', value: string) => {
     setParams(previous => { const next = new URLSearchParams(previous); value ? next.set(key, value) : next.delete(key); if (key === 'school') next.delete('teacher'); return next; });
@@ -88,6 +104,7 @@ const ExamManagement: React.FC = () => {
   };
 
   const fetchExams = async () => {
+    setLoading(true);
     setLoadError(false);
     try {
       const res = await examsApi.getAll();

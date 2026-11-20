@@ -33,10 +33,12 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+  const labels = locale === 'en' ? { main: 'Main navigation', open: 'Open menu', close: 'Close menu', skip: 'Skip to main content' } : locale === 'vi' ? { main: 'Điều hướng chính', open: 'Mở menu', close: 'Đóng menu', skip: 'Đến nội dung chính' } : { main: '主要導覽', open: '開啟選單', close: '關閉選單', skip: '跳至主要內容' };
   useDismiss(headerRef, mobileNavOpen, () => setMobileNavOpen(false));
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
+      <a href="#speaking-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:bg-white focus:p-3 focus:text-ink">{labels.skip}</a>
       <header ref={headerRef} className="surface-header sticky top-0 z-40 shrink-0">
         <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center gap-4 px-4 lg:px-6">
           <a
@@ -47,7 +49,7 @@ export function AppShell({
             <Logo />
           </a>
 
-          <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-1 xl:flex">
+          <nav aria-label={labels.main} className="hidden min-w-0 flex-1 items-center gap-1 xl:flex">
             {nav}
           </nav>
 
@@ -70,7 +72,7 @@ export function AppShell({
               onClick={() => setMobileNavOpen((value) => !value)}
             >
               {mobileNavOpen ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
-              <span className="sr-only">{mobileNavOpen ? 'Close menu' : 'Open menu'}</span>
+              <span className="sr-only">{mobileNavOpen ? labels.close : labels.open}</span>
             </button>
           </div>
         </div>
@@ -81,7 +83,7 @@ export function AppShell({
             className="absolute inset-x-0 top-full max-h-[calc(100dvh-56px)] overflow-y-auto border-t border-white/10 bg-header xl:hidden"
           >
             <nav
-              aria-label="Main"
+              aria-label={labels.main}
               className="flex flex-col px-2 py-2"
               onClick={(event) => {
                 if ((event.target as HTMLElement).closest('a')) setMobileNavOpen(false);
@@ -111,7 +113,7 @@ export function AppShell({
         )}
       </header>
 
-      <main className={cn('mx-auto min-w-0 w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-6')}>
+      <main id="speaking-main" tabIndex={-1} className={cn('mx-auto min-w-0 w-full max-w-[1400px] flex-1 px-4 py-6 lg:px-6')}>
         {children}
       </main>
     </div>

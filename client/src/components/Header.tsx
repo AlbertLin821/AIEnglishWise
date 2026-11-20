@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
@@ -16,11 +16,13 @@ const Header: React.FC = () => {
   const { locale: teacherLocale, t: tTeacher } = useTeacherLocale();
   const { available: sidebarAvailable, open: sidebarOpen, toggle: toggleSidebar } = useSidebar();
   const teacherData = localStorage.getItem('teacher');
-  const teacher = teacherData ? JSON.parse(teacherData) : null;
+  let teacher = null;
+  try { teacher = teacherData ? JSON.parse(teacherData) : null; } catch { /* Invalid saved session is treated as signed out. */ }
+  const authSurface = /\/(?:login|forgot-password|reset-password)$/.test(location.pathname);
+  if (authSurface) teacher = null;
 
   const studentSurface = location.pathname === '/' || location.pathname === '/writing' || location.pathname.startsWith('/student');
   const teacherSurface = location.pathname.startsWith('/teacher');
-  useEffect(() => { document.title = `${PLATFORM_NAME} | Writing`; }, []);
   const useTeacherI18n = teacherSurface && teacherLocale === 'en';
   const useStudentI18n = studentSurface && studentLocale === 'en';
   const tHeader = useTeacherI18n ? tTeacher : tStudent;
@@ -66,9 +68,9 @@ const Header: React.FC = () => {
               <li>
                 <Link to="/">{navI18n ? tHeader('header.home') : '首頁'}</Link>
               </li>
-              {studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/change-password">{tStudent('login.changePassword')}</Link></li> : null}
-              {studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</Link></li> : null}
-              {teacher || studentSurface && localStorage.getItem('studentToken') ? (
+              {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/change-password">{tStudent('login.changePassword')}</Link></li> : null}
+              {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</Link></li> : null}
+              {teacher || !authSurface && studentSurface && localStorage.getItem('studentToken') ? (
                 <>
                   {teacher && <li><Link to="/teacher/dashboard">{studentSurface ? (navI18n ? 'Switch to staff area' : '切換到教職員區') : (navI18n ? tHeader('header.teacherPortal') : '教職員區')} ({teacher.role === 'admin' ? (navI18n ? 'Admin' : '管理員') : (navI18n ? 'Teacher' : '老師')})</Link></li>}
                   <li><button onClick={handleLogout} className="btn btn-sm btn-secondary">{navI18n ? tHeader('header.logout') : '登出'}</button></li>

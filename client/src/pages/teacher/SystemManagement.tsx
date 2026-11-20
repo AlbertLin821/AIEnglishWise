@@ -130,8 +130,9 @@ const SystemManagement: React.FC = () => {
         <form onSubmit={saveAnnouncement} className="mb-lg">
           <div className="form-grid">
             <div className="form-group">
-              <label className="form-label">{t('system.announcementTitle')}</label>
+              <label className="form-label" htmlFor="announcement-title">{t('system.announcementTitle')}</label>
               <input
+                id="announcement-title"
                 className="form-input"
                 value={announcementTitle}
                 onChange={(e) => setAnnouncementTitle(e.target.value)}
@@ -149,8 +150,9 @@ const SystemManagement: React.FC = () => {
             </label>
           </div>
           <div className="form-group">
-            <label className="form-label">{t('system.announcementContent')}</label>
+            <label className="form-label" htmlFor="announcement-content">{t('system.announcementContent')}</label>
             <textarea
+              id="announcement-content"
               className="form-input"
               rows={4}
               value={announcementContent}

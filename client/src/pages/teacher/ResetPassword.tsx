@@ -53,8 +53,10 @@ const ResetPassword: React.FC = () => {
           {!message ? (
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label className="form-label">{t('login.email')}</label>
+                <label className="form-label" htmlFor="reset-email">{t('login.email')}</label>
                 <input
+                  id="reset-email"
+                  autoComplete="username"
                   type="email"
                   className="form-input"
                   placeholder={t('login.emailPlaceholder')}
@@ -65,8 +67,10 @@ const ResetPassword: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">{t('reset.token')}</label>
+                <label className="form-label" htmlFor="reset-code">{t('reset.token')}</label>
                 <input
+                  id="reset-code"
+                  autoComplete="one-time-code"
                   type="text"
                   className="form-input"
                   placeholder={t('reset.tokenPlaceholder')}
@@ -80,8 +84,12 @@ const ResetPassword: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">{t('reset.newPassword')}</label>
+                <label className="form-label" htmlFor="reset-password">{t('reset.newPassword')}</label>
                 <PasswordInput
+                  id="reset-password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
                   className="form-input"
                   placeholder={t('reset.newPasswordPlaceholder')}
                   value={newPassword}
@@ -92,8 +100,12 @@ const ResetPassword: React.FC = () => {
               </div>
 
               <div className="form-group">
-                <label className="form-label">{t('reset.confirmPassword')}</label>
+                <label className="form-label" htmlFor="reset-confirm">{t('reset.confirmPassword')}</label>
                 <PasswordInput
+                  id="reset-confirm"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
                   className="form-input"
                   placeholder={t('reset.confirmPasswordPlaceholder')}
                   value={confirmPassword}
@@ -102,19 +114,19 @@ const ResetPassword: React.FC = () => {
                 />
               </div>
 
-              {error && <div className="alert alert-danger mb-md">{error}</div>}
+              {error && <div className="alert alert-danger mb-md" role="alert">{error}</div>}
 
               <button
                 type="submit"
                 className="btn btn-primary btn-lg w-full"
                 disabled={loading}
               >
-                {loading ? <div className="spinner"></div> : t('reset.submit')}
+                {loading ? <span className="spinner" role="status" aria-label={locale === 'en' ? 'Resetting password' : '正在重設密碼'} /> : t('reset.submit')}
               </button>
             </form>
           ) : (
             <div className="text-center">
-              <div className="alert alert-success mb-lg">{message}</div>
+              <div className="alert alert-success mb-lg" role="status">{message}</div>
               <p className="text-sm text-secondary">{t('reset.successRedirect')}</p>
               <div className="mt-md">
                 <Link to="/teacher/login" className="btn btn-primary w-full">{t('reset.loginNow')}</Link>

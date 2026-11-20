@@ -106,7 +106,7 @@ export function TaskContent({
           <p className="max-w-sm text-sm text-ink-soft">
             {t('speak.assetPending')}
             {content.pendingReason && (
-              <span className="mt-1 block text-xs text-ink-light">{content.pendingReason}</span>
+              <span className="mt-1 block text-sm text-ink-soft">{content.pendingReason}</span>
             )}
           </p>
         </div>}

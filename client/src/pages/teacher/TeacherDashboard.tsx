@@ -363,7 +363,7 @@ const TeacherDashboard: React.FC = () => {
     (path === '/teacher/overview' && location.pathname === '/teacher/dashboard');
 
   const menuItems = [
-    { path: '/teacher/overview', label: role === 'teacher' ? t('nav.overview') : '儀表板', icon: <LayoutDashboard size={18} />, show: true },
+    { path: '/teacher/overview', label: t('nav.overview'), icon: <LayoutDashboard size={18} />, show: true },
     { path: '/teacher/classes', label: locale === 'en' ? 'Classes' : '班級管理', icon: <Users size={18} />, show: role === 'admin' || role === 'teacher' },
     { path: '/teacher/security', label: locale === 'en' ? 'Account security' : '帳號安全', icon: <UserCog size={18} />, show: true },
     { path: '/teacher/password-requests', label: locale === 'en' ? 'Password reset requests' : '密碼重設申請', icon: <UserCog size={18} />, show: role === 'admin' || role === 'teacher' },
@@ -374,7 +374,7 @@ const TeacherDashboard: React.FC = () => {
     { path: '/teacher/ai-queue', label: locale === 'en' ? 'AI grading progress' : 'AI 批改進度', icon: <Bot size={18} />, show: showAiQueue },
     { path: '/teacher/system', label: locale === 'en' ? 'System settings' : '系統設定', icon: <Settings size={18} />, show: role === 'admin' },
   ].filter((i) => i.show);
-  const menuTitle = role === 'teacher' ? t('nav.menu') : '功能選單';
+  const menuTitle = t('nav.menu');
 
   return (
     <Layout fluid>
@@ -435,6 +435,7 @@ const TeacherDashboard: React.FC = () => {
             <Route path="ai-queue" element={<AiQueueMonitor />} />
             <Route path="system" element={role === 'admin' ? <SystemManagement /> : <DashboardOverview />} />
             <Route path="/" element={<DashboardOverview />} />
+            <Route path="*" element={<section className="card" role="status"><h3>{locale === 'en' ? 'Page not found' : '找不到管理頁面'}</h3><p className="my-lg">{locale === 'en' ? 'This address is unavailable. Return to your dashboard to continue.' : '這個管理網址不存在。請返回儀表板繼續操作。'}</p><Link className="btn btn-primary" to="/teacher/overview">{locale === 'en' ? 'Return to dashboard' : '返回儀表板'}</Link></section>} />
           </Routes>
         </div>
       </div>

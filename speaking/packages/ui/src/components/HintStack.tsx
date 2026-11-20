@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { cn } from '../lib/cn.js';
 import { ChartIcon, LightbulbIcon, SparkleIcon } from './icons.js';
@@ -117,18 +117,30 @@ export function SupportPanel({
   footer,
   className,
 }: SupportPanelProps) {
+  const panelId = useId();
   return (
     <section className={cn('rounded-lg border border-line bg-white', className)}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <h3 className="text-base font-semibold text-ink">{title}</h3>
 
-        <div role="tablist" className="flex flex-wrap items-center gap-1">
+        <div role="tablist" aria-label={typeof title === 'string' ? title : undefined} className="flex flex-wrap items-center gap-1">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
               role="tab"
+              id={`${panelId}-tab-${tab.key}`}
+              aria-controls={`${panelId}-content-${tab.key}`}
+              tabIndex={activeTab === tab.key ? 0 : -1}
               aria-selected={activeTab === tab.key}
+              onKeyDown={event => {
+                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                event.preventDefault();
+                const index = tabs.findIndex(item => item.key === tab.key);
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
+                onTabChange(tabs[next].key);
+                document.getElementById(`${panelId}-tab-${tabs[next].key}`)?.focus();
+              }}
               onClick={() => onTabChange(tab.key)}
               className={cn(
                 'rounded px-3 py-1.5 text-sm font-medium transition-colors',
@@ -144,7 +156,7 @@ export function SupportPanel({
         </div>
       </header>
 
-      <div className="px-4 py-4">{children}</div>
+      <div role="tabpanel" id={`${panelId}-content-${activeTab}`} aria-labelledby={`${panelId}-tab-${activeTab}`} tabIndex={0} className="px-4 py-4">{children}</div>
 
       {footer && (
         <footer className="border-t border-line px-4 py-3 text-xs text-ink-soft">{footer}</footer>

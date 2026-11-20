@@ -1102,10 +1102,12 @@ const ClassManagement: React.FC = () => {
                       >
                         <div
                           style={{
-                            width: `${Math.min(100, Math.round((importProgress.processed / Math.max(1, importProgress.total)) * 100))}%`,
+                            width: '100%',
+                            transform: `scaleX(${Math.min(1, importProgress.processed / Math.max(1, importProgress.total))})`,
+                            transformOrigin: 'left',
                             height: '100%',
                             background: 'var(--color-primary)',
-                            transition: 'width 180ms ease',
+                            transition: 'transform 180ms ease',
                           }}
                         />
                       </div>

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useModalDialogs } from '../hooks/useModalDialogs';
 import Header from './Header';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
@@ -17,6 +18,22 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
   const teacher = useTeacherLocale();
   const { pathname } = useLocation();
   const locale = pathname.startsWith('/teacher') ? teacher.locale : student.locale;
+  useModalDialogs();
+  useEffect(() => {
+    const names: Record<string, [string, string]> = {
+      login: ['登入', 'Sign in'], 'forgot-password': ['忘記密碼', 'Password help'], 'reset-password': ['重設密碼', 'Reset password'],
+      'change-password': ['修改密碼', 'Change password'], preferences: ['回饋語言', 'Feedback language'],
+      exams: ['考卷與任務', 'Assessments'], classes: ['班級管理', 'Classes'], students: ['學生管理', 'Students'],
+      questions: ['題目管理', 'Questions'], results: ['學生成績', 'Results'], result: ['作答結果', 'Response results'],
+      overview: ['儀表板', 'Overview'], dashboard: ['儀表板', 'Overview'], security: ['帳號安全', 'Account security'],
+      teachers: ['帳號管理', 'Accounts'], 'password-requests': ['密碼重設申請', 'Password requests'],
+      cheat: ['考場異常', 'Exam incidents'], 'ai-queue': ['AI 批改進度', 'Grading progress'], system: ['系統管理', 'System settings'],
+      exam: ['測驗作答', 'Assessment'], practice: ['寫作練習', 'Writing practice'],
+    };
+    const key = pathname.split('/')[2] ?? 'overview';
+    const name = names[key] ?? ['找不到頁面', 'Page not found'];
+    document.title = `${name[locale === 'en' ? 1 : 0]} | Writing | OutWise AI`;
+  }, [pathname, locale]);
   return (
     <div className="page">
       <a href="#main-content" className="skip-link">{locale === 'en' ? 'Skip to main content' : '跳至主要內容'}</a>

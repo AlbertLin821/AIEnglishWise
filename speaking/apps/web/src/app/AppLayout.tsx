@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { AppShell, cn } from '@speakingwise/ui';
 import { LOCALES, LOCALE_LABELS, LOCALE_SHORT } from '@speakingwise/i18n';
@@ -14,8 +15,6 @@ const NAV_ITEMS = [
   { to: '/mock', labelKey: 'nav.mock', end: false },
   { to: '/progress', labelKey: 'nav.progress', end: false },
   { to: '/materials', labelKey: 'nav.materials', end: false },
-  { to: '/settings', labelKey: 'nav.settings', end: false },
-  { to: '/account-security', labelKey: 'security.title', end: false },
 ] as const;
 
 export function AppLayout() {
@@ -23,8 +22,24 @@ export function AppLayout() {
   const role = useSession((state) => state.user?.role);
   const locale = useLocale((state) => state.locale);
   const setLocale = useLocale((state) => state.setLocale);
+  const { pathname } = useLocation();
 
-  const nav = <>{(role === 'TEACHER' || role === 'ADMIN') && <NavLink to="/teaching" className="inline-flex h-14 shrink-0 items-center px-3 text-sm font-medium text-white">{t('manage.title')}</NavLink>}{NAV_ITEMS.map((item) => (
+  useEffect(() => {
+    const detail = locale === 'zh-TW'
+      ? { practice: '口說作答', progress: '作答紀錄詳情' }
+      : locale === 'vi'
+        ? { practice: 'Trả lời bài nói', progress: 'Chi tiết bài làm' }
+        : { practice: 'Speaking task', progress: 'Answer details' };
+    const section = pathname.startsWith('/practice/') ? detail.practice
+      : pathname.startsWith('/progress/') ? detail.progress
+        : pathname === '/settings' ? t('nav.settings')
+          : pathname === '/account-security' ? t('security.title')
+            : pathname === '/teaching' ? t('manage.title')
+              : t(NAV_ITEMS.find((item) => item.to === pathname)?.labelKey ?? 'nav.home');
+    document.title = `${section} | OutWise AI Speaking`;
+  }, [pathname, locale, t]);
+
+  const nav = <>{(role === 'TEACHER' || role === 'ADMIN') && <NavLink to="/teaching" className="inline-flex h-14 shrink-0 items-center px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">{t('manage.title')}</NavLink>}{NAV_ITEMS.map((item) => (
     <NavLink
       key={item.to}
       to={item.to}

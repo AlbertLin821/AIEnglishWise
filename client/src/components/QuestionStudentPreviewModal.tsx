@@ -3,6 +3,7 @@ import QuestionRichContent from './QuestionRichContent';
 import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentResponses';
 import { structuredPlainTextToHtml } from '../utils/questionRichText';
 import { resolveTargetWordPair } from '../utils/writingQuestionMeta';
+import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 
 export type QuestionStudentPreviewData = {
   type: string;
@@ -34,6 +35,12 @@ export default function QuestionStudentPreviewModal({
   onClose,
   data,
 }: QuestionStudentPreviewModalProps) {
+  const { locale } = useTeacherLocale();
+  const copy = locale === 'en' ? {
+    title: 'Student view preview', description: 'Approximate layout students will see while answering', close: 'Close', task: 'Writing task', image: 'Question image', directions: 'Directions', words: 'Required vocabulary', wordHint: 'Use the following words in your sentences', professor: 'Professor’s question', question: 'Question instructions', responses: 'Student responses', requirements: 'Task requirements', points: 'Writing points', writing: 'Writing area', to: 'To', subject: 'Subject', unset: '(Not set)', emailBody: '(Students write the email body here)', answer: '(Students enter their answer here)',
+  } : {
+    title: '學生視圖預覽', description: '此為學生作答時大致會看到的排版', close: '關閉', task: '寫作任務', image: '題目圖片', directions: '作答說明', words: '指定字彙', wordHint: '請務必在句子中使用以下單字', professor: '教授提問', question: '題目說明', responses: '學生回應', requirements: '題目要求', points: '寫作重點', writing: '寫作區', to: '收件人', subject: '主旨', unset: '（尚未設定）', emailBody: '（學生在此撰寫 Email 內文）', answer: '（學生在此輸入答案）',
+  };
   if (!open || typeof document === 'undefined') return null;
 
   const isEssay = data.type === 'essay';
@@ -41,7 +48,7 @@ export default function QuestionStudentPreviewModal({
   const isEmail = data.type === 'email_writing';
   const isAcademic = data.type === 'academic_discussion';
   const isWriting = ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(data.type);
-  const writingPointsLabel = isEmail ? '題目要求' : '寫作重點';
+  const writingPointsLabel = isEmail ? copy.requirements : copy.points;
   const imageSrc =
     data.imageUrl && data.getImageSrc
       ? data.getImageSrc(data.imageUrl)
@@ -55,7 +62,7 @@ export default function QuestionStudentPreviewModal({
       className="modal-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="學生視圖預覽"
+      aria-label={copy.title}
       onClick={onClose}
     >
       <div
@@ -64,11 +71,11 @@ export default function QuestionStudentPreviewModal({
       >
         <div className="flex justify-between items-center gap-md mb-lg">
           <div className="min-w-0">
-            <h3 className="mb-0">學生視圖預覽</h3>
-            <p className="text-secondary text-sm mb-0 mt-xs">此為學生作答時大致會看到的排版</p>
+            <h3 className="mb-0">{copy.title}</h3>
+            <p className="text-secondary text-sm mb-0 mt-xs">{copy.description}</p>
           </div>
           <button type="button" className="btn btn-secondary shrink-0" onClick={onClose}>
-            關閉
+            {copy.close}
           </button>
         </div>
 
@@ -76,13 +83,13 @@ export default function QuestionStudentPreviewModal({
           {isWriting ? (
             <>
               <div className="exam-zone-header">
-                <h4 className="exam-zone-header__title mb-0">寫作任務</h4>
+                <h4 className="exam-zone-header__title mb-0">{copy.task}</h4>
               </div>
               <div className={`exam-question-body${hasImage ? ' exam-question-body--split' : ''}`}>
                 {hasImage ? (
                   <figure className="exam-question-visual">
                     <div className="exam-question-visual__frame">
-                      <img src={imageSrc} alt={data.imageAlt || '題目圖片'} />
+                      <img src={imageSrc} alt={data.imageAlt || copy.image} />
                     </div>
                     {data.imageAlt ? <figcaption>{data.imageAlt}</figcaption> : null}
                   </figure>
@@ -91,7 +98,7 @@ export default function QuestionStudentPreviewModal({
                 <div className="exam-question-copy">
                   {!isEssayWriting && data.directionsHtml?.trim() ? (
                     <section className="exam-structured-block">
-                      <h4 className="exam-structured-block__title">作答說明</h4>
+                      <h4 className="exam-structured-block__title">{copy.directions}</h4>
                       <div
                         className="question-rich-content question-rich-content--exam"
                         dangerouslySetInnerHTML={{ __html: structuredPlainTextToHtml(data.directionsHtml) }}
@@ -100,9 +107,9 @@ export default function QuestionStudentPreviewModal({
                   ) : null}
 
                   {isEssay && hasWordPair ? (
-                    <div className="exam-word-pair" role="group" aria-label="指定字彙">
-                      <p className="exam-word-pair__label">指定字彙</p>
-                      <p className="exam-word-pair__hint">請務必在句子中使用以下單字</p>
+                    <div className="exam-word-pair" role="group" aria-label={copy.words}>
+                      <p className="exam-word-pair__label">{copy.words}</p>
+                      <p className="exam-word-pair__hint">{copy.wordHint}</p>
                       <div className="exam-word-pair__words">
                         {word1 ? <span className="exam-word-chip">{word1}</span> : null}
                         {word1 && word2 ? <span className="exam-word-pair__plus">+</span> : null}
@@ -113,7 +120,7 @@ export default function QuestionStudentPreviewModal({
 
                   {isAcademic && (data.contentHtml || data.content) ? (
                     <section className="exam-structured-block">
-                      <h4 className="exam-structured-block__title">教授提問</h4>
+                      <h4 className="exam-structured-block__title">{copy.professor}</h4>
                       <QuestionRichContent
                         content={data.content}
                         contentHtml={data.contentHtml}
@@ -123,7 +130,7 @@ export default function QuestionStudentPreviewModal({
                   ) : !isAcademic ? (
                     isEssayWriting ? (
                       <section className="exam-structured-block">
-                        <h4 className="exam-structured-block__title">題目說明</h4>
+                        <h4 className="exam-structured-block__title">{copy.question}</h4>
                         <QuestionRichContent
                           content={data.content}
                           contentHtml={data.contentHtml}
@@ -141,7 +148,7 @@ export default function QuestionStudentPreviewModal({
 
                   {isAcademic ? (
                     <AcademicDiscussionStudentResponses
-                      title="學生回應"
+                      title={copy.responses}
                       student1={{
                         name: data.student1Name,
                         responseHtml: data.student1ResponseHtml,
@@ -168,30 +175,30 @@ export default function QuestionStudentPreviewModal({
               {isEmail ? (
                 <div className="exam-writing-zone mt-md">
                   <div className="exam-zone-header">
-                    <h4 className="exam-zone-header__title mb-0">寫作區</h4>
+                    <h4 className="exam-zone-header__title mb-0">{copy.writing}</h4>
                   </div>
                   <div className="exam-email-compose mt-sm">
                     <div className="exam-email-compose__row">
-                      <span className="exam-email-compose__label">收件人</span>
+                      <span className="exam-email-compose__label">{copy.to}</span>
                       <span className="exam-email-compose__input text-secondary">
-                        {data.emailTo || '（尚未設定）'}
+                        {data.emailTo || copy.unset}
                       </span>
                     </div>
                     <div className="exam-email-compose__row">
-                      <span className="exam-email-compose__label">主旨</span>
+                      <span className="exam-email-compose__label">{copy.subject}</span>
                       <span className="exam-email-compose__input text-secondary">
-                        {data.emailSubject || '（尚未設定）'}
+                        {data.emailSubject || copy.unset}
                       </span>
                     </div>
-                    <div className="p-md text-secondary text-sm">（學生在此撰寫 Email 內文）</div>
+                    <div className="p-md text-secondary text-sm">{copy.emailBody}</div>
                   </div>
                 </div>
               ) : (
                 <div className="exam-writing-zone mt-md">
                   <div className="exam-zone-header">
-                    <h4 className="exam-zone-header__title mb-0">寫作區</h4>
+                    <h4 className="exam-zone-header__title mb-0">{copy.writing}</h4>
                   </div>
-                  <div className="p-md text-secondary text-sm">（學生在此輸入答案）</div>
+                  <div className="p-md text-secondary text-sm">{copy.answer}</div>
                 </div>
               )}
             </>
@@ -200,7 +207,7 @@ export default function QuestionStudentPreviewModal({
               {hasImage ? (
                 <figure className="exam-question-visual mb-md">
                   <div className="exam-question-visual__frame">
-                    <img src={imageSrc} alt={data.imageAlt || '題目圖片'} />
+                    <img src={imageSrc} alt={data.imageAlt || copy.image} />
                   </div>
                 </figure>
               ) : null}

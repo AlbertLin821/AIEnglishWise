@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useHref, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
 import { TASK_TYPES, TASK_TYPE_LABEL, DEFAULT_TIMING, scoreLabel } from '@speakingwise/shared';
 import { api } from '../../lib/api';
+import { reconcileTaskLines } from '../../lib/task-editing';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import { BankActions } from './BankActions';
@@ -14,6 +15,7 @@ import { ClassPublications } from './ClassPublications';
 import { ClassAttemptDetail } from './ClassAttemptDetail';
 import { ClassResultFilters, resultSearch, clearResultParams } from './ClassResultFilters';
 import { TaskMediaEditor, TeacherReferenceEditor, type TeacherReference } from './TaskMediaEditor';
+import { RecordingReviewPanel } from './RecordingReviewPanel';
 
 interface Classroom { id: string; name: string; deletedAt: string | null; teacher: { name: string; email: string }; members: Array<{ removedAt: string | null; user: { id: string; name: string; email: string } }> }
 interface Task {
@@ -56,6 +58,7 @@ export function TeachingPage() {
   }
   if (!allowed) return <EmptyState title={t('manage.denied')} />;
   return <div className="flex flex-col gap-6"><h1 className="text-2xl font-semibold">{t('manage.title')}</h1>
+    <details id="recording-review" className="rounded-lg border border-line p-4"><summary className="min-h-11 cursor-pointer py-2 font-medium">{t('recording.review')}</summary><RecordingReviewPanel /></details>
     <nav aria-label={t('manage.title')} className="flex flex-wrap gap-3">{(user?.role === 'ADMIN' ? ['classes', 'tasks', 'students', 'roles'] : ['classes', 'tasks', 'students']).map(value => <Button key={value} variant={section === value ? 'primary' : 'outline'} aria-pressed={section === value} onClick={() => selectSection(value)}>{value === 'students' ? (useLocale.getState().locale === 'en' ? 'Student accounts' : useLocale.getState().locale === 'vi' ? 'Tài khoản học sinh' : '學生帳號') : t(value === 'roles' ? 'manage.role' : `manage.${value}`)}</Button>)}</nav>
     <div hidden={section !== 'classes'}><div className="grid gap-6 lg:grid-cols-2"><Panel title={t('manage.classes')} headerVariant="band">
       {query.isPending && <LoadingState label={t('common.loading')} />}
@@ -81,6 +84,16 @@ export function TeachingPage() {
 function ClassResults({ id, classroom }: { id: string; classroom?: Classroom }) {
   const { t } = useTranslation();
   const locale = useLocale(state => state.locale);
+  const statusText = (status: string) => {
+    const messages: Record<string, string[]> = {
+      IN_PROGRESS: ['作答中，等待學生交卷。', 'In progress. Wait for the student to submit.', 'Đang làm bài. Chờ học sinh nộp bài.'],
+      SUBMITTED: ['已交卷，等待評分。可查看作答。', 'Submitted, awaiting scoring. View the response.', 'Đã nộp, đang chờ chấm. Xem bài làm.'],
+      SCORING: ['評分中，稍後重新整理查看結果。', 'Scoring. Refresh later for results.', 'Đang chấm. Tải lại sau để xem kết quả.'],
+      SCORED: ['評分已完成，查看作答與回饋。', 'Scoring complete. View the response and feedback.', 'Đã chấm xong. Xem bài làm và phản hồi.'],
+      FAILED: ['評分未完成，查看作答與錯誤資訊。', 'Scoring incomplete. View the response and error details.', 'Chưa chấm xong. Xem bài làm và thông tin lỗi.'],
+    };
+    return (messages[status] ?? ['狀態待確認，查看作答詳情。', 'Status unavailable. View response details.', 'Chưa rõ trạng thái. Xem chi tiết bài làm.'])[locale === 'en' ? 1 : locale === 'vi' ? 2 : 0];
+  };
   const labels = locale === 'en' ? { students: 'Students', publications: 'Published assessments', results: 'Results', export: 'Export filtered results CSV' } : locale === 'vi' ? { students: 'Học sinh', publications: 'Bài thi đã công bố', results: 'Kết quả', export: 'Xuất kết quả đã lọc CSV' } : { students: '學生', publications: '發布測驗', results: '成績', export: '匯出篩選結果 CSV' };
   const user = useSession(state => state.user);
   const [params, setParams] = useSearchParams();
@@ -107,7 +120,7 @@ function ClassResults({ id, classroom }: { id: string; classroom?: Classroom }) 
     {query.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />}
     {query.data?.items.length === 0 && <EmptyState title={t('common.empty')} />}
     {query.data && <p role="status" className="text-sm text-ink-soft">{t('manage.resultCount', { count: query.data.total })}</p>}
-    <ul aria-label={t('manage.results')} className="divide-y divide-line">{query.data?.items.map((row) => <li key={row.id} className="flex flex-wrap justify-between gap-3 py-3"><div><p>{row.user.name}, {row.task.title}, {row.questionIndex + 1}</p><p className="text-sm text-ink-soft">{new Date(row.startedAt).toLocaleString(undefined, { timeZone: 'Asia/Taipei' })}, {row.user.email}</p></div><div className="flex items-center gap-3"><span>{row.score ? scoreLabel(row.score) : row.status}</span><Button variant="outline" onClick={() => setAttempt(row.id)}>{t('progress.view')}</Button></div></li>)}</ul>
+    <ul aria-label={t('manage.results')} className="divide-y divide-line">{query.data?.items.map((row) => <li key={row.id} className="flex flex-wrap justify-between gap-3 py-3"><div className="min-w-0 break-words"><p>{row.user.name}, {row.task.title}, {row.questionIndex + 1}</p><p className="text-sm text-ink-soft">{new Date(row.startedAt).toLocaleString(undefined, { timeZone: 'Asia/Taipei' })}, {row.user.email}</p></div><div className="flex flex-wrap items-center gap-3"><span>{row.score ? scoreLabel(row.score) : statusText(row.status)}</span><Button variant="outline" onClick={() => setAttempt(row.id)}>{t('progress.view')}</Button></div></li>)}</ul>
     {query.data && query.data.total > 50 && <div className="flex justify-between"><Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>{t('progress.previous')}</Button><Button variant="outline" disabled={(page + 1) * 50 >= query.data.total} onClick={() => setPage(page + 1)}>{t('progress.next')}</Button></div>}
     {attemptId && <ClassAttemptDetail key={attemptId} classId={id} attemptId={attemptId} onClose={() => setAttempt(null)} />}
   </div></div></Panel>;
@@ -116,6 +129,11 @@ function ClassResults({ id, classroom }: { id: string; classroom?: Classroom }) 
 const blankTask = (examId: string): Task => ({ id: '', examId, title: '', prompt: '', taskType: 'READ_ALOUD', content: {}, timing: { ...DEFAULT_TIMING.READ_ALOUD, materialReadSec: 0, bufferSec: 0, questionPlayCount: 1 }, hints: [] });
 function TaskManager() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const routerRoot = useHref('/');
+  const leavingConfirmed = useRef(false);
+  const locale = useLocale(state => state.locale);
+  const copy = locale === 'en' ? { discard: 'Discard unsaved changes?', detail: 'Switching questions will discard changes to this question, including drafts for other question types.', confirm: 'Discard and switch', keep: 'Keep editing', empty: 'No questions yet', create: 'Create an assessment above, then add its first question.', classes: 'Create a class in Classes first, or ask an administrator to assign you to a class.', types: 'Switching question types keeps each type’s content and timing in this editor until you switch questions.' } : locale === 'vi' ? { discard: 'Bỏ thay đổi chưa lưu?', detail: 'Chuyển câu hỏi sẽ bỏ các thay đổi, gồm bản nháp của các dạng câu hỏi khác.', confirm: 'Bỏ và chuyển', keep: 'Tiếp tục sửa', empty: 'Chưa có câu hỏi', create: 'Tạo bài thi ở trên, rồi thêm câu hỏi đầu tiên.', classes: 'Tạo lớp trong mục Lớp trước, hoặc nhờ quản trị viên phân công lớp.', types: 'Nội dung và thời gian của từng dạng được giữ trong trình sửa cho đến khi chuyển câu hỏi.' } : { discard: '捨棄尚未儲存的修改？', detail: '切換題目會捨棄目前題目的修改，包括其他題型的暫存內容。', confirm: '捨棄並切換', keep: '繼續編輯', empty: '尚無題目', create: '請先在上方建立考卷，再新增第一道題目。', classes: '請先至「班級」建立班級，或請管理員指派授權班級。', types: '切換題型會暫存各題型的內容與時間，直到切換至其他題目。' };
   const client = useQueryClient();
   const actor = useSession(state => state.user);
   const classes = useQuery({ queryKey: ['bank-classes', actor?.id], queryFn: () => api.get<Classroom[]>('/teaching/classes') });
@@ -124,6 +142,47 @@ function TaskManager() {
   const tasks = useQuery({ queryKey: ['manage-tasks', actor?.id, actor?.role], queryFn: () => api.get<Task[]>('/teaching/tasks') });
   const exams = useQuery({ queryKey: ['manage-exams', actor?.id, actor?.role], queryFn: () => api.get<Array<{ id: string; name: string; type: string; classId: string | null; schoolName: string; folderName: string; scopeClass?: { name: string } | null }>>('/teaching/exams') });
   const [task, setTask] = useState<Task | null>(null);
+  const baseline = useRef('null');
+  const typeDrafts = useRef<Partial<Record<Task['taskType'], Pick<Task, 'content' | 'timing'>>>>({});
+  const savedDrafts = useRef('{}');
+  const [pendingSwitch, setPendingSwitch] = useState<{ task: Task | null } | null>(null);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const dirty = JSON.stringify(task) !== baseline.current || JSON.stringify(typeDrafts.current) !== savedDrafts.current;
+  function selectTask(next: Task | null) {
+    if (busy) return;
+    if (dirty) { setPendingSwitch({ task: next }); return; }
+    openTask(next);
+  }
+  function openTask(next: Task | null) {
+    baseline.current = JSON.stringify(next);
+    typeDrafts.current = {};
+    savedDrafts.current = '{}';
+    setTask(next);
+    setMessage('');
+  }
+  function selectType(type: Task['taskType']) {
+    if (!task || busy || type === task.taskType) return;
+    typeDrafts.current[task.taskType] = { content: task.content, timing: task.timing };
+    setTask({ ...task, taskType: type, ...(typeDrafts.current[type] ?? { content: {}, timing: { ...DEFAULT_TIMING[type] } }) });
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (!leavingConfirmed.current) event.preventDefault(); };
+    const interceptLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.download || (anchor.target && anchor.target !== '_self')) return;
+      const next = new URL(anchor.href, window.location.href);
+      if (next.origin !== window.location.origin || (next.pathname === window.location.pathname && next.search === window.location.search)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingSwitch(null);
+      setPendingHref(next.pathname + next.search + next.hash);
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    document.addEventListener('click', interceptLink, true);
+    return () => { window.removeEventListener('beforeunload', beforeUnload); document.removeEventListener('click', interceptLink, true); };
+  }, [dirty]);
   const [name, setName] = useState('');
   const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   const notice = useRef<HTMLParagraphElement>(null);
@@ -132,10 +191,12 @@ function TaskManager() {
     if (!task) return;
     setBusy(true); setMessage('');
     try {
-      const fixedAnswer = ({ IELTS_PART_1: 30, IELTS_PART_2: 60, IELTS_PART_3: 180 } as Record<string, number>)[task.taskType];
-      const body = { ...task, content: { ...task.content, completeness: 'complete', ...(fixedAnswer && task.content.questions ? { questions: task.content.questions.map(question => ({ ...question, answerSec: fixedAnswer })) } : {}) }, timing: { ...task.timing, answerSec: fixedAnswer ?? task.timing.answerSec ?? 60 } };
+      const body = { ...task, content: { ...task.content, completeness: 'complete' } };
       const saved = task.id ? await api.patch<Task>(`/teaching/tasks/${task.id}`, body) : await api.post<Task>('/teaching/tasks', body);
-      setTask({ ...saved, hints: task.hints });
+      const next = { ...saved, hints: task.hints };
+      baseline.current = JSON.stringify(next);
+      savedDrafts.current = JSON.stringify(typeDrafts.current);
+      setTask(next);
       setMessage(t('manage.saved')); await tasks.refetch(); void client.invalidateQueries({ queryKey: ['exams'] }); void client.invalidateQueries({ queryKey: ['task'] }); void client.invalidateQueries({ queryKey: ['materials'] });
     } catch (caught) { setMessage(caught instanceof Error ? caught.message : t('common.error')); }
     finally { setBusy(false); }
@@ -147,13 +208,17 @@ function TaskManager() {
     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); setBusy(true); void api.post('/teaching/exams', { name, type: 'TOEIC', classId: bankClass || null, schoolName, folderName }).then(async () => { setName(''); await exams.refetch(); setMessage(t('manage.saved')); }).catch((caught: Error) => setMessage(caught.message)).finally(() => setBusy(false)); }}><Field label={t('manage.name')} value={name} required onChange={(event) => setName(event.target.value)} />
       <label className="flex flex-col gap-2 text-sm">{t('bank.class')}<select className="h-11 rounded-md border border-line bg-white px-3" value={bankClass} required={actor?.role !== 'ADMIN'} onChange={event => setBankClass(event.target.value)}><option value="">{actor?.role === 'ADMIN' ? t('bank.shared') : t('bank.chooseClass')}</option>{classes.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <Field label={t('bank.school')} value={schoolName} maxLength={120} onChange={event => setSchoolName(event.target.value)} /><Field label={t('bank.folder')} value={folderName} maxLength={120} onChange={event => setFolderName(event.target.value)} />
-      <Button type="submit" disabled={busy}>{t('manage.create')}</Button></form>
+      <Button type="submit" disabled={busy || classes.isPending || classes.isError || (actor?.role !== 'ADMIN' && !classes.data?.length)}>{t('manage.create')}</Button></form>
     {exams.data && <BankActions banks={exams.data} />}
-    {tasks.isPending && <LoadingState label={t('common.loading')} />}
-    {(tasks.isError || exams.isError) && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => { void tasks.refetch(); void exams.refetch(); }} />}
-    <div className="flex flex-wrap gap-3"><select aria-label={t('manage.tasks')} className="h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3" value={task?.id ?? ''} onChange={(event) => setTask(tasks.data?.find((item) => item.id === event.target.value) ?? null)}><option value="">{t('manage.tasks')}</option>{tasks.data?.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><Button variant="outline" disabled={!exams.data?.length} onClick={() => setTask(blankTask(exams.data![0]!.id))}>{t('manage.create')}</Button></div>
-    {task && <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <div className="grid gap-4 md:grid-cols-2"><label className="flex flex-col gap-2 text-sm">{t('practice.examType')}<select className="h-11 rounded-md border border-line bg-white px-3" value={task.examId} onChange={(event) => setTask({ ...task, examId: event.target.value })}>{exams.data?.map((exam) => <option key={exam.id} value={exam.id}>{[exam.schoolName, exam.folderName, exam.scopeClass?.name, exam.name].filter(Boolean).join(' / ')}</option>)}</select></label><label className="flex flex-col gap-2 text-sm">{t('speak.question')}<select className="h-11 rounded-md border border-line bg-white px-3" value={task.taskType} onChange={(event) => setTask({ ...task, taskType: event.target.value as Task['taskType'], content: {}, timing: { ...DEFAULT_TIMING[event.target.value as Task['taskType']] } })}>{TASK_TYPES.map((type) => <option key={type} value={type}>{TASK_TYPE_LABEL[type]} · {t(`task.${type}`)}</option>)}</select></label></div>
+    {(tasks.isPending || exams.isPending || classes.isPending) && <LoadingState label={t('common.loading')} />}
+    {(tasks.isError || exams.isError || classes.isError) && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => { void tasks.refetch(); void exams.refetch(); void classes.refetch(); }} />}
+    {tasks.isSuccess && exams.isSuccess && classes.isSuccess && tasks.data.length === 0 && <EmptyState title={copy.empty} description={!classes.data.length && actor?.role !== 'ADMIN' ? copy.classes : !exams.data.length ? copy.create : locale === 'en' ? 'Choose Create to add a question to your assessment.' : locale === 'vi' ? 'Chọn Tạo để thêm câu hỏi vào bài thi.' : '點選「新增」，為考卷加入題目。'} />}
+    <div className="flex flex-wrap gap-3"><select aria-label={t('manage.tasks')} disabled={busy || !tasks.isSuccess} className="h-11 min-w-0 flex-1 rounded-md border border-line bg-white px-3" value={task?.id ?? ''} onChange={(event) => selectTask(tasks.data?.find((item) => item.id === event.target.value) ?? null)}><option value="">{t('manage.tasks')}</option>{tasks.data?.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><Button variant="outline" disabled={busy || !exams.isSuccess || !exams.data.length} onClick={() => selectTask(blankTask(exams.data![0]!.id))}>{t('manage.create')}</Button></div>
+    <ConfirmDialog open={!!pendingSwitch || !!pendingHref} busy={busy} title={copy.discard} confirmLabel={copy.confirm} cancelLabel={copy.keep} onCancel={() => { setPendingSwitch(null); setPendingHref(null); }} onConfirm={() => { if (pendingHref) { const href = pendingHref; openTask(null); setPendingHref(null); if (href.startsWith(routerRoot)) void navigate('/' + href.slice(routerRoot.length)); else { leavingConfirmed.current = true; window.location.assign(href); } } else if (pendingSwitch) openTask(pendingSwitch.task); setPendingSwitch(null); }}><p>{pendingHref ? locale === 'en' ? 'Leaving this page will discard unsaved changes and question type drafts.' : locale === 'vi' ? 'Rời trang sẽ bỏ thay đổi chưa lưu và bản nháp các dạng câu hỏi.' : '離開此頁會捨棄尚未儲存的修改與各題型暫存。' : copy.detail}</p></ConfirmDialog>
+    {task && <form onSubmit={(event) => { event.preventDefault(); void save(); }}><fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+      <div className="grid gap-4 md:grid-cols-2"><label className="flex flex-col gap-2 text-sm">{t('practice.examType')}<select className="h-11 min-w-0 rounded-md border border-line bg-white px-3" value={task.examId} onChange={(event) => setTask({ ...task, examId: event.target.value })}>{exams.data?.map((exam) => <option key={exam.id} value={exam.id}>{[exam.schoolName, exam.folderName, exam.scopeClass?.name, exam.name].filter(Boolean).join(' / ')}</option>)}</select></label><label className="flex flex-col gap-2 text-sm">{t('speak.question')}<select disabled={busy} aria-describedby="task-type-drafts" className="h-11 min-w-0 rounded-md border border-line bg-white px-3" value={task.taskType} onChange={(event) => selectType(event.target.value as Task['taskType'])}>{TASK_TYPES.map((type) => <option key={type} value={type}>{TASK_TYPE_LABEL[type]} · {t(`task.${type}`)}</option>)}</select></label></div>
+      <p id="task-type-drafts" className="text-sm text-ink-soft">{copy.types}</p>
+      <p className="text-sm text-ink-soft">{locale === 'en' ? 'Save stores the currently selected type. Other types remain unsaved drafts in this editor.' : locale === 'vi' ? 'Lưu chỉ lưu dạng đang chọn. Các dạng khác vẫn là bản nháp chưa lưu trong trình sửa.' : '儲存僅保存目前選取的題型，其他題型仍是編輯器內尚未儲存的暫存。'}</p>
       <Field required label={t('manage.name')} value={task.title} onChange={(event) => setTask({ ...task, title: event.target.value })} />
       {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }))}
       <TaskMediaEditor key={task.examId + ':' + task.id} examId={task.examId} allowImage={['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType)} content={task.content} onChange={value => setTask({ ...task, content: { ...task.content, ...value } })} questionCount={task.content.sentences?.length ?? task.content.questions?.length ?? 1} />
@@ -165,15 +230,15 @@ function TaskManager() {
       </fieldset>
       {task.taskType === 'READ_ALOUD' && textarea(t('manage.prompt'), task.content.text ?? task.prompt, (value) => content('text', value))}
       {['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType) && <><Field label={t('manage.imageAlt')} value={task.content.imageAlt ?? ''} onChange={(event) => content('imageAlt', event.target.value)} /></>}
-      {['RESPOND_QUESTIONS', 'RESPOND_USING_INFORMATION', 'TAKE_INTERVIEW', 'IELTS_PART_1'].includes(task.taskType) && textarea(t('manage.questions'), task.content.questions?.map((item) => item.text).join('\n') ?? '', (value) => content('questions', value.split('\n').filter(Boolean).map((text, index) => ({ no: index + 1, text, answerSec: task.timing.answerSec ?? 60 }))))}
-      {task.taskType === 'LISTEN_AND_REPEAT' && textarea(t('manage.sentences'), task.content.sentences?.map((item) => item.text).join('\n') ?? '', (value) => setTask({ ...task, content: { ...task.content, sentences: value.split('\n').filter(Boolean).map((text, index) => ({ index: index + 1, text, answerSec: task.timing.answerSec ?? 12 })), totalSentences: value.split('\n').filter(Boolean).length } }))}
+      {['RESPOND_QUESTIONS', 'RESPOND_USING_INFORMATION', 'TAKE_INTERVIEW', 'IELTS_PART_1'].includes(task.taskType) && textarea(t('manage.questions'), task.content.questions?.map((item) => item.text).join('\n') ?? '', (value) => content('questions', reconcileTaskLines(task.content.questions ?? [], value, (text, position) => ({ no: position + 1, text, answerSec: task.timing.answerSec ?? DEFAULT_TIMING[task.taskType].answerSec }), (item, position) => ({ ...item, no: position + 1 }))))}
+      {task.taskType === 'LISTEN_AND_REPEAT' && textarea(t('manage.sentences'), task.content.sentences?.map((item) => item.text).join('\n') ?? '', (value) => setTask({ ...task, content: { ...task.content, sentences: reconcileTaskLines(task.content.sentences ?? [], value, (text, position) => ({ index: position + 1, text, answerSec: task.timing.answerSec ?? 12 }), (item, position) => ({ ...item, index: position + 1 })), totalSentences: value.split('\n').length } }))}
       {task.taskType === 'RESPOND_USING_INFORMATION' && <>{textarea(t('manage.columns'), task.content.material?.columns.join('\t') ?? '', (value) => content('material', { type: 'table', columns: value.split('\t'), rows: task.content.material?.rows ?? [] }))}{textarea(t('manage.rows'), task.content.material?.rows.map((row) => row.join('\t')).join('\n') ?? '', (value) => content('material', { type: 'table', columns: task.content.material?.columns ?? [], rows: value.split('\n').filter(Boolean).map((row) => row.split('\t')) }))}</>}
       {task.taskType === 'IELTS_PART_2' && <><Field label={t('speak.cueCard')} value={task.content.card?.title ?? ''} onChange={(event) => content('card', { title: event.target.value, bullets: task.content.card?.bullets ?? [] })} />{textarea(t('manage.bullets'), task.content.card?.bullets.join('\n') ?? '', (value) => content('card', { title: task.content.card?.title ?? '', bullets: value.split('\n').filter(Boolean) }))}</>}
       {task.taskType === 'IELTS_PART_3' && <><Field label={t('speak.question')} value={task.content.question ?? task.prompt} onChange={(event) => content('question', event.target.value)} /><Field label={t('speak.followUp')} value={task.content.followUp ?? ''} onChange={(event) => content('followUp', event.target.value)} /></>}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{(['prepareSec', 'answerSec', 'materialReadSec', 'bufferSec'] as const).map((key) => <Field key={key} type="number" readOnly={key === 'answerSec' && ['IELTS_PART_1', 'IELTS_PART_2', 'IELTS_PART_3'].includes(task.taskType)} min={key === 'answerSec' ? 1 : 0} max={key === 'bufferSec' ? 60 : 600} label={t(`manage.${key}`)} value={task.timing[key] ?? 0} onChange={(event) => setTask({ ...task, timing: { ...task.timing, [key]: Number(event.target.value) } })} />)}</div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{(['prepareSec', 'answerSec', 'materialReadSec', 'bufferSec'] as const).map((key) => <Field key={key} type="number" min={key === 'answerSec' ? 1 : 0} max={key === 'bufferSec' ? 60 : 600} label={t(`manage.${key}`)} value={task.timing[key] ?? 0} onChange={(event) => setTask({ ...task, timing: { ...task.timing, [key]: Number(event.target.value) } })} />)}</div>
       <details><summary className="cursor-pointer py-3 font-medium">{t('manage.hints')}</summary><div className="grid gap-4 md:grid-cols-3">{(['ZH_TW', 'EN', 'VI'] as const).map((locale) => <div key={locale} className="flex flex-col gap-3"><h3>{locale}</h3>{[1, 2, 3].map((level) => <Field key={level} label={t('task.hintLevel', { level })} value={task.hints.find((hint) => hint.locale === locale && hint.level === level)?.text ?? ''} onChange={(event) => setTask({ ...task, hints: [...task.hints.filter((hint) => !(hint.locale === locale && hint.level === level)), ...(event.target.value ? [{ locale, level, text: event.target.value }] : [])] })} />)}</div>)}</div></details>
       <Button type="submit" disabled={busy}>{t('manage.save')}</Button>
-    </form>}
+    </fieldset></form>}
     {task?.id && <LearningMaterialsEditor key={task.id} taskId={task.id} />}
   </div></Panel>;
 }

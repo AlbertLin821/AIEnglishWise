@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Layout from '../../components/Layout';
@@ -39,6 +39,13 @@ const StudentExams: React.FC = () => {
   const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [announcementError, setAnnouncementError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [announcementPaused, setAnnouncementPaused] = useState(true);
+  const [announcementHovered, setAnnouncementHovered] = useState(false);
+  const [announcementFocused, setAnnouncementFocused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const tabRefs = useRef<Partial<Record<ExamZoneTab, HTMLButtonElement | null>>>({});
   const navigate = useNavigate();
   const { t, locale } = useStudentLocale();
 
@@ -54,23 +61,39 @@ const StudentExams: React.FC = () => {
       return;
     }
 
+    let cancelled = false;
     const fetchExams = async () => {
+      setLoading(true);
+      setError('');
+      setAnnouncementError(false);
       try {
-        const [response, announcementResponse] = await Promise.all([
+        const [response, announcementResponse] = await Promise.allSettled([
           studentsApi.getExams(student.id),
-          announcementsApi.getActive().catch(() => ({ data: [] })),
+          announcementsApi.getActive(),
         ]);
-        setExams(response.data);
-        setAnnouncements(Array.isArray(announcementResponse.data) ? announcementResponse.data : []);
+        if (cancelled) return;
+        if (response.status === 'fulfilled') setExams(response.value.data);
+        else setError(getStudentString(locale, 'exams.errorFetch'));
+        if (announcementResponse.status === 'fulfilled') {
+          setAnnouncements(Array.isArray(announcementResponse.value.data) ? announcementResponse.value.data : []);
+        } else setAnnouncementError(true);
       } catch {
-        setError(getStudentString(locale, 'exams.errorFetch'));
+        if (!cancelled) setError(getStudentString(locale, 'exams.errorFetch'));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    fetchExams();
-  }, [student, navigate, locale]);
+    void fetchExams();
+    return () => { cancelled = true; };
+  }, [student, navigate, locale, retry]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReducedMotion(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (announcementIndex > 0 && announcementIndex >= announcements.length) {
@@ -79,18 +102,20 @@ const StudentExams: React.FC = () => {
   }, [announcements, announcementIndex]);
 
   useEffect(() => {
-    if (announcements.length <= 1) return;
+    if (announcements.length <= 1 || reducedMotion || announcementPaused || announcementHovered || announcementFocused) return;
     const timer = setInterval(() => {
       setAnnouncementIndex((prev) => (prev + 1) % announcements.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [announcements.length]);
+  }, [announcements.length, reducedMotion, announcementPaused, announcementHovered, announcementFocused]);
 
   const showPrevAnnouncement = () => {
+    setAnnouncementPaused(true);
     setAnnouncementIndex((prev) => (prev - 1 + announcements.length) % announcements.length);
   };
 
   const showNextAnnouncement = () => {
+    setAnnouncementPaused(true);
     setAnnouncementIndex((prev) => (prev + 1) % announcements.length);
   };
 
@@ -124,6 +149,16 @@ const StudentExams: React.FC = () => {
     [exams],
   );
   const visibleExams = activeTab === 'assessment' ? assessmentExams : practiceExams;
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    let next: ExamZoneTab;
+    if (event.key === 'Home') next = 'assessment';
+    else if (event.key === 'End') next = 'practice';
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = activeTab === 'assessment' ? 'practice' : 'assessment';
+    else return;
+    event.preventDefault();
+    setActiveTab(next);
+    tabRefs.current[next]?.focus();
+  };
 
   const renderExamCard = (exam: Exam) => (
     <div key={exam.id} className="card flex flex-col justify-between">
@@ -193,16 +228,6 @@ const StudentExams: React.FC = () => {
     });
   };
 
-  if (loading) {
-    return (
-      <Layout>
-        <div className="flex justify-center items-center" style={{ minHeight: '300px' }}>
-          <div className="spinner"></div>
-        </div>
-      </Layout>
-    );
-  }
-
   return (
     <Layout>
       <div className="mb-xl">
@@ -213,36 +238,24 @@ const StudentExams: React.FC = () => {
       </div>
 
       {student && <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
+      {announcementError && <div className="alert alert-danger mb-lg" role="alert">
+        <p>{locale === 'en' ? 'Announcements could not be loaded.' : '公告載入失敗。'}</p>
+        <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
+      </div>}
       {announcements.length > 0 && (() => {
         const activeIndex = Math.min(announcementIndex, announcements.length - 1);
         const announcement = announcements[activeIndex];
         const hasMultiple = announcements.length > 1;
-        const handleCardClick = (event: React.MouseEvent<HTMLElement>) => {
-          if (!hasMultiple) return;
-          const { left, width } = event.currentTarget.getBoundingClientRect();
-          if (event.clientX - left < width / 2) {
-            showPrevAnnouncement();
-          } else {
-            showNextAnnouncement();
-          }
-        };
         return (
-          <div className="announcement-carousel mb-xl">
+          <div className="announcement-carousel mb-xl"
+            onMouseEnter={() => setAnnouncementHovered(true)}
+            onMouseLeave={() => setAnnouncementHovered(false)}
+            onFocusCapture={() => setAnnouncementFocused(true)}
+            onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAnnouncementFocused(false); }}>
             <section
-              key={announcement.id}
-              className={`announcement-card${hasMultiple ? ' announcement-card--clickable' : ''}`}
-              onClick={handleCardClick}
+              className="announcement-card"
+              aria-label={locale === 'en' ? 'Announcements' : '公告'}
             >
-              {hasMultiple && (
-                <>
-                  <span className="announcement-card__hint announcement-card__hint--prev" aria-hidden="true">
-                    <ChevronLeft size={22} />
-                  </span>
-                  <span className="announcement-card__hint announcement-card__hint--next" aria-hidden="true">
-                    <ChevronRight size={22} />
-                  </span>
-                </>
-              )}
               <div className="announcement-card__label">
                 {locale === 'en' ? 'Announcement' : '公告'}
                 {hasMultiple && (
@@ -254,6 +267,12 @@ const StudentExams: React.FC = () => {
               <h3 className="announcement-card__title">{announcement.title}</h3>
               <p className="announcement-card__content">{announcement.content}</p>
               {hasMultiple && (
+                <>
+                <div className="flex items-center flex-wrap gap-sm mt-md">
+                  <button type="button" className="btn btn-secondary btn-xs" aria-label={locale === 'en' ? 'Previous announcement' : '上一則公告'} onClick={showPrevAnnouncement}><ChevronLeft size={18} aria-hidden="true" /></button>
+                  {!reducedMotion && <button type="button" className="btn btn-secondary btn-xs" onClick={() => setAnnouncementPaused(value => !value)}>{announcementPaused ? (locale === 'en' ? 'Resume rotation' : '繼續輪播') : (locale === 'en' ? 'Pause rotation' : '暫停輪播')}</button>}
+                  <button type="button" className="btn btn-secondary btn-xs" aria-label={locale === 'en' ? 'Next announcement' : '下一則公告'} onClick={showNextAnnouncement}><ChevronRight size={18} aria-hidden="true" /></button>
+                </div>
                 <div className="announcement-carousel__dots">
                   {announcements.map((item, index) => (
                     <button
@@ -262,20 +281,25 @@ const StudentExams: React.FC = () => {
                       className={`announcement-carousel__dot${index === activeIndex ? ' is-active' : ''}`}
                       onClick={(event) => {
                         event.stopPropagation();
+                        setAnnouncementPaused(true);
                         setAnnouncementIndex(index);
                       }}
+                      aria-current={index === activeIndex ? 'true' : undefined}
                       aria-label={`${locale === 'en' ? 'Announcement' : '公告'} ${index + 1}`}
                     />
                   ))}
                 </div>
+                </>
               )}
             </section>
           </div>
         );
       })()}
 
-      {error ? (
-        <div className="alert alert-danger">{error}</div>
+      {loading ? (
+        <div className="flex justify-center items-center gap-sm" role="status" style={{ minHeight: '180px' }}><span className="spinner" aria-hidden="true" /><p>{locale === 'en' ? 'Loading assessments and practice…' : '正在載入測驗與練習…'}</p></div>
+      ) : error ? (
+        <div className="alert alert-danger" role="alert"><p>{error}</p><button type="button" className="btn btn-secondary" onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button></div>
       ) : exams.length === 0 ? (
         <div className="card text-center py-3xl">
           <p className="text-secondary">{t('exams.empty')}</p>
@@ -286,6 +310,11 @@ const StudentExams: React.FC = () => {
             <button
               type="button"
               role="tab"
+              id="student-zone-assessment"
+              aria-controls="student-zone-panel-assessment"
+              tabIndex={activeTab === 'assessment' ? 0 : -1}
+              ref={element => { tabRefs.current.assessment = element; }}
+              onKeyDown={handleTabKeyDown}
               aria-selected={activeTab === 'assessment'}
               className={`exam-zone-tabs__btn${activeTab === 'assessment' ? ' exam-zone-tabs__btn--active' : ''}`}
               onClick={() => setActiveTab('assessment')}
@@ -296,6 +325,11 @@ const StudentExams: React.FC = () => {
             <button
               type="button"
               role="tab"
+              id="student-zone-practice"
+              aria-controls="student-zone-panel-practice"
+              tabIndex={activeTab === 'practice' ? 0 : -1}
+              ref={element => { tabRefs.current.practice = element; }}
+              onKeyDown={handleTabKeyDown}
               aria-selected={activeTab === 'practice'}
               className={`exam-zone-tabs__btn${activeTab === 'practice' ? ' exam-zone-tabs__btn--active' : ''}`}
               onClick={() => setActiveTab('practice')}
@@ -305,6 +339,7 @@ const StudentExams: React.FC = () => {
             </button>
           </div>
 
+          <div id={`student-zone-panel-${activeTab}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab}`} tabIndex={0}>
           {visibleExams.length === 0 ? (
             <div className="card text-center py-3xl">
               <p className="text-secondary">
@@ -316,6 +351,8 @@ const StudentExams: React.FC = () => {
               {visibleExams.map(renderExamCard)}
             </div>
           )}
+          </div>
+          <div id={`student-zone-panel-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} hidden />
         </>
       )}
     </Layout>

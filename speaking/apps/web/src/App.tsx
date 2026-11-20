@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect } from 'react';
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { EmptyState } from '@speakingwise/ui';
+import { PublicAuthLayout } from './features/auth/PublicAuthLayout';
 
 import { AppLayout } from './app/AppLayout';
 import { AuthRoute } from './app/AuthRoute';
@@ -55,7 +57,7 @@ export function App() {
             <Route path="/account-security" element={<AccountSecurityPage />} />
             <Route path="/teaching" element={<TeachingPage />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<PublicAuthLayout><h1 className="text-2xl font-semibold">404</h1><EmptyState title="找不到頁面 / Page not found / Không tìm thấy trang" description="請返回口說首頁。Return to Speaking home. Trở về trang chủ Speaking." /><Link className="inline-flex min-h-11 items-center text-brand underline" to="/">口說首頁 / Speaking home / Trang chủ</Link></PublicAuthLayout>} />
         </Routes>
         </Suspense>
       </BrowserRouter>

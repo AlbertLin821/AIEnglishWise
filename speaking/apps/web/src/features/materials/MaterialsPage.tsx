@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
+import { Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
 import { TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
 import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
@@ -20,12 +20,22 @@ export function MaterialsPage() {
   const { t } = useTranslation();
   const locale = useLocale((state) => state.locale);
   const [search, setSearch] = useState('');
+  const copy = locale === 'zh-TW' ? {
+    empty: '目前沒有教材', description: '老師尚未發布教材，請稍後再查看或向老師確認。',
+    noResults: '沒有符合搜尋的教材', clear: '清除搜尋',
+  } : locale === 'vi' ? {
+    empty: 'Chưa có tài liệu', description: 'Giáo viên chưa đăng tài liệu. Hãy kiểm tra lại sau hoặc hỏi giáo viên.',
+    noResults: 'Không có tài liệu phù hợp', clear: 'Xóa tìm kiếm',
+  } : {
+    empty: 'No materials yet', description: 'Your teacher has not published any materials. Check again later or ask your teacher.',
+    noResults: 'No matching materials', clear: 'Clear search',
+  };
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['materials', locale],
     queryFn: () => api.get<Material[]>(`/exams/materials?locale=${locale}`),
   });
   const filtered = data?.filter((item) =>
-    `${item.title} ${item.exam} ${TASK_TYPE_LABEL[item.taskType]} ${item.hints.map((hint) => hint.text).join(' ')}`
+    `${item.title} ${item.exam} ${TASK_TYPE_LABEL[item.taskType]} ${['zh-TW', 'en', 'vi'].map((lng) => t(`task.${item.taskType}`, { lng })).join(' ')} ${item.hints.map((hint) => hint.text).join(' ')}`
       .toLocaleLowerCase()
       .includes(search.trim().toLocaleLowerCase()),
   );
@@ -43,6 +53,7 @@ export function MaterialsPage() {
         onChange={(event) => setSearch(event.target.value)}
         type="search"
       />
+      {search && <Button variant="outline" onClick={() => setSearch('')}>{copy.clear}</Button>}
       {isPending && <LoadingState label={t('common.loading')} />}
       {isError && (
         <ErrorState
@@ -51,15 +62,16 @@ export function MaterialsPage() {
           onRetry={() => void refetch()}
         />
       )}
-      {filtered?.length === 0 && <EmptyState title={t('common.empty')} />}
-      {filtered?.map((item) => (
+      {!isPending && !isError && data?.length === 0 && <EmptyState title={copy.empty} description={copy.description} />}
+      {!isPending && !isError && data && data.length > 0 && filtered?.length === 0 && <EmptyState title={copy.noResults} action={<Button variant="outline" onClick={() => setSearch('')}>{copy.clear}</Button>} />}
+      {!isError && filtered?.map((item) => (
         <Panel
           key={item.id}
           title={item.title}
           headerVariant="band"
           aside={<span className="text-sm text-ink-soft">{item.exam}</span>}
         >
-          <p className="mb-3 text-sm font-medium text-ink">{TASK_TYPE_LABEL[item.taskType]}</p>
+          <p className="mb-3 break-words text-sm font-medium text-ink">{t(`task.${item.taskType}`)}{t(`task.${item.taskType}`) !== TASK_TYPE_LABEL[item.taskType] ? ` (${TASK_TYPE_LABEL[item.taskType]})` : ''}</p>
           <div className="flex flex-col gap-3">
             {item.hints.map((hint) => (
               <details key={hint.level} className="rounded-md border border-line px-3">

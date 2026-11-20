@@ -70,7 +70,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
     headers.forEach((header, index) => {
       header.classList.add('table-resizable__th');
       const width =
-        typeof savedWidths?.[index] === 'number' && savedWidths[index] >= MIN_COLUMN_WIDTH
+        typeof savedWidths?.[index] === 'number' && Number.isFinite(savedWidths[index]) && savedWidths[index] >= MIN_COLUMN_WIDTH
           ? savedWidths[index]
           : Math.max(MIN_COLUMN_WIDTH, Math.ceil(header.getBoundingClientRect().width));
       cols[index].style.width = `${width}px`;
@@ -84,6 +84,12 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
         handle.setAttribute('aria-orientation', 'vertical');
         header.appendChild(handle);
       }
+      handle.tabIndex = 0;
+      handle.setAttribute('aria-label', `${header.textContent?.trim() || `Column ${index + 1}`} — 欄寬 / column width`);
+      handle.setAttribute('aria-valuemin', String(MIN_COLUMN_WIDTH));
+      handle.setAttribute('aria-valuenow', String(Math.round(width)));
+      handle.setAttribute('aria-valuetext', `${Math.round(width)} px`);
+      handle.title = '← → 調整欄寬 / Resize column';
     });
 
     const persistWidths = () => {
@@ -103,12 +109,18 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
     let startX = 0;
     let startWidth = 0;
 
+    const setColumnWidth = (index: number, width: number) => {
+      const nextWidth = Math.max(MIN_COLUMN_WIDTH, Math.round(width));
+      cols[index].style.width = `${nextWidth}px`;
+      headers[index].style.width = `${nextWidth}px`;
+      const handle = headers[index].querySelector('.table-resizable__handle');
+      handle?.setAttribute('aria-valuenow', String(nextWidth));
+      handle?.setAttribute('aria-valuetext', `${nextWidth} px`);
+    };
+
     const onPointerMove = (event: PointerEvent) => {
       if (activeIndex < 0) return;
-      const col = cols[activeIndex];
-      const nextWidth = Math.max(MIN_COLUMN_WIDTH, startWidth + event.clientX - startX);
-      col.style.width = `${nextWidth}px`;
-      headers[activeIndex].style.width = `${nextWidth}px`;
+      setColumnWidth(activeIndex, startWidth + event.clientX - startX);
     };
 
     const stopResize = () => {
@@ -117,6 +129,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       document.body.classList.remove('table-resizing');
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', stopResize);
+      window.removeEventListener('pointercancel', stopResize);
       persistWidths();
     };
 
@@ -127,18 +140,33 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       if (!handle) return;
 
       const onPointerDown = (event: PointerEvent) => {
+        if (event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
+        handle.focus({ preventScroll: true });
         activeIndex = index;
         startX = event.clientX;
         startWidth = cols[index].getBoundingClientRect().width || header.getBoundingClientRect().width;
         document.body.classList.add('table-resizing');
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', stopResize);
+        window.addEventListener('pointercancel', stopResize);
+      };
+
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const width = Number.parseFloat(cols[index].style.width) || MIN_COLUMN_WIDTH;
+        const delta = (event.shiftKey ? 64 : 16) * (event.key === 'ArrowRight' ? 1 : -1);
+        setColumnWidth(index, width + delta);
+        persistWidths();
       };
 
       handle.addEventListener('pointerdown', onPointerDown);
+      handle.addEventListener('keydown', onKeyDown);
       cleanupListeners.push(() => handle.removeEventListener('pointerdown', onPointerDown));
+      cleanupListeners.push(() => handle.removeEventListener('keydown', onKeyDown));
     });
 
     return () => {

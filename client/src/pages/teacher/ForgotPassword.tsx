@@ -39,8 +39,10 @@ const ForgotPassword: React.FC = () => {
           {!message ? (
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label className="form-label">{t('login.email')}</label>
+                <label className="form-label" htmlFor="recovery-email">{t('login.email')}</label>
                 <input
+                  id="recovery-email"
+                  autoComplete="username"
                   type="email"
                   className="form-input"
                   placeholder={t('login.emailPlaceholder')}
@@ -50,19 +52,19 @@ const ForgotPassword: React.FC = () => {
                 />
               </div>
 
-              {error && <div className="alert alert-danger mb-md">{error}</div>}
+              {error && <div className="alert alert-danger mb-md" role="alert">{error}</div>}
 
               <button
                 type="submit"
                 className="btn btn-primary btn-lg w-full"
                 disabled={loading}
               >
-                {loading ? <div className="spinner"></div> : t('forgot.submit')}
+                {loading ? <span role="status">{t('forgot.submit')}…</span> : t('forgot.submit')}
               </button>
             </form>
           ) : (
             <div className="text-center">
-              <div className="alert alert-success mb-lg">{message}</div>
+              <div className="alert alert-success mb-lg" role="status">{message}</div>
               <div className="mb-lg text-sm text-secondary">{t('forgot.checkInbox')}</div>
               <Link
                 to={`/teacher/reset-password?email=${encodeURIComponent(email.trim())}`}

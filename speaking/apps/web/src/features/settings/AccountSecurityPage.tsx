@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
 import { api, ApiError } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { RecordingReviewPanel } from './RecordingReviewPanel';
 
 interface ResetRequest { id: string; requestedAt: string; student: { name: string; email: string; memberships: { classroom: { id: string; name: string } }[] } }
 interface Classroom { id: string; name: string }
@@ -17,7 +16,7 @@ export function AccountSecurityPage() {
   return <div className="flex flex-col gap-6">
     <h1 className="text-2xl font-semibold text-ink">{t('security.title')}</h1>
     {staff ? <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-      <div className="flex min-w-0 flex-col gap-6"><StudentRequestList /><RecordingReviewPanel /><CreateAccountForm /></div>
+      <div className="flex min-w-0 flex-col gap-6"><StudentRequestList /><CreateAccountForm /></div>
       <ChangePasswordForm />
     </div> : <div className="w-full max-w-xl"><ChangePasswordForm /></div>}
   </div>;

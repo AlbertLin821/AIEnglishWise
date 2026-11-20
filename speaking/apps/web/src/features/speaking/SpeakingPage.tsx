@@ -465,6 +465,16 @@ function SpeakingTask() {
       aside={<span className="text-sm text-ink-soft">{examBadge}</span>}
     >
       <div className="flex flex-col gap-4">
+        <TaskContent
+          taskType={data.taskType}
+          content={data.content}
+          prompt={data.prompt}
+          activeIndex={activeIndex}
+          notes={notes}
+          onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Keep the current notes available when storage is full. */ } }}
+          onSelectIndex={handleSelectIndex}
+          selectionDisabled={submitting || recorder.status === 'recording' || recorder.status === 'paused' || ['requesting', 'blocked'].includes(recorder.status)}
+        />
         {!discussion && questionAudioBar}
         {(data.content.audio?.find((item) => item.index === activeIndex)?.segments?.length ?? 0) > 1 && <details><summary className="cursor-pointer py-2 text-sm text-brand">{t('speak.segments')}</summary><div className="mt-2 flex flex-col gap-2">{data.content.audio?.find((item) => item.index === activeIndex)?.segments?.map((segment) => <QuestionAudioBar key={segment.url} text={segment.text} audioUrl={segment.url} playCount={null} />)}</div></details>}
 
@@ -506,6 +516,7 @@ function SpeakingTask() {
           />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
+            {showPrepare && <p role="status" className="w-full text-sm text-ink-soft">{t('speak.prepareTime')}: {prepareLeft}s · {locale === 'en' ? 'Read the task while preparing. Recording unlocks when preparation ends.' : locale === 'vi' ? 'Đọc đề trong lúc chuẩn bị. Có thể ghi âm khi hết thời gian chuẩn bị.' : '請先閱讀題目。準備時間結束後即可錄音。'}</p>}
             <RecordButton
               variant="pill"
               label={t(recorder.status === 'recording' || recorder.status === 'paused' ? 'speak.stop' : 'speak.record')}
@@ -546,7 +557,6 @@ function SpeakingTask() {
         <RecordingControls recorder={recorder} discussion={discussion} />
         {recorder.error && <p role="alert" className="text-sm text-danger">{recorder.error}</p>}
         {submissionActions}
-        {showPrepare && <p role="status" className="text-sm text-ink-soft">{t('speak.prepareTime')}: {prepareLeft}s</p>}
         <SupportPanel
           title={t('speak.supportTitle')}
           tabs={answered ? [

@@ -54,9 +54,9 @@ type ImportedChoiceQuestion = {
   maxPoints: number;
 };
 
-function questionTypeLabel(type: string, t: (path: string) => string): string {
+function questionTypeLabel(type: string, t: (path: string) => string, locale: 'zh-TW' | 'en'): string {
   if (isWritingQuestionType(type)) {
-    return writingTypeLabel(type, 'zh');
+    return writingTypeLabel(type, locale === 'en' ? 'en' : 'zh');
   }
   switch (type) {
     case 'multiple_choice':
@@ -299,13 +299,17 @@ const QuestionManagement: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const questionRequestRef = useRef(0);
+  const examRequestRef = useRef(0);
   const questionClasses = Array.from(new Map(exams.flatMap(ex => (ex.examClasses ?? []).map(ec => [ec.class.id, ec.class] as const))).values());
   const visibleExams = exams.filter(ex => !selectedClassId || ex.examClasses?.some(ec => ec.class.id === Number(selectedClassId)));
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
-  const canManageSelected = exams.find(exam => exam.id === selectedExamId)?.canManage !== false;
+  const selectedExam = exams.find(exam => exam.id === selectedExamId);
+  const canManageSelected = Boolean(selectedExam && selectedExam.canManage !== false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
   const [qLoading, setQLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [questionError, setQuestionError] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [materialQuestionId, setMaterialQuestionId] = useState<number | null>(null);
@@ -349,26 +353,43 @@ const QuestionManagement: React.FC = () => {
   const [student2ResponseHtml, setStudent2ResponseHtml] = useState('');
 
   useEffect(() => {
+    void fetchExams();
+    return () => {
+      examRequestRef.current += 1;
+      questionRequestRef.current += 1;
+    };
+  }, [searchParams]);
+
+  const fetchExams = async () => {
+    const requestId = ++examRequestRef.current;
     const examIdParam = searchParams.get('examId');
-    examsApi.getAll().then((res) => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const res = await examsApi.getAll();
+      if (requestId !== examRequestRef.current) return;
       setExams(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
-      setLoading(false);
       if (examIdParam) {
         const id = Number(examIdParam);
         setSelectedExamId(id);
-        fetchQuestions(id);
+        void fetchQuestions(id);
       }
-    });
-  }, [searchParams]);
+    } catch {
+      if (requestId === examRequestRef.current) setLoadError(true);
+    } finally {
+      if (requestId === examRequestRef.current) setLoading(false);
+    }
+  };
 
   const fetchQuestions = async (examId: number) => {
     const requestId = ++questionRequestRef.current;
     setQLoading(true);
+    setQuestionError(false);
     try {
       const res = await questionsApi.getByExam(examId);
       if (requestId === questionRequestRef.current) setQuestions(res.data);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      if (requestId === questionRequestRef.current) setQuestionError(true);
     } finally {
       if (requestId === questionRequestRef.current) setQLoading(false);
     }
@@ -376,6 +397,7 @@ const QuestionManagement: React.FC = () => {
 
   const selectExam = (id: number) => {
     setSelectedExamId(id);
+    setQuestions([]);
     fetchQuestions(id);
     setShowAdd(false);
     setEditingId(null);
@@ -786,7 +808,12 @@ const QuestionManagement: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="spinner" />
+        <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading assessments' : '正在載入考卷'} />
+      ) : loadError ? (
+        <div className="card mb-lg" role="alert">
+          <p>{locale === 'en' ? 'Assessments could not be loaded. Please try again.' : '考卷載入失敗，請重新載入。'}</p>
+          <button type="button" className="btn btn-secondary" onClick={() => void fetchExams()}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
+        </div>
       ) : (
         !searchParams.get('examId') && (
           <div className="mb-lg form-grid">
@@ -795,6 +822,7 @@ const QuestionManagement: React.FC = () => {
               <select id="question-class" className="form-input" value={selectedClassId}
                 onChange={(event) => {
                   questionRequestRef.current += 1;
+                  setQLoading(false); setQuestionError(false);
                   setSelectedClassId(event.target.value); setSelectedExamId(null); setQuestions([]); setShowAdd(false); setEditingId(null);
                 }}>
                 <option value="">{t('questions.allClasses')}</option>
@@ -802,8 +830,9 @@ const QuestionManagement: React.FC = () => {
               </select>
             </div>
             <div>
-            <label className="form-label">{t('questions.selectExam')}</label>
+            <label className="form-label" htmlFor="question-exam">{t('questions.selectExam')}</label>
             <select
+              id="question-exam"
               className="form-input select-compact"
               value={selectedExamId || ''}
               onChange={(e) => selectExam(Number(e.target.value))}
@@ -828,17 +857,22 @@ const QuestionManagement: React.FC = () => {
         )
       )}
 
-      {selectedExamId && (
+      {!loading && !loadError && selectedExamId && (
         <div className="card">
-          <p className="text-sm text-secondary mb-md">
+          {!qLoading && !questionError && <p className="text-sm text-secondary mb-md">
             {t('questions.timeSummary', {
               total: questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0),
               exam: exams.find((exam) => exam.id === selectedExamId)?.timeLimit ?? '—',
             })}
             {questions.some((question) => !question.timeLimit) ? t('questions.timeSummaryIncomplete') : ''}
-          </p>
+          </p>}
           {qLoading ? (
-            <div className="spinner" />
+            <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading questions' : '正在載入題目'} />
+          ) : questionError ? (
+            <div role="alert">
+              <p>{locale === 'en' ? 'Questions could not be loaded. Please try again.' : '題目載入失敗，請重新載入。'}</p>
+              <button type="button" className="btn btn-secondary" onClick={() => void fetchQuestions(selectedExamId)}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
+            </div>
           ) : questions.length === 0 ? (
             <div className="text-center py-3xl text-secondary">
               <div className="flex justify-center mb-md">
@@ -847,8 +881,8 @@ const QuestionManagement: React.FC = () => {
               <p>{t('questions.emptyExam')}</p>
             </div>
           ) : (
-            <ResizableTableContainer storageKey="question-management-list">
-              <table className="table">
+            <ResizableTableContainer storageKey="question-management-list" className="question-management-table-container">
+              <table className="table question-management-table">
                 <thead>
                   <tr>
                     <th>{t('questions.order')}</th>
@@ -862,9 +896,9 @@ const QuestionManagement: React.FC = () => {
                 <tbody>
                   {questions.map((q) => (
                     <tr key={q.id}>
-                      <td>{q.orderNum}</td>
-                      <td>
-                        <span className="text-xs text-secondary">{questionTypeLabel(q.type, t)}</span>
+                      <td data-label={t('questions.order')}>{q.orderNum}</td>
+                      <td data-label={t('questions.typeLabel')}>
+                        <span className="text-xs text-secondary">{questionTypeLabel(q.type, t, locale)}</span>
                       </td>
                       {editingId === q.id ? (
                         <td colSpan={4} className="question-editor-cell">
@@ -1032,9 +1066,9 @@ const QuestionManagement: React.FC = () => {
                         </td>
                       ) : (
                         <>
-                          <td className="text-sm">{q.maxPoints ?? 100}</td>
-                          <td className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>
-                          <td>
+                          <td data-label={t('questions.maxPointsLabel')} className="text-sm">{q.maxPoints ?? 100}</td>
+                          <td data-label={t('questions.timeLimitHeader')} className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>
+                          <td data-label={t('questions.contentHeader')} className="question-management-content">
                             <div className="flex items-start gap-sm">
                               {q.imageUrl && (
                                 <img
@@ -1055,7 +1089,7 @@ const QuestionManagement: React.FC = () => {
                               </div>
                             </div>
                           </td>
-                          <td>
+                          <td data-label={t('questions.actionsHeader')} className="question-management-actions">
                             <div className="table-actions">
                               <button type="button" className="btn btn-xs btn-secondary" onClick={() => setMaterialQuestionId(q.id)}>{materialLabels(locale).title}</button>
                               <button
@@ -1300,7 +1334,7 @@ const QuestionManagement: React.FC = () => {
                     <tbody>
                       {importPreview.map((item, index) => (
                         <tr key={`${item.content}-${index}`}>
-                          <td className="cell-nowrap">{questionTypeLabel(item.type, t)}</td>
+                          <td className="cell-nowrap">{questionTypeLabel(item.type, t, locale)}</td>
                           <td>{item.maxPoints}</td>
                           <td className="cell-wrap">{item.content}</td>
                           <td className="cell-wrap">

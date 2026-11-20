@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
+import Layout from './components/Layout';
 import './index.css';
 import { StudentLocaleProvider } from './i18n/StudentLocaleContext';
 import { TeacherLocaleProvider } from './i18n/TeacherLocaleContext';
@@ -89,7 +90,7 @@ function App() {
             <Route path="/teacher/*" element={<TeacherDashboard />} />
 
             {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Layout><section className="card" role="status"><h1>找不到頁面 / Page not found</h1><p className="my-lg">這個網址不存在或已變更。請返回首頁選擇 Writing 或 Speaking。<br />This address is unavailable. Return home to choose Writing or Speaking.</p><Link className="btn btn-primary" to="/">返回首頁 / Home</Link></section></Layout>} />
           </Routes>
           </Suspense>
           </SidebarProvider>
