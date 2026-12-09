@@ -210,7 +210,7 @@ const ExamManagement: React.FC = () => {
   return (
     <div>
       <div className="page-header">
-        <h3>{t('exams.title')}</h3>
+        <h1>{t('exams.title')}</h1>
         <div className="toolbar">
         <input className="form-input" type="search" aria-label={locale === 'en' ? 'Search selected teacher’s assessments' : '搜尋所選老師的考卷'} placeholder={locale === 'en' ? 'Search this teacher’s assessments' : '搜尋所選老師的考卷'} disabled={!selectedTeacher} value={search} onChange={e => setSearch(e.target.value)} />
         {canManageExams && (
@@ -352,7 +352,7 @@ const ExamManagement: React.FC = () => {
             <h3 className="mb-lg">{editingExamId ? t('exams.editExamTitle') : t('exams.newExamTitle')}</h3>
             <form onSubmit={handleSave}>
               <section className="exam-setup-section" aria-labelledby="exam-setup-basic">
-                <h4 id="exam-setup-basic" className="exam-setup-section__title"><span>1</span>{t('exams.sectionBasic')}</h4>
+                <h2 id="exam-setup-basic" className="exam-setup-section__title"><span>1</span>{t('exams.sectionBasic')}</h2>
               <div className="form-group">
                 <label className="form-label" htmlFor="setup-title">{t('exams.examTitleLabel')}</label>
                 <input id="setup-title" className="form-input" value={newExam.title} onChange={e => setNewExam({ ...newExam, title: e.target.value })} required />
@@ -381,7 +381,7 @@ const ExamManagement: React.FC = () => {
               </div>
               </section>
               <section className="exam-setup-section" aria-labelledby="exam-setup-time">
-                <h4 id="exam-setup-time" className="exam-setup-section__title"><span>2</span>{t('exams.sectionTime')}</h4>
+                <h2 id="exam-setup-time" className="exam-setup-section__title"><span>2</span>{t('exams.sectionTime')}</h2>
               <div className="form-group">
                 <label className="form-label" htmlFor="setup-duration">{t('exams.timeLimitLabel')}</label>
                 <input id="setup-duration" type="number" min={1} className="form-input" value={newExam.timeLimit}
@@ -406,7 +406,7 @@ const ExamManagement: React.FC = () => {
               </div>
               </section>
               <section className="exam-setup-section" aria-labelledby="exam-setup-ai">
-                <h4 id="exam-setup-ai" className="exam-setup-section__title"><span>3</span>{t('exams.sectionAi')}</h4>
+                <h2 id="exam-setup-ai" className="exam-setup-section__title"><span>3</span>{t('exams.sectionAi')}</h2>
               <div className="form-group">
                 <WritingAiSettingsFields value={newExam.aiSettings ?? defaultWritingAiSettings}
                   practice={newExam.kind === 'practice'}

@@ -1,3 +1,4 @@
+import { PasswordField } from '../auth/PasswordField';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -11,19 +12,16 @@ interface Classroom { id: string; name: string }
 
 export function AccountSecurityPage() {
   const { t } = useTranslation();
-  const role = useSession(state => state.user?.role);
-  const staff = role === 'TEACHER' || role === 'ADMIN';
   return <div className="flex flex-col gap-6">
     <h1 className="text-2xl font-semibold text-ink">{t('security.title')}</h1>
-    {staff ? <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-      <div className="flex min-w-0 flex-col gap-6"><StudentRequestList /><CreateAccountForm /></div>
-      <ChangePasswordForm />
-    </div> : <div className="w-full max-w-xl"><ChangePasswordForm /></div>}
+    <ChangePasswordForm />
   </div>;
 }
 
 function ChangePasswordForm() {
   const { t } = useTranslation();
+  const student = useSession(state => state.user?.role === 'STUDENT');
+  const minimumLength = student ? 6 : 8;
   const navigate = useNavigate();
   const signOut = useSession(state => state.signOut);
   const [current, setCurrent] = useState('');
@@ -43,17 +41,17 @@ function ChangePasswordForm() {
     } catch (caught) { setError(t(caught instanceof ApiError && caught.status === 403 ? 'security.wrongCurrent' : 'security.failed')); }
     finally { setBusy(false); }
   }
-  return <Panel title={t('security.savePassword')} headerVariant="band"><form className="flex max-w-md flex-col gap-4" onSubmit={event => void submit(event)}>
-    <p className="text-sm text-ink-soft">{t('security.passwordHelp')}</p>
-    <Field id="security-current" label={t('security.currentPassword')} type="password" autoComplete="current-password" maxLength={128} required value={current} onChange={event => setCurrent(event.target.value)} />
-    <Field id="security-next" label={t('security.newPassword')} type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={next} onChange={event => setNext(event.target.value)} />
-    <Field id="security-confirm" label={t('security.confirmPassword')} type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+  return <Panel title={t('security.changePassword')} headerVariant="band"><form className="flex max-w-md flex-col gap-4" onSubmit={event => void submit(event)}>
+    <p className="text-sm text-ink-soft">{t(student ? 'security.studentPasswordHelp' : 'security.passwordHelp')}</p>
+    <PasswordField id="security-current" label={t('security.currentPassword')} autoComplete="current-password" maxLength={128} required value={current} onChange={event => setCurrent(event.target.value)} />
+    <PasswordField id="security-next" label={t('security.newPassword')} autoComplete="new-password" minLength={minimumLength} maxLength={72} required value={next} onChange={event => setNext(event.target.value)} />
+    <PasswordField id="security-confirm" label={t('security.confirmPassword')} autoComplete="new-password" minLength={minimumLength} maxLength={72} required value={confirmation} onChange={event => setConfirmation(event.target.value)} />
     {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     <Button type="submit" disabled={busy}>{busy ? t('auth.submitting') : t('security.savePassword')}</Button>
   </form></Panel>;
 }
 
-function StudentRequestList() {
+export function StudentRequestList() {
   const { t } = useTranslation();
   const user = useSession(state => state.user);
   const query = useQuery({ queryKey: ['password-requests', user?.id, user?.role], queryFn: () => api.get<ResetRequest[]>('/account-security/requests') });
@@ -87,7 +85,7 @@ function StudentRequestList() {
   </Panel>;
 }
 
-function CreateAccountForm() {
+export function CreateAccountForm() {
   const { t } = useTranslation();
   const user = useSession(state => state.user);
   const client = useQueryClient();
@@ -118,7 +116,7 @@ function CreateAccountForm() {
     </select></label>}
     <Field id="new-account-email" label={t('auth.email')} type="email" autoComplete="off" maxLength={254} required value={email} onChange={event => setEmail(event.target.value)} />
     <Field id="new-account-name" label={t('auth.name')} maxLength={80} autoComplete="off" required value={name} onChange={event => setName(event.target.value)} />
-    {role === 'TEACHER' ? <Field id="new-account-password" label={t('security.initialPassword')} type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={password} onChange={event => setPassword(event.target.value)} /> : <>
+    {role === 'TEACHER' ? <PasswordField id="new-account-password" label={t('security.initialPassword')} autoComplete="new-password" minLength={8} maxLength={72} required value={password} onChange={event => setPassword(event.target.value)} /> : <>
       {classes.isPending && <LoadingState label={t('common.loading')} />}
       {classes.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void classes.refetch()} />}
       {classes.data?.length === 0 && <EmptyState title={t('security.noClasses')} />}

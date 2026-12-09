@@ -9,7 +9,7 @@ describe('practice score draft identity', () => {
     internal.loadWritingSessionBatchPayload = jest.fn().mockResolvedValue({ items: [{ studentAnswer: content }] });
     internal.buildWritingBatchPrompt = jest.fn().mockReturnValue('prompt');
     internal.callBatchGradingModel = jest.fn().mockResolvedValue({ raw: '{}', modelUsed: 'fixture' });
-    internal.parseWritingBatchResponse = jest.fn().mockReturnValue([{ items: [{ aiScore: 80, aiFeedback: 'Feedback' }] }]);
+    internal.parseWritingBatchResponse = jest.fn().mockReturnValue([{ items: [{ answerId: 2, aiScore: 80, aiFeedback: 'Feedback' }] }]);
     return { service, db, internal };
   }
   it('refuses a different draft before requesting a grade', async () => {

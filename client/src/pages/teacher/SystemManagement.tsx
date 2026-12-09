@@ -122,11 +122,11 @@ const SystemManagement: React.FC = () => {
   return (
     <div className="fade-in">
       <div className="mb-lg">
-        <h3 className="mb-xs">{t('system.title')}</h3>
+        <h1 className="mb-xs">{t('system.title')}</h1>
       </div>
 
       <div className="card mb-lg">
-        <h4 className="mb-md">{t('system.announcements')}</h4>
+        <h2 className="mb-md">{t('system.announcements')}</h2>
         <form onSubmit={saveAnnouncement} className="mb-lg">
           <div className="form-grid">
             <div className="form-group">
@@ -205,7 +205,7 @@ const SystemManagement: React.FC = () => {
       </div>
 
       <div className="card">
-        <h4 className="mb-md">{t('system.allStudents')}</h4>
+        <h2 className="mb-md">{t('system.allStudents')}</h2>
         {loadingS ? (
           <div className="spinner" />
         ) : (

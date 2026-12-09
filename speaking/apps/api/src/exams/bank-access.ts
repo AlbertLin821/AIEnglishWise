@@ -29,5 +29,6 @@ export async function requireTaskEditor(db: Store, actor: BankActor, taskId: str
 }
 export async function requireStudentBank(db: Store, userId: string, examId: string) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
+  if (user?.role !== 'STUDENT') throw new ForbiddenException('Student access required');
   if (!user || !await db.exam.findFirst({ where: { id: examId, archivedAt: null, AND: [readableBanks(user)] }, select: { id: true } })) throw new NotFoundException('Assessment not available');
 }

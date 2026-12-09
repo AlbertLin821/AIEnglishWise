@@ -65,7 +65,7 @@ describe('WritingExamWorkspace practice tools', () => {
     expect(html).toContain('提示 2｜整理內容');
     expect(html).toContain('提示 3｜組織寫作');
     expect(html).not.toContain('舊標題');
-    expect(html.match(/role="tooltip"/g)?.length).toBe(5);
+    expect(html.match(/role="tooltip"/g)?.length).toBe(4);
     expect(html.match(/data-used="false"/g)?.length).toBe(3);
   });
 
@@ -87,7 +87,7 @@ describe('WritingExamWorkspace practice tools', () => {
   it('renders the simplified Essay Writing tools and hides extra prompt blocks', () => {
     const html = renderWorkspace('This is my essay draft.', 'essay_writing');
     expect(html).toContain('AI 建議');
-    expect(html).toContain('AI 批改');
+    expect(html).not.toContain('AI 批改');
     expect(html).not.toContain('Read the task before you write.');
     expect(html).not.toContain('Give two reasons and one example.');
   });

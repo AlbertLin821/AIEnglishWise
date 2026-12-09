@@ -83,6 +83,7 @@ const StudentPracticeIntro: React.FC = () => {
   if (loading) {
     return (
       <Layout>
+        <h1>{t('practice.introTitle')}</h1>
         <div className="flex justify-center items-center" style={{ minHeight: '300px' }}>
           <div className="spinner" />
           <span className="text-secondary text-sm ml-sm">{t('examIntro.loading')}</span>
@@ -94,6 +95,7 @@ const StudentPracticeIntro: React.FC = () => {
   if (error || !exam) {
     return (
       <Layout>
+        <h1>{t('practice.introTitle')}</h1>
         <div className="card text-center py-3xl">
           <p className="text-danger">{error || t('examIntro.error')}</p>
           <button className="btn btn-secondary mt-lg" onClick={() => navigate('/student/exams')}>
@@ -109,7 +111,7 @@ const StudentPracticeIntro: React.FC = () => {
       <div className="flex flex-col gap-lg">
         <div className="card">
           <div className="mb-lg">
-            <h2 className="mb-xs">{exam.title}</h2>
+            <h1 className="mb-xs">{exam.title}</h1>
             <p className="text-secondary mb-0">{t('practice.introSubtitle')}</p>
           </div>
 

@@ -563,6 +563,7 @@ export class StudentsService {
                     type: true,
                     content: true,
                     contentHtml: true,
+                    options: true,
                     imageUrl: true,
                     imageAlt: true,
                     maxPoints: true,

@@ -22,6 +22,8 @@ describe('classifyAiScoringError', () => {
 describe('ScoringService', () => {
   let service: ScoringService;
   const mockPrisma = {
+    $executeRaw: jest.fn(async (query: TemplateStringsArray) => query[0].includes('activity_graded_at') ? 1 : 0),
+    $queryRaw: jest.fn().mockResolvedValue([{ role: 'admin', ok: true }]),
     examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
     answer: {
       findMany: jest.fn(),
@@ -435,12 +437,25 @@ describe('ScoringService', () => {
 
     expect(mockPrisma.answer.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: { in: [501] } },
-        data: expect.objectContaining({ aiModel: 'ai_queued' }),
+        where: expect.objectContaining({ id: { in: [501] }, aiScore: { not: null } }),
+        data: { aiModel: 'ai_queued' },
       }),
     );
     expect((service as any).writingJobsBySession.has(77)).toBe(true);
     expect(pumpSpy).toHaveBeenCalled();
+  });
+
+  it('queues a scored writing answer without clearing its grade or feedback', async () => {
+    mockPrisma.examSession.findUnique.mockResolvedValueOnce({
+      id: 80, exam: { createdBy: 5, questions: [{ id: 123, type: 'essay_writing' }] },
+      answers: [{ id: 51, questionId: 123, aiScore: 0, aiFeedback: 'Original rubric',
+        aiModel: 'teacher_manual', content: 'Submitted draft' }],
+    });
+    mockPrisma.answer.upsert.mockResolvedValueOnce({ id: 51 });
+    await (service as any).prepareWritingAnswersForAiGrading(80, true, 5);
+    expect(mockPrisma.answer.upsert).toHaveBeenLastCalledWith(expect.objectContaining({
+      update: { aiModel: 'ai_queued', previousGradingModel: 'teacher_manual', gradingTeacherId: 5 },
+    }));
   });
 
   it('gradeWritingAnswersBatch sends multiple sessions in one AI request', async () => {

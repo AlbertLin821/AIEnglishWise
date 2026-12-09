@@ -46,7 +46,7 @@ const ResetPassword: React.FC = () => {
       <div className="flex justify-center">
         <div className="card modal-card modal-card--sm">
           <div className="text-center mb-xl">
-            <h2 className="mb-xs">{t('reset.title')}</h2>
+            <h1 className="mb-xs">{t('reset.title')}</h1>
             <p className="text-sm text-secondary">{t('reset.subtitle')}</p>
           </div>
 

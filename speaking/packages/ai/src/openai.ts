@@ -8,21 +8,23 @@ import type {
 import { PROMPT_VERSION } from './types.js';
 import { SCORE_SCHEMA, buildScorePrompt } from './schema.js';
 import { parseCafp } from './cafp.js';
+import { prepareNkustAudio } from './nkust-audio.js';
 
 const API_BASE = 'https://api.openai.com/v1';
 
 /** 從 mime type 推副檔名，OpenAI 會依副檔名判斷音訊格式。 */
 function extensionFor(mimeType: string): string {
-  if (mimeType.includes('mp4')) return 'm4a';
+  if (mimeType.includes('mp4') || mimeType.includes('m4a')) return 'm4a';
   if (mimeType.includes('ogg')) return 'ogg';
   if (mimeType.includes('flac')) return 'flac';
-  if (mimeType.includes('mp3')) return 'mp3';
+  if (mimeType.includes('mp3') || mimeType.includes('mpeg')) return 'mp3';
   if (mimeType.includes('wav')) return 'wav';
   return 'webm';
 }
 
 export interface OpenAiOptions {
   apiKey: string;
+  provider?: 'openai' | 'nkust';
   /** 評分用的模型，預設跟 WriteWise AI 一致。 */
   model?: string;
   /** 語音辨識用的模型。whisper-1 支援 verbose_json 會附 segments 與 words。 */
@@ -38,6 +40,7 @@ export interface OpenAiOptions {
  */
 export function createOpenAiGateway({
   apiKey,
+  provider = 'openai',
   model = 'gpt-5-mini',
   transcriptionModel = 'whisper-1',
   baseUrl = API_BASE,
@@ -48,16 +51,17 @@ export function createOpenAiGateway({
   };
 
   return {
-    name: 'openai',
+    name: provider,
 
     async transcribe(input: TranscribeInput): Promise<TranscriptResult> {
-      const extension = extensionFor(input.mimeType);
+      const recording = provider === 'nkust' ? await prepareNkustAudio(input) : input;
+      const extension = extensionFor(recording.mimeType.toLowerCase());
 
       const buildForm = (responseFormat: string) => {
         const form = new FormData();
         form.append(
           'file',
-          new Blob([new Uint8Array(input.audio)], { type: input.mimeType }),
+          new Blob([new Uint8Array(recording.audio)], { type: recording.mimeType }),
           `answer.${extension}`,
         );
         form.append('model', transcriptionModel);
@@ -123,7 +127,7 @@ export function createOpenAiGateway({
         language: 'en',
         segments,
         words: [],
-        provider: 'openai',
+        provider,
       };
     },
 
@@ -160,7 +164,7 @@ export function createOpenAiGateway({
       const raw = payload.choices?.[0]?.message?.content ?? '{}';
       const parsed = JSON.parse(raw) as Record<string, unknown>;
 
-      return parseCafp(parsed, input, 'openai', model, PROMPT_VERSION);
+      return parseCafp(parsed, input, provider, model, PROMPT_VERSION);
     },
   };
 }

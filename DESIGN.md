@@ -1,62 +1,71 @@
 ---
 name: OutWise AI
-description: 雙區學習工具，忠實記錄 Writing 與 Speaking 現有介面及設計差異。
+description: 首頁白底、深藍操作與灰藍細框，適用於寫作和口說工作區。
 colors:
-  writing-primary: "#0077b6"
-  writing-primary-hover: "#005f8a"
-  writing-text-accent: "#006aa3"
-  writing-primary-light: "#e8f4fa"
-  writing-canvas: "#f5f7f9"
-  writing-ink: "#25323b"
-  writing-muted: "#596973"
-  writing-line: "#cbd5dc"
-  control-line: "#7b8b95"
+  writing-primary: "#1e3a8a"
+  writing-primary-hover: "#172e69"
+  writing-text-accent: "#1e3a8a"
+  writing-primary-light: "#eef4fb"
+  writing-canvas: "#f8fafc"
+  writing-ink: "#0f172a"
+  writing-muted: "#475569"
+  writing-line: "#cbd5e1"
+  control-line: "#64748b"
   writing-success: "#187060"
   writing-danger: "#b9402d"
-  speaking-primary: "#087483"
-  speaking-primary-hover: "#065f6c"
-  speaking-astryx-accent: "#087684"
-  speaking-primary-light: "#e3f7f9"
-  speaking-primary-lighter: "#f2fbfc"
-  speaking-wave: "#0fb5c9"
-  speaking-header: "#23272f"
-  speaking-ink: "#2d3436"
-  speaking-muted: "#636e72"
-  speaking-line: "#ced4da"
+  speaking-primary: "#1e3a8a"
+  speaking-primary-hover: "#172e69"
+  speaking-astryx-accent: "#1e3a8a"
+  speaking-primary-light: "#dbeafe"
+  speaking-primary-lighter: "#eef4fb"
+  speaking-wave: "#5279ac"
+  speaking-header: "#ffffff"
+  speaking-ink: "#0f172a"
+  speaking-muted: "#475569"
+  speaking-line: "#cbd5e1"
   speaking-success: "#2a9d8f"
   speaking-record: "#c93a3f"
   warning: "#e9c46a"
   danger-light: "#fdf0ed"
   surface: "#ffffff"
-  surface-alt: "#f8f9fa"
-  home-ink: "#19333f"
-  home-muted: "#526772"
-  home-line: "#c6d3d9"
-  home-surface: "#fafdfe"
+  surface-alt: "#f8fafc"
+  home-ink: "#0f172a"
+  home-muted: "#475569"
+  home-line: "#cbd5e1"
+  home-surface: "#ffffff"
 typography:
   writing-body:
-    fontFamily: "'Noto Sans TC', 'Microsoft JhengHei', 'Inter', -apple-system, sans-serif"
+    fontFamily: "'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
     fontSize: "1rem"
+    fontWeight: 400
     lineHeight: 1.6
   speaking-body:
-    fontFamily: "'Noto Sans TC', 'Microsoft JhengHei', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
     fontSize: "1rem"
+    fontWeight: 400
   astryx-body:
-    fontFamily: "'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
+    fontFamily: "'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif"
   speaking-title:
     fontSize: "1.5rem"
     fontWeight: 600
   speaking-question:
     fontSize: "1.25rem"
     lineHeight: 1.625
+  page-title:
+    fontSize: "1.5rem"
+    fontWeight: 600
+  secondary:
+    fontSize: "0.875rem"
+    fontWeight: 400
   label:
     fontSize: "0.875rem"
+    fontWeight: 600
   caption:
     fontSize: "0.75rem"
 rounded:
   sm: "4px"
-  writing-element: "6px"
-  writing-container: "10px"
+  writing-element: "8px"
+  writing-container: "12px"
   speaking-md: "8px"
   legacy-lg: "12px"
   home: "8px"
@@ -95,7 +104,7 @@ components:
     width: "64px"
   speaking-panel:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.speaking-md}"
+    rounded: "{rounded.writing-container}"
   speaking-panel-tab:
     backgroundColor: "{colors.speaking-primary}"
     textColor: "{colors.surface}"
@@ -107,88 +116,38 @@ components:
 
 ## Overview
 
-**Creative North Star: "雙區學習工具"**
+首頁、登入與兩個工作區共用白色導覽、灰白工作底、深藍操作及灰藍分隔線。寫作優先呈現題目、草稿與修改紀錄；口說優先呈現素材、錄音控制和時間。帳號、權限、計時與評分規則依各平台現有流程。
 
-Writing 與 Speaking 同屬 OutWise AI，維持各自的操作特色。使用者已確認的描述是「清楚、低干擾、重視資料閱讀與操作」：Writing 以文字編輯、題目閱讀、結果表格及版本比較為核心；Speaking 以題目素材、聲音、錄音狀態及時間為核心。共同品牌不代表兩區共用帳號、導覽骨架或全部元件外觀。
-
-本文件記錄 2026-11-21 工作目錄中的實作，包含尚未提交的現有變更；不是新設計提案，也不是所有頁面已通過實機驗收的聲明。介面清單中的「須保留」指現有工作流程的覆蓋範圍，不表示新增功能已獲授權。產品規則以 `PRODUCT.md` 為準，詳細計時與評分規則引用既有規格，不在此另訂。
-
-**Key Characteristics:**
-
-- Writing 學習藍、白頂欄、灰白工作底、文字編輯與管理表格。
-- Speaking 口說青綠、深墨色頂欄、白色主體、題型素材與錄音控制。
-- 表單和操作為主，靠邊框與底色分組，浮層才加深度；個別實作例外另列。
-- 公開首頁有獨立的大字與產品預覽版型，不套用到作答頁。
-
-### 記錄依據與適用範圍
-
-| 範圍 | 現況來源 | 使用方式 |
-| --- | --- | --- |
-| 公開首頁 | `client/src/main.tsx`、`publicHome.tsx`、`pages/PlatformEntry.tsx`、`styles/outwise-home.css`、`styles/qa-corrections.css` | `/` 走獨立載入入口，不能假定套用 Writing 的完整樣式。 |
-| Writing | `client/src/App.tsx`、`index.css`、`styles/astryx.css`、`components/DesignProvider.tsx` 及各頁元件 | 同時保留原 CSS 與 Astryx 包裝；外觀須看具體元件與載入順序。 |
-| Speaking | `speaking/apps/web/src/App.tsx`、`styles/index.css`、`speaking/packages/ui/src/styles.css` 及共用元件 | Tailwind 工具類別對應口說語意 token，Astryx 控制項另有 accent。 |
-| 歷史視覺佐證 | `_codex_artifacts/ui-review/screens/46-writing-practice-working-desktop.png`、`157-speaking-practice-list-desktop.png`、`211-discussion-live-20261120-mobile.png` | 已閱讀桌機與手機樣本，僅佐證既有結構；與目前程式有差異時，以目前程式為準。 |
-
-本次未啟動需連接既有後端的本機服務，也未登入或新增作答。舊截圖裡的介面預覽工具列、免登入角色切換及舊「考試區」標籤不代表目前入口仍存在。`speaking/DESIGN.md` 保留原檔供歷史參考；其中舊品牌、共用帳號、固定雙欄及主色的敘述，不得凌駕本文件與目前實作。這次不修改該檔。
-
-`.impeccable/design.json` 是本文件的工具附檔，保存斷點、陰影、轉場與十個獨立元件預覽。其八階 OKLCH 調色帶由現有色值衍生，僅供面板預覽，不是程式已使用的新色階；元件片段是靜態外觀展示，不包含登入、錄音或提交行為。文件結構依 [DESIGN.md 格式規格](https://raw.githubusercontent.com/google-labs-code/design.md/main/docs/spec.md)，保留 Impeccable 要求的八個標準章節。
-
-**The 雙區保留 Rule.** 新增或維護介面時先判斷所屬區域，沿用該區實作，不用其中一區的樣式覆蓋另一區。
+2026-12-05 白底版。原首頁以 `client/public/home/index.html`、`home.css` 為準。寫作工作區讀取 `client/src/index.css` 與 `styles/astryx.css`；口說和共用登入讀取 `speaking/packages/ui/src/styles.css`、`apps/web/src/styles/index.css`。歷史截圖用於辨識題型和流程，設計預覽位於 `.impeccable/design.json`。
 
 ## Colors
 
-色彩名稱採使用者確認的「Writing 學習藍、Speaking 口說青綠、深墨色頂欄、中性灰白底」。上方 frontmatter 記錄實際值；以下說明用途及來源，並非將所有顏色注入同一個全站主題。
-
-### Primary
-
-| 範圍 | 文件 token | 程式來源與用途 |
-| --- | --- | --- |
-| Writing 學習藍 | `writing-primary`、`writing-primary-hover`、`writing-primary-light` | `index.css` 的 `--color-primary` 系列；主要按鈕、題目框、選取狀態及回饋區。 |
-| Writing 文字強調 | `writing-text-accent` | `astryx.css` 的 `--theme-color-text-accent`，也是該層焦點色；不要誤認為所有藍色文字都使用主按鈕色。 |
-| Speaking 口說青綠 | `speaking-primary`、`speaking-primary-hover` | `packages/ui/src/styles.css` 的 `--color-primary` 對應 `--sw-teal-700`，供 `bg-brand`、`text-brand`、題型標籤及自訂錄音控制使用。 |
-| Speaking Astryx 青綠 | `speaking-astryx-accent` | `--astryx-color-accent`／`--color-accent`，共用 Button、Field 等 Astryx 包裝使用。與 `bg-brand` 是不同 token，現況不合併。 |
-
-### Secondary
-
-Speaking 的淡青綠面板頭、極淡青綠輔助底與波形亮青綠分別對應 `speaking-primary-light`、`speaking-primary-lighter`、`speaking-wave`。亮青綠仍是素材及波形色，不把舊文件的亮色主色直接當成目前所有按鈕底色。
-
-### Neutral
-
-Writing 的 `writing-canvas`、`writing-ink`、`writing-muted`、`writing-line` 來自 Astryx 覆寫層。Speaking 的 `speaking-header` 為深墨頂欄，`speaking-ink`、`speaking-muted`、`speaking-line` 為原有口說語意層；Astryx 元件的文字及邊框仍可能使用其覆寫值。兩區共用白色表面和淡灰背景，但不得假設所有同名 CSS 變數在兩區解析相同。
-
-公開首頁使用 `home-ink`、`home-muted`、`home-line` 與 `home-surface`，同時以藍和青綠呼應兩區。首頁的 token 以 `--ow-*` 隔離。
-
-### 狀態色
-
-Writing 成功／危險與 Speaking 成功／錄音紅分別保留各自值；警告及淡危險背景使用現有語意色。狀態同時有文字、圖示或標籤，不能把顏色當成唯一訊息。
-
-**The 色彩來源 Rule.** Writing 從 `index.css` 與 `astryx.css` 追查，Speaking 從 `packages/ui/src/styles.css` 追查；不可只靠色票相近就統一變數。
+| 用途 | 顏色及用法 |
+| --- | --- |
+| 頂欄、表單、工作卡 | 白 `#FFFFFF`；工作底 `#F8FAFC` |
+| 主要操作、連結、鍵盤焦點 | 深藍 `#1E3A8A`；滑入 `#172E69`；選中分區可用 `#EEF4FB` 配深藍文字 |
+| 主標與內文、次要說明 | 墨色 `#0F172A`、灰藍 `#475569` |
+| 分隔與欄位 | 一般框線 `#CBD5E1`，輸入框 `#64748B` |
+| 任務狀態 | Writing 成功綠 `#187060`、危險紅 `#B9402D`；Speaking 成功綠 `#2A9D8F`、錄音紅 `#C93A3F`。用文字或圖示同時說明狀態。 |
 
 ## Typography
 
-兩區主要使用 Noto Sans TC、Microsoft JhengHei 與 Inter 的無襯線堆疊；Astryx 元件另用較短的中文優先堆疊，詳見 frontmatter。Writing 有英文優先的 `--font-family-en`，不表示所有區塊都已套用。檔案宣告字型堆疊不代表裝置一定已下載該字型。
+採用 Inter、Noto Sans TC、Microsoft JhengHei 與系統無襯線後備字型。工作區維持下列層級。
 
-| 層級 | 目前使用方式 |
-| --- | --- |
-| 公開首頁主標 | `clamp(40px,4.6vw,64px)`，600 字重、1.25 行高；右側英文大字另為 `clamp(40px,5vw,70px)`。限首頁。 |
-| 頁面標題 | Speaking 常用 24px、600；Writing 保留頁面本身的標題元素及尺度，不能只因使用 `h3` 就判斷視覺層級。 |
-| 題目內容 | Speaking `TaskContent` 多為 20px、寬鬆行高；題卡與動態討論有 600 字重。舊稿所稱一律 28–32px 並非目前實作。 |
-| 本文及輸入 | 16px；Writing 本文行高 1.6，AI 長回饋及版本原文另用 1.65／1.7。 |
-| 控制標籤及輔助資訊 | 常用 14px；註記、次要時間及小型控制另有 12px。兩區皆有 12／14／16／18／20／24／32px 基礎尺度。 |
-| 計時／時間碼 | Speaking 使用 `.tabular` 等寬數字；大型計時器 24px，避免秒數更新造成位移。 |
+| 層級 | 字級 | 字重 | 使用方式 |
+| --- | --- | --- | --- |
+| 工作區頁標 | 24–32px | 600–700 | 小螢幕使用較小尺度，長標題換行 |
+| 區塊、題目 | 18–20px | 600 | 素材、編輯區或評分區的標題 |
+| 本文、輸入 | 16px | 400 | 正文行高約 1.6，長回饋可達 1.7 |
+| 次要文字 | 14px | 400 | 說明、時間與表格輔助資訊 |
+| 欄位標籤、主要操作 | 14px | 600 | 控制項保留足夠內距與可見焦點 |
+| 精簡註記 | 12px | 400 | 可從本文辨識的補充資料 |
 
-英文題目、草稿、逐字稿與 AI 評語需能換行；Writing 版本差異用增刪線和文字，不只靠色彩。保留三語文字長度差異，不以截斷取代關鍵作答資訊。Writing 學生工作區目前是繁中／English 切換，首頁及 Speaking 提供三語；不要由產品的三語支援推定每個頁面都有三語切換。
+首頁保留既有展示字級。計時器使用等寬數字。題目、逐字稿、AI 評語和三語選項支援換行。版本差異保留增刪線。
 
 ## Layout
 
-### 三套既有骨架
-
-| 項目 | 公開首頁 | Writing | Speaking |
-| --- | --- | --- | --- |
-| 頂欄 | OutWise AI 字標、語言選單、錨點及登入入口 | 白底、Writing 字標、語言、角色與登出；教職員漢堡按鈕 | 深墨底、Speaking 字標、主導覽、語言與使用者選單 |
-| 內容寬度 | 最大 1280px，水平留白 `clamp(24px,5vw,72px)` | 一般容器最大 1440px，水平留白 16–24px；後台 fluid 不設此上限 | 主框最大 1400px，左右 16px、lg 起 24px |
-| 主要排列 | 大字雙欄、產品截圖輪播、口說／寫作介紹與登入選擇 | 列表、表格、工作區、結果明細；教職員選單為開關抽屜 | 清單、Panel、練習模式切換、素材與錄音區；教學管理為頁內分區 |
-| 響應方式 | 700px 以下主要雙欄改單欄；預覽標題另有 900／600px 規則 | 表格局部水平捲動，表單自動排欄，工具列換行；依元件用 640／700／768／960px 等斷點 | xl（1280px）以下主導覽改漢堡；通用網格與模式元件另用 md／lg |
+白色頂欄下依序排列頁標、主要任務與細節。工作區水平內距 16–24px，卡片內距通常 16–24px。工具列可換行，資料表允許局部橫捲。寫作教職員保留抽屜，口說窄版使用可收合導覽。首頁八個頁籤維持既有排列與內容。
 
 ### Writing 作答與管理
 
@@ -307,50 +266,31 @@ Writing 的六種寫作呈現與選擇題相容分支是本區實作；Speaking 
 
 ## Elevation & Depth
 
-設計描述採「表單和操作為主，靠邊框與底色分組，浮層才加深度」。Writing 的 Astryx 覆寫明確移除一般卡片及卡片 hover 陰影。Speaking 的 Panel 以白底、細框與標題帶建立層次；不因歷史稿有浮層陰影，就替所有 Panel 新增陰影。
-
-| 現有陰影 | 宣告值／來源 | 用途或限制 |
-| --- | --- | --- |
-| 小 | `0 1px 3px rgba(0, 0, 0, 0.06)`，Writing `--shadow-sm` | 仍出現在部分按鈕 hover；屬現況例外，不是卡片規則。 |
-| 中 | `0 4px 12px rgba(0, 0, 0, 0.08)`，Writing `--shadow-md` | 保留既有浮層語彙；Speaking 同級 token 使用八位 hex 表示 alpha。 |
-| 大 | `0 8px 24px rgba(0, 0, 0, 0.1)`，Writing `--shadow-lg` | 供現有高層浮層；定義存在不等同所有畫面都使用。 |
-| 搜尋多選選單 | `0 4px 16px #0002`，Writing `astryx.css` | 選單覆蓋內容時提供層次。 |
-
-Writing 抽屜、Modal 與 Toast 靠遮罩、邊框、z-index 及有限陰影區隔。Speaking 深色頂欄是導覽分區，不是全站深色模式。兩區目前使用 light 主題，不能把深色頂欄擴大解讀成已提供深色主題切換。
+工作卡、表格與面板使用 1px 完整細框。可在白色表面下使用淡陰影；選單、對話框和抽屜用較深陰影或遮罩分隔。選中頁籤可使用 2–3px 底線，也可使用深藍文字搭配淡藍底色。
 
 ## Shapes
 
-Writing 的一般控制項使用 6px 圓角，卡片使用 10px；來源是 `astryx.css` 的 `--radius-element`、`--radius-container`，覆蓋舊 `.btn` 的膠囊與卡片陰影設定。仍保留小圓角、圓形狀態與個別元件的局部值。
-
-Speaking 同時存在舊 4／8／12px token、Tailwind 的 `rounded-md`／`rounded-lg`，及 Astryx 的 6／10px 語意半徑。不要將同名 `rounded-md` 工具類別與 CSS `--radius-md` 當成同一解析結果。Panel 採現有 `rounded-lg`；錄音大按鈕為 64px 正圓，句號選擇與狀態 badge 也可為圓形／膠囊。這些是功能差異，不統一改為單一半徑。
-
-表格、輸入、題目框及面板以細框分隔；輸入框的 control 邊框比一般容器更明確。圖片維持可辨識的比例，缺圖採有說明的待補素材區，不以裝飾插圖代替題目證據。
+常規按鈕與輸入框圓角 8px，工作卡與 Panel 圓角 12px。錄音鈕沿用 64px 圓形，頭像及狀態標記可使用圓形或膠囊外形。圖片保留原比例。
 
 ## Components
 
 ### 按鈕與輸入
 
-Writing 保留 CSS 按鈕與 Astryx Action 兩條現有實作。一般主要按鈕學習藍底白字，次要按鈕透明底藍框，危險按鈕用本區危險色；disabled 降低透明度並禁用。一般按鈕最小 40px，手機 44px；sm／xs 有較小尺寸，Astryx Action 最小 44px，不宣稱所有小型控制都已達同一觸控標準。輸入框最小 44px、16px 字，標籤與錯誤文字分開。
-
-Speaking `Button` 包裝 Astryx 的 primary／secondary／ghost／destructive，對外提供 primary／outline／ghost／danger／record；其中 `record` variant 映射 secondary，不等同自訂 `RecordButton`。Field 文字類型包裝 Astryx TextInput，其餘使用原生 input；錯誤以 `aria-invalid`、說明關聯與 alert 呈現。共用控制項保留至少 44px 的覆寫，不能只根據 `sm` 類別推定最終高度。
+主要操作至少 44px 高；深藍底、白字。一般輸入框採 16px 文字、1px 控制框與可見焦點。沿用 Astryx Button、Field、Card 與既有 Lucide 圖示，僅圖示控制要有可讀名稱；錯誤與欄位透過說明 ID 關聯。
 
 ### 導覽與登入
 
-Writing 教職員以漢堡抽屜導覽；學生使用頂欄、任務入口與題目導覽。Speaking 使用深墨主導覽，active 項目有青綠底線與白字，非 active 項目降低白字透明度，窄螢幕改為展開選單。Writing 教職員語言選單、學生雙語按鈕與 Speaking 語言選單保留各自形式。
-
-跨區登入選擇頁由 Speaking 的 PublicAuthLayout 提供，所以 Writing 選擇入口也會有深頂欄及青綠控制；真正進入 Writing 學生／教職員頁後才使用 Writing 白頂欄與藍色系。這是現況例外，不把它改記為全區已統一。
+白色頂欄搭配墨色或深藍文字。口說選中導覽以淺藍底和深藍字呈現；登入頁則在目前平台下方顯示深藍底線。兩個平台保留各自帳號和密碼救援入口。
 
 ### 卡片、Panel 與表格
 
-Writing 卡片以白底、邊框、24px 常規內距分組，窄螢幕可減為 16px；表格容器局部捲動，表頭淡灰底、600 字重。結果頁部分巢狀卡片刻意移除框線與底色，避免每層都重複裝框。
-
-Speaking Panel 有 `tab` 與 `band`：前者為反白青綠標籤，後者為淡青綠標題帶；標題列至少 48px，可放 aside，內容常規 20px 內距。保留各自用途，不讓整站所有標題都變成青綠膠囊。
+白底細框容納試卷名稱、狀態、說明與主要按鈕。保留角色專屬的任務和空狀態。Speaking Panel 的 tab 以深藍標示分區，band 用白底與 1px 分隔；標題、側邊操作在窄螢幕可分行。表頭可採淡灰底與 600 字重。
 
 ### 計時、音訊、錄音與回饋
 
-- TimerChip 是時鐘、名稱與青綠時間碼，TimerDisplay 為大型等寬時間，`role="timer"` 不逐秒朗讀。
+- TimerChip 是時鐘、名稱與品牌色時間碼，TimerDisplay 為大型等寬時間，`role="timer"` 不逐秒朗讀。
 - 音訊控制呈現播放、時間與進度；正式測驗的可重播性依流程限制，不由播放器外觀決定。
-- RecordButton 有正圓及長形兩種。長形錄音中轉紅框、紅點與文字；圓形保留青綠底並加紅色 ring，不能誤寫成兩者都變成全紅。
+- RecordButton 有正圓及長形兩種。長形錄音中轉紅框、紅點與文字；圓形保留深藍底並加紅色 ring，不能誤寫成兩者都變成全紅。
 - 波形表達錄音／回放狀態；不能以裝飾波形冒充已取得麥克風資料。
 - 提示、AI 建議及 AI 評分有各自解鎖／額度／忙碌狀態；逐字稿和討論紀錄可摺疊，保留原始來源與追加回饋。
 
@@ -360,7 +300,7 @@ Speaking Panel 有 `tab` 與 `band`：前者為反白青綠標籤，後者為淡
 
 ### 焦點、動態與狀態
 
-兩區都有可見焦點框；共用層常為 3px、外距 3px，個別按鈕／輸入及 Tailwind focus 工具另有 2px 覆寫。Speaking 深色頂欄提供反白焦點色。確認對話框與抽屜保留鍵盤關閉及焦點還原。
+兩區都有可見焦點框；共用層常為 3px、外距 3px，個別按鈕／輸入及 Tailwind focus 工具另有 2px 覆寫。白色頂欄提供深藍焦點色。確認對話框與抽屜保留鍵盤關閉及焦點還原。
 
 一般狀態轉場保留快速 150ms／基本 250ms 的既有語彙，首頁預覽輪播另為 640ms。兩區都有 `prefers-reduced-motion` 關閉動畫／轉場的處理；文件只記錄此實作，未重新驗證所有頁面的實際覆蓋。Loading／Empty／Error、Toast、欄位錯誤與停用狀態須隨對應元件一起保留。
 
@@ -369,7 +309,7 @@ Speaking Panel 有 `tab` 與 `band`：前者為反白青綠標籤，後者為淡
 ### Do
 
 - **Do** 先判斷公開首頁、Writing 或 Speaking，再使用該範圍的 token、元件與導覽。
-- **Do** 保留 Writing 白頂欄、學習藍與編輯／表格工作區，以及 Speaking 深頂欄、口說青綠與錄音／計時特徵。
+- **Do** 在白底、深藍與細框下保留寫作編輯／表格，以及口說錄音／計時的操作特徵。
 - **Do** 以實際掛載點判斷頁面或面板，並覆蓋清單中的角色、題型及重要狀態。
 - **Do** 依目前程式處理 CSS 覆寫、Astryx 與原有元件的差異，讓文件可回查來源。
 - **Do** 在結果、錄音與版本介面保留來源、狀態、文字說明及鍵盤焦點。
@@ -378,6 +318,6 @@ Speaking Panel 有 `tab` 與 `band`：前者為反白青綠標籤，後者為淡
 
 - **Don't** 把 Speaking 十題型當作整個平台僅有十種輸入介面，或刪除 `RESPOND_QUESTIONS`。
 - **Don't** 將舊稿的亮青綠、固定雙欄、28–32px 題目或舊品牌直接覆蓋目前實作。
-- **Don't** 把共用登入選擇入口誤寫為共用帳號，也不要為追求一致而統一兩區外觀。
+- **Don't** 把共用登入選擇入口誤寫為共用帳號。
 - **Don't** 將歷史截圖、舊免登入預覽或檔案中未掛載的分支當成目前公開可用介面。
 - **Don't** 因文件建立而新增路由、虛構成功狀態、改寫題型規則，或宣稱所有介面均已完成驗收。

@@ -49,6 +49,9 @@ export const useSession = create<SessionState>((set) => ({
   },
 
   async signOut() {
+    if (useSession.getState().user?.role === 'ADMIN' && localStorage.getItem('outwise-admin-linked')) {
+      for (const key of ['token', 'teacher', 'outwise-admin-linked']) localStorage.removeItem(key);
+    }
     try {
       await authApi.logout();
     } finally {

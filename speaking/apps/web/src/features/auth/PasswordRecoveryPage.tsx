@@ -1,3 +1,4 @@
+import { PasswordField } from './PasswordField';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -40,8 +41,8 @@ export function PasswordRecoveryPage() {
       {sent && <p role="status" className="mt-4 text-sm text-ink-soft">{t(kind === 'student' ? 'security.studentSent' : 'security.codeSent')}</p>}
       {sent && kind === 'staff' && <form className="mt-6 flex flex-col gap-4" onSubmit={event => void submit(event, true)}>
         <Field id="recovery-code" label={t('security.code')} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} disabled={busy} required value={code} onChange={event => setCode(event.target.value)} />
-        <Field id="recovery-password" label={t('security.newPassword')} type="password" autoComplete="new-password" minLength={8} maxLength={72} disabled={busy} required value={password} onChange={event => setPassword(event.target.value)} />
-        <Field id="recovery-confirm" label={t('security.confirmPassword')} type="password" autoComplete="new-password" minLength={8} maxLength={72} disabled={busy} required value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+        <PasswordField id="recovery-password" label={t('security.newPassword')} autoComplete="new-password" minLength={8} maxLength={72} disabled={busy} required value={password} onChange={event => setPassword(event.target.value)} />
+        <PasswordField id="recovery-confirm" label={t('security.confirmPassword')} autoComplete="new-password" minLength={8} maxLength={72} disabled={busy} required value={confirmation} onChange={event => setConfirmation(event.target.value)} />
         <Button type="submit" disabled={busy}>{busy ? t('auth.submitting') : t('security.savePassword')}</Button>
       </form>}
     </>}

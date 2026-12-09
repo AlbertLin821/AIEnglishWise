@@ -26,7 +26,7 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
       exams: ['考卷與任務', 'Assessments'], classes: ['班級管理', 'Classes'], students: ['學生管理', 'Students'],
       questions: ['題目管理', 'Questions'], results: ['學生成績', 'Results'], result: ['作答結果', 'Response results'],
       overview: ['儀表板', 'Overview'], dashboard: ['儀表板', 'Overview'], security: ['帳號安全', 'Account security'],
-      teachers: ['帳號管理', 'Accounts'], 'password-requests': ['密碼重設申請', 'Password requests'],
+      credits: ['班級點數', 'Class credits'], teachers: ['帳號管理', 'Accounts'], 'password-requests': ['密碼重設申請', 'Password requests'],
       cheat: ['考場異常', 'Exam incidents'], 'ai-queue': ['AI 批改進度', 'Grading progress'], system: ['系統管理', 'System settings'],
       exam: ['測驗作答', 'Assessment'], practice: ['寫作練習', 'Writing practice'],
     };
@@ -35,8 +35,8 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
     document.title = `${name[locale === 'en' ? 1 : 0]} | Writing | OutWise AI`;
   }, [pathname, locale]);
   return (
-    <div className="page">
-      <a href="#main-content" className="skip-link">{locale === 'en' ? 'Skip to main content' : '跳至主要內容'}</a>
+    <div className={`page${fluid ? " admin-workspace" : ""}`}>
+      <a href={fluid && pathname.startsWith('/teacher/') ? '#teacher-main' : '#main-content'} className="skip-link">{locale === 'en' ? 'Skip to main content' : '跳至主要內容'}</a>
       <Header />
       <main id="main-content" className="content">
         <div className={`container${fluid ? ' container--fluid' : ''}`}>

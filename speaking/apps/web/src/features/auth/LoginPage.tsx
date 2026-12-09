@@ -1,12 +1,16 @@
-import { useState, type FormEvent } from 'react';
+import { PasswordField } from './PasswordField';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Field } from '@speakingwise/ui';
+import { Button, Field, FormLayout } from '@speakingwise/ui';
 import { loginSchema } from '@speakingwise/shared';
 import { ApiError } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import { PublicAuthLayout } from './PublicAuthLayout';
+
+const platformTab = 'inline-flex min-h-11 items-center justify-center border-b-2 border-transparent px-2 text-sm font-semibold text-ink-soft hover:text-brand aria-[current=page]:border-brand aria-[current=page]:text-brand focus-visible:bg-brand! focus-visible:text-white! focus-visible:outline-hidden!';
+const helpLink = 'inline-flex min-h-11 items-center text-sm text-brand underline decoration-1 underline-offset-4';
 
 export function LoginPage({ writing = false }: { writing?: boolean }) {
   const { t } = useTranslation();
@@ -16,14 +20,57 @@ export function LoginPage({ writing = false }: { writing?: boolean }) {
   const signIn = useSession(state => state.signIn);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<'auth.failed' | 'common.error' | null>(null);
+  const [showValidation, setShowValidation] = useState(false);
+  const accountRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const localTest = import.meta.env.VITE_LOCAL_TEST_ACCOUNTS === 'true';
+  const account = email.trim();
+  const identifier = localTest && (account === 'admin' || account === 'teacher')
+    ? `${account}@${writing ? 'writing' : 'speaking'}.outwise.local` : account;
+  const parsed = writing
+    ? { success: true as const, data: { email: identifier, password } }
+    : loginSchema.safeParse({ email: identifier, password });
+  const invalidEmail = !parsed.success && parsed.error.issues.some(issue => issue.path[0] === 'email');
+  const accountError = !email.trim() ? t('auth.enterAccount') : invalidEmail ? t('auth.enterValidEmail') : undefined;
+  const passwordError = password ? undefined : t('auth.enterPassword');
   const [submitting, setSubmitting] = useState(false);
   async function submit(event: FormEvent) {
-    event.preventDefault(); if (submitting) return; setError('');
-    const parsed = loginSchema.safeParse({ email, password });
-    if (!parsed.success) { setError(t('auth.failed')); return; }
+    event.preventDefault();
+    if (submitting) return;
+    setError(null);
+    setShowValidation(true);
+    if (accountError || passwordError || !parsed.success) {
+      (accountError ? accountRef : passwordRef).current?.focus();
+      return;
+    }
     setSubmitting(true);
     try {
+      if (writing) {
+        const response = await fetch('/api/auth/sign-in', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ account: parsed.data.email, password: parsed.data.password }),
+        });
+        if (!response.ok) {
+          setError(response.status === 401 ? 'auth.failed' : 'common.error');
+          return;
+        }
+        const session = await response.json();
+        if (!['admin', 'teacher', 'student'].includes(session.role) || !session.accessToken) {
+          setError('common.error'); return;
+        }
+        ['studentToken', 'student', 'token', 'teacher'].forEach(key => localStorage.removeItem(key));
+        if (session.role === 'student') {
+          localStorage.setItem('studentToken', session.accessToken);
+          localStorage.setItem('student', JSON.stringify(session.student));
+          window.location.assign('/student/exams');
+        } else {
+          localStorage.setItem('token', session.accessToken);
+          localStorage.setItem('teacher', JSON.stringify(session.teacher));
+          window.location.assign('/teacher/overview');
+        }
+        return;
+      }
       await signIn(parsed.data.email, parsed.data.password);
       const from = (location.state as { from?: string } | null)?.from;
       const staff = ['ADMIN', 'TEACHER'].includes(useSession.getState().user?.role ?? '');
@@ -31,28 +78,30 @@ export function LoginPage({ writing = false }: { writing?: boolean }) {
       const restricted = /^\/teaching(?:[/?#]|$)/.test(from ?? '');
       const authPage = /^\/(?:login|register|forgot-password|reset-password)(?:[/?#]|$)/.test(from ?? '');
       navigate(safePath && !authPage && (!restricted || staff) ? from! : staff ? '/teaching' : '/', { replace: true });
-    } catch (caught) { setError(caught instanceof ApiError && caught.status === 401 ? t('auth.failed') : t('common.error')); }
+    } catch (caught) { setError(caught instanceof ApiError && caught.status === 401 ? 'auth.failed' : 'common.error'); }
     finally { setSubmitting(false); }
   }
   return <PublicAuthLayout section={writing ? 'Writing' : 'Speaking'}>
-    <nav aria-label={locale === 'en' ? 'Learning platform' : locale === 'vi' ? 'Nền tảng học tập' : '學習平台'} className="mb-6 grid grid-cols-2 gap-2">
-      <Link to="/login" aria-current={!writing ? 'page' : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-md border px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${!writing ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>Speaking</Link>
-      <Link to="/writing/login" aria-current={writing ? 'page' : undefined} className={`inline-flex min-h-11 items-center justify-center rounded-md border px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand ${writing ? 'border-brand bg-brand text-white' : 'border-line text-ink hover:border-brand'}`}>Writing</Link>
+    <nav aria-label={locale === 'en' ? 'Learning platform' : locale === 'vi' ? 'Nền tảng học tập' : '學習平台'} className="mb-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7em),1fr))] border-b border-line">
+      <Link to="/login" aria-current={!writing ? 'page' : undefined} className={platformTab}>Speaking</Link>
+      <Link to="/writing/login" aria-current={writing ? 'page' : undefined} className={platformTab}>Writing</Link>
     </nav>
-    <h1 className="text-2xl font-semibold text-ink">{writing ? (locale === 'en' ? 'Sign in to Writing' : locale === 'vi' ? 'Đăng nhập Writing' : '登入 Writing') : t('auth.loginTitle')}</h1>
-    {writing ? <div className="mt-6 flex flex-col gap-4">
-      <a href="/student/login" className="inline-flex min-h-12 items-center justify-center rounded-md bg-brand px-5 font-medium text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-brand">{locale === 'en' ? 'Student sign in' : locale === 'vi' ? 'Đăng nhập học sinh' : '學生登入'}</a>
-      <a href="/teacher/login" className="inline-flex min-h-12 items-center justify-center rounded-md border border-line px-5 font-medium text-ink hover:border-brand focus-visible:outline-2 focus-visible:outline-brand">{locale === 'en' ? 'Teacher / administrator sign in' : locale === 'vi' ? 'Đăng nhập giáo viên / quản trị viên' : '老師／管理員登入'}</a>
-    </div> : <>
+    <h1 className="min-w-0 wrap-anywhere text-2xl leading-tight font-semibold text-ink sm:text-[1.75rem]">{writing ? (locale === 'en' ? 'Sign in to Writing' : locale === 'vi' ? 'Đăng nhập Writing' : '登入 Writing') : t('auth.loginTitle')}</h1>
+    <>
       {new URLSearchParams(location.search).get('changed') === '1' && <p className="mt-4 text-sm text-ink" role="status">{t('security.passwordChanged')}</p>}
-      <form className="mt-6 flex flex-col gap-4" onSubmit={event => void submit(event)}>
-        <Field id="speaking-email" label={t('auth.email')} type="email" autoComplete="username" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} />
-        <Field id="speaking-password" label={t('auth.password')} type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={event => setPassword(event.target.value)} />
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      <form noValidate className="mt-6 flex flex-col gap-4" onSubmit={event => void submit(event)}>
+        <FormLayout defaultOptionality="required">
+          <Field id="speaking-email" ref={accountRef} error={showValidation ? accountError : undefined} label={t('auth.account')} type={writing || localTest ? 'text' : 'email'} autoComplete="username" required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setError(null); }} />
+          <PasswordField id="speaking-password" ref={passwordRef} error={showValidation ? passwordError : undefined} label={t('auth.password')} autoComplete="current-password" required maxLength={128} value={password} onChange={event => { setPassword(event.target.value); setError(null); }} />
+        </FormLayout>
+        {error && <p role="alert" className="text-sm text-danger">{t(error)}</p>}
         <Button type="submit" size="lg" fullWidth disabled={submitting}>{submitting ? t('auth.submitting') : t('auth.login')}</Button>
       </form>
-      <p className="mt-5"><Link to="/forgot-password" className="text-sm text-brand underline">{t('security.forgot')}</Link></p>
-      <p className="mt-4 text-sm text-ink-soft">{t('security.managed')}</p>
-    </>}
+      <p className="mt-3">
+        {writing
+          ? <a className={helpLink} href="/student/forgot-password">{t('security.forgot')}</a>
+          : <Link className={helpLink} to="/forgot-password">{t('security.forgot')}</Link>}
+      </p>
+    </>
   </PublicAuthLayout>;
 }

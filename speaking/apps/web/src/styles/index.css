@@ -18,7 +18,7 @@
   --color-brand-light: var(--sw-teal-100);
   --color-brand-lighter: var(--sw-teal-050);
 
-  --color-header: var(--sw-navy-900);
+  --color-header: var(--color-bg-header);
   --color-ink: var(--ww-ink-900);
   --color-ink-soft: var(--ww-ink-600);
   --color-ink-light: var(--ww-ink-300);
@@ -45,6 +45,8 @@
   body {
     margin: 0;
     font-family: var(--font-family);
+    font-size: 1rem;
+    line-height: 1.6;
     color: var(--color-text);
     background: var(--color-bg);
     -webkit-font-smoothing: antialiased;

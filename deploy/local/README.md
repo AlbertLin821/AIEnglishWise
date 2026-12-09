@@ -18,3 +18,21 @@ docker compose -f deploy/local/compose.yaml up -d
 ```
 
 更新依賴後重新執行初始化指令以重建映像。不要使用 `down -v`，以免刪除本機學習歷程與錄音。
+
+## 固定 Cloudflare 網址
+
+`https://outwiseai.mizul.org` 使用帳戶內的 `ourwiseai` Tunnel，轉送至 `http://writing-web:5196`，來源 Host header 設為 `localhost`。連線憑證保存在未提交的 `.secrets/ourwiseai-tunnel-token`，以唯讀檔案掛載，不寫入 Compose 設定。
+
+```powershell
+docker compose -f deploy/local/compose.yaml -f deploy/local/cloudflare.yaml up -d
+docker compose -f deploy/local/compose.yaml -f deploy/local/cloudflare.yaml logs --tail 30 cloudflare-fixed
+```
+
+電腦及 Docker 必須保持運作。固定網址不隨容器重啟更換；DNS 由 Cloudflare 管理，網域註冊仍在 GoDaddy。
+
+# 中文寫作批改
+
+在 `server/.env` 設定 `CHINESE_AI_API_KEY`、`CHINESE_AI_BASE_URL` 與 `CHINESE_AI_MODEL`。
+網址需為 OpenAI 相容 API 的根路徑，例如 `https://api.openai.com/v1`，模型填供應商提供的模型 ID。
+中文建議、練習評分及交卷批改皆使用這組設定，缺少金鑰或模型時不會改用英文 API。
+本機 Docker 的實際環境檔為 `.secrets/local-docker-writing.env`；修改後重新建立 writing-api 容器才會載入新值。

@@ -23,9 +23,9 @@ describe('AI settings and bilingual display', () => {
     expect(render(1)).not.toContain('ai-revision-prompt-1');
     expect(render(2)).toContain('ai-score-prompt');
     expect(render(3)).toContain('ai-revision-topic-2');
-    expect(render(4)).toContain('ai-revision-topic-3');
+    expect(render(4)).not.toContain('ai-revision-topic-3');
     expect(render(4)).toContain('id="ai-revision-limit" class="form-input" type="number"');
-    expect(render(3)).toContain('ai-score-limit');
+    expect(render(3)).not.toContain('ai-score-limit');
     expect(render(3)).toContain('type="number"');
     expect(render(2)).toContain('英文＋越南語');
     expect(render(2)).toContain('單字與文法');

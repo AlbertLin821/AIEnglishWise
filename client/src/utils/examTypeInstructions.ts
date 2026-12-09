@@ -10,7 +10,7 @@ export type QuestionTypeKey =
   | 'essay_writing'
   | 'paragraph_writing'
   | 'email_writing'
-  | 'academic_discussion';
+  | 'academic_discussion' | 'chinese_writing';
 
 export type TypeInstructionEntry = { zh?: string; en?: string };
 export type TypeInstructionsMap = Partial<Record<QuestionTypeKey, TypeInstructionEntry>>;
@@ -24,6 +24,7 @@ export const QUESTION_TYPE_ORDER: QuestionTypeKey[] = [
   'paragraph_writing',
   'email_writing',
   'academic_discussion',
+  'chinese_writing',
 ];
 
 export function typeInstructionI18nKey(type: QuestionTypeKey): string {

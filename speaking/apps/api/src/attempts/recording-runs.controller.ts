@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
 import { RecordingRunsService } from './recording-runs.service.js';
 
-const reserve = z.object({ id: z.string().uuid(), taskId: z.string().uuid(), questionIndex: z.number().int().min(0).max(100), mode: z.enum(['EXAM', 'PRACTICE']), sessionId: z.string().uuid().optional(), notes: z.string().max(4000).optional() }).strict();
+const reserve = z.object({ id: z.string().uuid(), taskId: z.string().uuid(), questionIndex: z.number().int().min(0).max(100), mode: z.enum(['EXAM', 'PRACTICE']), sessionId: z.string().uuid().optional(), practiceActivityId: z.string().uuid().optional(), notes: z.string().max(4000).optional() }).strict();
 const event = z.object({ id: z.string().uuid(), kind: z.enum(['START', 'STOP', 'DEVICE', 'CANCEL', 'ROLE', 'SUSPEND', 'RESUME']), role: z.enum(['STUDENT', 'EXAMINER', 'WAITING']).optional(), durationMs: z.number().int().min(0).max(600000).optional(), signalPeak: z.number().min(0).max(1).optional(), evidence: z.enum(['track-ended', 'recorder-error', 'permission-revoked', 'unknown']).optional(), version: z.number().int().min(0).optional() }).strict();
 const uuid = z.string().uuid();
 @UseGuards(JwtAuthGuard)

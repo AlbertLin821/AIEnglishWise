@@ -1,3 +1,4 @@
+import { chargeWritingActivity, checkWritingActivityCredit } from '../teachers/ai-credits';
 import { applyRunDefinition, applyAnswerDefinitions } from '../exams/run-definition';
 import { parseAiSettings, hasCompleteVietnameseAssessment, hasSingleLanguageFeedback, feedbackLanguageRule, localizeBuiltInPrompt, type WritingAiSettings } from '../writing/ai-settings';
 import {
@@ -6,6 +7,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   OnModuleInit,
   OnModuleDestroy,
 } from '@nestjs/common';
@@ -25,6 +27,7 @@ import {
   buildWritingTypeScoreInstructions,
 } from './writing-prompts';
 import { parseQuestionContentMeta } from '../questions/question-content.util';
+import { buildChineseBatchPrompt, buildChineseRevisionPrompt } from './chinese-writing';
 
 /** 單題與集體批閱使用之 Gemini 模型；可於環境變數 GEMINI_MODEL 覆寫 */
 const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -50,7 +53,7 @@ type WritingQuestionType =
   | 'essay_writing'
   | 'paragraph_writing'
   | 'email_writing'
-  | 'academic_discussion';
+  | 'academic_discussion' | 'chinese_writing';
 const WRITING_QUESTION_TYPES: WritingQuestionType[] = [
   'essay',
   'general_paragraph_writing',
@@ -58,6 +61,7 @@ const WRITING_QUESTION_TYPES: WritingQuestionType[] = [
   'paragraph_writing',
   'email_writing',
   'academic_discussion',
+  'chinese_writing',
 ];
 
 type ParagraphScoringResult = {
@@ -67,6 +71,7 @@ type ParagraphScoringResult = {
 };
 
 type WritingAnswerForAi = {
+  gradingTeacherId?: number | null;
   answerId: number;
   questionId: number;
   orderNum: number;
@@ -100,6 +105,7 @@ type ParsedWritingAiItem = {
 };
 
 type WritingSessionBatchPayload = {
+  createdBy?: number;
   sessionId: number;
   aiSettings?: WritingAiSettings;
   items: WritingAnswerForAi[];
@@ -168,6 +174,7 @@ export function userSafeAiFailureFeedback(kind: ReturnType<typeof classifyAiScor
 export class ScoringService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ScoringService.name);
   private openai: OpenAI | null = null;
+  private chinese: OpenAI | null = null;
   private nkust: OpenAI | null = null;
   private gemini: GoogleGenAI | null = null;
   private readonly writingJobs: WritingQueueJob[] = [];
@@ -183,6 +190,14 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
     private prisma: PrismaService,
     private config: ConfigService,
   ) {
+    const chineseKey = this.config.get<string>('CHINESE_AI_API_KEY')?.trim();
+    if (chineseKey) this.chinese = new OpenAI({
+      apiKey: chineseKey,
+      baseURL: this.config.get<string>('CHINESE_AI_BASE_URL')?.trim() || 'https://api.openai.com/v1',
+      fetch: globalThis.fetch as unknown as OpenAIClientOptions['fetch'],
+      timeout: 60000,
+      maxRetries: 0,
+    });
     const openaiKey = this.config.get<string>('OPENAI_API_KEY');
     const geminiKey = this.config.get<string>('GEMINI_API_KEY');
     const nkustKey = this.config.get<string>('NKUST_AI_API_KEY')?.trim();
@@ -370,29 +385,30 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async markWritingAnswersQueued(answerIds: number[], attempts: number): Promise<void> {
-    const feedback =
-      attempts > 0
-        ? 'AI 服務暫時忙碌，已重新排入佇列，系統將於下一分鐘繼續批改。'
-        : `已進入 AI 批改佇列，系統會依每分鐘 ${MAX_AI_REQUESTS_PER_MINUTE} 筆上限分批送出。`;
-    await this.prisma.answer.updateMany({
-      where: { id: { in: answerIds } },
-      data: {
-        aiScore: null,
-        aiFeedback: feedback,
-        aiModel: 'ai_queued',
-      },
-    });
+    const feedback = attempts > 0
+      ? 'AI 服務暫時忙碌，已重新排入佇列，系統將於下一分鐘繼續批改。'
+      : `已進入 AI 批改佇列，系統會依每分鐘 ${MAX_AI_REQUESTS_PER_MINUTE} 筆上限分批送出。`;
+    await this.updateWritingQueueState(answerIds, 'ai_queued', feedback);
   }
 
-  private async markWritingAnswersGrading(answerIds: number[]): Promise<void> {
-    await this.prisma.answer.updateMany({
-      where: { id: { in: answerIds } },
-      data: {
-        aiScore: null,
-        aiFeedback: 'AI 批改中，請稍後重新整理。',
-        aiModel: 'ai_grading',
-      },
-    });
+  private async markWritingAnswersGrading(answerIds: number[]) {
+    await this.updateWritingQueueState(answerIds, 'ai_grading', 'AI 批改中，請稍後重新整理。');
+  }
+
+  private async updateWritingQueueState(answerIds: number[], model: string, feedback: string) {
+    const where = { id: { in: answerIds }, aiModel: { in: ['ai_queued', 'ai_grading'] } };
+    await this.prisma.answer.updateMany({ where: { ...where, aiScore: null }, data: { aiModel: model, aiFeedback: feedback } });
+    await this.prisma.answer.updateMany({ where: { ...where, aiScore: { not: null } }, data: { aiModel: model } });
+  }
+
+  private async settleUnscoredAnswers(answerIds: number[], feedback: string) {
+    if (!answerIds.length) return;
+    // The original score and feedback remain on the row until a replacement is committed.
+    await this.prisma.$executeRaw`
+      UPDATE answers SET ai_model = CASE WHEN ai_score IS NULL THEN 'pending_review' ELSE previous_grading_model END,
+        ai_feedback = CASE WHEN ai_score IS NULL THEN ${feedback} ELSE ai_feedback END,
+        previous_grading_model = NULL
+      WHERE id IN (${Prisma.join(answerIds)}) AND ai_model IN ('ai_queued', 'ai_grading')`;
   }
 
   private upsertWritingQueueJob(
@@ -595,12 +611,14 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
             });
           } else {
             await this.handleWritingAiFailure(job.answerIds, err);
+            await this.finalizeSessionStatusAfterScoring(job.sessionId, false);
           }
         }
         return;
       }
       for (const job of jobs) {
         await this.handleWritingAiFailure(job.answerIds, err);
+        await this.finalizeSessionStatusAfterScoring(job.sessionId, false);
       }
     } finally {
       for (const job of jobs) {
@@ -997,7 +1015,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
           throw new Error(`AI writing response item mismatch sessionId=${sessionId} answerId=${answerId} questionId=${questionId}`);
         }
         let aiScore = Number(row.aiScore);
-        if (row.aiScore == null || row.aiScore === '' || !Number.isFinite(aiScore)) throw new Error('AI response is missing a valid score');
+        if (expectedItem.type !== 'chinese_writing' && (row.aiScore == null || row.aiScore === '' || !Number.isFinite(aiScore))) throw new Error('AI response is missing a valid score');
         aiScore = Math.min(100, Math.max(0, Math.round(aiScore * 100) / 100));
         const rawFeedback = sanitizeAiFeedback(String(row.aiFeedback ?? '').trim());
         if (!rawFeedback) throw new Error('AI response is missing feedback');
@@ -1026,6 +1044,14 @@ ${JSON.stringify(inputPayload, null, 2)}`;
           ? String(row.cefrLevel).trim() || null
           : null;
         const rubricSubscores = this.normalizeRubricSubscores(row.rubricSubscores);
+        if (expectedItem.type === 'chinese_writing') {
+          const dimensions = rubricSubscores ? Object.values(rubricSubscores) : [];
+          const valid = dimensions.filter((value): value is number => value !== null);
+          if (valid.length !== 4) throw new Error('Chinese writing response is missing a rubric score');
+          const total = valid.reduce((sum, value) => sum + value, 0);
+          aiScore = Math.round(total * 5 * 100) / 100;
+          writingScore = Math.round(total / 4 * 100) / 100;
+        }
         items.push({
           answerId,
           questionId,
@@ -1133,7 +1159,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
   /** 集體批閱 JSON：OpenAI 使用 json_object；遇 429 時短暫重試 */
   private async callBatchGradingOpenAI(model: string, prompt: string, client = this.openai): Promise<string> {
     if (!client) {
-      throw new BadRequestException('OpenAI API key not configured');
+      throw new ServiceUnavailableException('AI 批改服務暫時無法使用');
     }
     const maxAttempts = 3;
     let last: unknown;
@@ -1235,7 +1261,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
 
   private async callBatchGradingGemini(prompt: string): Promise<string> {
     if (!this.gemini) {
-      throw new BadRequestException('Gemini API key not configured (batch grading uses OpenAI when AI_MODEL is gpt*)');
+      throw new ServiceUnavailableException('AI 批改服務暫時無法使用');
     }
     const geminiModel = this.resolveGeminiModel();
     const augmented = `${prompt}\n\nOutput: valid JSON only, same keys as specified. No markdown.`;
@@ -1323,6 +1349,57 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     }
   }
 
+  async scoreChineseAI(prompt: string, validate?: (result: ScoringResult) => void): Promise<ScoringResult> {
+    const model = this.config.get<string>('CHINESE_AI_MODEL')?.trim();
+    if (!this.chinese || !model) throw new ServiceUnavailableException('中文批改尚未設定');
+    const result = await this.scoreWithOpenAI(prompt, this.chinese, model);
+    validate?.(result);
+    return result;
+  }
+
+  private async callChineseBatch(model: string, prompt: string): Promise<string> {
+    if (!this.chinese) throw new ServiceUnavailableException('中文批改尚未設定');
+    const response = await this.chinese.chat.completions.create(
+      this.buildOpenAiChatRequest(model, prompt, AI_BATCH_MAX_OUTPUT_TOKENS, { type: 'json_object' }, 0.2) as never,
+    );
+    return response.choices[0]?.message?.content || '';
+  }
+
+  private async gradeWritingByLanguage(sessions: WritingSessionBatchPayload[]) {
+    const rows: ParsedWritingAiSession[] = [];
+    const models = new Map<number, string>();
+    for (const chinese of [false, true]) {
+      const group = sessions.map(session => ({
+        ...session, aiSettings: chinese ? undefined : session.aiSettings,
+        teacherAssessmentInstructions: chinese ? session.aiSettings?.chineseScorePrompt ?? '' : undefined,
+        items: session.items.filter(item => (item.type === 'chinese_writing') === chinese),
+      })).filter(session => session.items.length > 0);
+      if (!group.length) continue;
+      const prompt = chinese ? buildChineseBatchPrompt(group) : this.buildWritingBatchPrompt(group);
+      let raw: string;
+      let modelUsed: string;
+      if (chinese) {
+        modelUsed = this.config.get<string>('CHINESE_AI_MODEL')?.trim() || '';
+        if (!this.chinese || !modelUsed) throw new ServiceUnavailableException('中文批改尚未設定');
+        raw = await this.callChineseBatch(modelUsed, prompt);
+      } else {
+        ({ raw, modelUsed } = await this.callBatchGradingModel(prompt, value => { this.parseWritingBatchResponse(value, group); }));
+      }
+      for (const session of this.parseWritingBatchResponse(raw, group)) {
+        for (const item of session.items) {
+          models.set(item.answerId, modelUsed);
+          if (chinese) item.cefrLevel = null;
+        }
+        const existing = rows.find(row => row.sessionId === session.sessionId);
+        if (existing) {
+          existing.items.push(...session.items);
+          existing.overallFeedbackZh = [existing.overallFeedbackZh, session.overallFeedbackZh].filter(Boolean).join('\n\n');
+        } else rows.push(session);
+      }
+    }
+    return { parsed: rows, models };
+  }
+
   async scoreAI(prompt: string, validate?: (result: ScoringResult) => void): Promise<ScoringResult> {
     const checked = (result: ScoringResult) => { validate?.(result); return result; };
     if (this.nkust) {
@@ -1373,14 +1450,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       this.logger.warn(`AI scoring failed; marking pending_review ${JSON.stringify(logPayload)}`);
     }
 
-    await this.prisma.answer.update({
-      where: { id: answerId },
-      data: {
-        aiScore: null,
-        aiFeedback: userSafeAiFailureFeedback(kind),
-        aiModel: 'pending_review',
-      },
-    });
+    await this.settleUnscoredAnswers([answerId], userSafeAiFailureFeedback(kind));
   }
 
   /**
@@ -1471,7 +1541,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
   }
 
   /** 若考卷無非選擇題，或非選擇題均已計分，則標記為 graded。 */
-  private async finalizeSessionStatusAfterScoring(sessionId: number): Promise<void> {
+  private async finalizeSessionStatusAfterScoring(sessionId: number, regradeSucceeded = true): Promise<void> {
     const session = await this.prisma.examSession.findUnique({
       where: { id: sessionId },
       include: {
@@ -1494,7 +1564,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         data: {
           status: 'graded',
           ...(['open', 'regrading'].includes(String(session.reviewStatus))
-            ? { reviewStatus: 'resolved', reviewResolvedAt: new Date() }
+            ? { reviewStatus: regradeSucceeded ? 'resolved' : 'open', reviewResolvedAt: regradeSucceeded ? new Date() : null }
             : {}),
         },
       });
@@ -1516,7 +1586,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         data: {
           status: 'graded',
           ...(['open', 'regrading'].includes(String(session.reviewStatus))
-            ? { reviewStatus: 'resolved', reviewResolvedAt: new Date() }
+            ? { reviewStatus: regradeSucceeded ? 'resolved' : 'open', reviewResolvedAt: regradeSucceeded ? new Date() : null }
             : {}),
         },
       });
@@ -1535,7 +1605,10 @@ ${JSON.stringify(inputPayload, null, 2)}`;
   async scoreSession(sessionId: number, actor: TeacherActor) {
     const session = await this.prisma.examSession.findUnique({
       where: { id: sessionId },
-      select: { id: true, examId: true, student: { select: { id: true } } },
+      select: {
+        id: true, status: true, activityGradedAt: true, examId: true, student: { select: { id: true } }, exam: { select: { createdBy: true } },
+        answers: { select: { content: true, question: { select: { type: true } }, questionId: true } },
+      },
     });
     await applyRunDefinition(this.prisma, session);
     if (!session) {
@@ -1543,24 +1616,26 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     }
     await ensureExamAccess(this.prisma, actor, session.examId);
     await ensureStudentAccess(this.prisma, actor, session.student.id);
-    await this.prisma.examSession.update({
-      where: { id: sessionId },
-      data: {
-        reviewResolvedAt: new Date(),
-        reviewStatus: 'regrading',
-      },
-    });
-    return this.scoreSubmittedSession(sessionId, true);
-  }
-
-  async scoreSubmittedSession(sessionId: number, forceWritingRegrade = false) {
+    const required = session.answers.filter(answer => answer.content?.trim() &&
+      WRITING_QUESTION_TYPES.includes(answer.question.type as WritingQuestionType)).length;
+    if (!['submitted','graded'].includes(session.status)) throw new BadRequestException('請先交卷再評分。');
+    if (required && session.activityGradedAt) throw new BadRequestException('此活動已完成正式批改。');
     const objective = await this.scoreObjectiveOnly(sessionId);
-    const writing = await this.queueWritingAiGradingForSession(sessionId, forceWritingRegrade);
+    if (required) await this.prisma.examSession.update({
+      where: { id: sessionId }, data: { reviewResolvedAt: null, reviewStatus: 'regrading' },
+    });
+    const writing = await this.queueWritingAiGradingForSession(sessionId, false, actor.role === 'teacher' ? actor.id : undefined);
     return { objective, writing };
   }
 
-  private async queueWritingAiGradingForSession(sessionId: number, force = false) {
-    const prep = await this.prepareWritingAnswersForAiGrading(sessionId, force);
+  async scoreSubmittedSession(sessionId: number, forceWritingRegrade = false, teacherId?: number) {
+    const objective = await this.scoreObjectiveOnly(sessionId);
+    const writing = await this.queueWritingAiGradingForSession(sessionId, forceWritingRegrade, teacherId);
+    return { objective, writing };
+  }
+
+  private async queueWritingAiGradingForSession(sessionId: number, force = false, teacherId?: number) {
+    const prep = await this.prepareWritingAnswersForAiGrading(sessionId, force, teacherId);
     if (prep.answerIds.length === 0) {
       await this.finalizeSessionStatusAfterScoring(sessionId);
       return { queued: 0 };
@@ -1573,6 +1648,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
   private async prepareWritingAnswersForAiGrading(
     sessionId: number,
     force: boolean,
+    teacherId?: number,
   ): Promise<{ answerIds: number[]; estimatedChars: number }> {
     const session = await this.prisma.examSession.findUnique({
       where: { id: sessionId },
@@ -1609,7 +1685,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
             aiScore: 0,
             aiFeedback: '未作答',
             aiModel: 'system',
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
           create: {
@@ -1621,7 +1697,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
             aiModel: 'system',
             writingDurationSeconds: 0,
             wordCount: 0,
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
         });
@@ -1630,17 +1706,19 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       const row = await this.prisma.answer.upsert({
         where: { sessionId_questionId: { sessionId, questionId: question.id } },
         update: {
-          aiScore: null,
-          aiFeedback: targetFeedback,
+          gradingTeacherId: teacherId ?? session.exam.createdBy,
           aiModel: targetAiModel,
-          writingScore: null,
-          cefrLevel: null,
+          ...(existing?.aiScore != null ? {
+            previousGradingModel: ['ai_queued', 'ai_grading'].includes(existing.aiModel ?? '')
+              ? existing.previousGradingModel : existing.aiModel,
+          } : { aiFeedback: targetFeedback }),
         },
         create: {
           sessionId,
           questionId: question.id,
           content: '',
           aiScore: null,
+          gradingTeacherId: teacherId ?? session.exam.createdBy,
           aiFeedback: targetFeedback,
           aiModel: targetAiModel,
           writingDurationSeconds: 0,
@@ -1682,19 +1760,20 @@ ${JSON.stringify(inputPayload, null, 2)}`;
             aiScore: 0,
             aiFeedback: '未作答',
             aiModel: 'system',
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(type) ? 0 : null,
             cefrLevel: null,
           },
         });
         continue;
       }
       writingItems.push({
+        gradingTeacherId: answer.gradingTeacherId,
         answerId: answer.id,
         questionId: answer.questionId,
         orderNum: answer.question.orderNum,
         type,
         maxPoints: Math.max(1, answer.question.maxPoints),
-        promptText: answer.question.content,
+        promptText: type === 'chinese_writing' ? JSON.stringify({ title: answer.question.content, guidance: parseQuestionContentMeta(answer.question.contentJson).writingPointsHtml }) : answer.question.content,
         suggestedWordCount:
           parseQuestionContentMeta(answer.question.contentJson).suggestedWordCount ??
           (type === 'paragraph_writing' ? '50–70' : null),
@@ -1714,7 +1793,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       where: { id: sessionId }, include: { exam: true },
     });
     await applyRunDefinition(this.prisma, session);
-    return { sessionId, items: writingItems, aiSettings: parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings) };
+    return { sessionId, createdBy: session.exam.createdBy, items: writingItems, aiSettings: parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings) };
   }
 
   private async gradeWritingAnswersBatch(jobs: WritingQueueJob[]): Promise<void> {
@@ -1724,38 +1803,56 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     if (sessions.length === 0) {
       return;
     }
-    const prompt = this.buildWritingBatchPrompt(sessions);
-    const { raw, modelUsed } = await this.callBatchGradingModel(prompt, raw => { this.parseWritingBatchResponse(raw, sessions); });
-    const parsed = this.parseWritingBatchResponse(raw, sessions);
-    await this.prisma.$transaction(async (tx) => {
-      for (const session of parsed) {
-        for (const item of session.items) {
-          await tx.answer.update({
-            where: { id: item.answerId },
+    const funded = [];
+    for (const session of sessions) {
+      try {
+        await checkWritingActivityCredit(this.prisma, session.sessionId, session.createdBy!);
+        funded.push(session);
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        await this.settleUnscoredAnswers(session.items.map(item => item.answerId), error.message);
+        await this.finalizeSessionStatusAfterScoring(session.sessionId, false);
+      }
+    }
+    if (!funded.length) return;
+    const { parsed, models } = await this.gradeWritingByLanguage(funded);
+    for (const session of parsed) {
+      const source = sessions.find(row => row.sessionId === session.sessionId)!;
+      try {
+        await this.prisma.$transaction(async tx => {
+          const claimed = await tx.$executeRaw`UPDATE exam_sessions SET activity_graded_at=now() WHERE id=${session.sessionId} AND activity_graded_at IS NULL`;
+          if (!claimed) return;
+          await chargeWritingActivity(tx, session.sessionId, source.createdBy!);
+          for (const item of session.items) {
+            await tx.answer.update({
+              where: { id: item.answerId },
+              data: {
+                aiScore: item.aiScore,
+                aiFeedback: item.aiFeedback,
+                aiModel: models.get(item.answerId),
+                previousGradingModel: null,
+                writingScore: item.writingScore ?? null,
+                cefrLevel: item.cefrLevel ?? null,
+                rubricSubscores:
+                  item.rubricSubscores == null
+                    ? undefined
+                    : (item.rubricSubscores as unknown as Prisma.InputJsonValue),
+              },
+            });
+          }
+          await tx.examSession.update({
+            where: { id: session.sessionId },
             data: {
-              aiScore: item.aiScore,
-              aiFeedback: item.aiFeedback,
-              aiModel: modelUsed,
-              writingScore: item.writingScore ?? null,
-              cefrLevel: item.cefrLevel ?? null,
-              rubricSubscores:
-                item.rubricSubscores == null
-                  ? undefined
-                  : (item.rubricSubscores as unknown as Prisma.InputJsonValue),
+              overallFeedbackEn: session.overallFeedbackEn || null,
+              overallFeedbackZh: session.overallFeedbackZh || null,
+              overallFeedbackVi: session.overallFeedbackVi || null,
             },
           });
-        }
-        await tx.examSession.update({
-          where: { id: session.sessionId },
-          data: {
-            overallFeedbackEn: session.overallFeedbackEn || null,
-            overallFeedbackZh: session.overallFeedbackZh || null,
-            overallFeedbackVi: session.overallFeedbackVi || null,
-          },
         });
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        await this.settleUnscoredAnswers(session.items.map(item => item.answerId), error.message);
       }
-    });
-    for (const session of sessions) {
       await this.finalizeSessionStatusAfterScoring(session.sessionId);
     }
   }
@@ -1888,7 +1985,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       }
 
       try {
-        await this.scoreSubmittedSession(session.id, true);
+        await this.scoreSubmittedSession(session.id);
         summary.processed++;
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
@@ -1999,6 +2096,10 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     word1?: string | null;
     word2?: string | null;
   }): Promise<{ feedback: string; model: string }> {
+    if (params.questionType === 'chinese_writing') {
+      const result = await this.scoreChineseAI(buildChineseRevisionPrompt(params));
+      return { feedback: result.feedback, model: result.model };
+    }
     const prompt = buildPracticeRevisionPrompt(params);
     // Use scoreAI so OpenAI/Gemini follow AI_MODEL + fallback (Gemini-only broke when key empty).
     const result = await this.scoreAI(prompt);
@@ -2009,6 +2110,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     sessionId: number,
     answerId: number,
     expectedContent: string,
+    persist = true,
   ): Promise<{
     aiScore: number;
     aiFeedback: string;
@@ -2024,13 +2126,13 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     if (payload.items[0]?.studentAnswer !== expectedContent) {
       throw new ConflictException('作答已修改，請以目前稿件重新索取評分');
     }
-    const prompt = this.buildWritingBatchPrompt([payload]);
-    const { raw, modelUsed } = await this.callBatchGradingModel(prompt, raw => { this.parseWritingBatchResponse(raw, [payload]); });
-    const parsed = this.parseWritingBatchResponse(raw, [payload]);
+    const { parsed, models } = await this.gradeWritingByLanguage([payload]);
+    const modelUsed = models.get(answerId)!;
     const item = parsed[0]?.items[0];
     if (!item) {
       throw new BadRequestException('AI 評分回應格式錯誤');
     }
+    if (persist) {
     const saved = await this.prisma.answer.updateMany({
       where: { id: answerId, sessionId, content: expectedContent },
       data: {
@@ -2046,6 +2148,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       },
     });
     if (saved.count !== 1) throw new ConflictException('評分期間作答已修改，請以目前稿件重新索取評分');
+    }
     return {
       aiScore: item.aiScore,
       aiFeedback: item.aiFeedback,

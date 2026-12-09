@@ -1,3 +1,4 @@
+import { speakingCreditMessage } from '../../lib/speakingCreditError';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +31,7 @@ function SavedRecording({ id }: { id: string }) {
   const [audioError, setAudioError] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const [retryError, setRetryError] = useState(false);
+  const [retryError, setRetryError] = useState('');
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['recording', userId, id],
     queryFn: () => getRecording(id),
@@ -57,6 +58,21 @@ function SavedRecording({ id }: { id: string }) {
     }
   }
 
+  async function scoreRecording(retry: boolean) {
+    setRetrying(true);
+    setRetryError('');
+    try {
+      if (retry) await api.post(`/recordings/${id}/retry`);
+      else await api.post(`/recordings/${id}/score`, { requestId: crypto.randomUUID() });
+      await refetch();
+    } catch (error) {
+      setRetryError(t(speakingCreditMessage(error) ?? 'common.error'));
+    } finally {
+      setRetrying(false);
+    }
+  }
+  const creditMessage = speakingCreditMessage(data?.error);
+
   if (isPending) return <LoadingState label={t('common.loading')} />;
   if (isError || !data)
     return (
@@ -69,7 +85,10 @@ function SavedRecording({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {data.status === 'FAILED' && <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-4"><p className="text-sm">{t(['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') ? 'cafp.invalid' : data.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'assessment.failed')}</p>{!['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') && <Button variant="outline" disabled={retrying} onClick={() => { setRetrying(true); setRetryError(false); void api.post(`/recordings/${id}/retry`).then(() => refetch()).catch(() => setRetryError(true)).finally(() => setRetrying(false)); }}>{t('common.retry')}</Button>}{retryError && <p role="alert" className="text-sm text-danger">{t('common.error')}</p>}</div>}
+      {data.status === 'FAILED' && <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-4">
+        <p className="text-sm">{t(creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') ? 'cafp.invalid' : data.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'assessment.failed'))}</p>
+        {!['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') && <Button variant="outline" disabled={retrying} onClick={() => void scoreRecording(true)}>{t(creditMessage ? 'credit.retryScore' : 'common.retry')}</Button>}
+      </div>}
       <Panel title={t('speak.playback')} headerVariant="band">
         {audio ? (
           <audio controls src={audio} className="h-11 w-full" onError={() => setAudioError(true)} />
@@ -121,8 +140,8 @@ function SavedRecording({ id }: { id: string }) {
           </div>
         ) : (
           <div className="flex flex-col gap-3"><p role="status" className="text-ink-soft">
-            {t(data.status === 'FAILED' ? ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') ? 'cafp.invalid' : data.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed' : !data.scoreRequested && data.status === 'TRANSCRIBED' ? 'history.ready' : 'speak.scoring')}
-          </p>{data.canRequestScore !== false && data.status !== 'FAILED' && !data.scoreRequested && <div><Button disabled={retrying} onClick={() => { setRetrying(true); setRetryError(false); void api.post(`/recordings/${id}/score`, { requestId: crypto.randomUUID() }).then(() => refetch()).catch(() => setRetryError(true)).finally(() => setRetrying(false)); }}>{t('history.requestScore')}</Button></div>}{retryError && <p role="alert" className="text-sm text-danger">{t('common.error')}</p>}</div>
+            {t(creditMessage ?? (data.status === 'FAILED' ? ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') ? 'cafp.invalid' : data.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed' : !data.scoreRequested && data.status === 'TRANSCRIBED' ? 'history.ready' : 'speak.scoring'))}
+          </p>{data.canRequestScore !== false && data.status !== 'FAILED' && !data.scoreRequested && <div><Button disabled={retrying} onClick={() => void scoreRecording(false)}>{t('history.requestScore')}</Button></div>}{retryError && <p role="alert" className="text-sm text-danger">{retryError}</p>}</div>
         )}
       </Panel>
     </div>
@@ -142,11 +161,11 @@ export function AttemptPage() {
   if (isPending) return <LoadingState label={t('common.loading')} />;
   if (isError || !data)
     return (
-      <ErrorState
+      <><h1 className="mb-4 text-2xl font-semibold">{t('nav.progress')}</h1><ErrorState
         title={t('common.error')}
         retryLabel={t('common.retry')}
         onRetry={() => void refetch()}
-      />
+      /></>
     );
 
   return (

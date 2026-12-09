@@ -39,7 +39,7 @@ services:
       dockerfile: deploy/hpserver/Dockerfile
       target: runtime
     working_dir: /app/server
-    command: [sh, -c, 'npx prisma migrate deploy && npm run start:dev']
+    command: [sh, -c, 'npx prisma generate && npx prisma migrate deploy && npm run start:dev']
     env_file:
       - path: ../../.secrets/local-docker-writing.env
         format: raw
@@ -59,6 +59,7 @@ services:
       - ../../server/src:/app/server/src
       - ../../server/prisma:/app/server/prisma
       - writing-uploads:/app/server/uploads
+      - ../hpserver/bootstrap.cjs:/app/bootstrap.cjs:ro
       - ../../.secrets/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
     depends_on:
       postgres: {condition: service_healthy}
@@ -66,7 +67,7 @@ services:
   speaking-api:
     <<: *runtime
     working_dir: /app/speaking/apps/api
-    command: [sh, -c, 'pnpm exec prisma migrate deploy && pnpm dev']
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm --filter @speakingwise/ai build && pnpm exec prisma generate && pnpm exec prisma migrate deploy && pnpm dev']
     env_file:
       - path: ../../.secrets/local-docker-speaking.env
         format: raw
@@ -89,7 +90,10 @@ services:
       TSC_WATCHFILE: DynamicPriorityPolling
     volumes:
       - ../../speaking/apps/api/src:/app/speaking/apps/api/src
+      - ../../speaking/packages/ai/src:/app/speaking/packages/ai/src
+      - ../../speaking/packages/shared/src:/app/speaking/packages/shared/src
       - ../../speaking/apps/api/prisma:/app/speaking/apps/api/prisma
+      - ../hpserver/bootstrap.cjs:/app/bootstrap.cjs:ro
       - ../../.secrets/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
     depends_on:
       postgres: {condition: service_healthy}
@@ -98,14 +102,16 @@ services:
   speaking-web:
     <<: *runtime
     working_dir: /app/speaking/apps/web
-    command: [pnpm, dev, --host, 0.0.0.0]
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm dev --host 0.0.0.0']
     environment:
       NODE_ENV: development
+      VITE_LOCAL_TEST_ACCOUNTS: 'true'
       VITE_API_BASE_URL: /speaking/api
       SPEAKING_API_TARGET: http://speaking-api:3002
       CHOKIDAR_USEPOLLING: 'true'
     volumes:
       - ../../speaking/apps/web/src:/app/speaking/apps/web/src
+      - ../../speaking/packages/shared/src:/app/speaking/packages/shared/src
       - ../../speaking/apps/web/public:/app/speaking/apps/web/public
       - ../../speaking/apps/web/index.html:/app/speaking/apps/web/index.html
       - ../../speaking/apps/web/vite.config.ts:/app/speaking/apps/web/vite.config.ts

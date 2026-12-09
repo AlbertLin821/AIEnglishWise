@@ -100,18 +100,20 @@ async function upsertHint(taskId: string, level: number, locale: 'ZH_TW' | 'EN',
 }
 
 async function main() {
-  const passwordHash = await bcrypt.hash(DEMO_USER.password, 10);
+  if (process.env.SKIP_DEMO_STUDENT !== '1') {
+    const passwordHash = await bcrypt.hash(DEMO_USER.password, 10);
 
-  await prisma.user.upsert({
-    where: { email: DEMO_USER.email },
-    create: {
-      email: DEMO_USER.email,
-      name: DEMO_USER.name,
-      locale: DEMO_USER.locale,
-      passwordHash,
-    },
-    update: { name: DEMO_USER.name },
-  });
+    await prisma.user.upsert({
+      where: { email: DEMO_USER.email },
+      create: {
+        email: DEMO_USER.email,
+        name: DEMO_USER.name,
+        locale: DEMO_USER.locale,
+        passwordHash,
+      },
+      update: { name: DEMO_USER.name },
+    });
+  }
 
   // ── TOEIC ────────────────────────────────────────────
   const toeic = await upsertExam('TOEIC', 'TOEIC Speaking', '多益口說');
@@ -444,7 +446,7 @@ async function main() {
   };
 
   console.log('seed 完成', counts);
-  console.log(`示範帳號: ${DEMO_USER.email} / ${DEMO_USER.password}`);
+  if (process.env.SKIP_DEMO_STUDENT !== '1') console.log(`示範帳號: ${DEMO_USER.email} / ${DEMO_USER.password}`);
 }
 
 main()

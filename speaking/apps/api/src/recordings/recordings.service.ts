@@ -1,3 +1,4 @@
+import { checkSpeakingCredit } from '../ai/speaking-credits.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -122,6 +123,10 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
       if (run.uploadHash && run.uploadHash !== hash) throw new ConflictException({ message: 'Same recording key has different audio', code: 'AUDIO_CONFLICT' });
       const existing = await tx.recording.findFirst({ where: { attemptId } });
       if (run.status === 'RECEIVED' && existing) return { recording: existing, received: true, reason: run.reason };
+      if (attempt.practiceActivityId) {
+        const [paper] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM exam_sessions WHERE id=${attempt.practiceActivityId}::uuid FOR UPDATE`;
+        if (paper?.status !== 'IN_PROGRESS') throw new ConflictException('Activity already submitted');
+      }
       if (!['STOPPED', 'UPLOADING'].includes(run.status) || run.refundedAt) throw new ConflictException('Stop the authorised recording before upload');
       if (input.durationMs !== run.durationMs) throw new ConflictException('Audio duration differs from stopped recording');
       if (run.uploadLeaseUntil && run.uploadLeaseUntil.getTime() > Date.now()) throw new ConflictException({ message: 'Upload is already in progress; check status', code: 'UPLOAD_IN_PROGRESS' });
@@ -231,12 +236,13 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async retry(userId: string, recordingId: string) {
-    const recording = await this.prisma.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, select: { id: true, status: true, attemptId: true, objectKey: true, error: true } });
+    const recording = await this.prisma.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, select: { id: true, status: true, attemptId: true, objectKey: true, error: true, scoreRequestedAt: true } });
     if (!recording) throw new NotFoundException('Recording not found');
     if (recording.error === 'NO_VALID_ANSWER') throw new BadRequestException('No valid answer to score');
     const run = await this.prisma.recordingRun.findFirst({ where: { attempt: { id: recording.attemptId } } });
     if (run && ['BLANK', 'TOO_SHORT'].includes(run.reason ?? '')) throw new BadRequestException('This recording cannot be scored');
     if (recording.status !== 'FAILED' || recording.objectKey === 'pending') throw new BadRequestException('Only failed uploaded recordings can be retried');
+    if (recording.scoreRequestedAt) await this.prisma.$transaction(tx => checkSpeakingCredit(tx, recording.attemptId));
     const claimed = await this.prisma.recording.updateMany({ where: { id: recordingId, status: 'FAILED' }, data: { status: 'UPLOADED', error: null } });
     if (!claimed.count) throw new BadRequestException('Retry already started');
     try {
@@ -251,8 +257,10 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
   }
   async requestScore(userId: string, recordingId: string, requestId: string) {
     await this.prisma.$transaction(async tx => {
+      const target = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, select: { attempt: { select: { practiceActivityId: true } } } });
+      if (target?.attempt.practiceActivityId) await tx.$queryRaw`SELECT id FROM exam_sessions WHERE id=${target.attempt.practiceActivityId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM recordings WHERE id = ${recordingId}::uuid FOR UPDATE`;
-      const recording = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, include: { attempt: { select: { id: true, sessionId: true, mode: true, assessmentSnapshot: true, score: { select: { id: true } } } } } });
+      const recording = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, include: { attempt: { select: { id: true, sessionId: true, practiceActivityId: true, mode: true, assessmentSnapshot: true, score: { select: { id: true } } } } } });
       if (!recording) throw new NotFoundException('Recording not found');
       if (recording.objectKey === 'pending' || ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '')) throw new BadRequestException('No valid answer to score');
       if (recording.attempt.mode === 'EXAM') {
@@ -262,6 +270,17 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
       }
       const reused = await tx.recording.findUnique({ where: { scoreRequestId: requestId }, select: { id: true } });
       if (reused && reused.id !== recordingId) throw new ConflictException('Score request belongs to another recording');
+      if (recording.attempt.practiceActivityId) {
+        const activity = recording.attempt.practiceActivityId;
+        const row = await tx.examSession.findFirstOrThrow({ where: { id: activity, userId, mode: 'PRACTICE' } });
+        if (row.status === 'SUBMITTED') return;
+        await checkSpeakingCredit(tx, recording.attemptId);
+        if (await tx.recording.count({ where: { attempt: { practiceActivityId: activity }, objectKey: 'pending' } })) throw new ConflictException('Wait for all uploads to finish');
+        const recordings = await tx.recording.findMany({ where: { attempt: { practiceActivityId: activity, userId }, objectKey: { not: 'pending' }, OR: [{ error: null }, { error: { notIn: ['BLANK','TOO_SHORT','NO_VALID_ANSWER'] } }] }, select: { id: true } });
+        for (const answer of recordings) await tx.recording.updateMany({ where: { id: answer.id, scoreRequestedAt: null }, data: { scoreRequestedAt: new Date(), scoreRequestId: answer.id, scoreQueuePending: true } });
+        await tx.examSession.update({ where: { id: activity }, data: { status: 'SUBMITTED', submittedAt: new Date() } });
+        return;
+      }
       if (recording.attempt.score || recording.scoreRequestedAt) return;
       await tx.$queryRaw`SELECT id FROM attempts WHERE id=${recording.attempt.id}::uuid FOR UPDATE`;
       if (recording.attempt.mode === 'PRACTICE') {
@@ -269,6 +288,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
         const used = await tx.speakingAiRequest.count({ where: { attemptId: recording.attempt.id, kind: 'score', OR: [{ status: 'complete' }, { leaseUntil: { gt: new Date() } }] } });
         if (used >= settings.scoreLimit) throw new ForbiddenException({ code: 'AI_QUOTA_EXHAUSTED', message: 'Scoring allowance exhausted' });
       }
+      await checkSpeakingCredit(tx, recording.attemptId);
       await tx.recording.update({ where: { id: recordingId }, data: { scoreRequestedAt: new Date(), scoreRequestId: requestId, scoreQueuePending: true } });
     });
     await this.dispatchPending();

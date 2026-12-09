@@ -283,7 +283,7 @@ export class CheatService {
             aiScore: 0,
             aiFeedback: '違規強制結束，成績以 0 分計算。',
             aiModel: 'system',
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
           create: {
@@ -295,7 +295,7 @@ export class CheatService {
             aiModel: 'system',
             writingDurationSeconds: 0,
             wordCount: 0,
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           },
         });

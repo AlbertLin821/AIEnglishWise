@@ -1,3 +1,4 @@
+import { AttemptFeedback } from '../progress/AttemptFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -137,11 +138,13 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
     catch (caught) { setError(caught instanceof Error ? caught.message : t('common.error')); }
     finally { setBusy(false); }
   }
+  const currentAnswer = session.attempts.find(row => row.taskId === item.taskId && row.questionIndex === unit.index);
   return <Panel title={item.task.title} headerVariant="band" aside={<span className="tabular text-sm">{t(`assessment.${clock.phase}`)} · {discussion && clock.phase === 'answering' ? Math.max(0, 180 - Math.floor(recorder.elapsed)) : clock.remaining}s</span>}>
     <div className="flex flex-col gap-5">
       <TaskContent taskType={item.task.taskType} content={item.task.content} prompt={item.task.prompt} activeIndex={unit.index} selectionDisabled examMode notes={notes} onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Audio drafts use IndexedDB independently. */ } }} />
       <p className="text-sm text-ink-soft">{t('assessment.lockNotice')}</p>
       <RecordingControls recorder={recorder} discussion={discussion} />
+      {uploaded && currentAnswer && <AttemptFeedback attemptId={currentAnswer.id} practice={false} adviceOnly />}
       {discussion && <DynamicDiscussion recorder={recorder} exam />}
       {recorder.error && <p role="alert" className="text-danger">{recorder.error}</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}

@@ -1,3 +1,4 @@
+import { AdminSwitchPage } from './features/auth/AdminSwitchPage';
 import { lazy, Suspense, useEffect } from 'react';
 
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -36,6 +37,8 @@ export function App() {
         <ScrollToTop />
         <Suspense fallback={<div role="status" className="p-6 text-center text-sm">載入中…</div>}>
         <Routes>
+          <Route path="/switch/speaking" element={<AdminSwitchPage writing={false} />} />
+          <Route path="/switch/writing" element={<AdminSwitchPage writing />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<PasswordRecoveryPage />} />
           <Route path="/writing/login" element={<LoginPage writing />} />

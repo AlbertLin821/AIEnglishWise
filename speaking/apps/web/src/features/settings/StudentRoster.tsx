@@ -33,9 +33,9 @@ export function StudentRoster({ classId, members, disabled, accountManagement = 
       <div className="min-w-0"><p className="break-words">{member.user.name}</p><p className="break-all text-sm text-ink-soft">{member.user.email}</p>
         {(member.user.deletedAt || member.removedAt) && <small>{t(member.user.deletedAt ? 'security.deleted' : 'security.removedMember')}</small>}</div>
       <Button variant="outline" onClick={() => setPortfolioUser(member.user)}>{PORTFOLIO_LABELS[locale].title}</Button>
-      {!disabled && !member.user.deletedAt && <div className="flex flex-wrap gap-2">
+      {!disabled && !member.user.deletedAt && <div className={accountManagement ? "w-full" : "flex flex-wrap gap-2"}>
         {!accountManagement && !member.removedAt && <details className="relative"><summary className="cursor-pointer px-3 py-2 text-sm text-ink-soft">{locale === 'en' ? 'More actions' : locale === 'vi' ? 'Thao tác khác' : '更多操作'}</summary><Button variant="outline" onClick={() => choose(member, false)}>{t('security.removeStudent')}</Button></details>}
-        {accountManagement && <Button variant="outline" onClick={() => choose(member, true)}>{t('security.deleteStudent')}</Button>}
+        {accountManagement && <div className="mt-4 w-full border-t border-line pt-4"><Button variant="danger" onClick={() => choose(member, true)}>{t('security.deleteStudent')}</Button></div>}
       </div>}
     </li>)}</ul>
     {portfolioUser && <div key={portfolioUser.id} className="my-4"><h3 className="mb-2 font-semibold">{portfolioUser.name}</h3><PortfolioExport locale={locale} load={query => loadPortfolio(`/attempts/portfolio?${query}&classId=${classId}&userId=${portfolioUser.id}`)} /></div>}

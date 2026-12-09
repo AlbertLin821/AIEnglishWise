@@ -23,7 +23,8 @@ import {
   Bot,
   X,
 } from 'lucide-react';
-import { dashboardApi, reviewApi, scoringApi, teachersApi, warmTeacherData } from '../../api';
+import { ClassCredits } from "./ClassCredits";
+import { classesApi, dashboardApi, reviewApi, scoringApi, teachersApi, warmTeacherData } from '../../api';
 import { canViewAiQueue, getTeacherRole } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
@@ -44,20 +45,25 @@ const DashboardOverview = () => {
   const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
+  const [credits, setCredits] = React.useState<number | null>(null);
   const [stats, setStats] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
   const [resolvingReviewId, setResolvingReviewId] = React.useState<number | null>(null);
   const [regradingReviewId, setRegradingReviewId] = React.useState<number | null>(null);
 
+  const [statsFailed, setStatsFailed] = React.useState(false);
   const fetchStats = React.useCallback(() => {
+    if (role === 'teacher') teachersApi.getProfile().then(res => setCredits(res.data.aiCredits)).catch(() => setCredits(null));
     dashboardApi.getStats().then(res => {
+      setStatsFailed(false);
       setStats(res.data);
       setLoading(false);
     }).catch(err => {
+        setStatsFailed(true);
         console.error(err);
         setLoading(false);
     });
-  }, []);
+  }, [role]);
 
   React.useEffect(() => {
     fetchStats();
@@ -113,12 +119,16 @@ const DashboardOverview = () => {
     }
   };
 
+  if (statsFailed) return <section className="card"><h1>{locale === 'en' ? 'Dashboard' : '儀表板'}</h1>
+    <p role="alert">{locale === 'en' ? 'Could not load dashboard statistics.' : '無法載入儀表板統計。'}</p>
+    <button className="btn btn-secondary" onClick={fetchStats}>{locale === 'en' ? 'Retry' : '重試'}</button></section>;
   return (
-  <div className="flex flex-col gap-lg" style={{ maxWidth: 1120, marginInline: "auto" }}>
+  <div className="flex flex-col gap-lg">
     <h1>{locale === "en" ? "Dashboard" : "儀表板"}</h1>
+    {role === 'teacher' && credits != null && <p>{locale === 'en' ? 'Remaining AI credits' : 'AI 批改與建議剩餘次數'}：{credits}</p>}
     <div className="dashboard-grid">
       <div className="card">
-        <h4>{role === 'teacher' ? t('dashboard.activeSessions') : '目前作答人數'}</h4>
+        <h2>{t('dashboard.activeSessions')}</h2>
         <div className="numeric-display">{stats?.activeSessions || 0}</div>
       </div>
       {role !== 'teacher' ? (
@@ -126,16 +136,16 @@ const DashboardOverview = () => {
           className="card card-clickable"
           role="button"
           tabIndex={0}
-          aria-label="待處理異常，前往監控面板"
+          aria-label={locale === 'en' ? 'View pending incidents' : '待處理異常，前往監控面板'}
           onClick={() => navigate('/teacher/cheat')}
           onKeyDown={(e) => activateOnKey(e, () => navigate('/teacher/cheat'))}
         >
-          <h4 className="text-secondary">待處理異常</h4>
+          <h2 className="text-secondary">{locale === 'en' ? 'Pending incidents' : '待處理異常'}</h2>
           <div className={`numeric-display ${(stats?.pendingAlerts || 0) > 0 ? "text-danger" : ""}`}>{stats?.pendingAlerts || 0}</div>
         </div>
       ) : null}
       <div className="card">
-        <h4 className="text-secondary">{role === 'teacher' ? t('dashboard.submissions') : '今日交卷數量'}</h4>
+        <h2 className="text-secondary">{t('dashboard.submissions')}</h2>
         <div className="numeric-display">{stats?.totalSubmissions || 0}</div>
       </div>
       <div
@@ -146,17 +156,15 @@ const DashboardOverview = () => {
             : undefined,
         }}
       >
-        <h4 className="text-secondary">{role === 'teacher' ? t('dashboard.incompleteScores') : '成績未完成'}</h4>
+        <h2 className="text-secondary">{t('dashboard.incompleteScores')}</h2>
         <div className={`numeric-display ${(stats?.sessionsAwaitingScore || 0) + (stats?.sessionsPendingReview || 0) > 0 ? 'text-danger' : ''}`}>
           {(stats?.sessionsAwaitingScore || 0) + (stats?.sessionsPendingReview || 0)}
         </div>
         <p className="text-xs text-secondary">
-          {role === 'teacher'
-            ? t('dashboard.incompleteScoresHint', {
+          {t('dashboard.incompleteScoresHint', {
                 awaiting: stats?.sessionsAwaitingScore ?? 0,
                 review: stats?.sessionsPendingReview ?? 0,
-              })
-            : `待評分 ${stats?.sessionsAwaitingScore ?? 0}／待複閱 ${stats?.sessionsPendingReview ?? 0}`}
+              })}
         </p>
       </div>
     </div>
@@ -165,16 +173,16 @@ const DashboardOverview = () => {
         className="card card-clickable"
         role="button"
         tabIndex={0}
-        aria-label="AI 序列，查看排隊與批改狀況"
+        aria-label={locale === 'en' ? 'View grading queue' : 'AI 序列，查看排隊與批改狀況'}
         onClick={() => navigate('/teacher/ai-queue')}
         onKeyDown={(e) => activateOnKey(e, () => navigate('/teacher/ai-queue'))}
       >
-        <h4 className="text-secondary">{locale === 'en' ? 'AI grading progress' : 'AI 批改進度'}</h4>
+        <h2 className="text-secondary">{locale === 'en' ? 'AI grading progress' : 'AI 批改進度'}</h2>
         <div className={`numeric-display ${(stats?.sessionsAwaitingScore || 0) > 0 ? 'text-warning' : ''}`}>{stats?.sessionsAwaitingScore || 0}</div>
       </div>
     ) : null}
       <div className="card">
-        <h3 className="mb-md">{role === 'teacher' ? t('dashboard.logs') : '系統日誌'}</h3>
+        <h2 className="mb-md">{t('dashboard.logs')}</h2>
         {Array.isArray(stats?.recentLogs) && stats.recentLogs.length > 0 ? (
           <div className="flex flex-col gap-sm">
             {stats.recentLogs.map((log: any) => (
@@ -225,7 +233,7 @@ const DashboardOverview = () => {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-secondary">{role === 'teacher' ? t('dashboard.logsEmpty') : '暫無最新日誌'}</p>
+          <p className="text-sm text-secondary">{t('dashboard.logsEmpty')}</p>
         )}
       </div>
 
@@ -269,8 +277,8 @@ const StaffAccountSecurity = () => {
     }
   };
 
-  return <section style={{ maxWidth: 640 }}><h1>{locale === "en" ? "Account security" : "帳號安全"}</h1>      <div className="card">
-        <h3 className="mb-md">{t('dashboard.changePassword')}</h3>
+  return <section ><h1>{locale === "en" ? "Account security" : "帳號安全"}</h1>      <div className="card">
+        <h2 className="mb-md">{t('dashboard.changePassword')}</h2>
         <form className="flex flex-col gap-md max-w-md" onSubmit={handleChangePassword}>
           <div>
             <label className="form-label" htmlFor="security-currentPassword">{t('dashboard.currentPassword')}</label>
@@ -295,6 +303,30 @@ const StaffAccountSecurity = () => {
       </div>
 </section>;
 };
+
+function ClassCreditSettings() {
+  const { locale } = useTeacherLocale();
+  const en = locale === 'en';
+  const [rows, setRows] = React.useState<Array<{ id: number; name: string }> | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [retry, setRetry] = React.useState(0);
+  const [selected, setSelected] = React.useState('');
+  React.useEffect(() => {
+    let current = true;
+    setFailed(false);
+    classesApi.getAll().then(res => { if (current) setRows(res.data); }).catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [retry]);
+  const classroom = rows?.find(row => String(row.id) === selected);
+  return <section className="card">
+    <h1>{en ? 'Class credits' : '班級點數'}</h1>
+    {failed ? <p role="alert">{en ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={() => setRetry(n => n + 1)}>{en ? 'Retry' : '重試'}</button></p>
+      : rows === null ? <p role="status">{en ? 'Loading classes…' : '正在載入班級…'}</p>
+      : rows.length === 0 ? <Link to="/teacher/classes">{en ? 'Create a class' : '建立班級'}</Link>
+      : <label className="form-group">{en ? 'Class' : '班級'}<select className="form-control" value={selected} onChange={e => setSelected(e.target.value)}><option value="">{en ? 'Select a class' : '請選擇班級'}</option>{rows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
+    {classroom && <ClassCredits key={classroom.id} id={classroom.id} name={classroom.name} locale={locale} />}
+  </section>;
+}
 
 const TeacherDashboard: React.FC = () => {
   const location = useLocation();
@@ -365,10 +397,12 @@ const TeacherDashboard: React.FC = () => {
   const menuItems = [
     { path: '/teacher/overview', label: t('nav.overview'), icon: <LayoutDashboard size={18} />, show: true },
     { path: '/teacher/classes', label: locale === 'en' ? 'Classes' : '班級管理', icon: <Users size={18} />, show: role === 'admin' || role === 'teacher' },
+    { path: '/teacher/credits', label: locale === 'en' ? 'Class credits' : '班級點數', icon: <Users size={18} />, show: role === 'admin' },
     { path: '/teacher/security', label: locale === 'en' ? 'Account security' : '帳號安全', icon: <UserCog size={18} />, show: true },
     { path: '/teacher/password-requests', label: locale === 'en' ? 'Password reset requests' : '密碼重設申請', icon: <UserCog size={18} />, show: role === 'admin' || role === 'teacher' },
     { path: '/teacher/teachers', label: locale === 'en' ? 'Accounts' : '帳號管理', icon: <UserCog size={18} />, show: role === 'admin' },
     { path: '/teacher/exams', label: locale === 'en' ? 'Assessments' : '考卷管理', icon: <ClipboardList size={18} />, show: role === 'admin' || role === 'teacher' },
+    { path: '/teacher/questions', label: locale === 'en' ? 'Question bank' : '題庫管理', icon: <ClipboardList size={18} />, show: role === 'admin' || role === 'teacher' },
     { path: '/teacher/results', label: locale === 'en' ? 'Student results' : '學生成績', icon: <Trophy size={18} />, show: role === 'admin' || role === 'teacher' },
     { path: '/teacher/cheat', label: locale === 'en' ? 'Exam incidents' : '考場異常監控', icon: <ShieldAlert size={18} />, show: role === 'admin' },
     { path: '/teacher/ai-queue', label: locale === 'en' ? 'AI grading progress' : 'AI 批改進度', icon: <Bot size={18} />, show: showAiQueue },
@@ -404,22 +438,24 @@ const TeacherDashboard: React.FC = () => {
               <X size={18} aria-hidden="true" />
             </button>
           </div>
-          <nav id="teacher-dashboard-menu" className="teacher-menu">
+          <nav aria-label={menuTitle} id="teacher-dashboard-menu" className="teacher-menu">
             {menuItems.map((item) => (
               <Link
                 key={item.path}
                 to={item.path}
+                onClick={() => setTeacherMenuOpen(false)}
+                aria-current={isMenuItemActive(item.path) ? 'page' : undefined}
                 className={`teacher-menu__link ${isMenuItemActive(item.path) ? 'teacher-menu__link--active' : ''}`}
               >
-                {item.icon}
                 {item.label}
               </Link>
             ))}
           </nav>
         </aside>
 
-        <div className="teacher-layout__main">
+        <div className="teacher-layout__main" id="teacher-main" tabIndex={-1}>
           <Routes>
+            <Route path="credits" element={role === 'admin' ? <ClassCreditSettings /> : <DashboardOverview />} />
             <Route path="security" element={<StaffAccountSecurity />} />
             <Route path="overview" element={<DashboardOverview />} />
             <Route path="dashboard" element={<DashboardOverview />} />

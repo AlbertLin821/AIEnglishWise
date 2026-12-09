@@ -73,7 +73,7 @@ function isChoiceQuestion(type: string): boolean {
 }
 
 function isWritingQuestion(type: string): boolean {
-  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
+  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(
     type,
   );
 }
@@ -340,6 +340,16 @@ const QuestionManagement: React.FC = () => {
   const [maxPoints, setMaxPoints] = useState(100);
   const [questionTimeLimit, setQuestionTimeLimit] = useState(1);
   const [hintHtmls, setHintHtmls] = useState<string[]>(['', '', '']);
+  const hintDraftsByLanguage = useRef<Record<string, string[]>>({});
+  const changeQuestionType = (nextType: string) => {
+    const currentLanguage = type === 'chinese_writing' ? 'zh' : 'en';
+    const nextLanguage = nextType === 'chinese_writing' ? 'zh' : 'en';
+    if (currentLanguage !== nextLanguage) {
+      hintDraftsByLanguage.current[currentLanguage] = [...hintHtmls];
+      setHintHtmls(hintDraftsByLanguage.current[nextLanguage] ?? ['', '', '']);
+    }
+    setType(nextType);
+  };
   const [suggestedWordCount, setSuggestedWordCount] = useState('');
   const [word1, setWord1] = useState('');
   const [word2, setWord2] = useState('');
@@ -416,6 +426,7 @@ const QuestionManagement: React.FC = () => {
     setMaxPoints(100);
     setQuestionTimeLimit(1);
     setHintHtmls(['', '', '']);
+    hintDraftsByLanguage.current = {};
     setSuggestedWordCount('');
     setWord1('');
     setWord2('');
@@ -671,13 +682,14 @@ const QuestionManagement: React.FC = () => {
     try {
       const payload: any = {
         ...buildQuestionPayload(),
-        orderNum: questions.length + 1,
+        orderNum: questions.reduce((last, question) => Math.max(last, question.orderNum), 0) + 1,
       };
       await questionsApi.create(selectedExamId, payload);
       resetForm();
       fetchQuestions(selectedExamId);
-    } catch {
-      notify(t('questions.errorCreate'), 'error');
+    } catch (error: any) {
+      const message = error.response?.data?.message;
+      notify(Array.isArray(message) ? message.join('；') : message || t('questions.errorCreate'), 'error');
     }
   };
 
@@ -717,8 +729,9 @@ const QuestionManagement: React.FC = () => {
       await questionsApi.update(id, payload);
       setEditingId(null);
       if (selectedExamId) fetchQuestions(selectedExamId);
-    } catch {
-      notify(t('questions.errorUpdate'), 'error');
+    } catch (error: any) {
+      const message = error.response?.data?.message;
+      notify(Array.isArray(message) ? message.join('；') : message || t('questions.errorUpdate'), 'error');
     }
   };
 
@@ -735,8 +748,9 @@ const QuestionManagement: React.FC = () => {
     try {
       await questionsApi.delete(id);
       if (selectedExamId) fetchQuestions(selectedExamId);
-    } catch {
-      notify(t('questions.errorDelete'), 'error');
+    } catch (error: any) {
+      const message = error.response?.data?.message;
+      notify(Array.isArray(message) ? message.join('；') : message || t('questions.errorDelete'), 'error');
     }
   };
 
@@ -744,6 +758,7 @@ const QuestionManagement: React.FC = () => {
     setShowAdd(false);
     setEditingId(q.id);
     setType(q.type);
+    hintDraftsByLanguage.current = {};
     setContent(q.content || '');
     setContentHtml(q.contentHtml || '');
     setContentJson(q.contentJson ?? null);
@@ -767,7 +782,8 @@ const QuestionManagement: React.FC = () => {
     setAnswer(q.answer || '');
     setMaxPoints(typeof q.maxPoints === 'number' ? q.maxPoints : 100);
     setQuestionTimeLimit(q.timeLimit ?? 1);
-    setOptions(q.options && Array.isArray(q.options) ? [...q.options, '', '', ''].slice(0, 4) : ['', '', '', '']);
+    const savedOptions = Array.isArray(q.options) ? q.options : [];
+    setOptions(Array.from({ length: Math.max(4, savedOptions.length) }, (_, i) => savedOptions[i] ?? ''));
   };
 
   return (
@@ -777,11 +793,11 @@ const QuestionManagement: React.FC = () => {
           <button className="btn btn-secondary btn-xs btn-square" onClick={() => navigate('/teacher/exams')}>
             <ArrowLeft size={16} /> {t('questions.backToExams')}
           </button>
-          <h3 style={{ margin: 0 }}>
+          <h1 style={{ margin: 0 }}>
             {searchParams.get('examId') && exams.find((ex) => ex.id === selectedExamId)
               ? t('questions.titleWithExam', { title: exams.find((ex) => ex.id === selectedExamId)?.title ?? '' })
               : t('questions.title')}
-          </h3>
+          </h1>
         </div>
         {selectedExamId && canManageSelected && (
           <div className="toolbar">
@@ -797,7 +813,7 @@ const QuestionManagement: React.FC = () => {
             <button
               className="btn btn-primary btn-square"
               onClick={() => {
-                setEditingId(null);
+                resetForm();
                 setShowAdd(true);
               }}
             >
@@ -908,7 +924,7 @@ const QuestionManagement: React.FC = () => {
                               value={type}
                               onChange={(e) => {
                                 const nextType = e.target.value;
-                                setType(nextType);
+                                changeQuestionType(nextType);
                                 const defaults = applyWritingTypeDefaults(nextType);
                                 if (defaults.suggestedWordCount) {
                                   setSuggestedWordCount(defaults.suggestedWordCount);
@@ -920,15 +936,16 @@ const QuestionManagement: React.FC = () => {
                             >
                               <option value="multiple_choice">{t('questions.type.multiple_choice')}</option>
                               <option value="multiple_selection">{t('questions.type.multiple_selection')}</option>
-                              <option value="essay">{writingTypeLabel('essay', 'zh')}</option>
+                              <option value="essay">{writingTypeLabel('essay', locale === 'en' ? 'en' : 'zh')}</option>
                               <option value="general_paragraph_writing">
-                                {writingTypeLabel('general_paragraph_writing', 'zh')}
+                                {writingTypeLabel('general_paragraph_writing', locale === 'en' ? 'en' : 'zh')}
                               </option>
-                              <option value="essay_writing">{writingTypeLabel('essay_writing', 'zh')}</option>
-                              <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', 'zh')}</option>
-                              <option value="email_writing">{writingTypeLabel('email_writing', 'zh')}</option>
-                              <option value="academic_discussion">
-                                {writingTypeLabel('academic_discussion', 'zh')}
+                              <option value="essay_writing">{writingTypeLabel('essay_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                              <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                              <option value="email_writing">{writingTypeLabel('email_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                              <option value="chinese_writing">{writingTypeLabel('chinese_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                <option value="academic_discussion">
+                                {writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}
                               </option>
                             </select>
                             <label className="form-label text-sm">{t('questions.maxPointsLabel')}</label>
@@ -944,6 +961,7 @@ const QuestionManagement: React.FC = () => {
                             <input type="number" className="form-input text-sm" min={1} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
                             {isWritingQuestion(type) ? (
                               <WritingQuestionEditorFields
+                                examId={selectedExamId}
                                 compact
                                 type={type}
                                 content={content}
@@ -989,7 +1007,7 @@ const QuestionManagement: React.FC = () => {
                                     className="btn btn-secondary btn-sm"
                                     onClick={() => setStudentPreviewOpen(true)}
                                   >
-                                    預覽學生畫面
+                                    {t('questions.previewStudent')}
                                   </button>
                                 </div>
                                 <RichQuestionEditor
@@ -1004,7 +1022,7 @@ const QuestionManagement: React.FC = () => {
                                 />
                               </>
                             )}
-                            {isWritingQuestion(type) && type !== 'essay_writing' ? (
+                            {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
                               <div className="form-group">
                                 <label className="form-label text-sm">
                                   {t('questions.questionImage')}{' '}
@@ -1127,7 +1145,7 @@ const QuestionManagement: React.FC = () => {
 
       {selectedExamId && canManageSelected && showAdd && (
         <div className="card mt-lg" style={{ background: 'var(--color-bg-alt)' }}>
-          <h4 className="mb-md">{t('questions.addQuestion')}</h4>
+          <h2 className="mb-md">{t('questions.addQuestion')}</h2>
           <form onSubmit={handleAdd} className="question-editor-form">
             <div className="mb-md">
               <label className="form-label" htmlFor="new-question-type">{t('questions.typeLabel')}</label>
@@ -1136,7 +1154,7 @@ const QuestionManagement: React.FC = () => {
                 value={type}
                 onChange={(e) => {
                   const nextType = e.target.value;
-                  setType(nextType);
+                  changeQuestionType(nextType);
                   const defaults = applyWritingTypeDefaults(nextType);
                   if (defaults.suggestedWordCount) {
                     setSuggestedWordCount(defaults.suggestedWordCount);
@@ -1146,21 +1164,22 @@ const QuestionManagement: React.FC = () => {
                   }
                 }}
               >
-                <option value="multiple_choice">選擇題 (單選)</option>
-                <option value="multiple_selection">選擇題 (複選)</option>
-                <option value="essay">{writingTypeLabel('essay', 'zh')}</option>
+                <option value="multiple_choice">{t('questions.type.multiple_choice')}</option>
+                <option value="multiple_selection">{t('questions.type.multiple_selection')}</option>
+                <option value="essay">{writingTypeLabel('essay', locale === 'en' ? 'en' : 'zh')}</option>
                 <option value="general_paragraph_writing">
-                  {writingTypeLabel('general_paragraph_writing', 'zh')}
+                  {writingTypeLabel('general_paragraph_writing', locale === 'en' ? 'en' : 'zh')}
                 </option>
-                <option value="essay_writing">{writingTypeLabel('essay_writing', 'zh')}</option>
-                <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', 'zh')}</option>
-                <option value="email_writing">{writingTypeLabel('email_writing', 'zh')}</option>
-                <option value="academic_discussion">{writingTypeLabel('academic_discussion', 'zh')}</option>
+                <option value="essay_writing">{writingTypeLabel('essay_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                <option value="email_writing">{writingTypeLabel('email_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                <option value="chinese_writing">{writingTypeLabel('chinese_writing', locale === 'en' ? 'en' : 'zh')}</option>
+                <option value="academic_discussion">{writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}</option>
               </select>
             </div>
 
             <div className="form-group mb-md">
-              <label className="form-label">此題配分（滿分）</label>
+              <label className="form-label">{t('questions.maxPointsLabel')}</label>
               <input
                 type="number"
                 className="form-input field-min-sm"
@@ -1182,6 +1201,7 @@ const QuestionManagement: React.FC = () => {
 
             {isWritingQuestion(type) ? (
               <WritingQuestionEditorFields
+                examId={selectedExamId}
                 type={type}
                 content={content}
                 contentHtml={contentHtml}
@@ -1243,7 +1263,7 @@ const QuestionManagement: React.FC = () => {
               </div>
             )}
 
-            {isWritingQuestion(type) && type !== 'essay_writing' ? (
+            {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
               <div className="form-group mb-md">
                 <label className="form-label">
                   {t('questions.questionImage')} {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
@@ -1285,7 +1305,7 @@ const QuestionManagement: React.FC = () => {
                   <label className="form-label text-sm">{t('questions.answerLabel')}</label>
                   <input
                     className="form-input"
-                    placeholder={t('questions.optionPlaceholder', { letter: 'A' })}
+                    placeholder={t('questions.answerPlaceholder')}
                     value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
                     required
@@ -1429,7 +1449,7 @@ const QuestionManagement: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    返回
+                    {locale === 'en' ? 'Back' : '返回'}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
                     {t('questions.cancel')}
@@ -1476,7 +1496,7 @@ const QuestionManagement: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    返回
+                    {locale === 'en' ? 'Back' : '返回'}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
                     {t('questions.cancel')}
@@ -1513,7 +1533,7 @@ const QuestionManagement: React.FC = () => {
                 {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    返回
+                    {locale === 'en' ? 'Back' : '返回'}
                   </button>
                   <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
                     {t('questions.cancel')}
@@ -1534,6 +1554,7 @@ const QuestionManagement: React.FC = () => {
         onClose={() => setStudentPreviewOpen(false)}
         data={{
           type,
+          options,
           content,
           contentHtml,
           imageUrl,

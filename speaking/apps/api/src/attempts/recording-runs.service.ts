@@ -9,7 +9,7 @@ import { requireStudentBank } from '../exams/bank-access.js';
 type Tx = Prisma.TransactionClient;
 type Role = 'STUDENT' | 'EXAMINER' | 'WAITING';
 type Event = { id: string; kind: string; at: string; [key: string]: unknown };
-export interface ReserveInput { id: string; taskId: string; questionIndex: number; mode: 'EXAM' | 'PRACTICE'; sessionId?: string; notes?: string }
+export interface ReserveInput { id: string; taskId: string; questionIndex: number; mode: 'EXAM' | 'PRACTICE'; sessionId?: string; practiceActivityId?: string; notes?: string }
 export interface RunEventInput { id: string; kind: 'START' | 'STOP' | 'DEVICE' | 'CANCEL' | 'ROLE' | 'SUSPEND' | 'RESUME'; role?: Role; durationMs?: number; signalPeak?: number; evidence?: 'track-ended' | 'recorder-error' | 'permission-revoked' | 'unknown'; version?: number }
 
 export function projectClock(run: Pick<RecordingRun, 'role' | 'roleStartedAt' | 'studentMs' | 'examinerMs' | 'waitingMs' | 'budgetMs'>, now = Date.now()) {
@@ -83,6 +83,8 @@ export class RecordingRunsService {
   async reserve(userId: string, input: ReserveInput) {
     if (input.mode === 'PRACTICE' && input.sessionId) throw new BadRequestException('Practice cannot use an exam session');
     return this.prisma.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+      if (actor?.role !== 'STUDENT') throw new ForbiddenException('Student access required');
       const quotaKey = `${input.mode}:${input.sessionId ?? 'practice'}:${input.taskId}:${input.questionIndex}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId + ':' + quotaKey}))`;
       const existing = await tx.recordingRun.findUnique({ where: { id: input.id } });
@@ -124,6 +126,15 @@ export class RecordingRunsService {
         const memberships = await tx.classMember.findMany({ where: { userId, removedAt: null, classroom: { deletedAt: null } }, select: { classId: true }, take: 2 });
         if (!classId && memberships.length === 1) classId = memberships[0]!.classId;
       }
+      if (input.practiceActivityId) {
+        if (input.mode !== 'PRACTICE') throw new BadRequestException('Invalid practice activity');
+        const activity = await tx.examSession.upsert({
+          where: { id: input.practiceActivityId }, update: {},
+          create: { id: input.practiceActivityId, userId, examId: task.examId, classId, mode: 'PRACTICE', status: 'IN_PROGRESS', publicationSnapshot: { taskId: task.id } },
+        });
+        const snapshot = activity.publicationSnapshot as { taskId?: string } | null;
+        if (activity.mode !== 'PRACTICE' || activity.userId !== userId || activity.examId !== task.examId || snapshot?.taskId !== task.id || activity.status !== 'IN_PROGRESS') throw new ConflictException('Practice activity is unavailable');
+      }
       if (!unit) throw new BadRequestException('Question is not available');
       if (taskType === 'LISTEN_AND_REPEAT' && !(content as { audio?: Array<{ index: number; url: string }> }).audio?.some(audio => audio.index === unit!.index && audio.url)) throw new BadRequestException('This repeat question needs an audio recording before students can answer');
       feedbackLocale ??= (await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } })).locale;
@@ -138,7 +149,7 @@ export class RecordingRunsService {
       if (oldAttempt) {
         if (await tx.recording.count({ where: { attemptId: oldAttempt.id } })) throw new ConflictException('Exam recording already received');
         await tx.attempt.update({ where: { id: oldAttempt.id }, data: { recordingRunId: created.id, status: 'IN_PROGRESS' } });
-      } else await tx.attempt.create({ data: { userId, classId, taskId: task.id, questionIndex: input.questionIndex, mode: input.mode, sessionId: input.sessionId, recordingRunId: created.id, notes: input.notes, promptSnapshot: `${prompt}\nCurrent question:\n${unit.prompt}`, assessmentSnapshot: { taskType, content, teacherReference, aiSettings, learningMaterial, feedbackLocale, rubricVersion: CAFP_VERSION, questionVersion: createHash('sha256').update(JSON.stringify({ taskType, prompt, content, teacherReference, unit })).digest('hex') } as Prisma.InputJsonValue } });
+      } else await tx.attempt.create({ data: { userId, classId, practiceActivityId: input.practiceActivityId, taskId: task.id, questionIndex: input.questionIndex, mode: input.mode, sessionId: input.sessionId, recordingRunId: created.id, notes: input.notes, promptSnapshot: `${prompt}\nCurrent question:\n${unit.prompt}`, assessmentSnapshot: { taskType, content, teacherReference, aiSettings, learningMaterial, feedbackLocale, rubricVersion: CAFP_VERSION, questionVersion: createHash('sha256').update(JSON.stringify({ taskType, prompt, content, teacherReference, unit })).digest('hex') } as Prisma.InputJsonValue } });
       return this.view(tx, created);
     });
   }

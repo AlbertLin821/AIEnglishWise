@@ -4,6 +4,8 @@ export type WritingAiSettings = {
   revisionPrompts: string[];
   revisionTopics: ('grammar' | 'structure' | 'both' | 'custom')[];
   scorePrompt: string;
+  chineseRevisionPrompts?: string[];
+  chineseScorePrompt?: string;
   feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
   feedbackLanguagePolicy?: 'teacher' | 'student';
 };

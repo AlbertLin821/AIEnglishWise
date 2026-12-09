@@ -92,6 +92,9 @@ const AnswerCard: React.FC<{
   const optionsText = formatQuestionOptions(ans.question?.options);
   const studentText = (ans.content && String(ans.content).trim()) || t('studentResult.unanswered');
   const scoring = describeAnswerScoring(ans.aiModel);
+  const chineseRubric = locale === 'en'
+    ? ['Content and development', 'Organization and coherence', 'Word choice', 'Syntax and punctuation']
+    : ['題意與內容發展', '組織連貫', '詞語運用', '句法與標點'];
 
   const submitManual = async () => {
     const v = parseFloat(scoreIn.replace(',', '.'));
@@ -223,7 +226,7 @@ const AnswerCard: React.FC<{
           )}
         </div>
 
-        {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
+        {['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(String(ans.question?.type)) && (
           <div
             className="text-xs flex flex-wrap gap-x-lg gap-y-xs py-sm px-md rounded-md"
             style={{ background: 'var(--palette-f8fafc)', color: 'var(--color-text-secondary)' }}
@@ -240,14 +243,14 @@ const AnswerCard: React.FC<{
               </span>
               {Number(ans.wordCount) || 0}
             </span>
-            {['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(ans.question?.type)) && (
+            {['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(String(ans.question?.type)) && (
               <>
-                <span>
+                {ans.question?.type !== 'chinese_writing' && <span>
                   <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
                     CEFR：
                   </span>
                   {String(ans.cefrLevel || '').trim() || '—'}
-                </span>
+                </span>}
                 <span>
                   <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
                     {t('studentResult.writingScore')}
@@ -261,10 +264,10 @@ const AnswerCard: React.FC<{
           </div>
         )}
 
-        {!pending && !aiQueued && !aiGrading && ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(ans.question?.type) && (
+        {!pending && !aiQueued && !aiGrading && ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(ans.question?.type) && (
           <dl className="form-grid mb-md" aria-label="Writing rubric">
             {RUBRIC_COLUMNS.map(([key, label], index) => (
-              <div key={key}><dt className="text-sm text-secondary">{label}</dt>
+              <div key={key}><dt className="text-sm text-secondary">{ans.question?.type === 'chinese_writing' ? chineseRubric[index] : label}</dt>
                 <dd>{rubricValues(ans.rubricSubscores)[index] ?? '—'} / 5</dd></div>
             ))}
           </dl>

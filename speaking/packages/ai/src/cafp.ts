@@ -34,7 +34,8 @@ export function parseCafp(raw: unknown, input: ScoreInput, provider: string, mod
     const original = text(r.original, 'original');
     if (!input.transcript.includes(original)) throw new Error('Revision quote is absent from student transcript');
     const start = input.transcript.indexOf(original), occurrences = input.transcript.split(original).length-1;
-    return { category: r.category as 'surface' | 'deep' | 'pragmatics', dimension: r.dimension as CafpDimension, original, revised: text(r.revised, 'revised'), explanation: text(r.explanation, 'explanation'), start, end: start+original.length, occurrences };
+    const revised = r.revised === '' ? '' : text(r.revised, 'revised');
+    return { category: r.category as 'surface' | 'deep' | 'pragmatics', dimension: r.dimension as CafpDimension, original, revised, explanation: text(r.explanation, 'explanation'), start, end: start+original.length, occurrences };
   });
   const revisionException = text(data.revision_exception, 'revision exception', true);
   if (revisions.length < 3 && !revisionException.trim()) throw new Error('Fewer than three revisions require an explicit exception');

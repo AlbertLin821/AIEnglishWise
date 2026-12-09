@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Headers, Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 
@@ -18,6 +18,14 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly config: ConfigService,
   ) {}
+
+  @Post('admin-switch')
+  @HttpCode(200)
+  async switchAdmin(@Headers('authorization') authorization: string, @Res({ passthrough: true }) response: Response) {
+    const { session, refreshToken } = await this.auth.switchAdmin(authorization);
+    this.setRefreshCookie(response, refreshToken);
+    return session;
+  }
 
   @Post('register')
   async register(

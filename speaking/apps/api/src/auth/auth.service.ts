@@ -42,6 +42,22 @@ export class AuthService {
     throw new ForbiddenException({ message: 'Accounts must be created by an administrator or assigned teacher' });
   }
 
+  async switchAdmin(authorization?: string) {
+    if (!authorization || !/^Bearer [^\s]+$/i.test(authorization)) throw new UnauthorizedException();
+    const response = await fetch('http://writing-api:3000/api/teachers/me', {
+      headers: { Authorization: authorization }, redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new UnauthorizedException();
+    const source = await response.json() as { role?: unknown; email?: unknown } | null;
+    if (source?.role !== 'admin' || typeof source.email !== 'string') throw new ForbiddenException();
+    const sourceAlias = process.env.WRITING_SWITCH_ADMIN_EMAIL ?? (process.env.NODE_ENV === 'development' ? 'admin@writing.outwise.local' : undefined);
+    const targetAlias = process.env.SPEAKING_SWITCH_ADMIN_EMAIL ?? (process.env.NODE_ENV === 'development' ? 'admin@speaking.outwise.local' : undefined);
+    const email = sourceAlias && targetAlias && source.email === sourceAlias ? targetAlias : source.email;
+    const user = await this.prisma.user.findFirst({ where: { email, role: 'ADMIN', deletedAt: null } });
+    if (!user) throw new ForbiddenException();
+    return this.issueSession(user);
+  }
+
   async login(input: LoginInput): Promise<IssuedSession> {
     const user = await this.prisma.user.findFirst({ where: { email: input.email, deletedAt: null } });
     const now = Date.now();

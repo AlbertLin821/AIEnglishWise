@@ -15,7 +15,7 @@ import { teachingAiSettings } from '../ai/teaching-settings.js';
 const classInput = z.object({ name: z.string().trim().min(1).max(120), emails: z.array(z.string().trim().toLowerCase().email()).max(500).default([]), teacherEmail: z.string().trim().toLowerCase().email().optional() });
 const roleInput = z.object({ email: z.string().trim().toLowerCase().email(), role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']) });
 const examInput = z.object({ name: z.string().trim().min(1).max(120), type: z.enum(['TOEIC', 'TOEFL', 'IELTS']), classId: z.string().uuid().nullable().optional(), schoolName: z.string().trim().max(120).default(''), folderName: z.string().trim().max(120).default('') }).strict();
-const publicationInput = z.object({ examId: z.string().uuid(), maxRuns: z.number().int().min(1).max(100), feedbackLocale: z.enum(['ZH_TW', 'EN', 'VI']).nullable(), active: z.boolean() }).strict();
+const publicationInput = z.object({ adviceLimit: z.number().int().min(1).max(3).default(3), examId: z.string().uuid(), maxRuns: z.number().int().min(1).max(100), feedbackLocale: z.enum(['ZH_TW', 'EN', 'VI']).nullable(), active: z.boolean() }).strict();
 const timingInput = z.object({ recordingLimit: z.number().int().min(1).max(20).optional(), partTotalSec: z.number().int().min(1).max(3600).optional(), prepareSec: z.number().int().min(0).max(600).default(0), answerSec: z.number().int().min(1).max(600), materialReadSec: z.number().int().min(0).max(600).default(0), bufferSec: z.number().int().min(0).max(60).default(0), questionPlayCount: z.number().int().min(1).max(5).default(1) });
 const imageUrl = z.string().max(1000).refine((value) => !value || value.startsWith('/speaking/assets/') || /^\/speaking\/api\/task-assets\/[0-9a-f-]{36}$/.test(value) || /^https:\/\//.test(value), 'Use a speaking asset or HTTPS URL');
 const contentInput = z.object({
@@ -199,8 +199,8 @@ class TeachingService {
         const units = taskUnits(task), content = task.content as { sentences?: unknown[]; audio?: Array<{ index:number; url:string }> };
         if (!units.length || (task.taskType === 'LISTEN_AND_REPEAT' && (!content.sentences?.length || units.some(unit => !content.audio?.some(audio=>audio.index===unit.index&&audio.url))))) throw new BadRequestException(`Complete question materials before publishing: ${task.title}`);
       }
-      const { examId, ...settings } = input;
-      const snapshot = { tasks: exam.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType, prompt: task.prompt, content: task.content, teacherReference: task.teacherReference, aiSettings: task.aiSettings, learningMaterial: task.learningMaterial, timing: task.timing })), publishedAt: new Date().toISOString(), publishedBy: user.id, rubricVersion: 'cafp-v1' } as Prisma.InputJsonValue;
+      const { examId, adviceLimit, ...settings } = input;
+      const snapshot = { adviceLimit, tasks: exam.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType, prompt: task.prompt, content: task.content, teacherReference: task.teacherReference, aiSettings: { ...(task.aiSettings as object ?? {}), adviceLimit, scoreLimit: 1 }, learningMaterial: task.learningMaterial, timing: task.timing })), publishedAt: new Date().toISOString(), publishedBy: user.id, rubricVersion: 'cafp-v1' } as Prisma.InputJsonValue;
       return tx.examPublication.upsert({ where: { classId_examId: { classId, examId } }, create: { classId, examId, ...settings, snapshot }, update: { ...settings, snapshot } });
     });
   }
@@ -212,7 +212,8 @@ class TeachingService {
   }
   async saveTask(user: AuthUser, body: z.infer<typeof taskInput>, id?: string) {
     teacher(user);
-    const fixedAnswer = ({ IELTS_PART_1: 30, IELTS_PART_2: 60, IELTS_PART_3: 180 } as Record<string, number>)[body.taskType];
+    if (!id && ['IELTS_PART_1', 'IELTS_PART_2'].includes(body.taskType)) throw new BadRequestException('Choose one of the eight supported task types');
+    const fixedAnswer = ({ EXPRESS_OPINION: 60, IELTS_PART_1: 30, IELTS_PART_2: 60, IELTS_PART_3: 180 } as Record<string, number>)[body.taskType];
     if (fixedAnswer) body = { ...body, timing: { ...body.timing, answerSec: fixedAnswer }, content: { ...body.content, ...(body.content.questions ? { questions: body.content.questions.map(question => ({ ...question, answerSec: fixedAnswer })) } : {}) } };
     if (!taskUnits({ ...body, id: id ?? '' }).length) throw new BadRequestException('Provide complete question content before saving');
     if (new Set(body.hints.map((hint) => `${hint.locale}:${hint.level}`)).size !== body.hints.length) throw new BadRequestException('Duplicate hint locale and level');

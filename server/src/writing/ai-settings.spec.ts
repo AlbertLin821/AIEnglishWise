@@ -2,6 +2,16 @@ import { parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment, 
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 
 describe('activity AI settings', () => {
+  it('keeps Chinese instructions separate from English settings and validates their size', () => {
+    const value = { ...DEFAULT_AI_SETTINGS, revisionPrompts: ['English advice'], scorePrompt: 'English rubric', chineseRevisionPrompts: ['中文建議'], chineseScorePrompt: '中文評分重點' };
+    const parsed = parseAiSettings(value);
+    expect(parsed.revisionPrompts[0]).toBe('English advice');
+    expect(parsed.chineseRevisionPrompts?.[0]).toBe('中文建議');
+    expect(parsed.scorePrompt).toBe('English rubric');
+    expect(parsed.chineseScorePrompt).toBe('中文評分重點');
+    expect(() => parseAiSettings({ ...value, chineseScorePrompt: '字'.repeat(12001) })).toThrow();
+    expect(() => parseAiSettings({ ...value, chineseRevisionPrompts: [12] })).toThrow();
+  });
   it.each(['zh-TW', 'en', 'vi'] as const)('accepts and enforces %s feedback without adding a translation', language => {
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, feedbackLanguage: language }).feedbackLanguage).toBe(language);
     expect(feedbackLanguageRule(language)).toContain('only');
@@ -22,8 +32,8 @@ describe('activity AI settings', () => {
       { revisionLimit: 0 }, { revisionLimit: 100 }, { revisionLimit: 2.5 }, { revisionLimit: '2' }, { scoreLimit: 0 }, { scoreLimit: 100 }, { scoreLimit: 2.5 }, { scoreLimit: '4' }, { revisionPrompts: [] },
       { revisionPrompts: ['', 1] }, { feedbackLanguage: 'fr' }, { scorePrompt: 'x'.repeat(12001) },
     ]) expect(() => parseAiSettings({ ...DEFAULT_AI_SETTINGS, ...change })).toThrow();
-    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, scoreLimit: 4 }).scoreLimit).toBe(4);
-    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 4 }).revisionTopics).toHaveLength(4);
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, scoreLimit: 4 }).scoreLimit).toBe(1);
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 4 }).revisionTopics).toHaveLength(3);
   });
 
   it('uses the selected teacher prompt and supplies prior work without changing JSON requirements', () => {

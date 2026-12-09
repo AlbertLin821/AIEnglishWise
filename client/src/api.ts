@@ -202,6 +202,11 @@ export const teachersApi = {
     }),
   updatePassword: (id: number, password: string) =>
     api.patch(`/teachers/${id}/password`, { password }),
+  grantCredits: (id: number, amount: number, requestId: string) =>
+    api.post(`/teachers/${id}/credits`, { amount, requestId }).then(res => {
+      invalidateGetCache(['/teachers']);
+      return res;
+    }),
   updateRole: (id: number, role: 'teacher' | 'admin') =>
     api.patch(`/teachers/${id}/role`, { role }).then((res) => {
       invalidateGetCache(['/teachers', '/dashboard']);

@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
-import { TASK_TYPES, TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
+import { AUTHORING_TASK_TYPES, TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
 
@@ -25,6 +25,7 @@ interface ExamSummary {
 
 export function PracticePage() {
   const { t, i18n } = useTranslation();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [examFilter, setExamFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
@@ -56,7 +57,12 @@ export function PracticePage() {
     })).filter((section) => section.tasks.length > 0),
   })).filter((exam) => exam.sections.length > 0);
   const hasTasks = data?.some((exam) => exam.sections.some((section) => section.tasks.length > 0));
-  const clearFilters = () => { setSearch(''); setExamFilter(''); setTypeFilter(''); };
+  const clearFilters = () => {
+    setSearch('');
+    setExamFilter('');
+    setTypeFilter('');
+    searchRef.current?.focus();
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -66,19 +72,19 @@ export function PracticePage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label={copy.search} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <Field ref={searchRef} label={copy.search} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
           {copy.exam}
-          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="min-h-11 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allExams}</option>
             {data?.map((exam) => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
           </select>
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
           {copy.type}
-          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="min-h-11 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allTypes}</option>
-            {TASK_TYPES.map((type) => <option key={type} value={type}>{t(`task.${type}`)}</option>)}
+            {AUTHORING_TASK_TYPES.map((type) => <option key={type} value={type}>{t(`task.${type}`)}</option>)}
           </select>
         </label>
       </div>
@@ -102,7 +108,7 @@ export function PracticePage() {
       )}
 
       {!isPending && !isError && data && !hasTasks && <EmptyState title={copy.empty} description={copy.unpublished} />}
-      {!isPending && !isError && hasTasks && filtered?.length === 0 && <EmptyState title={copy.noResults} action={<Button variant="outline" onClick={clearFilters}>{copy.clear}</Button>} />}
+      {!isPending && !isError && hasTasks && filtered?.length === 0 && <EmptyState title={copy.noResults} />}
 
       {!isError && filtered?.map((exam) => (
         <Panel

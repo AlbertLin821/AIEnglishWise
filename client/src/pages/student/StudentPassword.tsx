@@ -54,15 +54,16 @@ export default function StudentPassword({ change = false }: { change?: boolean }
           <div className="form-group"><label className="form-label" htmlFor="current-password">{copy.current}</label>
             <PasswordInput id="current-password" value={current} onChange={event => setCurrent(event.target.value)} required autoComplete="current-password" maxLength={128} /></div>
           <div className="form-group"><label className="form-label" htmlFor="new-password">{copy.next}</label>
-            <PasswordInput id="new-password" value={next} onChange={event => setNext(event.target.value)} required autoComplete="new-password" minLength={8} maxLength={72} aria-describedby="password-rule" />
+            <PasswordInput id="new-password" value={next} onChange={event => setNext(event.target.value)} required autoComplete="new-password" minLength={6} maxLength={72} aria-describedby="password-rule" />
             <p id="password-rule" className="text-sm text-secondary mt-xs">{copy.rule}</p></div>
           <div className="form-group"><label className="form-label" htmlFor="confirm-password">{copy.confirm}</label>
-            <PasswordInput id="confirm-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required autoComplete="new-password" minLength={8} maxLength={72} /></div>
+            <PasswordInput id="confirm-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required autoComplete="new-password" minLength={6} maxLength={72} /></div>
         </> : <div className="form-group"><label className="form-label" htmlFor="reset-student-id">{t('login.label')}</label>
           <input id="reset-student-id" className="form-input" value={studentId} onChange={event => setStudentId(event.target.value)} required maxLength={64} autoComplete="username" /></div>}
         {error && <p className="alert alert-danger mb-md" role="alert">{error}</p>}
         <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? copy.working : change ? copy.change : copy.request}</button>
       </form>}
+    {!change && <p className="mt-lg"><Link to="/teacher/forgot-password">{copy.staffRecovery}</Link></p>}
     <p className="mt-lg"><Link to={change && !done ? '/student/exams' : '/student/login'}>{change && !done ? copy.exams : copy.login}</Link></p>
   </section></div></Layout>;
 }

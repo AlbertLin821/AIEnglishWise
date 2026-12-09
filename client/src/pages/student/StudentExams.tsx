@@ -230,14 +230,17 @@ const StudentExams: React.FC = () => {
 
   return (
     <Layout>
-      <div className="mb-xl">
-        <h2 className="mb-xs">{t('exams.greeting', { name: student?.name ?? '' })}</h2>
-        <p className="text-secondary text-sm">
-          {t('exams.metaSchool')}: {student?.schoolName ?? '—'} | {t('exams.metaClass')}: {student?.className ?? '—'} | {t('exams.metaId')}: {student?.studentId} | {t('exams.metaName')}: {student?.name}
-        </p>
-      </div>
+      <header className="writing-student-welcome">
+        <div>
+          <h1>{t('exams.greeting', { name: student?.name ?? '' })}</h1>
+          <p>{[student?.schoolName, student?.className, student?.studentId].filter(Boolean).join(' · ')}</p>
+        </div>
+        {!loading && !error && <dl>
+          <div><dt>{t('exams.zoneAssessment')}</dt><dd>{assessmentExams.length}</dd></div>
+          <div><dt>{t('exams.zonePractice')}</dt><dd>{practiceExams.length}</dd></div>
+        </dl>}
+      </header>
 
-      {student && <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
       {announcementError && <div className="alert alert-danger mb-lg" role="alert">
         <p>{locale === 'en' ? 'Announcements could not be loaded.' : '公告載入失敗。'}</p>
         <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
@@ -355,6 +358,7 @@ const StudentExams: React.FC = () => {
           <div id={`student-zone-panel-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} hidden />
         </>
       )}
+      {student && <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
     </Layout>
   );
 };

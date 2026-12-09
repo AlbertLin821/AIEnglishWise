@@ -24,9 +24,15 @@ async function main() {
   if (!ready) throw new Error('Local APIs did not become ready. Check docker compose -f deploy/local/compose.yaml logs.');
   const count = run(['exec', '-T', 'postgres', 'psql', '-U', 'outwise', '-d', 'speaking', '-tAc', 'SELECT count(*) FROM users'], true);
   if (count === '0') {
-    const log = run(['exec', '-T', 'speaking-api', 'pnpm', 'exec', 'prisma', 'db', 'seed'], true);
+    const log = run(['exec', '-T', '-e', 'SKIP_DEMO_STUDENT=1', 'speaking-api', 'pnpm', 'exec', 'prisma', 'db', 'seed'], true);
     fs.mkdirSync(path.join(root, '_codex_artifacts'), { recursive: true });
     fs.writeFileSync(path.join(root, '_codex_artifacts/local-docker-seed.log'), log);
+  }
+  for (const platform of ['writing', 'speaking']) {
+    const result = spawnSync('docker', [...compose, 'exec', '-T', platform + '-api', 'node', '-', platform], {
+      cwd: root, input: fs.readFileSync(path.join(root, 'deploy/local/sync-test-passwords.cjs')), stdio: ['pipe','inherit','inherit'], windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error(platform + ' test account setup failed');
   }
   run(['exec', '-T', 'writing-api', 'node', '/app/bootstrap.cjs', 'writing']);
   run(['exec', '-T', 'speaking-api', 'node', '/app/bootstrap.cjs', 'speaking']);

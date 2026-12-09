@@ -7,6 +7,11 @@ import {
 } from './writingQuestionMeta';
 
 describe('general paragraph writing metadata', () => {
+  it('recognizes Chinese writing without an English word-count default', () => {
+    expect(isWritingQuestionType('chinese_writing')).toBe(true);
+    expect(writingTypeLabel('chinese_writing', 'zh')).toBe('中文寫作');
+    expect(defaultSuggestedWordCount('chinese_writing')).toBeNull();
+  });
   it('exposes paragraph writing as a distinct writing question type', () => {
     expect(isWritingQuestionType('general_paragraph_writing')).toBe(true);
     expect(writingTypeLabel('general_paragraph_writing', 'zh')).toBe('段落寫作');

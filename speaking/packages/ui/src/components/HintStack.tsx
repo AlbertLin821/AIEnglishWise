@@ -138,8 +138,10 @@ export function SupportPanel({
                 event.preventDefault();
                 const index = tabs.findIndex(item => item.key === tab.key);
                 const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length;
-                onTabChange(tabs[next].key);
-                document.getElementById(`${panelId}-tab-${tabs[next].key}`)?.focus();
+                const nextTab = tabs[next];
+                if (!nextTab) return;
+                onTabChange(nextTab.key);
+                document.getElementById(`${panelId}-tab-${nextTab.key}`)?.focus();
               }}
               onClick={() => onTabChange(tab.key)}
               className={cn(

@@ -33,7 +33,7 @@ const AiQueueMonitor: React.FC = () => {
   }, []);
 
   if (!canViewAiQueue()) {
-    return <div className="card" role="status"><h3>{t('aiQueue.title')}</h3><p className="mt-md">此帳號沒有 AI 評分佇列的檢視權限。</p></div>;
+    return <div className="card" role="status"><h1>{t('aiQueue.title')}</h1><p className="mt-md">此帳號沒有 AI 評分佇列的檢視權限。</p></div>;
   }
 
   return (
@@ -41,21 +41,21 @@ const AiQueueMonitor: React.FC = () => {
       {failed && <p role="alert">{t('aiQueue.loadFailed')}</p>}
       <div className="page-header">
         <div>
-          <h3>{t('aiQueue.title')}</h3>
+          <h1>{t('aiQueue.title')}</h1>
         </div>
       </div>
 
       <div className="dashboard-grid mb-lg">
         <div className="card">
-          <h4 className="text-secondary">{t('aiQueue.total')}</h4>
+          <h2 className="text-secondary">{t('aiQueue.total')}</h2>
           <div className="numeric-display">{data?.total ?? '…'}</div>
         </div>
         <div className="card">
-          <h4 className="text-secondary">{t('aiQueue.queued')}</h4>
+          <h2 className="text-secondary">{t('aiQueue.queued')}</h2>
           <div className="numeric-display">{data?.queued ?? '…'}</div>
         </div>
         <div className="card">
-          <h4 className="text-secondary">{t('aiQueue.grading')}</h4>
+          <h2 className="text-secondary">{t('aiQueue.grading')}</h2>
           <div className="numeric-display text-warning">{data?.grading ?? '…'}</div>
         </div>
       </div>

@@ -1,3 +1,6 @@
+import { ExamAdvice } from '../../components/ExamAdvice';
+import { selectedChoiceText } from '../../utils/choiceQuestion';
+import ChoiceQuestionOptions from '../../components/ChoiceQuestionOptions';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -34,14 +37,14 @@ function isWritingQuestion(type: string | undefined): boolean {
     type === 'essay_writing' ||
     type === 'paragraph_writing' ||
     type === 'email_writing' ||
-    type === 'academic_discussion'
+    type === 'academic_discussion' || type === 'chinese_writing'
   );
 }
 
 function countEnglishWords(input: string): number {
   // Email answers store To/Subject headers; count the body only.
   const text = emailAnswerBody(String(input || ''));
-  const matches = text.trim().match(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g);
+  const matches = text.trim().match(/\p{Script=Han}|[A-Za-z]+(?:[-'][A-Za-z]+)*/gu);
   return matches ? matches.length : 0;
 }
 
@@ -202,6 +205,9 @@ function formatCheatWarningMessage(locale: StudentLocale, type: string, result?:
       ? 'Please switch to an English keyboard. This input-method reminder does not lock your exam.'
       : '請切換為英文輸入法再繼續作答。輸入法提醒不會鎖定考試。';
   }
+  if (eventType === 'exit_fullscreen' && result?.observationOnly) {
+    return locale === 'en' ? 'Leaving fullscreen was recorded. Return to fullscreen to continue your exam.' : '已記錄退出全螢幕。請恢復全螢幕後繼續作答。';
+  }
   if (result?.observationOnly) {
     return locale === 'en'
       ? 'The system detected unusual activity and recorded a warning. Repeated abnormal behavior or clear rule violations may lock or terminate your exam.'
@@ -237,6 +243,7 @@ const ExamRoom: React.FC = () => {
   const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, string>>({});
   const [userAnswer, setUserAnswer] = useState('');
   const [session, setSession] = useState<any>(null);
+  const examDeadlineRef = useRef<number | null>(null);
   const [timeLeft, setTimeLeft] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
   const serverClockOffsetRef = useRef(0);
@@ -267,6 +274,14 @@ const ExamRoom: React.FC = () => {
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [keyboardInset, setKeyboardInset] = useState(0);
   const [systemMessage, setSystemMessage] = useState<ExamRoomMessage | null>(null);
+
+  const systemDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = systemDialog.current;
+    if (!systemMessage || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [systemMessage]);
 
   const socketRef = useRef<Socket | null>(null);
   const [examSocket, setExamSocket] = useState<Socket | null>(null);
@@ -458,10 +473,11 @@ const ExamRoom: React.FC = () => {
         setPauseMessage('');
       }
     }
-    if (typeof payload?.timeRemainingSeconds === 'number') {
-      setTimeLeft(payload.timeRemainingSeconds);
-    } else if (typeof payload?.timeLimit === 'number') {
-      setTimeLeft(payload.timeLimit * 60);
+    const remaining = typeof payload?.timeRemainingSeconds === 'number'
+      ? payload.timeRemainingSeconds : Number(payload?.timeLimit) * 60;
+    if (Number.isFinite(remaining)) {
+      examDeadlineRef.current = Date.now() + remaining * 1000;
+      setTimeLeft(remaining);
     }
   }, [locale]);
 
@@ -1381,12 +1397,16 @@ const ExamRoom: React.FC = () => {
     armCheatGuard(3000);
   }, [armCheatGuard]);
 
-  // Timer：每秒遞減（與後端 timeRemainingSeconds 對齊後，仍以本地倒數顯示；重新進入頁面會再向後端取剩餘時間）
   useEffect(() => {
-    if (timeLeft <= 0 || isPaused || loading || !session) return;
-    const timer = setTimeout(() => setTimeLeft((t) => Math.max(0, t - 1)), 1000);
-    return () => clearTimeout(timer);
-  }, [timeLeft, isPaused, loading, session]);
+    if (loading || !session?.id) return;
+    const tick = () => {
+      const deadline = examDeadlineRef.current;
+      if (deadline !== null) setTimeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [loading, session?.id]);
 
   useEffect(() => {
     if (timeLeft !== 0 || !session || loading || isPaused || hasSubmittedRef.current) return;
@@ -1505,7 +1525,7 @@ const ExamRoom: React.FC = () => {
     let valueToStore = nextValue;
     let chineseAction: 'first_warning' | 'repeat_attempt' | null = null;
 
-    if (isWritingQuestion(q?.type) && !options?.skipChineseCheck && !isComposingRef.current && hasChineseCharacters(nextValue)) {
+    if (isWritingQuestion(q?.type) && q?.type !== 'chinese_writing' && !options?.skipChineseCheck && !isComposingRef.current && hasChineseCharacters(nextValue)) {
       valueToStore = removeChineseCharacters(nextValue);
       chineseInputAttemptRef.current += 1;
       chineseAction = chineseInputAttemptRef.current === 1 ? 'first_warning' : 'repeat_attempt';
@@ -1592,16 +1612,6 @@ const ExamRoom: React.FC = () => {
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
-  const formatOptionText = (option: unknown, fallbackLabel: string) => {
-    if (option && typeof option === 'object') {
-      const item = option as { label?: unknown; text?: unknown };
-      const label = item.label != null ? String(item.label) : fallbackLabel;
-      const text = item.text != null ? String(item.text) : '';
-      return text ? `${label}. ${text}` : label;
-    }
-    return `${fallbackLabel}. ${String(option ?? '')}`;
-  };
-
   const answerPreviewForQuestion = (question: Question) => {
     const raw =
       question.id === q?.id
@@ -1623,14 +1633,7 @@ const ExamRoom: React.FC = () => {
     if (question.type !== 'multiple_choice' && question.type !== 'multiple_selection') {
       return raw;
     }
-    const selectedLabels = raw.split(',').map((value) => value.trim()).filter(Boolean);
-    const options = Array.isArray(question.options) ? question.options : [];
-    return selectedLabels
-      .map((label) => {
-        const index = label.toUpperCase().charCodeAt(0) - 65;
-        return formatOptionText(options[index], label);
-      })
-      .join('\n');
+    return selectedChoiceText(raw, question.options);
   };
 
   const closeSystemMessage = () => {
@@ -1642,38 +1645,25 @@ const ExamRoom: React.FC = () => {
   };
 
   const systemMessageModal = systemMessage ? (
-    <div
-      className="modal-overlay exam-modal-overlay"
-      style={{
-        zIndex: 2147483647,
-        pointerEvents: 'auto',
-      }}
-      onClick={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="card modal-card modal-card--sm text-center">
-        <div className="flex justify-center text-warning mb-md">
-          <AlertTriangle size={44} />
-        </div>
-        <h3 className="mb-sm">{systemMessage.title}</h3>
-        <p className="text-secondary mb-lg text-pre-wrap">{systemMessage.message}</p>
-        <button type="button" className="btn btn-primary w-full" onClick={closeSystemMessage}>
-          {t('exam.warningConfirm')}
-        </button>
-      </div>
-    </div>
+    <dialog ref={systemDialog} className="card modal-card modal-card--sm exam-system-dialog text-center"
+      aria-labelledby="exam-system-title" aria-describedby="exam-system-description"
+      onCancel={event => { event.preventDefault(); closeSystemMessage(); }}>
+      <AlertTriangle size={44} aria-hidden="true" className="text-warning mb-md" />
+      <h2 id="exam-system-title" className="mb-sm">{systemMessage.title}</h2>
+      <p id="exam-system-description" className="text-secondary mb-lg text-pre-wrap">{systemMessage.message}</p>
+      <button type="button" className="btn btn-primary w-full" onClick={closeSystemMessage}>
+        {t('exam.warningConfirm')}
+      </button>
+    </dialog>
   ) : null;
 
-  if (loading) {
+  if (loading || (!session && systemMessage)) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen gap-md">
+      <main className="flex flex-col items-center justify-center min-h-screen gap-md">
+        <h1>{locale === 'en' ? 'Exam room' : '測驗作答'}</h1>
         {systemMessageModal}
-        <div className="spinner" />
-        <span className="text-secondary text-sm">{t('exam.loading')}</span>
-      </div>
+        {loading && <p role="status">{t('exam.loading')}</p>}
+      </main>
     );
   }
 
@@ -1876,6 +1866,7 @@ const ExamRoom: React.FC = () => {
       <div className="container content py-xl exam-room-content" style={{ paddingBottom: 'max(var(--space-xl), env(safe-area-inset-bottom, 0px))' }}>
         <div className={`mx-auto w-full exam-panel${isWritingQuestion(q?.type) ? ' exam-panel--writing' : ' card'}`}>
           {isWritingQuestion(q?.type) && q ? (
+            <>
             <WritingExamWorkspace
               question={q}
               questionIndex={currentIdx}
@@ -1898,6 +1889,8 @@ const ExamRoom: React.FC = () => {
               onPaste={blockClipboardOrContext}
               onContextMenu={blockClipboardOrContext}
             />
+              <ExamAdvice key={q.id} sessionId={session.id} questionId={q.id} answer={userAnswer} en={locale === 'en'} />
+            </>
           ) : (
             <>
               <div className="mb-2xl">
@@ -1923,41 +1916,14 @@ const ExamRoom: React.FC = () => {
 
               <div className="form-group mb-2xl">
                 {q?.type === 'multiple_choice' || q?.type === 'multiple_selection' ? (
-                  <div
-                    className="flex flex-col gap-md"
-                    role={q.type === 'multiple_selection' ? 'group' : 'radiogroup'}
-                    aria-label={t('exam.question', { n: currentIdx + 1 })}
-                  >
-                    {q.options?.map((opt: string, i: number) => {
-                      const label = String.fromCharCode(65 + i);
-                      const isMulti = q.type === 'multiple_selection';
-                      const isSelected = isMulti
-                        ? userAnswer.split(',').includes(label)
-                        : userAnswer === label;
-
-                      return (
-                        <label
-                          key={i}
-                          className="p-md choice-option flex items-center gap-md"
-                          style={{ border: isSelected ? '2px solid var(--color-primary)' : '2px solid transparent', background: isSelected ? 'var(--color-primary-light)' : 'white' }}
-                        >
-                          <input
-                            type={isMulti ? 'checkbox' : 'radio'}
-                            className="choice-option__input"
-                            name={`question-${q?.id}`}
-                            value={label}
-                            checked={isSelected}
-                            disabled={submitting || questionChanging}
-                            onChange={() => handleSelectionChange(label, isMulti)}
-                          />
-                          <span aria-hidden="true" className={`option-marker flex items-center justify-center rounded-full font-bold ${isSelected ? 'bg-primary text-white' : 'bg-alt text-secondary'}`} style={{ background: isSelected ? 'var(--color-primary)' : 'var(--palette-f0f4f8)', color: isSelected ? 'white' : 'var(--palette-64748b)' }}>
-                            {label}
-                          </span>
-                          <span className="text-md min-w-0">{opt}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <ChoiceQuestionOptions
+                    options={q.options ?? []}
+                    multiple={q.type === 'multiple_selection'}
+                    label={t('exam.question', { n: currentIdx + 1 })}
+                    selection={userAnswer}
+                    disabled={submitting || questionChanging}
+                    onSelect={letter => handleSelectionChange(letter, q.type === 'multiple_selection')}
+                  />
                 ) : null}
               </div>
             </>

@@ -57,6 +57,7 @@ describe('gateway 選擇', () => {
       expect(fetchMock.mock.calls[1][0]).toBe('https://api.openai.com/v1/chat/completions');
       expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer backup');
       expect(result.model).toBe('gpt-4o-mini');
+      expect(result.provider).toBe('openai');
     } finally { vi.unstubAllGlobals(); }
   });
   it('falls back on provider failure and preserves the actual provider metadata', async () => {
@@ -66,6 +67,14 @@ describe('gateway 選擇', () => {
     expect((await gateway.score({ transcript: 'Hello', taskType: 'READ_ALOUD', prompt: 'Hello', locale: 'en' })).provider).toBe('synthetic');
     expect((await gateway.transcribe({ audio: Buffer.alloc(4), mimeType: 'audio/wav', locale: 'en' })).provider).toBe('synthetic');
     await expect(withFallback(failed, failed).score({ transcript: '', taskType: '', prompt: '', locale: 'en' })).rejects.toThrow('quota');
+  });
+  it('identifies transcripts produced by the campus service', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ text: 'Hello' })));
+    try {
+      const gateway = createAiGateway({ provider: 'auto', nkustApiKey: 'campus', nkustTranscriptionModel: 'Asr' });
+      const result = await gateway.transcribe({ audio: Buffer.alloc(16), mimeType: 'audio/wav', locale: 'en' });
+      expect(result.provider).toBe('nkust');
+    } finally { vi.unstubAllGlobals(); }
   });
   it('沒有金鑰時退回合成供應者', () => {
     const gateway = createAiGateway({ provider: 'gemini' });

@@ -1,3 +1,4 @@
+import { reserveCredit, spendCredit } from '../teachers/ai-credits';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -40,24 +41,29 @@ export class RevisionAnalysisService {
     const before=paragraphs(from),after=paragraphs(to);
     if(before.length>30||after.length>30||!before.length&&!after.length)throw new BadRequestException('每稿最多分析 30 段，且至少一稿須有內容');
     const hash=createHash('sha256').update(JSON.stringify([from,to,body.locale])).digest('hex');
-    await this.db.$transaction(async tx=>{
+    const hold = await this.db.$transaction(async tx=>{
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${body.requestId}))`;
       const existing=await tx.writingRevisionAnalysis.findUnique({where:{id:body.requestId}});
       if(existing&&(existing.sessionId!==sessionId||existing.questionId!==questionId||existing.requestedBy!==actor.id||existing.fromKey!==body.fromKey||existing.toKey!==body.toKey||existing.locale!==body.locale))throw new ConflictException('分析請求識別碼已用於其他內容');
       if(existing?.leaseUntil&&existing.leaseUntil>new Date())throw new ConflictException('此分析請求處理中，請稍後查詢原請求');
-      if(existing?.status==='complete')return;
+      if(existing?.status==='complete')return null;
       const active=await tx.writingRevisionAnalysis.count({where:{requestedBy:actor.id,status:'pending',leaseUntil:{gt:new Date()},id:{not:body.requestId}}});
       if(active>=2)throw new BadRequestException('已有兩筆分析處理中，請稍後再試');
       const data={status:'pending',errorCode:null,leaseUntil:new Date(Date.now()+300000)};
       if(existing)await tx.writingRevisionAnalysis.update({where:{id:existing.id},data});
       else await tx.writingRevisionAnalysis.create({data:{id:body.requestId,sessionId,questionId,requestedBy:actor.id,fromKey:body.fromKey,toKey:body.toKey,locale:body.locale,inputHash:hash,fromContent:from,toContent:to,promptVersion:REVISION_ANALYSIS_PROMPT,...data}});
+      return reserveCredit(tx,actor.id);
     });
     const cached=await this.db.writingRevisionAnalysis.findUniqueOrThrow({where:{id:body.requestId}});if(cached.status==='complete')return this.visible(cached);
     try{
       const embedding=await this.provider.embeddings([...before,...after]),alignment=alignParagraphs(before,after,embedding.vectors),analysis=await this.provider.classify(before,after,alignment,body.locale);
-      const row=await this.db.writingRevisionAnalysis.update({where:{id:body.requestId},data:{status:'complete',model:analysis.model,embeddingModel:embedding.model,leaseUntil:null,errorCode:null,result:{version:'writing-semantic-v1',alignmentMethod:'greedy_one_to_one_cosine_v1',alignment,changes:analysis.changes,confidenceCalibration:'not_calibrated',researchValidation:'not_validated',similarityThresholds:null,inputHash:hash,vectors:embedding.vectors}}});
+      const row=await this.db.$transaction(async tx=>{
+        await spendCredit(tx,actor.id,hold);
+        return tx.writingRevisionAnalysis.update({where:{id:body.requestId},data:{status:'complete',model:analysis.model,embeddingModel:embedding.model,leaseUntil:null,errorCode:null,result:{version:'writing-semantic-v1',alignmentMethod:'greedy_one_to_one_cosine_v1',alignment,changes:analysis.changes,confidenceCalibration:'not_calibrated',researchValidation:'not_validated',similarityThresholds:null,inputHash:hash,vectors:embedding.vectors}}});
+      });
       return this.visible(row);
     }catch{
+      if(hold)await this.db.teacherCreditHold.deleteMany({where:{id:hold}});
       const committed=await this.db.writingRevisionAnalysis.findUnique({where:{id:body.requestId}});if(committed?.status==='complete')return this.visible(committed);
       await this.db.writingRevisionAnalysis.updateMany({where:{id:body.requestId,status:'pending'},data:{status:'failed',leaseUntil:null,errorCode:'ANALYSIS_UNAVAILABLE'}});
       throw new ServiceUnavailableException('修改分析暫時無法取得，已保留原稿與請求，可重試同一請求');

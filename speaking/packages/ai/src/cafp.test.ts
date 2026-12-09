@@ -26,4 +26,11 @@ describe('CAFP scoring contract', () => {
   it('provides reading-specific criteria and never claims audio measurements from text', () => {
     const prompt = buildScorePrompt({ ...input, taskType: 'READ_ALOUD' }); expect(prompt).toContain('Do not penalize absence of original ideas'); expect(prompt).toContain('text only');
   });
+  it('allows an explained deletion of quoted speech and rejects a missing replacement field', () => {
+    const row = { category: 'surface', dimension: 'accuracy', original: 'it is quiet.', revised: '', explanation: '刪除重複的句子。' };
+    const repeated = { ...input, transcript: 'it is quiet. it is quiet.' };
+    const raw = { ...fixture(), dimension_scores: fixture().dimension_scores.map(d => ({ ...d, evidence: row.original })), revision_feedback: [row] };
+    expect(parseCafp(raw, repeated, 'test', 'm', 'v').cafp?.revisions[0]).toMatchObject({ revised: '', occurrences: 2 });
+    expect(() => parseCafp({ ...raw, revision_feedback: [{ ...row, revised: null }] }, repeated, 'test', 'm', 'v')).toThrow('revised');
+  });
 });

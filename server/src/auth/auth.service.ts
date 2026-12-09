@@ -79,9 +79,29 @@ export class AuthService {
     return teacher;
   }
 
+  async switchAdmin(authorization?: string) {
+    if (!authorization || !/^Bearer [^\s]+$/i.test(authorization)) throw new UnauthorizedException();
+    const response = await fetch('http://speaking-api:3002/api/users/me', {
+      headers: { Authorization: authorization }, redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new UnauthorizedException();
+    const source = await response.json() as { role?: unknown; email?: unknown } | null;
+    if (source?.role !== 'ADMIN' || typeof source.email !== 'string') throw new ForbiddenException();
+    const sourceAlias = process.env.SPEAKING_SWITCH_ADMIN_EMAIL ?? (process.env.NODE_ENV === 'development' ? 'admin@speaking.outwise.local' : undefined);
+    const targetAlias = process.env.WRITING_SWITCH_ADMIN_EMAIL ?? (process.env.NODE_ENV === 'development' ? 'admin@writing.outwise.local' : undefined);
+    const email = sourceAlias && targetAlias && source.email === sourceAlias ? targetAlias : source.email;
+    const teacher = await this.prisma.teacher.findUnique({ where: { email } });
+    if (teacher?.role !== 'admin') throw new ForbiddenException();
+    return this.issueTeacherSession(teacher);
+  }
+
   async login(email: string, password: string) {
     const teacher = await this.validateTeacher(email, password);
     if (!['admin', 'teacher'].includes(teacher.role)) throw new UnauthorizedException('帳號角色尚未啟用');
+    return this.issueTeacherSession(teacher);
+  }
+
+  private issueTeacherSession(teacher: { id: number; email: string; role: string; name: string; authVersion: number }) {
     const payload = { sub: teacher.id, email: teacher.email, role: teacher.role, authVersion: teacher.authVersion };
     try {
       const accessToken = this.jwtService.sign(payload);
@@ -103,9 +123,32 @@ export class AuthService {
     }
   }
 
-  async hashPassword(password: string): Promise<string> {
-    if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
-      throw new BadRequestException('密碼須至少 8 個字元，且不得超過 72 UTF-8 位元組');
+  async loginAccount(account: string, password: string) {
+    const normalized = account.trim();
+    const teacher = await this.prisma.teacher.findUnique({
+      where: { email: normalized.toLowerCase() }, select: { id: true },
+    });
+    if (teacher) {
+      const session = await this.login(normalized, password);
+      return { ...session, role: session.teacher.role };
+    }
+    const { student, accessToken } = await this.verifyStudent(normalized, password);
+    const classNames = student.classes.map(row => row.class.name);
+    return {
+      accessToken,
+      role: 'student' as const,
+      student: {
+        id: student.id, studentId: student.studentId, name: student.name,
+        schoolName: student.schoolName,
+        classIds: student.classes.map(row => row.class.id),
+        classNames, className: classNames.join('、'),
+      },
+    };
+  }
+
+  async hashPassword(password: string, minimumLength = 8): Promise<string> {
+    if (typeof password !== 'string' || password.length < minimumLength || Buffer.byteLength(password, 'utf8') > 72) {
+      throw new BadRequestException(`密碼須至少 ${minimumLength} 個字元，且不得超過 72 UTF-8 位元組`);
     }
     return bcrypt.hash(password, 12);
   }
@@ -211,7 +254,7 @@ export class AuthService {
       this.recordFailure(key, this.studentLoginFailures);
       throw new ForbiddenException('目前密碼錯誤');
     }
-    const passwordHash = await this.hashPassword(newPassword);
+    const passwordHash = await this.hashPassword(newPassword, 6);
     const changed = await this.prisma.student.updateMany({
       where: { id, authVersion: student.authVersion, passwordHash: student.passwordHash },
       data: { passwordHash, passwordChangedAt: new Date(), authVersion: { increment: 1 } },

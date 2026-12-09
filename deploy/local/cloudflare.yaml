@@ -1,0 +1,9 @@
+services:
+  cloudflare-fixed:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/cloudflare-token]
+    volumes:
+      - ../../.secrets/ourwiseai-tunnel-token:/run/secrets/cloudflare-token:ro
+    depends_on:
+      - writing-web

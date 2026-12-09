@@ -147,6 +147,26 @@ const TeacherAccounts: React.FC = () => {
   const [selectedExcelSheet, setSelectedExcelSheet] = useState('');
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
 
+  const [grant, setGrant] = useState<{ id: number; amount: string; key: string } | null>(null);
+  const [savingGrant, setSavingGrant] = useState(false);
+  const en = locale === 'en';
+  const recipient = teachers.find(teacher => teacher.id === grant?.id);
+  async function addCredits(event: React.FormEvent) {
+    event.preventDefault();
+    if (!grant || savingGrant) return;
+    setSavingGrant(true);
+    try {
+      await teachersApi.grantCredits(grant.id, Number(grant.amount), grant.key);
+      setGrant(null);
+      loadTeachers();
+      notify(en ? 'Credits added' : '已加值', 'success');
+    } catch (error: any) {
+      notify(error.response?.data?.message || (en ? 'Could not confirm top-up. Retry to check.' : '未能確認加值結果，請重試。'), 'error');
+    } finally {
+      setSavingGrant(false);
+    }
+  }
+
   const loadTeachers = () => {
     setLoading(true);
     teachersApi
@@ -407,14 +427,14 @@ const TeacherAccounts: React.FC = () => {
     <div className="fade-in">
       <div className="page-header">
         <div>
-          <h3 className="mb-xs">{t('accounts.title')}</h3>
+          <h1 className="mb-xs">{t('accounts.title')}</h1>
         </div>
       </div>
 
       <PlatformTeacherProvisioning onCreated={() => void loadTeachers()} />
       <div className="card">
         <div className="flex justify-between items-center flex-wrap gap-md mb-md">
-          <h4>{t('accounts.currentList')}</h4>
+          <h2>{t('accounts.currentList')}</h2>
           <div className="action-group">
             <button
               type="button"
@@ -445,6 +465,7 @@ const TeacherAccounts: React.FC = () => {
                   <th>{t('accounts.email')}</th>
                   <th>{t('accounts.name')}</th>
                   <th>{t('accounts.role')}</th>
+                  <th>{en ? 'AI credits' : '寫作活動餘額'}</th>
                   <th>{t('accounts.createdAt')}</th>
                   <th>{t('accounts.actions')}</th>
                 </tr>
@@ -457,6 +478,7 @@ const TeacherAccounts: React.FC = () => {
                     <td>
                       <select
                         className="form-input field-min-sm"
+                        aria-label={teacherRow.name + ' ' + t('accounts.role')}
                         value={teacherRow.role}
                         disabled={(myId !== null && teacherRow.id === myId) || updatingRoleId === teacherRow.id}
                         title={myId !== null && teacherRow.id === myId ? t('accounts.cannotChangeOwnRole') : undefined}
@@ -465,6 +487,17 @@ const TeacherAccounts: React.FC = () => {
                         <option value="teacher">{t('accounts.roles.teacher')}</option>
                         <option value="admin">{t('accounts.roles.admin')}</option>
                       </select>
+                    </td>
+                    <td>
+                      {teacherRow.role === 'teacher' ? (
+                        <div className="action-group">
+                          <span>{teacherRow.aiCredits}</span>
+                          <button type="button" className="btn btn-xs btn-secondary"
+                            onClick={() => setGrant({ id: teacherRow.id, amount: '', key: crypto.randomUUID() })}>
+                            {en ? 'Add credits' : '加值'}
+                          </button>
+                        </div>
+                      ) : '—'}
                     </td>
                     <td className="text-sm text-secondary">
                       {teacherRow.createdAt ? new Date(teacherRow.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') : '—'}
@@ -508,7 +541,7 @@ const TeacherAccounts: React.FC = () => {
                 ))}
                 {teachers.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="text-center text-secondary">
+                    <td colSpan={6} className="text-center text-secondary">
                       {t('accounts.empty')}
                     </td>
                   </tr>
@@ -519,14 +552,37 @@ const TeacherAccounts: React.FC = () => {
         )}
       </div>
 
+      {grant && recipient && (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="credit-heading">
+          <form className="card modal-card modal-card--sm flex flex-col gap-md" onSubmit={addCredits}>
+            <h3 id="credit-heading">{en ? 'Add AI credits' : '教師寫作額度加值'}</h3>
+            <p>{recipient.name}（{recipient.email}）</p>
+            <p>{en ? 'NT$10 per writing activity. For a dedicated class balance, open Class management and select the class.' : '每份寫作活動 NT$10。要指定班級額度，請到「班級管理」選擇班級。'}</p>
+            <div className="form-group">
+              <label className="form-label" htmlFor="teacher-credit-amount">{en ? 'Credits to add' : '加值次數'}</label>
+              <input id="teacher-credit-amount" type="number" min="1" max="2147483647" required
+                className="form-input" value={grant.amount} disabled={savingGrant}
+                onChange={e => setGrant({ ...grant, amount: e.target.value, key: crypto.randomUUID() })} />
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" disabled={savingGrant} onClick={() => setGrant(null)}>
+                {t('accounts.cancel')}
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={savingGrant}>{en ? 'Confirm top-up' : '確認加值'}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showCreateModal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('accounts.create')!}>
           <div className="card modal-card modal-card--sm">
             <h3 className="mb-lg">{t('accounts.create')}</h3>
             <form onSubmit={handleCreateTeacher} className="flex flex-col gap-md">
               <div>
-                <label className="form-label">{t('accounts.email')}</label>
+                <label className="form-label" htmlFor="new-teacher-email">{t('accounts.email')}</label>
                 <input
+                  id="new-teacher-email"
                   className="form-input w-full"
                   type="email"
                   value={newTeacher.email}
@@ -535,8 +591,9 @@ const TeacherAccounts: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="form-label">{t('accounts.name')}</label>
+                <label className="form-label" htmlFor="new-teacher-name">{t('accounts.name')}</label>
                 <input
+                  id="new-teacher-name"
                   className="form-input w-full"
                   value={newTeacher.name}
                   onChange={(e) => setNewTeacher({ ...newTeacher, name: e.target.value })}
@@ -544,8 +601,9 @@ const TeacherAccounts: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="form-label">{t('accounts.password')}</label>
+                <label className="form-label" htmlFor="new-teacher-password">{t('accounts.password')}</label>
                 <PasswordInput
+                  id="new-teacher-password"
                   className="form-input w-full"
                   value={newTeacher.password}
                   onChange={(e) => setNewTeacher({ ...newTeacher, password: e.target.value })}
@@ -553,8 +611,9 @@ const TeacherAccounts: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="form-label">{t('accounts.role')}</label>
+                <label className="form-label" htmlFor="new-teacher-role">{t('accounts.role')}</label>
                 <select
+                  id="new-teacher-role"
                   className="form-input w-full"
                   value={newTeacher.role}
                   onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
@@ -601,7 +660,7 @@ const TeacherAccounts: React.FC = () => {
                           <td>{row.email}</td>
                           <td>{row.name}</td>
                           <td>{roleLabel(row.role, t)}</td>
-                          <td>{row.password}</td>
+                          <td aria-label={en ? 'Password provided' : '已提供密碼'}>••••••••</td>
                         </tr>
                       ))}
                     </tbody>

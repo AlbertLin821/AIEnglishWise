@@ -13,6 +13,7 @@ import {
 import { TeachersService } from './teachers.service';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import {
+  IsInt, Min, Max,
   IsEmail,
   IsIn,
   IsNotEmpty,
@@ -24,6 +25,11 @@ import {
   IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+
+class GrantCreditsDto {
+  @IsUUID() requestId: string;
+  @IsInt() @Min(1) @Max(2147483647) amount: number;
+}
 
 export class UpdatePasswordDto {
   @IsString()
@@ -115,6 +121,22 @@ export class TeachersController {
   @Roles('admin')
   create(@Body() dto: CreateTeacherDto) {
     return this.teachersService.create(dto);
+  }
+
+  @Get('classes/:id/credits')
+  @Roles('admin')
+  classBalance(@Param('id') id: string) { return this.teachersService.classBalance(Number(id)); }
+
+  @Post('classes/:id/credits')
+  @Roles('admin')
+  grantClassCredits(@Request() req: { user: { id: number } }, @Param('id') id: string, @Body() dto: GrantCreditsDto) {
+    return this.teachersService.grantClassCredits(req.user.id, Number(id), dto.amount, dto.requestId);
+  }
+
+  @Post(':id/credits')
+  @Roles('admin')
+  grantCredits(@Request() req: { user: { id: number } }, @Param('id') id: string, @Body() dto: GrantCreditsDto) {
+    return this.teachersService.grantCredits(req.user.id, Number(id), dto.amount, dto.requestId);
   }
 
   @Post('import')

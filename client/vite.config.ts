@@ -1,9 +1,25 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+
+const approvedPublicHome: Plugin = {
+  name: 'outwise-approved-public-home',
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      if (request.url?.split('?')[0] === '/') request.url = '/home/index.html' + request.url.slice(1);
+      next();
+    });
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      if (request.url?.split('?')[0] === '/') request.url = '/home/index.html' + request.url.slice(1);
+      next();
+    });
+  },
+};
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [approvedPublicHome, react()],
   resolve: { dedupe: ['react', 'react-dom'] },
   server: {
     allowedHosts: ['writing-web'],

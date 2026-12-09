@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import ChoiceQuestionOptions from './ChoiceQuestionOptions';
 import { createPortal } from 'react-dom';
 import QuestionRichContent from './QuestionRichContent';
 import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentResponses';
@@ -7,6 +9,7 @@ import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 
 export type QuestionStudentPreviewData = {
   type: string;
+  options?: string[];
   content?: string;
   contentHtml?: string;
   imageUrl?: string;
@@ -23,6 +26,15 @@ export type QuestionStudentPreviewData = {
   student2Name?: string;
   student2ResponseHtml?: string;
 };
+
+function PreviewChoices({ options, multiple, label }: { options: string[]; multiple: boolean; label: string }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  return <ChoiceQuestionOptions options={options.filter(option => option.trim())} multiple={multiple}
+    label={label} selection={selected.join(',')}
+    onSelect={letter => setSelected(previous => multiple
+      ? previous.includes(letter) ? previous.filter(value => value !== letter) : [...previous, letter]
+      : [letter])} />;
+}
 
 type QuestionStudentPreviewModalProps = {
   open: boolean;
@@ -47,13 +59,14 @@ export default function QuestionStudentPreviewModal({
   const isEssayWriting = data.type === 'essay_writing';
   const isEmail = data.type === 'email_writing';
   const isAcademic = data.type === 'academic_discussion';
-  const isWriting = ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(data.type);
-  const writingPointsLabel = isEmail ? copy.requirements : copy.points;
+  const isChinese = data.type === 'chinese_writing';
+  const isWriting = ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(data.type);
+  const writingPointsLabel = isChinese ? '寫作情境與引導' : isEmail ? copy.requirements : copy.points;
   const imageSrc =
     data.imageUrl && data.getImageSrc
       ? data.getImageSrc(data.imageUrl)
       : data.imageUrl || '';
-  const hasImage = Boolean(imageSrc);
+  const hasImage = !isChinese && Boolean(imageSrc);
   const { word1, word2 } = resolveTargetWordPair(data.word1, data.word2);
   const hasWordPair = Boolean(word1 || word2);
 
@@ -83,7 +96,7 @@ export default function QuestionStudentPreviewModal({
           {isWriting ? (
             <>
               <div className="exam-zone-header">
-                <h4 className="exam-zone-header__title mb-0">{copy.task}</h4>
+                <h4 className="exam-zone-header__title mb-0">{isChinese ? '題目' : copy.task}</h4>
               </div>
               <div className={`exam-question-body${hasImage ? ' exam-question-body--split' : ''}`}>
                 {hasImage ? (
@@ -96,7 +109,7 @@ export default function QuestionStudentPreviewModal({
                 ) : null}
 
                 <div className="exam-question-copy">
-                  {!isEssayWriting && data.directionsHtml?.trim() ? (
+                  {!isChinese && !isEssayWriting && data.directionsHtml?.trim() ? (
                     <section className="exam-structured-block">
                       <h4 className="exam-structured-block__title">{copy.directions}</h4>
                       <div
@@ -160,7 +173,7 @@ export default function QuestionStudentPreviewModal({
                     />
                   ) : null}
 
-                  {!isAcademic && !isEssayWriting && data.writingPointsHtml?.trim() ? (
+                  {!isAcademic && !isEssayWriting && (isChinese || data.writingPointsHtml?.trim()) ? (
                     <section className="exam-structured-block">
                       <h4 className="exam-structured-block__title">{writingPointsLabel}</h4>
                       <div
@@ -175,7 +188,7 @@ export default function QuestionStudentPreviewModal({
               {isEmail ? (
                 <div className="exam-writing-zone mt-md">
                   <div className="exam-zone-header">
-                    <h4 className="exam-zone-header__title mb-0">{copy.writing}</h4>
+                    <h4 className="exam-zone-header__title mb-0">{isChinese ? '寫作區域' : copy.writing}</h4>
                   </div>
                   <div className="exam-email-compose mt-sm">
                     <div className="exam-email-compose__row">
@@ -196,7 +209,7 @@ export default function QuestionStudentPreviewModal({
               ) : (
                 <div className="exam-writing-zone mt-md">
                   <div className="exam-zone-header">
-                    <h4 className="exam-zone-header__title mb-0">{copy.writing}</h4>
+                    <h4 className="exam-zone-header__title mb-0">{isChinese ? '寫作區域' : copy.writing}</h4>
                   </div>
                   <div className="p-md text-secondary text-sm">{copy.answer}</div>
                 </div>
@@ -216,6 +229,7 @@ export default function QuestionStudentPreviewModal({
                 contentHtml={data.contentHtml}
                 className="question-rich-content"
               />
+              {data.options && <PreviewChoices options={data.options} multiple={data.type === 'multiple_selection'} label={copy.question} />}
             </div>
           )}
         </div>

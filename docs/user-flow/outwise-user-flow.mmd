@@ -1,0 +1,136 @@
+flowchart LR
+entry(["進入 OutWise AI 網站"]) --> home["首頁 /：品牌介紹、產品預覽、口說與寫作特色、教師介紹"]
+home --> lang["切換繁中／英文／越文"]
+home --> choose{"選擇平台"}
+choose -->|"Writing /writing"| writingGate["寫作入口 /speaking/writing/login"]
+choose -->|"Speaking /speaking/"| speakingLogin["口說登入 /speaking/login"]
+subgraph writingAuth ["01 Writing 登入與帳號"]
+writingGate --> writingRole{"選擇身分"}
+writingRole -->|"學生"| studentLogin["學生登入 /student/login"]
+writingRole -->|"教師／管理員"| teacherLogin["教職員登入 /teacher/login"]
+studentLogin --> studentAuth{"登入成功？"}
+studentAuth -->|"否：顯示錯誤"| studentLogin
+studentLogin --> studentForgot["忘記密碼 /student/forgot-password：提出重設申請"]
+studentForgot --> resetRequests["教師審核密碼重設申請"]
+teacherLogin --> teacherAuth{"登入成功？"}
+teacherAuth -->|"否：顯示錯誤"| teacherLogin
+teacherLogin --> teacherForgot["忘記密碼 /teacher/forgot-password"]
+teacherForgot --> teacherReset["重設密碼 /teacher/reset-password"]
+teacherReset --> teacherLogin
+end
+subgraph writingStudent ["02 Writing 學生"]
+studentAuth -->|"是"| examList["考卷列表 /student/exams：評量區／練習區"]
+examList --> studentPrefs["偏好設定 /student/preferences"]
+examList --> studentPassword["變更密碼 /student/change-password"]
+examList --> examChoice{"選擇考卷與查看狀態"}
+examChoice -->|"評量可開始／繼續"| examIntro["考試說明 /student/exam/:examId/intro"]
+examIntro --> examRoom["考場 /student/exam/:examId：閱讀題目、切換題目、寫作與儲存"]
+examRoom --> examSubmit{"確認交卷／時間到？"}
+examSubmit -->|"繼續作答"| examRoom
+examSubmit -->|"交卷"| writingQueue["已送出：等待 AI 批改／複閱"]
+examRoom -.-> writingIncident["考場異常提示與紀錄"]
+examChoice -->|"練習可開始"| practiceIntro["練習說明 /student/practice/:examId/intro"]
+practiceIntro --> practiceRoom["練習室 /student/practice/:examId：學習素材、寫作、依設定使用 AI 提示"]
+practiceRoom --> revise["查看回饋、修改與版本對照"]
+revise --> practiceRoom
+practiceRoom -->|"送出練習"| writingQueue
+examChoice -->|"已完成"| writingResult["結果 /student/result/:examId：成績、逐題作答、AI 回饋"]
+writingQueue --> writingResult
+writingResult -->|"回報批改疑慮"| reviewRequest["等待教師處理／重新批改"]
+writingResult -->|"返回列表"| examList
+end
+subgraph writingTeacher ["03 Writing 教師工作台"]
+teacherAuth -->|"是"| teacherDash["儀表板 /teacher：統計、作答情況、日誌與待處理回報"]
+teacherDash --> classManage["班級與學生 /teacher/classes、/teacher/students"]
+classManage --> classActions["管理班級、學生名單與帳號"]
+teacherDash --> examManage["考卷管理 /teacher/exams"]
+examManage --> examActions["建立／編輯考卷、設定題目與 AI、指派班級"]
+examActions --> questionManage["題目管理 /teacher/questions：編輯、匯入、預覽"]
+examActions -.->|"提供考卷"| examList
+teacherDash --> results["學生成績 /teacher/results：依班級、考卷、日期與歷次作答篩選"]
+results --> resultDetail["學生明細 /teacher/result/:studentId：作答、評分、回饋與寫作紀錄"]
+results --> exports["匯出成績、研究指標與原始紀錄"]
+resultDetail --> regrade["檢查疑慮、重新 AI 批改、標記處理完成"]
+reviewRequest -.-> resultDetail
+regrade -.-> writingQueue
+teacherDash --> passwordRequests["密碼申請 /teacher/password-requests"]
+passwordRequests --> resetRequests
+teacherDash --> teacherSecurity["帳號安全 /teacher/security"]
+teacherDash --> aiMonitor["AI 批改佇列 /teacher/ai-queue：依權限開放"]
+end
+subgraph writingAdmin ["04 Writing 管理員專屬"]
+teacherDash --> adminCheck{"管理員？"}
+adminCheck -->|"是"| accounts["帳號管理 /teacher/teachers：新增、匯入與管理帳號"]
+adminCheck -->|"是"| incidents["考場異常監控 /teacher/cheat"]
+adminCheck -->|"是"| system["系統設定 /teacher/system"]
+writingIncident -.-> incidents
+end
+subgraph speakingAuth ["05 Speaking 登入與角色"]
+speakingLogin --> speakingAuth{"登入成功？"}
+speakingAuth -->|"否：錯誤後重試"| speakingLogin
+speakingLogin --> speakingForgot["忘記密碼 /speaking/forgot-password：帳號復原"]
+speakingAuth -->|"是"| speakingRole{"帳號角色"}
+speakingRole -->|"學生"| speakingHome["口說首頁 /speaking/：學習入口與概況"]
+speakingRole -->|"教師／管理員"| speakingTeaching["教學管理 /speaking/teaching"]
+end
+subgraph speakingStudent ["06 Speaking 學習與評量"]
+speakingHome --> speakingPractice["自主練習 /speaking/practice：選擇題目"]
+speakingPractice --> speakingTask["作答 /speaking/practice/:taskId：題目、音訊、素材與分級提示"]
+speakingTask --> mic{"麥克風可用？"}
+mic -->|"否"| micError["提示開啟權限／檢查裝置"]
+micError --> mic
+mic -->|"是"| recording["準備、錄音、停止與回放"]
+recording --> recordingChoice{"滿意錄音？"}
+recordingChoice -->|"否：依次數限制"| recording
+recordingChoice -->|"是"| upload["上傳錄音、產生逐字稿"]
+upload --> score["請求 AI 評分"]
+score --> speakingFeedback["查看逐字稿、分數與回饋"]
+speakingHome --> mock["評量 /speaking/mock：可用考卷、次數與歷史場次"]
+mock --> mockEligible{"可開始或續考？"}
+mockEligible -->|"否"| mockBlocked["顯示限制／無可用評量"]
+mockEligible -->|"是：檢查麥克風"| mockSession["依序準備與限時錄音、上傳作答"]
+mockSession --> mockResult["結束場次、查看評量結果"]
+speakingHome --> progress["學習歷程 /speaking/progress"]
+speakingFeedback --> progress
+mockResult --> progress
+progress --> attempt["單次紀錄 /speaking/progress/:attemptId：錄音、逐字稿與評分"]
+speakingHome --> materials["學習素材 /speaking/materials"]
+speakingHome --> settings["偏好設定 /speaking/settings"]
+speakingHome --> speakingSecurity["帳號安全 /speaking/account-security"]
+upload -.-> uploadError["上傳或處理失敗：保留草稿／重試"]
+uploadError --> upload
+end
+subgraph speakingStaff ["07 Speaking 教師與管理員"]
+speakingTeaching --> speakingClasses["班級管理：選擇班級、編輯、刪除／還原"]
+speakingClasses --> roster["班級學生：名單與帳號管理"]
+speakingClasses --> publications["考卷發布：設定班級與作答次數"]
+speakingClasses --> speakingResults["班級成果：篩選、查看作答、匯出"]
+speakingResults --> attempt
+speakingTeaching --> taskBank["題目與考卷：建立、編輯、題型、素材、音訊與三語提示"]
+taskBank --> publications
+publications -.-> mock
+speakingTeaching --> studentAccounts["學生帳號：依授權班級管理與停用"]
+speakingTeaching --> speakingAdmin{"管理員？"}
+speakingAdmin -->|"是"| roleManage["調整 STUDENT／TEACHER／ADMIN 角色"]
+speakingAdmin -->|"是"| createClass["建立班級並指定教師"]
+end
+subgraph sharedStates ["08 共通狀態與離開"]
+protected["直接開啟受保護頁面"] --> sessionCheck{"登入有效且有權限？"}
+sessionCheck -->|"否"| loginAgain["導向對應平台登入／顯示權限限制"]
+sessionCheck -->|"是"| requested["開啟獲授權頁面"]
+loading["資料載入"] --> dataState{"載入結果"}
+dataState -->|"成功"| content["顯示內容"]
+dataState -->|"空資料"| empty["顯示空狀態"]
+dataState -->|"失敗"| retry["錯誤提示與重新載入"]
+retry --> loading
+notFound["不存在的網址"] --> fallback["404：返回網站或平台首頁"]
+logout["登出"] --> exit(["回到對應平台登入"])
+end
+style writingAuth fill:#F3F6FA,stroke:#94A3B8
+style writingStudent fill:#EDF6FF,stroke:#60A5FA
+style writingTeacher fill:#EDF6FF,stroke:#60A5FA
+style writingAdmin fill:#FFF4E5,stroke:#E4A447
+style speakingAuth fill:#F3F6FA,stroke:#94A3B8
+style speakingStudent fill:#EAF8F4,stroke:#57A995
+style speakingStaff fill:#EAF8F4,stroke:#57A995
+style sharedStates fill:#F5F5F5,stroke:#9CA3AF

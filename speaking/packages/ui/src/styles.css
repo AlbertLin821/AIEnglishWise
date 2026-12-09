@@ -11,43 +11,38 @@
 @import '@astryxdesign/core/astryx.css';
 @import '@astryxdesign/theme-neutral/theme.css';
 :root {
-
-}
-
-
-:root {
-  --astryx-color-accent: #087684;
-  --astryx-color-text-accent: #087684;
+  --astryx-color-accent: #1e3a8a;
+  --astryx-color-text-accent: #1e3a8a;
   --astryx-color-on-accent: #fff;
-  --astryx-color-accent-muted: #e3f5f7;
-  --astryx-color-text-primary: #25323b;
-  --astryx-color-text-secondary: #596973;
-  --astryx-color-border: #cbd5dc;
-  --astryx-color-border-control: #7b8b95;
-  --astryx-color-focus: #087684;
-  --astryx-color-focus-inverse: #9ce1f0;
-  --astryx-ww-blue-600: #0077b6;
-  --astryx-ww-blue-700: #005f8a;
-  --astryx-ww-blue-100: #e8f4fa;
-  --astryx-ww-cyan-400: #48cae4;
+  --astryx-color-accent-muted: #eef4fb;
+  --astryx-color-text-primary: #0f172a;
+  --astryx-color-text-secondary: #475569;
+  --astryx-color-border: #cbd5e1;
+  --astryx-color-border-control: #64748b;
+  --astryx-color-focus: #1e3a8a;
+  --astryx-color-focus-inverse: #bfdbfe;
+  --astryx-ww-blue-600: #1e3a8a;
+  --astryx-ww-blue-700: #172e69;
+  --astryx-ww-blue-100: #eef4fb;
+  --astryx-ww-cyan-400: #93b4df;
   --astryx-ww-teal-500: #2a9d8f;
   --astryx-ww-amber-400: #e9c46a;
   --astryx-ww-coral-500: #e76f51;
   --astryx-ww-coral-100: #fdf0ed;
-  --astryx-ww-ink-900: #2d3436;
-  --astryx-ww-ink-600: #636e72;
-  --astryx-ww-ink-300: #b2bec3;
-  --astryx-ww-slate-050: #f8f9fa;
-  --astryx-ww-slate-200: #ced4da;
+  --astryx-ww-ink-900: #0f172a;
+  --astryx-ww-ink-600: #475569;
+  --astryx-ww-ink-300: #586779;
+  --astryx-ww-slate-050: #f8fafc;
+  --astryx-ww-slate-200: #cbd5e1;
   --astryx-ww-white: #ffffff;
-  --astryx-sw-teal-500: #0fb5c9;
-  --astryx-sw-teal-600: #0a94a6;
-  --astryx-sw-teal-700: #087483;
-  --astryx-sw-teal-800: #065f6c;
-  --astryx-sw-teal-100: #e3f7f9;
-  --astryx-sw-teal-050: #f2fbfc;
-  --astryx-sw-navy-900: #23272f;
-  --astryx-sw-navy-700: #333844;
+  --astryx-sw-teal-500: #5279ac;
+  --astryx-sw-teal-600: #365b99;
+  --astryx-sw-teal-700: #1e3a8a;
+  --astryx-sw-teal-800: #172e69;
+  --astryx-sw-teal-100: #dbeafe;
+  --astryx-sw-teal-050: #eef4fb;
+  --astryx-sw-navy-900: #0f172a;
+  --astryx-sw-navy-700: #1e293b;
   --astryx-sw-red-500: #e5484d;
   --astryx-sw-red-600: #c93a3f;
   --astryx-color-text-invert: #ffffff;
@@ -65,15 +60,25 @@
   --color-border-control: var(--astryx-color-border-control);
   --color-focus: var(--astryx-color-focus);
   --color-focus-inverse: var(--astryx-color-focus-inverse);
-  --font-family-body: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  --font-family-body: 'Inter', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
   --font-family-heading: var(--font-family-body);
-  --radius-element: 6px;
-  --radius-container: 10px;
+  --radius-element: 8px;
+  --radius-container: 12px;
 }
 .sw-astryx-input { min-height: 44px; font-size: 16px; }
 .sw-astryx-field { min-width: 0; width: 100%; }
+.sw-astryx-field label { font-size: .875rem; font-weight: 600; }
+.sw-astryx-field input { font-size: 1rem; }
 .sw-astryx-button { min-height: 44px; font-family: var(--font-family-body); }
-.sw-astryx-panel { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.sw-astryx-panel {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-bg-card);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
 .sw-astryx-panel audio, .sw-astryx-panel canvas { max-width: 100%; }
 
 :root {
@@ -124,19 +129,19 @@
   --color-text-invert: var(--astryx-color-text-invert);
   --color-text-on-primary: var(--astryx-color-text-on-primary);
 
-  --color-bg: var(--ww-white);
+  --color-bg: var(--ww-slate-050);
   --color-bg-alt: var(--ww-slate-050);
   --color-bg-card: var(--ww-white);
   --color-bg-subtle: var(--sw-teal-050);
-  --color-bg-panel-head: var(--sw-teal-100);
-  --color-bg-header: var(--sw-navy-900);
+  --color-bg-panel-head: var(--ww-white);
+  --color-bg-header: var(--ww-white);
   --color-border: var(--ww-slate-200);
   --color-border-strong: var(--astryx-color-border-strong);
   --color-border-primary: var(--sw-teal-500);
 
   /* ── Typography ──────────────────────────────────────── */
   --font-family:
-    'Noto Sans TC', 'Microsoft JhengHei', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    'Inter', 'Noto Sans TC', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     sans-serif;
 
   --font-size-xs: 0.75rem;
@@ -172,21 +177,22 @@
   --header-height: 56px;
   --panel-head-height: 48px;
   --control-height-sm: 32px;
-  --control-height: 40px;
+  --control-height: 44px;
   --control-height-lg: 48px;
   --waveform-height: 72px;
   --waveform-height-lg: 120px;
 }
 
-/* 深色頂欄 */
 .surface-header {
   background: var(--color-bg-header);
-  color: var(--color-text-invert);
+  color: var(--color-text);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* 區塊標題列（考試區 / 練習區）*/
 .surface-panel-head {
   background: var(--color-bg-panel-head);
+  border-bottom: 1px solid var(--color-border);
   color: var(--color-text);
 }
 
@@ -214,14 +220,124 @@ html, body { overflow-x: clip; }
 .sw-astryx-field { --color-border: var(--color-border-control); }
 .sw-astryx-field input { border-color: var(--color-border-control); }
 .sw-astryx-input { border-color: var(--color-border-control) !important; }
+.sw-astryx-input:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.sw-astryx-input input:focus-visible { outline: none; }
+
 input:not([type=checkbox]):not([type=radio]), select, textarea { border-color: var(--color-border-control); }
 :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
   transition: none;
 }
-.surface-header :is(a, button, select):focus-visible { outline-color: var(--color-focus-inverse); }
-button:enabled:active, a:active { transform: translateY(1px); }
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled:active, a:active { transform: translateY(1px); }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+.admin-workspace {
+  --admin-space: 24px;
+  --admin-radius: 8px;
+}
+.admin-workspace main { min-width: 0; }
+.admin-workspace h1 { font-size: 24px; line-height: 1.4; font-weight: 600; margin-bottom: 24px; }
+.admin-workspace h2 { font-size: 18px; line-height: 1.5; font-weight: 600; }
+.admin-workspace :is(input, select, textarea) { max-width: 100%; min-width: 0; font-size: 16px; border-radius: var(--admin-radius); }
+.admin-workspace :is(input:not([type=checkbox]):not([type=radio]), select) { min-height: 44px; }
+.admin-workspace textarea { width: 100%; }
+.admin-workspace button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .admin-workspace { --admin-space: 16px; }
+  .admin-workspace h1 { font-size: 22px; margin-bottom: 16px; }
+}
+
+.admin-workspace #speaking-main { padding-top: 32px; padding-bottom: 32px; }
+.admin-workspace .sw-astryx-panel { border-radius: var(--admin-radius); box-shadow: none; }
+.admin-workspace .sw-astryx-panel > header { padding: var(--admin-space) var(--admin-space) 0; min-height: 0; background: transparent; border: 0; }
+.admin-workspace .sw-astryx-panel > div:last-child { padding: var(--admin-space); }
+.admin-workspace .sw-astryx-button {
+  height: auto; min-height: 44px; padding: 10px 16px; border-radius: var(--admin-radius);
+  font-size: 14px; line-height: 1.25; font-weight: 600;
+}
+.admin-workspace .sw-astryx-button[data-variant=outline], .admin-workspace .admin-logout {
+  background: var(--color-bg-card); color: var(--color-primary); border: 1px solid var(--color-border-control);
+}
+.admin-workspace .admin-logout { min-height: 44px; padding: 10px 16px; border-radius: var(--admin-radius); font-size: 14px; font-weight: 600; }
+.admin-workspace #mobile-nav nav { padding-inline: 0; gap: 8px; }
+.admin-workspace #mobile-nav nav a {
+  min-height: 44px; border: 1px solid var(--color-border); border-radius: var(--admin-radius);
+  font-size: 14px; font-weight: 600; color: var(--color-text-primary); background: var(--color-bg-card);
+}
+.admin-workspace #mobile-nav nav a[aria-current=page] { background: var(--color-primary-light); color: var(--color-primary); border-color: var(--color-primary); }
+@media (max-width: 640px) { .admin-workspace #speaking-main { padding-top: 24px; padding-bottom: 24px; } }
+
+.admin-workspace .surface-header > div { min-height: 72px; padding-block: 12px; }
+.admin-workspace .admin-header-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .admin-workspace .admin-header-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
+}
+
+.admin-workspace button { min-height: 44px; min-width: 44px; }
+.admin-workspace :is(form, fieldset, label) { min-width: 0; }
+.admin-workspace select { width: 100%; }
+.admin-workspace header select { width: auto; }
+
+.admin-workspace #speaking-main > div > h1 { margin-bottom: 0; }
+.admin-workspace .sw-astryx-panel > header + div { padding-top: 16px; }
+.admin-workspace form > .sw-astryx-button { align-self: flex-start; }
+.admin-workspace .sw-astryx-button[data-variant=outline]:hover { background: var(--color-primary-light); }
+
+.platform-switch {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+}
+.platform-switch button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.platform-switch button[aria-pressed=true] {
+  color: white;
+  background: var(--color-primary);
+}
+.platform-switch button[aria-pressed=false]:hover {
+  background: var(--color-primary-light);
+}
+.platform-switch button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.platform-switch,
+.platform-switch button,
+.platform-switch button:active {
+  animation: none;
+  transition: none;
+  transform: none;
+}
+
+.speaking-nav-drawer {
+  transform: translateX(-100%);
+  transition: transform 250ms ease;
+}
+.speaking-nav-drawer.is-open { transform: translateX(0); }
+.speaking-nav-drawer::backdrop { background: rgb(45 52 54 / 45%); }
+@media (prefers-reduced-motion: reduce) {
+  .speaking-nav-drawer { transition: none; }
 }

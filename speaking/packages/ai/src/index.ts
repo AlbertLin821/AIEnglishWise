@@ -31,6 +31,7 @@ export interface CreateGatewayOptions {
 export function createAiGateway(options: CreateGatewayOptions): AiGateway {
   if (options.nkustApiKey?.trim()) {
     const primary = createOpenAiGateway({
+      provider: 'nkust',
       apiKey: options.nkustApiKey.trim(),
       model: options.nkustModel || options.openaiModel,
       baseUrl: (options.nkustBaseUrl || 'https://www.iai.nkust.edu.tw/aihub/v1').replace(/\/+$/, ''),

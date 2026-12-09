@@ -1,8 +1,9 @@
+import { selectedChoiceText } from '../../utils/choiceQuestion';
 import React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
 import Layout from '../../components/Layout';
-import { reviewApi, studentsApi } from '../../api';
+import { getServerOrigin, reviewApi, studentsApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
@@ -29,6 +30,9 @@ type AnswerRow = {
     type: string;
     content?: string | null;
     contentHtml?: string | null;
+    imageUrl?: string | null;
+    imageAlt?: string | null;
+    options?: unknown;
     maxPoints?: number | null;
   } | null;
 };
@@ -162,6 +166,7 @@ const ExamResult: React.FC = () => {
   if (loading) {
     return (
       <Layout>
+        <h1>{locale === 'en' ? 'Assessment result' : '作答結果'}</h1>
         <div className="flex justify-center items-center" style={{ minHeight: '300px' }}>
           <div className="spinner" />
           <span className="text-secondary text-sm ml-sm">{t('result.loading')}</span>
@@ -173,6 +178,7 @@ const ExamResult: React.FC = () => {
   if (error || !result?.exam || !result.session) {
     return (
       <Layout>
+        <h1>{locale === 'en' ? 'Assessment result' : '作答結果'}</h1>
         <div className="card text-center py-3xl">
           <p className="text-danger">{error || t('result.error')}</p>
           <div className="card-actions justify-center">
@@ -227,7 +233,7 @@ const ExamResult: React.FC = () => {
           <div className="flex justify-center text-success mb-lg">
             <CheckCircle size={64} />
           </div>
-          <h2 className="mb-lg text-center">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h2>
+          <h1 className="mb-lg text-center">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h1>
           {session.submissionReason && <p role="status" className="text-center">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Time is up. Your answers were submitted automatically.' : '時間到，已自動繳交。') : (locale === 'en' ? 'You submitted your answers manually.' : '你已手動繳交。')}</p>}
           {session.hasPendingReview && <p role="status" className="text-center">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
           {result.runs && result.runs.length > 1 && <div className="form-group"><label className="form-label" htmlFor="result-run">{locale === 'en' ? 'Session' : '作答場次'}</label><select id="result-run" className="form-input" value={session.id} onChange={event => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('sessionId', event.target.value); return next; })}>{result.runs.map(run => <option key={run.id} value={run.id}>{locale === 'en' ? 'Session' : '第'} {run.attemptNo}{locale === 'en' ? '' : ' 次'} · {run.startedAt ? new Date(run.startedAt).toLocaleString() : ''}</option>)}</select></div>}
@@ -299,13 +305,16 @@ const ExamResult: React.FC = () => {
               const maxPoints = Math.max(1, Number(answer.question?.maxPoints) || 100);
               const hasScore = answer.aiScore !== null && answer.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading'].includes(answer.aiModel ?? '');
               const earned = hasScore ? earnedPointsOnQuestion(answer.aiScore, answer.question?.maxPoints) : null;
-              const isWritingType = ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(
+              const isWritingType = ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(
                 String(answer.question?.type),
               );
               const writingScoreValue = resolveWritingScore(answer);
               const cefrLevelValue = resolveCefrLevel(answer);
               const feedbackPending = !answer.aiFeedback?.trim();
-              const answerText = answer.content?.trim() || t('result.noAnswer');
+              const content = answer.content?.trim() || '';
+              const choice = answer.question?.type === 'multiple_choice' || answer.question?.type === 'multiple_selection';
+              const answerText = (choice ? selectedChoiceText(content, answer.question?.options) : content) || t('result.noAnswer');
+              const imageUrl = answer.question?.imageUrl;
               const writingScoreLabel =
                 writingScoreValue !== null
                   ? `${writingScoreValue} / 5`
@@ -338,6 +347,11 @@ const ExamResult: React.FC = () => {
                       contentHtml={answer.question?.contentHtml}
                       className="text-secondary text-sm question-rich-content"
                     />
+                    {imageUrl && <figure className="exam-question-image">
+                      <img src={/^https?:\/\//i.test(imageUrl) ? imageUrl : getServerOrigin() + imageUrl}
+                        alt={answer.question?.imageAlt || t('exam.questionImageAlt')} />
+                      {answer.question?.imageAlt && <figcaption>{answer.question.imageAlt}</figcaption>}
+                    </figure>}
                   </section>
 
                   <section className="exam-result-block">
@@ -347,10 +361,10 @@ const ExamResult: React.FC = () => {
 
                   {isWritingType ? (
                     <div className="exam-result-metrics" aria-label={t('result.answerFeedback')}>
-                      <div className="exam-result-metric">
+                      {answer.question?.type !== 'chinese_writing' && <div className="exam-result-metric">
                         <span className="exam-result-metric__label">{t('result.cefrLevel')}</span>
                         <span className="exam-result-metric__value">{cefrLabel}</span>
-                      </div>
+                      </div>}
                       <div className="exam-result-metric">
                         <span className="exam-result-metric__label">{t('result.toeflScore')}</span>
                         <span className="exam-result-metric__value">{writingScoreLabel}</span>

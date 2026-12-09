@@ -49,6 +49,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
       ref={ref}
       type={type}
+      data-variant={variant}
       label={rest['aria-label'] ?? labelText(children)}
       variant={VARIANTS[variant]}
       size={size}

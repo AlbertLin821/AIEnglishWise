@@ -7,6 +7,7 @@ export { DesignProvider } from './components/DesignProvider.js';
 export type { ButtonProps, ButtonSize, ButtonVariant } from './components/Button.js';
 export { EmptyState, ErrorState, LoadingState } from './components/states.js';
 export type { EmptyStateProps, ErrorStateProps } from './components/states.js';
+export { FormLayout } from '@astryxdesign/core/FormLayout';
 export { Field } from './components/Field.js';
 export { ConfirmDialog } from './components/ConfirmDialog.js';
 export type { FieldProps } from './components/Field.js';
@@ -64,4 +65,5 @@ export {
   UserIcon,
 } from './components/icons.js';
 export { cn } from './lib/cn.js';
+export { useMenuPosition } from './lib/use-menu-position.js';
 export { useDismiss } from './lib/use-dismiss.js';

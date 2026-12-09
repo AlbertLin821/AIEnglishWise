@@ -6,7 +6,7 @@ export interface Run {
   version: number; serverNow: number; quota: { used: number; reserved: number; remaining: number; limit: number };
   recording: { id: string; status: string; durationMs: number } | null;
 }
-export interface RunContext { taskId: string; questionIndex: number; mode: 'EXAM' | 'PRACTICE'; sessionId?: string; notes?: string }
+export interface RunContext { taskId: string; questionIndex: number; mode: 'EXAM' | 'PRACTICE'; sessionId?: string; practiceActivityId?: string; notes?: string }
 export interface RunEvent { id: string; kind: 'START' | 'STOP' | 'DEVICE' | 'CANCEL' | 'ROLE' | 'SUSPEND' | 'RESUME'; role?: TurnRole; durationMs?: number; signalPeak?: number; evidence?: 'track-ended' | 'recorder-error' | 'permission-revoked' | 'unknown'; version?: number }
 export function runStorageKey(key: string) { return `outwise-recording-run:${key}`; }
 export function readRunId(key: string) { try { return localStorage.getItem(runStorageKey(key)); } catch { return null; } }

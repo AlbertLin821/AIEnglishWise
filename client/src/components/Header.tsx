@@ -29,6 +29,10 @@ const Header: React.FC = () => {
   const navI18n = useTeacherI18n || useStudentI18n;
 
   const handleLogout = async () => {
+    if (teacher?.role === 'admin' && localStorage.getItem('outwise-admin-linked')) {
+      await fetch('/speaking/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+      localStorage.removeItem('outwise-admin-linked');
+    }
     try { await api.post('/auth/logout'); } catch { /* Local credentials are removed even after a lost logout response. */ }
     if (studentSurface && localStorage.getItem('studentToken')) {
       localStorage.removeItem('studentToken'); localStorage.removeItem('student'); navigate('/student/login');
@@ -55,11 +59,16 @@ const Header: React.FC = () => {
               <Menu size={22} aria-hidden="true" />
             </button>
           ) : null}
-          <Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
+          {teacherSurface && teacher?.role === 'admin' ? (
+            <div className="platform-switch" role="group" aria-label="Switch platform">
+              <button type="button" aria-pressed="true">Writing</button>
+              <button type="button" aria-pressed="false" onClick={() => window.location.assign('/speaking/switch/speaking')}>Speaking</button>
+            </div>
+          ) : (<Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
             <span>
               <strong>Writing</strong>
             </span>
-          </Link>
+          </Link>)}
         </div>
         <div className="header-actions">
           {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface ? <StudentLanguageSwitch /> : null}

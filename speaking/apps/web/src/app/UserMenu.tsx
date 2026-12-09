@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { LogOutIcon, SettingsIcon, cn, useDismiss } from '@speakingwise/ui';
+import { LogOutIcon, SettingsIcon, cn, useDismiss, useMenuPosition } from '@speakingwise/ui';
 
 import { useSession } from '../lib/session';
 
@@ -19,6 +19,7 @@ export function UserMenu() {
   const menuId = useId();
   const initialFocus = useRef<'first' | 'last'>('first');
 
+  useMenuPosition(open, buttonRef, menuRef);
   useDismiss(containerRef, open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
@@ -51,7 +52,7 @@ export function UserMenu() {
             } else setOpen(true);
           }
         }}
-        className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-brand text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-brand text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
         <span aria-hidden="true">{initial}</span>
         <span className="sr-only">{user.name}</span>
@@ -81,7 +82,7 @@ export function UserMenu() {
               buttonRef.current?.focus();
             }
           }}
-          className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-md border border-line bg-white shadow-md"
+          className="fixed z-50 w-60 overflow-y-auto overscroll-contain rounded-md border border-line bg-white shadow-md"
         >
           <div className="flex items-center gap-3 border-b border-line px-3 py-3">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-semibold text-brand">
@@ -100,7 +101,7 @@ export function UserMenu() {
             onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
             className={cn(
               'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-ink',
-              'min-h-11 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
+              'min-h-12 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
             )}
           >
             <SettingsIcon size={16} />
@@ -109,7 +110,7 @@ export function UserMenu() {
 
           <Link to="/account-security" role="menuitem" tabIndex={-1}
             onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
-            className="flex min-h-11 w-full items-center px-3 py-2.5 text-left text-sm text-ink hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
+            className="flex min-h-12 w-full items-center px-3 py-2.5 text-left text-sm text-ink hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
             {t('security.title')}
           </Link>
 
@@ -124,7 +125,7 @@ export function UserMenu() {
             }}
             className={cn(
               'flex w-full items-center gap-2.5 border-t border-line px-3 py-2.5 text-left text-sm text-ink',
-              'min-h-11 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
+              'min-h-12 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
             )}
           >
             <LogOutIcon size={16} />

@@ -66,6 +66,7 @@ export function buildScorePrompt(input: {
       ? 'For reading/repetition evaluate fidelity, omissions, syntax and coherence of the supplied text. Do not penalize absence of original ideas or rewrite the required reference text. Revisions may address actual omitted or substituted words. Explain when there are fewer than three applicable revisions.'
       : 'Evaluate ideas and language against the actual prompt. Provide three or four useful revisions, or explain why fewer are appropriate.',
     'Each dimension evidence and revision original must be an exact nonempty excerpt from the STUDENT transcript. Never attribute examiner speech or invented wording to the student.',
+    'When the correction removes text without replacing it, return an empty string for revised and explain the deletion.',
     'You receive text only. Do not claim measured pronunciation, stress, intonation, speech rate, pauses, WPM or audio confidence. No CEFR conversion or official certification claims.',
     `Task type: ${input.taskType}.`,
     `Task prompt: ${input.prompt}`,

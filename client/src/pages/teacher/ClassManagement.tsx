@@ -1,3 +1,4 @@
+import { ClassCredits } from './ClassCredits';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { classesApi, studentsApi, teachersApi } from '../../api';
@@ -342,11 +343,13 @@ const ClassManagement: React.FC = () => {
   })();
   const canManageStudents = teacherRole === 'admin' || teacherRole === 'teacher';
 
+  const [classLoadError, setClassLoadError] = useState(false);
   const fetchClasses = async () => {
     try {
       const res = await classesApi.getAll();
       setClasses(res.data);
-    } catch (err) { console.error(err); }
+      setClassLoadError(false);
+    } catch { setClassLoadError(true); }
     finally { setLoading(false); }
   };
 
@@ -967,7 +970,7 @@ const ClassManagement: React.FC = () => {
         <div className="page-header">
           <div className="flex items-center gap-md">
             <button className="btn btn-secondary btn-xs" onClick={() => setSelectedClass(null)}>← {t('classes.backToList')}</button>
-            <h3>{t('classes.studentManagementTitle', { name: selectedClass.name })}</h3>
+            <h1>{t('classes.studentManagementTitle', { name: selectedClass.name })}</h1>
           </div>
           <div className="toolbar">
             {teacherRole === 'admin' ? <button className="btn btn-secondary" onClick={openTeacherManageModal}>
@@ -989,6 +992,7 @@ const ClassManagement: React.FC = () => {
           </div>
         </div>
 
+        {teacherRole === 'admin' && <ClassCredits key={selectedClass.id} id={selectedClass.id} name={selectedClass.name} locale={locale} />}
         <div className="card table-card">
           {studentsLoading ? <div className="spinner"></div> : (
             <ResizableTableContainer
@@ -1257,7 +1261,7 @@ const ClassManagement: React.FC = () => {
               </div>
 
               <div className="content-section mb-md" style={{ padding: '0.875rem' }}>
-                <h4 className="mb-sm">可邀請教師</h4>
+                <h2 className="mb-sm">可邀請教師</h2>
                 {teachersLoading ? (
                   <div className="spinner" />
                 ) : unassignedTeachers.length === 0 ? (
@@ -1352,7 +1356,7 @@ const ClassManagement: React.FC = () => {
   return (
     <div className="fade-in">
       <div className="page-header">
-        <h3>{t('classes.title')}</h3>
+        <h1>{t('classes.title')}</h1>
         <div className="toolbar">
           <select
             className="form-input"
@@ -1395,7 +1399,7 @@ const ClassManagement: React.FC = () => {
         </div>
       </div>
 
-      {loading ? <div className="spinner"></div> : (
+      {loading ? <div className="spinner"></div> : classLoadError ? <div role="alert">{locale === 'en' ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={fetchClasses}>{locale === 'en' ? 'Retry' : '重試'}</button></div> : !classes.length ? <p>{locale === 'en' ? 'No classes yet.' : '尚無班級。'}</p> : (
         <div className="scroll-region-y">
           {classListLayout === 'cards' ? (
             <div className="grid class-list">
@@ -1407,7 +1411,9 @@ const ClassManagement: React.FC = () => {
                 >
                   <div className="class-card__header">
                     <div className="class-card__body">
-                      <h4 className="mb-xs">{c.name}</h4>
+                      <h2 className="mb-xs">
+                        <button type="button" className="class-card__title">{c.name}</button>
+                      </h2>
                       <p className="text-secondary text-sm">
                         {c.description || t('classes.noDescription')}
                       </p>
@@ -1417,14 +1423,14 @@ const ClassManagement: React.FC = () => {
                         <button
                           type="button"
                           className="action-menu__item"
-                          onClick={(e) => { e.stopPropagation(); setEditingClassId(c.id); setNewClass({name:c.name, description:c.description||''}); setShowClassModal(true); }}
+                          onClick={() => { setEditingClassId(c.id); setNewClass({name:c.name, description:c.description||''}); setShowClassModal(true); }}
                         >
                           {t('classes.edit')}
                         </button>
                         <button
                           type="button"
                           className="action-menu__item action-menu__item--danger"
-                          onClick={(e) => { e.stopPropagation(); deleteClass(c.id); }}
+                          onClick={() => deleteClass(c.id)}
                         >
                           {t('classes.delete')}
                         </button>

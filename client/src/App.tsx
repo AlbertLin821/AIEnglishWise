@@ -41,8 +41,13 @@ function DocumentLangBridge() {
 }
 
 // Lazy-loaded Pages
+function ApprovedHomeRedirect() {
+  useEffect(() => { window.location.replace('/' + window.location.search + window.location.hash); }, []);
+  return <div role="status">正在返回首頁…</div>;
+}
+
 const PlatformEntry = lazy(() => import('./pages/PlatformEntry'));
-const StudentLogin = lazy(() => import('./pages/student/StudentLogin'));
+const WritingLoginRedirect = lazy(() => import('./pages/WritingLoginRedirect'));
 const StudentPassword = lazy(() => import('./pages/student/StudentPassword'));
 const StudentPreferences = lazy(() => import('./pages/student/StudentPreferences'));
 const StudentExams = lazy(() => import('./pages/student/StudentExams'));
@@ -51,7 +56,6 @@ const ExamRoom = lazy(() => import('./pages/student/ExamRoom'));
 const WritingPracticeRoom = lazy(() => import('./pages/student/WritingPracticeRoom'));
 const StudentPracticeIntro = lazy(() => import('./pages/student/StudentPracticeIntro'));
 const ExamResult = lazy(() => import('./pages/student/ExamResult'));
-const TeacherLogin = lazy(() => import('./pages/teacher/TeacherLogin'));
 const TeacherDashboard = lazy(() => import('./pages/teacher/TeacherDashboard'));
 const ForgotPassword = lazy(() => import('./pages/teacher/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/teacher/ResetPassword'));
@@ -68,11 +72,13 @@ function App() {
           <Suspense fallback={<div className="flex items-center justify-center min-h-screen" role="status" aria-live="polite" aria-label="載入中…"><div className="spinner"></div></div>}>
           <Routes>
             {/* Public */}
-            <Route path="/" element={<PlatformEntry />} />
+            <Route path="/" element={<ApprovedHomeRedirect />} />
             <Route path="/writing" element={<PlatformEntry writing />} />
 
             {/* Student */}
-            <Route path="/student/login" element={<StudentLogin />} />
+            <Route path="/login" element={<WritingLoginRedirect />} />
+            <Route path="/writing/login" element={<WritingLoginRedirect />} />
+            <Route path="/student/login" element={<WritingLoginRedirect />} />
             <Route path="/student/forgot-password" element={<StudentPassword />} />
             <Route path="/student/change-password" element={<StudentPassword change />} />
             <Route path="/student/preferences" element={<StudentPreferences />} />
@@ -84,7 +90,7 @@ function App() {
             <Route path="/student/result/:examId" element={<ExamResult />} />
 
             {/* Teacher */}
-            <Route path="/teacher/login" element={<TeacherLogin />} />
+            <Route path="/teacher/login" element={<WritingLoginRedirect />} />
             <Route path="/teacher/forgot-password" element={<ForgotPassword />} />
             <Route path="/teacher/reset-password" element={<ResetPassword />} />
             <Route path="/teacher/*" element={<TeacherDashboard />} />

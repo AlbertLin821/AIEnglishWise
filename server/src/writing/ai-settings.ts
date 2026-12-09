@@ -6,6 +6,8 @@ export type WritingAiSettings = {
   revisionPrompts: string[];
   revisionTopics: ('grammar' | 'structure' | 'both' | 'custom')[];
   scorePrompt: string;
+  chineseRevisionPrompts?: string[];
+  chineseScorePrompt?: string;
   feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
   feedbackLanguagePolicy?: 'teacher' | 'student';
 };
@@ -32,16 +34,20 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
       settings.revisionPrompts.some((text) => typeof text !== 'string' || text.length > 12000) ||
       (settings.revisionTopics != null && (!Array.isArray(settings.revisionTopics) || settings.revisionTopics.length < 1 || settings.revisionTopics.length > 99 ||
         settings.revisionTopics.some((topic) => !['grammar', 'structure', 'both', 'custom'].includes(topic)))) ||
+      (settings.chineseRevisionPrompts !== undefined && (!Array.isArray(settings.chineseRevisionPrompts) || settings.chineseRevisionPrompts.length > 99 || settings.chineseRevisionPrompts.some(text => typeof text !== 'string' || text.length > 12000))) ||
+      (settings.chineseScorePrompt !== undefined && (typeof settings.chineseScorePrompt !== 'string' || settings.chineseScorePrompt.length > 12000)) ||
       typeof settings.scorePrompt !== 'string' || settings.scorePrompt.length > 12000) {
-    throw new BadRequestException('AI 設定格式錯誤：建議與評分次數須為 1～99，每份 prompt 最多 12000 字。');
+    throw new BadRequestException('AI 設定格式錯誤：請確認整卷建議次數與評分設定，每份 prompt 最多 12000 字。');
   }
   return {
-    revisionLimit: settings.revisionLimit,
-    scoreLimit: settings.scoreLimit ?? 1,
-    revisionPrompts: Array.from({ length: Math.max(settings.revisionLimit, 3) }, (_, index) => settings.revisionPrompts[index]?.trim() ?? ''),
-    revisionTopics: Array.from({ length: Math.max(settings.revisionLimit, 3) }, (_, index) =>
+    revisionLimit: Math.min(3, settings.revisionLimit),
+    scoreLimit: 1,
+    revisionPrompts: Array.from({ length: 3 }, (_, index) => settings.revisionPrompts[index]?.trim() ?? ''),
+    revisionTopics: Array.from({ length: 3 }, (_, index) =>
       settings.revisionTopics?.[index] ?? (settings.revisionPrompts[index]?.trim() ? 'custom' : 'both')),
     scorePrompt: settings.scorePrompt.trim(),
+    chineseRevisionPrompts: Array.from({ length: 3 }, (_, index) => settings.chineseRevisionPrompts?.[index]?.trim() ?? ''),
+    chineseScorePrompt: settings.chineseScorePrompt?.trim() ?? '',
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
   };

@@ -1,8 +1,7 @@
 async function bootstrap() {
   const entry = window.location.pathname;
   if (entry === '/') {
-    const { mountPublicHome } = await import('./publicHome');
-    mountPublicHome();
+    window.location.replace('/home/index.html' + window.location.search + window.location.hash);
     return;
   }
   if (entry === '/writing') {

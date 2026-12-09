@@ -6,7 +6,7 @@ export type WritingQuestionType =
   | 'essay_writing'
   | 'paragraph_writing'
   | 'email_writing'
-  | 'academic_discussion';
+  | 'academic_discussion' | 'chinese_writing';
 
 const WRITING_TYPES = new Set<string>([
   'essay',
@@ -15,6 +15,7 @@ const WRITING_TYPES = new Set<string>([
   'paragraph_writing',
   'email_writing',
   'academic_discussion',
+  'chinese_writing',
 ]);
 
 export function isWritingQuestionType(type: string | undefined): type is WritingQuestionType {
@@ -22,6 +23,7 @@ export function isWritingQuestionType(type: string | undefined): type is Writing
 }
 
 export const WRITING_TYPE_LABELS: Record<WritingQuestionType, { zh: string; en: string }> = {
+  chinese_writing: { zh: '中文寫作', en: 'Chinese Writing' },
   essay: { zh: '照片句子寫作題', en: 'Picture Sentence Writing' },
   general_paragraph_writing: { zh: '段落寫作', en: 'Paragraph Writing' },
   essay_writing: { zh: '英文作文', en: 'Essay Writing' },

@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, UseGuards, Request, Param, ParseIntPipe, Res } from '@nestjs/common';
+import { Headers, Controller, Post, Get, Body, UseGuards, Request, Param, ParseIntPipe, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { IMAGE_COOKIE, IMAGE_COOKIE_PATH } from '../questions/image-credentials.interceptor';
 import { AuthService } from './auth.service';
@@ -17,6 +17,18 @@ export class TeacherLoginDto {
 
   @IsNotEmpty()
   @IsString()
+  @MaxLength(128)
+  password: string;
+}
+
+export class AccountLoginDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(254)
+  account: string;
+
+  @IsString()
+  @IsNotEmpty()
   @MaxLength(128)
   password: string;
 }
@@ -47,7 +59,7 @@ export class ChangeStudentPasswordDto {
   currentPassword: string;
 
   @IsString()
-  @MinLength(8)
+  @MinLength(6, { message: '學生密碼至少須 6 個字元' })
   @MaxLength(72)
   newPassword: string;
 }
@@ -80,6 +92,11 @@ export class ResetPasswordDto {
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @Post('admin-switch')
+  switchAdmin(@Headers('authorization') authorization?: string) {
+    return this.authService.switchAdmin(authorization);
+  }
+
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   logout(@Res({ passthrough: true }) response: Response) {
@@ -90,6 +107,11 @@ export class AuthController {
   @Post('login')
   async teacherLogin(@Body() dto: TeacherLoginDto) {
     return this.authService.login(dto.email, dto.password);
+  }
+
+  @Post('sign-in')
+  async accountLogin(@Body() dto: AccountLoginDto) {
+    return this.authService.loginAccount(dto.account, dto.password);
   }
 
   @Post('student/verify')

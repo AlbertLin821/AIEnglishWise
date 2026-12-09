@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import { ImagePlus, X } from 'lucide-react';
 
 type QuestionImageUploadFieldProps = {
@@ -22,6 +23,8 @@ export default function QuestionImageUploadField({
   onAltChange,
   onRemove,
 }: QuestionImageUploadFieldProps) {
+  const { locale } = useTeacherLocale();
+  const en = locale === 'en';
   const inputRef = useRef<HTMLInputElement>(null);
   const inputClass = compact ? 'form-input text-sm' : 'form-input';
 
@@ -42,19 +45,19 @@ export default function QuestionImageUploadField({
           type="button"
           className={`btn btn-secondary btn-square${compact ? ' btn-xs' : ' btn-sm'}`}
           disabled={uploading}
-          aria-label="上傳圖片"
-          title="上傳圖片"
+          aria-label={en ? 'Upload image' : '上傳圖片'}
+          title={en ? 'Upload image' : '上傳圖片'}
           onClick={() => inputRef.current?.click()}
         >
           <ImagePlus size={compact ? 16 : 18} aria-hidden="true" />
         </button>
-        {uploading ? <span className="text-xs text-secondary">圖片上傳中…</span> : null}
+        {uploading ? <span className="text-xs text-secondary">{en ? 'Uploading image…' : '圖片上傳中…'}</span> : null}
       </div>
 
-      <label className="form-hint-label mt-sm">圖片說明（選填）</label>
+      <label className="form-hint-label mt-sm">{en ? 'Image description (optional)' : '圖片說明（選填）'}</label>
       <input
         className={inputClass}
-        placeholder="可留白"
+        placeholder={en ? 'Optional description' : '可留白'}
         value={imageAlt}
         onChange={(e) => onAltChange(e.target.value)}
       />
@@ -65,8 +68,8 @@ export default function QuestionImageUploadField({
           <button
             type="button"
             className="btn btn-xs btn-secondary"
-            aria-label="移除圖片"
-            title="移除圖片"
+            aria-label={en ? 'Remove image' : '移除圖片'}
+            title={en ? 'Remove image' : '移除圖片'}
             onClick={onRemove}
           >
             <X size={14} aria-hidden="true" />
@@ -74,7 +77,7 @@ export default function QuestionImageUploadField({
         </div>
       ) : null}
 
-      <p className="text-xs text-secondary mt-sm">支援 JPG、PNG、WEBP、GIF，單張最多 12MB。</p>
+      <p className="text-xs text-secondary mt-sm">{en ? 'JPG, PNG, WebP or GIF, up to 12 MB per image.' : '支援 JPG、PNG、WEBP、GIF，單張最多 12MB。'}</p>
     </div>
   );
 }

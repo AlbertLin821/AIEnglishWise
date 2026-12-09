@@ -29,6 +29,8 @@ export class SessionsService {
 
   async create(userId: string, examId: string, classId?: string) {
     return this.prisma.$transaction(async (tx) => {
+      const actor = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+      if (actor?.role !== 'STUDENT') throw new ForbiddenException('Student access required');
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
       const publications = await tx.examPublication.findMany({ where: { examId, ...(classId ? { classId } : {}), active: true, exam: { archivedAt: null }, classroom: { deletedAt: null, members: { some: { userId, removedAt: null, user: { deletedAt: null } } } } } });
       if (publications.length !== 1) throw new ForbiddenException('Select an assigned class assessment');
@@ -60,7 +62,7 @@ export class SessionsService {
   }
 
   async get(userId: string, id: string) {
-    const session = await this.prisma.examSession.findFirst({ where: { id, userId }, include: { items: { orderBy: { order: 'asc' }, include: { task: true } } } });
+    const session = await this.prisma.examSession.findFirst({ where: { id, userId, mode: 'EXAM' }, include: { items: { orderBy: { order: 'asc' }, include: { task: true } } } });
     if (!session) throw new NotFoundException('Session not found');
     if (session.status === 'IN_PROGRESS' && session.endsAt && session.endsAt < new Date()) {
       await this.prisma.examSession.update({ where: { id }, data: { status: 'EXPIRED' } });
@@ -80,7 +82,7 @@ export class SessionsService {
   async advance(userId: string, id: string, itemId: string, questionIndex: number, skip: boolean) {
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM exam_sessions WHERE id = ${id}::uuid FOR UPDATE`;
-      const session = await tx.examSession.findFirst({ where: { id, userId }, include: { items: { orderBy: { order: 'asc' } } } });
+      const session = await tx.examSession.findFirst({ where: { id, userId, mode: 'EXAM' }, include: { items: { orderBy: { order: 'asc' } } } });
       if (!session) throw new NotFoundException('Session not found');
       if (session.status !== 'IN_PROGRESS' || !session.endsAt || session.endsAt.getTime() < Date.now()) throw new BadRequestException('Session has ended');
       const current = session.items.find((item) => !(item.state as unknown as ItemState).done);

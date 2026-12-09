@@ -77,7 +77,27 @@ enum SessionStatus {
 
 // ─────────────────────────── 使用者 ───────────────────────────
 
+model SpeakingCreditGrant {
+  requestId String @id @db.Uuid
+  teacherId String @db.Uuid
+  grantedBy String @db.Uuid
+  amount Int
+  createdAt DateTime @default(now())
+  @@map("speaking_credit_grants")
+}
+
+model SpeakingCreditUse {
+  operation String @id
+  teacherId String @db.Uuid
+  claimId String @db.Uuid
+  expiresAt DateTime
+  spentAt DateTime?
+  @@index([teacherId, spentAt, expiresAt])
+  @@map("speaking_credit_uses")
+}
+
 model User {
+  speakingCredits Int @default(0)
   scoreReviews SpeakingScoreReview[]
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -269,6 +289,7 @@ model Hint {
 // ─────────────────────────── 答題流程 ───────────────────────────
 
 model ExamSession {
+  practiceAnswers Attempt[]
   id          String        @id @default(uuid()) @db.Uuid
   userId      String        @db.Uuid
   examId      String        @db.Uuid
@@ -303,6 +324,9 @@ model ExamSessionItem {
 }
 
 model Attempt {
+  practiceActivityId String? @db.Uuid
+  practiceActivity ExamSession? @relation(fields: [practiceActivityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([practiceActivityId])
   aiRequests SpeakingAiRequest[]
   reviews SpeakingScoreReview[]
   id          String        @id @default(uuid()) @db.Uuid
@@ -404,6 +428,8 @@ model DiscussionRound {
 }
 
 model SpeakingClass {
+  activityCredits Int? @map("activity_credits")
+  activityGrants ClassActivityGrant[]
   id String @id @default(uuid()) @db.Uuid
   name String
   teacherId String @db.Uuid
@@ -600,4 +626,14 @@ model AiUsage {
 
   @@index([userId, createdAt])
   @@map("ai_usages")
+}
+
+model ClassActivityGrant {
+  requestId String @id @map("request_id") @db.Uuid
+  classId String @map("class_id") @db.Uuid
+  adminId String @map("admin_id") @db.Uuid
+  amount Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  classroom SpeakingClass @relation(fields: [classId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@map("class_activity_grants")
 }

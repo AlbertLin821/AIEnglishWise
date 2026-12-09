@@ -36,7 +36,7 @@ function parseTeacherExamDate(input: string): Date {
 }
 
 function countEnglishWords(input: string): number {
-  const matches = String(input || '').trim().match(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g);
+  const matches = String(input || '').trim().match(/\p{Script=Han}|[A-Za-z]+(?:[-'][A-Za-z]+)*/gu);
   return matches ? matches.length : 0;
 }
 
@@ -45,7 +45,7 @@ function hasAnswerContent(input: string | null | undefined): boolean {
 }
 
 function isWritingQuestionType(type: string | null | undefined): boolean {
-  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(String(type));
+  return ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(String(type));
 }
 
 function normalizeTelemetryTimestamp(input: string | null | undefined): Date {
@@ -796,6 +796,7 @@ export class ExamsService {
   }
 
   private async upsertAnswersBeforeSubmit(
+    tx: Prisma.TransactionClient,
     sessionId: number,
     examId: number,
     answers?: Array<{
@@ -806,11 +807,11 @@ export class ExamsService {
     }>,
   ) {
     if (!answers?.length) return;
-    const liveQuestionRows = await this.prisma.question.findMany({
+    const liveQuestionRows = await tx.question.findMany({
       where: { examId },
       select: { id: true, type: true },
     });
-    const questionRows = await runQuestions(this.prisma, sessionId, liveQuestionRows);
+    const questionRows = await runQuestions(tx, sessionId, liveQuestionRows);
     const questionMap = new Map(questionRows.map((q) => [q.id, q.type]));
     const latestByQuestion = new Map<number, {
       content: string;
@@ -829,46 +830,44 @@ export class ExamsService {
     }
     if (latestByQuestion.size === 0) return;
 
-    await this.prisma.$transaction(async (tx) => {
-      for (const [questionId, answer] of latestByQuestion) {
-        const questionType = questionMap.get(questionId);
-        const normalizedContent = String(answer.content ?? '');
-        const isWritingQuestion = isWritingQuestionType(String(questionType));
-        const writingDurationSeconds =
-          answer.writingDurationSeconds !== undefined
-            ? Math.max(0, Math.round(Number(answer.writingDurationSeconds)) || 0)
+    for (const [questionId, answer] of latestByQuestion) {
+      const questionType = questionMap.get(questionId);
+      const normalizedContent = String(answer.content ?? '');
+      const isWritingQuestion = isWritingQuestionType(String(questionType));
+      const writingDurationSeconds =
+        answer.writingDurationSeconds !== undefined
+          ? Math.max(0, Math.round(Number(answer.writingDurationSeconds)) || 0)
+          : undefined;
+      const wordCount =
+        answer.wordCount !== undefined
+          ? Math.max(0, Math.round(Number(answer.wordCount)) || 0)
+          : isWritingQuestion
+            ? countEnglishWords(normalizedContent)
             : undefined;
-        const wordCount =
-          answer.wordCount !== undefined
-            ? Math.max(0, Math.round(Number(answer.wordCount)) || 0)
-            : isWritingQuestion
-              ? countEnglishWords(normalizedContent)
-              : undefined;
-        await tx.answer.upsert({
-          where: { sessionId_questionId: { sessionId, questionId } },
-          update: {
-            content: normalizedContent,
-            ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
-            ...(wordCount !== undefined ? { wordCount } : {}),
-          },
-          create: {
-            sessionId,
-            questionId,
-            content: normalizedContent,
-            ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
-            ...(wordCount !== undefined ? { wordCount } : {}),
-          },
-        });
-      }
-      const savedAnswers = await tx.answer.findMany({
-        where: { sessionId },
-        select: { content: true },
+      await tx.answer.upsert({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        update: {
+          content: normalizedContent,
+          ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
+        },
+        create: {
+          sessionId,
+          questionId,
+          content: normalizedContent,
+          ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
+        },
       });
-      const answeredQuestionCount = savedAnswers.filter((row) => hasAnswerContent(row.content)).length;
-      await tx.examSession.update({
-        where: { id: sessionId },
-        data: { answeredQuestionCount },
-      });
+    }
+    const savedAnswers = await tx.answer.findMany({
+      where: { sessionId },
+      select: { content: true },
+    });
+    const answeredQuestionCount = savedAnswers.filter((row) => hasAnswerContent(row.content)).length;
+    await tx.examSession.update({
+      where: { id: sessionId },
+      data: { answeredQuestionCount },
     });
   }
 
@@ -909,13 +908,22 @@ export class ExamsService {
       const startsAt = questionStartsAt(existing.startedAt, orderedQuestions, Number(answer.questionId));
       return (startsAt === null || Date.now() >= startsAt) && (deadline === null || Date.now() <= deadline + 5000);
     });
-    await this.upsertAnswersBeforeSubmit(sessionId, existing.examId, onTimeAnswers);
     const timedOut = existing.exam.kind !== 'practice' && existing.startedAt && Date.now() >= Math.min(existing.startedAt.getTime() + existing.exam.timeLimit * 60_000, existing.exam.endTime.getTime());
-    const submitted = await this.markSessionSubmitted(sessionId, ['in_progress'], timedOut ? 'timeout' : 'manual');
+    const submitted = await this.prisma.$transaction(async tx => {
+      const claim = await tx.examSession.updateMany({
+        where: { id: sessionId, status: 'in_progress' },
+        data: { status: 'submitted', submittedAt: new Date(), submissionReason: timedOut ? 'timeout' : 'manual' },
+      });
+      if (!claim.count) return false;
+      await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
+      await tx.examSession.updateMany({ where: { id: sessionId, answeredQuestionCount: 0, resultFlag: null }, data: { resultFlag: 'blank' } });
+      return true;
+    });
     if (!submitted) {
       throw new BadRequestException('已交卷');
     }
 
+    this.queueSubmittedSessionScoring(sessionId);
     const session = await this.prisma.examSession.findUniqueOrThrow({ where: { id: sessionId } });
     await applyRunDefinition(this.prisma, session);
 
@@ -995,7 +1003,7 @@ export class ExamsService {
             aiModel: 'system',
             writingDurationSeconds: 0,
             wordCount: 0,
-            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion'].includes(question.type) ? 0 : null,
+            writingScore: ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(question.type) ? 0 : null,
             cefrLevel: null,
           })),
         );

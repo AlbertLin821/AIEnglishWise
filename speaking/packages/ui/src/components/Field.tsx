@@ -27,14 +27,14 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         isRequired={required} isDisabled={disabled} size="lg" width="100%"
         value={String(value ?? defaultValue ?? '')}
         onChange={(_value, event) => onChange?.(event)}
-        controlClassName={cn('sw-astryx-input', className)} aria-invalid={error ? true : undefined} aria-describedby={describedBy} />
+        controlClassName={cn('sw-astryx-input', className)} status={error ? { type: 'error' } : undefined} aria-describedby={describedBy} />
       {error ? <p id={`${inputId}-error`} role="alert" className="mt-1 text-sm text-danger">{error}</p> : hint ? <p id={`${inputId}-hint`} className="mt-1 text-sm text-ink-soft">{hint}</p> : null}
     </div>;
   }
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-ink">
+      <label htmlFor={inputId} className="text-sm font-semibold text-ink">
         {label}
       </label>
       <input

@@ -8,7 +8,7 @@ export interface LogoProps {
 export function Logo({ className, label = 'Speaking' }: LogoProps) {
   return (
     <span className={cn('flex items-baseline gap-1.5 select-none', className)}>
-      <span className="text-xl font-bold tracking-tight text-white">{label}</span>
+      <span className="text-xl font-bold tracking-tight text-brand">{label}</span>
     </span>
   );
 }

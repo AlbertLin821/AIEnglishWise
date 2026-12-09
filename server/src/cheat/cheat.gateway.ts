@@ -140,6 +140,7 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         warningNumber: result.warningNumber,
         remainingWarnings: result.remainingWarnings,
         lockThreshold: result.lockThreshold,
+        observationOnly: result.observationOnly,
       });
       return {
         status: 'warning',
@@ -148,6 +149,7 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         warningNumber: result.warningNumber,
         remainingWarnings: result.remainingWarnings,
         lockThreshold: result.lockThreshold,
+        observationOnly: result.observationOnly,
       };
     }
 

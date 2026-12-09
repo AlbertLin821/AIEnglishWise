@@ -32,7 +32,7 @@ const ForgotPassword: React.FC = () => {
       <div className="flex justify-center">
         <div className="card modal-card modal-card--sm">
           <div className="text-center mb-xl">
-            <h2 className="mb-xs">{t('forgot.title')}</h2>
+            <h1 className="mb-xs">{t('forgot.title')}</h1>
             <p className="text-sm text-secondary">{t('forgot.subtitle')}</p>
           </div>
 

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile, unlink } from 'fs/promises';
 import { extname, join } from 'path';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ensureExamAccess, ensureExamManageAccess, ensureQuestionAccess, type TeacherActor } from '../auth/access';
 import { normalizeQuestionContent } from './question-content.util';
@@ -26,9 +27,9 @@ export class QuestionsService {
     }
   }
 
-  private async ensureTimingEditable(examId: number, actor: TeacherActor) {
-    await ensureExamManageAccess(this.prisma, actor, examId);
-    const exam = await this.prisma.exam.findUnique({ where: { id: examId }, select: { status: true, kind: true } });
+  private async ensureTimingEditable(examId: number, actor: TeacherActor, db: Prisma.TransactionClient = this.prisma) {
+    await ensureExamManageAccess(db, actor, examId);
+    const exam = await db.exam.findUnique({ where: { id: examId }, select: { status: true, kind: true } });
     if (exam?.status === 'published' && exam.kind !== 'practice') {
       throw new BadRequestException('請先將考卷改回草稿，再修改題目時間或內容');
     }
@@ -124,13 +125,21 @@ export class QuestionsService {
   }
 
   async delete(id: number, actor: TeacherActor) {
-    const question = await ensureQuestionAccess(this.prisma, actor, id);
-    await this.ensureTimingEditable(question, actor);
-    if (await this.prisma.examSessionDefinition.findFirst({ where: { session: { examId: question } }, select: { sessionId: true } })) {
-      throw new BadRequestException('此卷已有作答快照，請複製考卷後刪改題目，以保留原作答與評分參照');
-    }
-    if (await this.prisma.examPublicationVersion.findFirst({ where: { examId: question }, select: { id: true } })) throw new BadRequestException('此題已納入發布版本，請複製考卷後刪改，以保留原版本參照');
-    return this.prisma.question.delete({ where: { id } });
+    const examId = await ensureQuestionAccess(this.prisma, actor, id);
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${examId} FOR UPDATE`;
+      await this.ensureTimingEditable(examId, actor, tx);
+      const includesQuestion = { path: ['questions'], array_contains: [{ id }] };
+      const session = await tx.examSessionDefinition.findFirst({
+        where: { session: { examId }, content: includesQuestion }, select: { sessionId: true },
+      });
+      if (session) throw new BadRequestException('此題已有作答快照，請複製考卷後刪改，以保留原作答與評分參照');
+      const version = await tx.examPublicationVersion.findFirst({
+        where: { examId, content: includesQuestion }, select: { id: true },
+      });
+      if (version) throw new BadRequestException('此題已納入發布版本，請複製考卷後刪改，以保留原版本參照');
+      return tx.question.delete({ where: { id } });
+    });
   }
 
   async bulkCreate(

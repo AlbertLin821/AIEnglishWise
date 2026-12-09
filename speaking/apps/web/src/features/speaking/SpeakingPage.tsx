@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AttemptFeedback } from '../progress/AttemptFeedback';
+import { speakingCreditMessage } from '../../lib/speakingCreditError';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScoreSummary } from '../progress/ScoreSummary';
 
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -76,6 +78,12 @@ function SpeakingTask() {
   const [activeIndex, setActiveIndex] = useState(Math.max(0, Number(searchParams.get('question')) || 0));
   const [activeHint, setActiveHint] = useState(-1);
   const [supportTab, setSupportTab] = useState('hints');
+  const selectedHintRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (supportTab === 'hints' && activeHint >= 0) {
+      selectedHintRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }
+  }, [activeHint, supportTab]);
   const [phase, setPhase] = useState<Phase>('preparing');
   const [prepareLeft, setPrepareLeft] = useState(0);
   const [partLeft, setPartLeft] = useState(0);
@@ -88,6 +96,12 @@ function SpeakingTask() {
   const [limitBusy, setLimitBusy] = useState(false);
   const role = useSession((state) => state.user?.role);
   const userId = useSession((state) => state.user?.id);
+  const activityKey = `speaking-activity:${userId}:${taskId}`;
+  const [practiceActivityId, setActivityId] = useState(() => {
+    const id = sessionStorage.getItem(activityKey) ?? crypto.randomUUID();
+    sessionStorage.setItem(activityKey, id);
+    return id;
+  });
   const notesKey = `speaking-notes:${userId}:${taskId}`;
   const [notes, setNotes] = useState(() => { try { return localStorage.getItem(notesKey) ?? ''; } catch { return ''; } });
 
@@ -110,7 +124,7 @@ function SpeakingTask() {
   const recorder = useRecorder({
     draftKey: `${userId}:${taskId}:${activeIndex}`,
     maxSeconds: questionAnswerSec || undefined,
-    context: taskId ? { taskId, mode: 'PRACTICE', questionIndex: discussion ? 0 : activeIndex, notes } : undefined,
+    context: taskId ? { taskId, mode: 'PRACTICE', practiceActivityId, questionIndex: discussion ? 0 : activeIndex, notes } : undefined,
   });
   const answerLeft = Math.max(0, questionAnswerSec - recorder.elapsed);
   useEffect(() => { setConfiguredLimit(data?.timing.recordingLimit ?? 3); if (discussion) setActiveIndex(0); }, [data?.id, data?.timing.recordingLimit, discussion]);
@@ -207,7 +221,7 @@ function SpeakingTask() {
     },
     'score:failed': (payload) => {
       if (recording?.id !== payload.recordingId) return;
-      const code = payload.message === 'AI_UNAVAILABLE' ? 'AI_UNAVAILABLE' : 'SCORING_FAILED';
+      const code = payload.message === 'AI_UNAVAILABLE' || speakingCreditMessage(payload.message) ? payload.message : 'SCORING_FAILED';
       setSubmitError(null);
       setRecording(current => current?.id === payload.recordingId ? { ...current, status: 'FAILED', error: code } : current);
       void getRecording(payload.recordingId).then(result => setRecording(current => current?.id === result.id ? result : current)).catch(() => undefined);
@@ -266,8 +280,19 @@ function SpeakingTask() {
   async function requestScore() {
     if (!recording || submitting) return;
     setSubmitting(true); setSubmitError(null);
-    try { setRecording(await api.post<RecordingStatus>(`/recordings/${recording.id}/score`, { requestId: crypto.randomUUID() })); setSupportTab('score'); }
-    catch { setSubmitError(t('security.failed')); }
+    try {
+      const retry = recording.status === 'FAILED';
+      const result = retry
+        ? await api.post<RecordingStatus>(`/recordings/${recording.id}/retry`)
+        : await api.post<RecordingStatus>(`/recordings/${recording.id}/score`, { requestId: crypto.randomUUID() });
+      setRecording(result);
+      if (sessionStorage.getItem(activityKey) === practiceActivityId) {
+        const next = crypto.randomUUID();
+        sessionStorage.setItem(activityKey, next);
+        setActivityId(next);
+      }
+      setSupportTab('score');
+    } catch (error) { setSubmitError(t(speakingCreditMessage(error) ?? 'security.failed')); }
     finally { setSubmitting(false); }
   }
 
@@ -308,17 +333,18 @@ function SpeakingTask() {
 
   if (isError || !data) {
     return (
-      <ErrorState
+      <><h1 className="mb-4 text-2xl font-semibold">{t('nav.practice')}</h1><ErrorState
         title={t('common.error')}
         retryLabel={t('common.retry')}
         onRetry={() => void refetch()}
-      />
+      /></>
     );
   }
 
   const answered = recorder.status === 'recorded';
   const showPrepare = phase === 'preparing' && prepareTotal > 0;
   const submitted = recording !== null;
+  const creditMessage = speakingCreditMessage(recording?.error);
   const scored = recording?.score !== null && recording?.score !== undefined;
   const isSynthetic =
     recording?.transcript?.provider === 'synthetic' || recording?.score?.provider === 'synthetic';
@@ -356,7 +382,7 @@ function SpeakingTask() {
           )}
           {submitted && recording?.status === 'FAILED' && ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') && <p role="status" className="mr-auto text-sm text-ink-soft">{t('cafp.invalid')}</p>}
           {submitted && recording?.status === 'FAILED' && !['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') && (
-            <span role="alert" className="mr-auto text-sm text-danger">{t(recording.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed')}</span>
+            <span role="alert" className="mr-auto text-sm text-danger">{t(creditMessage ?? (recording.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed'))}</span>
           )}
           {submitted && !scored && recording?.status !== 'FAILED' && (
             <span className="mr-auto text-sm text-ink-soft">
@@ -371,7 +397,7 @@ function SpeakingTask() {
           >
             {submitting ? t('speak.submitting') : submitError || recorder.error ? t('recording.retryUpload') : t('speak.submit')}
           </Button>}
-          {submitted && recording.status === 'TRANSCRIBED' && !recording.score && !recording.scoreRequested && <Button disabled={submitting || recorder.syncing} onClick={() => void requestScore()}>{t('history.requestScore')}</Button>}
+          {submitted && !recording.score && ((recording.status === 'TRANSCRIBED' && !recording.scoreRequested) || (recording.status === 'FAILED' && !['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? ''))) && <Button disabled={submitting || recorder.syncing} onClick={() => void requestScore()}>{recording.status === 'FAILED' ? t('credit.retryScore') : t('assessment.submit')}</Button>}
         </div>
   );
 
@@ -478,24 +504,6 @@ function SpeakingTask() {
         {!discussion && questionAudioBar}
         {(data.content.audio?.find((item) => item.index === activeIndex)?.segments?.length ?? 0) > 1 && <details><summary className="cursor-pointer py-2 text-sm text-brand">{t('speak.segments')}</summary><div className="mt-2 flex flex-col gap-2">{data.content.audio?.find((item) => item.index === activeIndex)?.segments?.map((segment) => <QuestionAudioBar key={segment.url} text={segment.text} audioUrl={segment.url} playCount={null} />)}</div></details>}
 
-        <div className="flex flex-col gap-3 rounded-lg border border-line px-3 py-2.5">
-          <span className="shrink-0 rounded bg-slate-050 px-2 py-1 text-sm text-ink-soft">
-            {t('speak.answerHint')}
-          </span>
-          <HintStack
-            adviceLabel={t('speak.tabAdvice')}
-            scoreLabel={t('speak.tabScore')}
-            hintLabels={hintLabels}
-            activeHint={activeHint}
-            onSelectHint={(index) => { setActiveHint(activeHint === index ? -1 : index); setSupportTab('hints'); }}
-            adviceEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
-            scoreEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
-            onAdvice={() => setSupportTab('advice')}
-            onScore={() => setSupportTab('score')}
-            className="self-start"
-          />
-        </div>
-
         <div className="rounded-lg border border-line p-4">
           <div className="text-center">
             {questionAnswerSec > 0 && (
@@ -572,10 +580,25 @@ function SpeakingTask() {
             )
           }
         >
-          {supportTab === 'hints' &&
-            (visibleHints.length > 0 ? (
-              <ul className="flex flex-col gap-2">
-                {visibleHints.filter(hint => hint.level === (activeHint >= 0 ? activeHint + 1 : 1)).map((hint) => (
+          <div className="mb-3 flex flex-col gap-3">
+            <span className="text-sm text-ink-soft">{t('speak.answerHint')}</span>
+            <HintStack
+              adviceLabel={t('speak.tabAdvice')}
+              scoreLabel={t('speak.tabScore')}
+              hintLabels={hintLabels}
+              activeHint={supportTab === 'hints' ? activeHint : -1}
+              onSelectHint={(index) => { setActiveHint(supportTab === 'hints' && activeHint === index ? -1 : index); setSupportTab('hints'); }}
+              adviceEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
+              scoreEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
+              onAdvice={() => setSupportTab('advice')}
+              onScore={() => setSupportTab('score')}
+              className="self-start"
+            />
+          </div>
+          {supportTab === 'hints' && activeHint >= 0 &&
+            (visibleHints.some(hint => hint.level === activeHint + 1) ? (
+              <ul ref={selectedHintRef} aria-live="polite" className="flex scroll-mb-4 flex-col gap-2">
+                {visibleHints.filter(hint => hint.level === activeHint + 1).map((hint) => (
                   <li
                     key={`${hint.level}-${hint.locale}`}
                     className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"
@@ -606,7 +629,7 @@ function SpeakingTask() {
               </ul>
             ) : (
               <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {recording?.status === 'FAILED' ? t(['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable') : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
+                {recording?.status === 'FAILED' ? t(creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable')) : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
               </p>
             ))}
 
@@ -625,7 +648,7 @@ function SpeakingTask() {
               </div>
             ) : (
               <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {recording?.status === 'FAILED' ? t(['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable') : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
+                {recording?.status === 'FAILED' ? t(creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable')) : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
               </p>
             ))}
         </SupportPanel>
@@ -664,6 +687,7 @@ function SpeakingTask() {
         exam={examSide}
         practice={practiceSide}
       />
+      {submitted && recorder.run?.attemptId && <AttemptFeedback attemptId={recorder.run.attemptId} practice={false} adviceOnly />}
       {submitted && recorder.run?.attemptId && <LearningMaterialsView taskId={data.id} attemptId={recorder.run.attemptId} />}
       {role === 'ADMIN' && <Panel title={t('recording.limit')} headerVariant="band">
         <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); setLimitBusy(true); setLimitMessage(''); void api.patch(`/recording-runs/tasks/${data.id}/limit`, { recordingLimit: configuredLimit }).then(async () => { await refetch(); setLimitMessage(t('recording.limitSaved')); }).catch(() => setLimitMessage(t('common.error'))).finally(() => setLimitBusy(false)); }}>

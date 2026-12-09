@@ -20,6 +20,57 @@
         ],
         "createdAt": "2026-11-19T19:34:45.201Z",
         "reason": "Codex verified the generated page at http://127.0.0.1:5198/: body 15px and heading 20px. This source shell has CSS injected by render.cjs; scanning it alone omits the real stylesheet. Generated-page detection returns no findings."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "files": [
+          "server/src/auth/auth.service.ts"
+        ],
+        "createdAt": "2026-11-21T04:31:14.098Z",
+        "reason": "Agent review: existing password-reset email fallback font, unchanged by login work"
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "files": [
+          "server/src/auth/auth.service.ts"
+        ],
+        "createdAt": "2026-11-21T04:35:22.735Z",
+        "reason": "Agent review: unchanged password-reset HTML email uses Arial as a compatibility fallback; not a new interface typography choice. Both hook findings refer to the same existing declaration."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "preview/home/assets/tailwind.css"
+        ],
+        "createdAt": "2026-11-26T17:26:23.278Z",
+        "reason": "Agent review: compiled Tailwind file contains independent utility selectors on one minified line. Detector combines text-slate-300/500/600 with bg-blue-300 across unrelated rules. The only bg-blue-300 use in preview/home/index.html is an empty 2x2 toast indicator span (line 1662), not a text background. Scope exception to this rule and generated file only."
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "client/public/home/assets/tailwind.css"
+        ],
+        "createdAt": "2026-11-26T18:58:45.290Z",
+        "reason": "Agent review: production CSS is byte-identical to approved preview generated Tailwind CSS (SHA256 54C445FD594E141060C9DC477AE2B85AA094BF1270CBD830888B106018FBC6F9). Regex combines independent text-slate utilities and bg-blue-300 on one minified line; the only bg-blue-300 markup use is an empty w-2 h-2 toast indicator span at index.html line 1629, not a text background. Scope to this generated file and rule only."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-05T03:53:09.688Z",
+        "reason": "Project homepage explicitly uses Inter first in client/public/home/index.html; matching it implements the requested homepage style."
+      },
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "_codex_artifacts/style-selection-1205/login-a.css"
+        ],
+        "createdAt": "2026-12-05T04:33:31.656Z",
+        "reason": "Reviewed login A: the three-pixel underline identifies the active platform tab; the tab has border-radius:0 and is not a rounded card."
       }
     ]
   },

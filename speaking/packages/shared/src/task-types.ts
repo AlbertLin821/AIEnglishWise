@@ -17,6 +17,11 @@ export const TASK_TYPES = [
 
 export type TaskType = (typeof TASK_TYPES)[number];
 
+// Legacy IELTS parts remain readable for previously published exams.
+export const AUTHORING_TASK_TYPES = TASK_TYPES.filter(
+  (type) => type !== 'IELTS_PART_1' && type !== 'IELTS_PART_2',
+);
+
 export const TASK_TYPE_EXAM: Record<TaskType, ExamType> = {
   READ_ALOUD: 'TOEIC',
   DESCRIBE_PICTURE: 'TOEIC',
@@ -33,27 +38,27 @@ export const TASK_TYPE_EXAM: Record<TaskType, ExamType> = {
 /** 題型名稱在介面上顯示為英文，這是考試本身的用語，不隨 UI 語言改變。 */
 export const TASK_TYPE_LABEL: Record<TaskType, string> = {
   READ_ALOUD: 'Read a Text Aloud',
-  DESCRIBE_PICTURE: 'Describe a Picture',
+  DESCRIBE_PICTURE: 'Picture Description',
   RESPOND_QUESTIONS: 'Respond to Questions',
-  RESPOND_USING_INFORMATION: 'Respond Using Information',
-  EXPRESS_OPINION: 'Express an Opinion',
+  RESPOND_USING_INFORMATION: 'Respond to Questions Using Information Provided',
+  EXPRESS_OPINION: 'Express an Opinion (60 seconds)',
   LISTEN_AND_REPEAT: 'Listen and Repeat',
-  TAKE_INTERVIEW: 'Take an Interview',
+  TAKE_INTERVIEW: 'Contextual Interviews',
   IELTS_PART_1: 'Short responses',
   IELTS_PART_2: 'Extended responses',
-  IELTS_PART_3: 'Extended talk',
+  IELTS_PART_3: 'Two-Way Discussion (3 minutes)',
 };
 
 /** 中文題型名稱，題庫後台與後端 log 用。 */
 export const TASK_TYPE_LABEL_ZH: Record<TaskType, string> = {
-  READ_ALOUD: '朗讀',
-  DESCRIBE_PICTURE: '照片描述',
+  READ_ALOUD: '朗讀句子',
+  DESCRIBE_PICTURE: '圖片描述',
   RESPOND_QUESTIONS: '回答問題',
-  RESPOND_USING_INFORMATION: '依據資料回答',
-  EXPRESS_OPINION: '表達意見',
-  LISTEN_AND_REPEAT: '聽後複誦',
-  TAKE_INTERVIEW: '訪談回答',
+  RESPOND_USING_INFORMATION: '依據提供資訊回答問題',
+  EXPRESS_OPINION: '短篇陳述意見（60 秒）',
+  LISTEN_AND_REPEAT: '聽力覆誦',
+  TAKE_INTERVIEW: '情境訪談題',
   IELTS_PART_1: '簡短回答',
   IELTS_PART_2: '延伸回答',
-  IELTS_PART_3: '動態討論',
+  IELTS_PART_3: '雙向深度討論（3 分鐘）',
 };

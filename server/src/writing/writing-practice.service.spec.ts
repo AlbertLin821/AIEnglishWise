@@ -12,11 +12,12 @@ describe('AI revision quota and recovery', () => {
       examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
       examSession: { findUnique: jest.fn(async () => session), findUniqueOrThrow: jest.fn(async () => session), update: jest.fn() },
       question: { findFirst: jest.fn(async () => ({ id: 30, type: 'essay_writing', content: 'Task' })) },
-      answer: { upsert: jest.fn() },
-      $queryRaw: jest.fn(),
+      answer: { updateMany: jest.fn().mockResolvedValue({ count: 1 }), upsert: jest.fn() },
+      $executeRaw: jest.fn().mockResolvedValue(0),
+    $queryRaw: jest.fn().mockResolvedValue([{ role: 'admin', ok: true }]),
       aiUsageLog: { create: jest.fn(async () => ({ id: 90 })), findMany: jest.fn(async () => []) },
       aiRevisionAttempt: {
-        findUnique: jest.fn(async ({ where }: any) => rows.find((r) => r.requestId === where.sessionId_questionId_requestId.requestId)),
+        findFirst: jest.fn(async ({ where }: any) => rows.find((r) => r.requestId === where.requestId)),
         findMany: jest.fn(async () => rows.filter((r) => ['pending', 'succeeded'].includes(r.status))),
         create: jest.fn(async ({ data }: any) => {
           const row = { ...data, id: rows.length + 1, status: 'pending', feedback: null, usageLogId: null, model: null, createdAt: new Date() };
@@ -62,13 +63,13 @@ describe('AI revision quota and recovery', () => {
     expect(ai.scoreAI).toHaveBeenCalledTimes(1);
   });
 
-  it('allows an entered advice limit greater than three', async () => {
+  it('caps a legacy four-round setting at three', async () => {
     const { service, ai } = setup(4);
-    for (let round = 1; round <= 4; round++) {
+    for (let round = 1; round <= 3; round++) {
       await service.aiRevision(1, 10, 30, `Draft ${round}`, `request-${round}`);
     }
     await expect(service.aiRevision(1, 10, 30, 'Extra draft', 'request-5')).rejects.toThrow('次數已用完');
-    expect(ai.scoreAI).toHaveBeenCalledTimes(4);
+    expect(ai.scoreAI).toHaveBeenCalledTimes(3);
   });
 
   it('does not charge failures and allows a new request to retry the same round', async () => {

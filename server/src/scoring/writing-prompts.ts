@@ -1,4 +1,5 @@
 import { feedbackLanguageRule, localizeBuiltInPrompt, type WritingAiSettings } from '../writing/ai-settings';
+import { buildChineseRevisionPrompt } from './chinese-writing';
 import {
   HALL_ESSAY_REVISION_PROMPT,
   HALL_ESSAY_SCORE_PROMPT,
@@ -860,6 +861,7 @@ export function buildPracticeRevisionPrompt(params: {
   word1?: string | null;
   word2?: string | null;
 }): string {
+  if (params.questionType === 'chinese_writing') return buildChineseRevisionPrompt(params);
   const promptText = params.promptText ?? '(not provided)';
   const typePrompt = localizeBuiltInPrompt(
     PRACTICE_REVISION_PROMPTS[params.questionType] ??

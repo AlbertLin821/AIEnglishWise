@@ -3,16 +3,20 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { examsApi, getServerOrigin, writingApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { useConfirm } from '../../components/ConfirmProvider';
+import ChoiceQuestionOptions from '../../components/ChoiceQuestionOptions';
 import ExamQuestionNavButtons from '../../components/ExamQuestionNavButtons';
 import ExamProgressBar from '../../components/ExamProgressBar';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import WritingExamWorkspace from '../../components/WritingExamWorkspace';
 import { useWritingTaskTelemetry } from '../../hooks/useWritingTaskTelemetry';
 import { isWritingQuestionType, writingPlaceholderI18nKey } from '../../utils/writingQuestionMeta';
-import { computeClientWordDiff } from '../../utils/writingTextDiff';
 import { emailAnswerBody } from '../../utils/emailAnswerFormat';
 import { isAiFeedbackOutdated } from '../../utils/aiFeedbackStaleness';
 import { countAnsweredQuestions, practiceLastQuestionStorageKey } from '../../utils/examTypeInstructions';
+import {
+  clearSyncedPracticeDraft, createPracticeDraft, practiceDraftScope, readPracticeDrafts,
+  writePracticeDraft, type PracticeDraft,
+} from '../../utils/practiceDrafts';
 
 type RevisionState = {
   limit: number;
@@ -21,6 +25,7 @@ type RevisionState = {
   scoreLimit: number;
   scoreUsed: number;
   scorePending: boolean;
+  latestScore?: { aiUsageLogId: number; inputContent: string | null; aiFeedback: string; aiScore: number | null; writingScore: number | null } | null;
   history: { id: number; requestId: string; round: number; feedback: string; inputContent: string; aiUsageLogId?: number; adopted?: boolean }[];
 };
 
@@ -44,23 +49,13 @@ function isChoiceQuestion(type: string | undefined): boolean {
 
 function countEnglishWords(input: string): number {
   const text = emailAnswerBody(String(input || ''));
-  const matches = text.trim().match(/[A-Za-z]+(?:[-'][A-Za-z]+)*/g);
+  const matches = text.trim().match(/\p{Script=Han}|[A-Za-z]+(?:[-'][A-Za-z]+)*/gu);
   return matches ? matches.length : 0;
 }
 
 function getQuestionImageSrc(url?: string): string {
   if (!url) return '';
   return /^https?:\/\//i.test(url) ? url : `${getServerOrigin()}${url}`;
-}
-
-function formatOptionText(option: unknown, fallbackLabel: string): string {
-  if (option && typeof option === 'object') {
-    const item = option as { label?: unknown; text?: unknown };
-    const label = item.label != null ? String(item.label) : fallbackLabel;
-    const text = item.text != null ? String(item.text) : '';
-    return text ? `${label}. ${text}` : label;
-  }
-  return `${fallbackLabel}. ${String(option ?? '')}`;
 }
 
 const WritingPracticeRoom: React.FC = () => {
@@ -78,16 +73,17 @@ const WritingPracticeRoom: React.FC = () => {
   const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, string>>({});
   const [userAnswer, setUserAnswer] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
+  const [draftNotice, setDraftNotice] = useState<'' | 'practice.saveFailedRetry' | 'practice.draftRestored' | 'practice.draftNotPersistent'>('');
+  const writeQueue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const pendingDrafts = useRef(new Map<number, PracticeDraft>());
+  const actionInFlight = useRef(false);
   const [aiBusy, setAiBusy] = useState(false);
   const aiRequestInFlight = useRef(false);
   const [revisionStates, setRevisionStates] = useState<Record<number, RevisionState>>({});
   const [submitting, setSubmitting] = useState(false);
   const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
-  const [scoreFeedback, setScoreFeedback] = useState<string | null>(null);
   const [revisionFeedbackAnswer, setRevisionFeedbackAnswer] = useState<string | null>(null);
-  const [scoreFeedbackAnswer, setScoreFeedbackAnswer] = useState<string | null>(null);
   const [revisionAiUsageLogId, setRevisionAiUsageLogId] = useState<number | undefined>();
-  const [scoreAiUsageLogId, setScoreAiUsageLogId] = useState<number | undefined>();
 
   const promptZoneRef = useRef<HTMLElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -99,7 +95,13 @@ const WritingPracticeRoom: React.FC = () => {
   const isWriting = isWritingQuestionType(q?.type);
   const revisionState = q ? revisionStates[q.id] : undefined;
   const revisionFeedbackOutdated = isAiFeedbackOutdated(revisionFeedback, revisionFeedbackAnswer, userAnswer);
-  const scoreFeedbackOutdated = isAiFeedbackOutdated(scoreFeedback, scoreFeedbackAnswer, userAnswer);
+  const score = revisionState?.latestScore;
+  const scoreFeedback = score && [
+    score.aiScore != null && `${t('result.scoreLabel')}：${score.aiScore} / 100`,
+    score.writingScore != null && `${t('result.toeflScore')}：${score.writingScore} / 5`,
+    score.aiFeedback,
+  ].filter(Boolean).join('\n\n');
+  const scoreFeedbackOutdated = isAiFeedbackOutdated(score?.aiFeedback, score?.inputContent, userAnswer);
   const telemetry = useWritingTaskTelemetry({
     sessionId: session?.id,
     questionId: isWriting ? q?.id : undefined,
@@ -108,24 +110,46 @@ const WritingPracticeRoom: React.FC = () => {
     promptZoneRef,
   });
 
+  const draftKey = practiceDraftScope(student?.id, session?.id);
+
+  const cancelScheduledSave = useCallback(() => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+  }, []);
+  useEffect(() => cancelScheduledSave, [cancelScheduledSave]);
+
   const persistAnswer = useCallback(
-    async (questionId: number, content: string, questionType?: string) => {
-      if (!session?.id) return;
-      const segmentSeconds = Math.max(0, Math.round((Date.now() - questionEnteredAtRef.current) / 1000));
-      setSaveStatus(t('exam.saving'));
-      try {
-        await examsApi.submitAnswer(session.id, questionId, content, {
-          wordCount: countEnglishWords(content),
-          writingDurationSeconds: isWritingQuestionType(questionType) ? segmentSeconds : undefined,
-          timeSpentSeconds: segmentSeconds > 0 ? segmentSeconds : undefined,
-        });
-        questionEnteredAtRef.current = Date.now();
-        setSaveStatus(t('exam.saved'));
-      } catch {
-        setSaveStatus(t('exam.unsaved'));
-      }
+    (questionId: number, content: string, questionType?: string) => {
+      if (!session?.id) return Promise.resolve(false);
+      const submittedDraft = pendingDrafts.current.get(questionId);
+      const save = async () => {
+        const segmentSeconds = Math.max(0, Math.round((Date.now() - questionEnteredAtRef.current) / 1000));
+        setSaveStatus(t('exam.saving'));
+        try {
+          await examsApi.submitAnswer(session.id, questionId, content, {
+            wordCount: countEnglishWords(content),
+            writingDurationSeconds: isWritingQuestionType(questionType) ? segmentSeconds : undefined,
+            timeSpentSeconds: segmentSeconds > 0 ? segmentSeconds : undefined,
+          });
+          questionEnteredAtRef.current = Date.now();
+          if (submittedDraft?.content === content) clearSyncedPracticeDraft(draftKey, submittedDraft);
+          if (pendingDrafts.current.get(questionId) === submittedDraft && (!submittedDraft || submittedDraft.content === content)) {
+            pendingDrafts.current.delete(questionId);
+            setDraftNotice('');
+            setSaveStatus(t('exam.saved'));
+          }
+          return true;
+        } catch {
+          setSaveStatus(t('exam.unsaved'));
+          setDraftNotice(previous => previous === 'practice.draftNotPersistent' ? previous : 'practice.saveFailedRetry');
+          return false;
+        }
+      };
+      // A delayed auto-save must finish before a newer edit or explicit exit is saved.
+      writeQueue.current = writeQueue.current.then(save);
+      return writeQueue.current;
     },
-    [session?.id, t],
+    [draftKey, session?.id, t],
   );
 
   useEffect(() => {
@@ -138,10 +162,12 @@ const WritingPracticeRoom: React.FC = () => {
       return;
     }
 
+    let cancelled = false;
     const boot = async () => {
       try {
         const res = await examsApi.startPractice(Number(examId));
-        const loadedQuestions = res.data.questions ?? [];
+        if (cancelled) return;
+        const loadedQuestions: Question[] = res.data.questions ?? [];
         setSession(res.data.session);
         setQuestions(loadedQuestions);
         const initial: Record<number, string> = {};
@@ -150,13 +176,28 @@ const WritingPracticeRoom: React.FC = () => {
             initial[answer.questionId] = String(answer.content ?? '');
           }
         }
+        const restoredKey = practiceDraftScope(student.id, res.data.session.id);
+        const drafts = readPracticeDrafts(restoredKey, loadedQuestions.map(item => item.id));
+        let newest: PracticeDraft | undefined;
+        for (const [id, draft] of drafts) {
+          if (draft.content === (initial[id] ?? '')) {
+            clearSyncedPracticeDraft(restoredKey, draft);
+            drafts.delete(id);
+          } else {
+            initial[id] = draft.content;
+            if (!newest || draft.updatedAt > newest.updatedAt) newest = draft;
+          }
+        }
+        pendingDrafts.current = drafts;
+        setDraftNotice(newest ? 'practice.draftRestored' : '');
         setAnswersByQuestionId(initial);
         const storageKey = practiceLastQuestionStorageKey(student.id, Number(examId));
-        const savedIdx = Number(localStorage.getItem(storageKey));
+        const savedIdx = newest ? loadedQuestions.findIndex(item => item.id === newest.questionId) : Number(localStorage.getItem(storageKey));
         if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < loadedQuestions.length) {
           setCurrentIdx(savedIdx);
         }
       } catch (err: unknown) {
+        if (cancelled) return;
         const ax = err as { response?: { data?: { message?: unknown } } };
         const message = ax.response?.data?.message;
         const text = typeof message === 'string' ? message : '';
@@ -164,13 +205,14 @@ const WritingPracticeRoom: React.FC = () => {
           navigate(`/student/result/${examId}`, { replace: true });
           return;
         }
-        setError(t('practice.loadError'));
+        setError('practice.loadError');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     void boot();
-  }, [examId, navigate, student?.id, t]);
+    return () => { cancelled = true; };
+  }, [examId, navigate, student?.id]);
 
   useEffect(() => {
     if (!student?.id || !examId || questions.length === 0) return;
@@ -189,14 +231,12 @@ const WritingPracticeRoom: React.FC = () => {
     setUserAnswer(answersByQuestionId[questionId] ?? '');
     if (questionChanged) {
       setRevisionFeedback(null);
-      setScoreFeedback(null);
       setRevisionFeedbackAnswer(null);
-      setScoreFeedbackAnswer(null);
       setRevisionAiUsageLogId(undefined);
-      setScoreAiUsageLogId(undefined);
       draftBeforeAiRef.current = '';
       questionEnteredAtRef.current = Date.now();
       setSaveStatus('');
+      setDraftNotice(pendingDrafts.current.has(questionId) ? 'practice.draftRestored' : '');
     }
   }, [currentIdx, q?.id, answersByQuestionId]);
 
@@ -236,20 +276,25 @@ const WritingPracticeRoom: React.FC = () => {
   }, [session?.id, q?.id, isWriting, refreshRevisionState]);
 
   const scheduleSave = useCallback(
-    (questionId: number, content: string) => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    (questionId: number, content: string, type: string) => {
+      cancelScheduledSave();
       saveTimerRef.current = window.setTimeout(() => {
-        void persistAnswer(questionId, content);
+        saveTimerRef.current = null;
+        void persistAnswer(questionId, content, type);
       }, 700);
     },
-    [persistAnswer],
+    [cancelScheduledSave, persistAnswer],
   );
 
   const updateAnswer = (next: string) => {
+    if (!q?.id || actionInFlight.current) return;
     setUserAnswer(next);
-    if (!q?.id) return;
+    const draft = createPracticeDraft(q.id, next);
+    pendingDrafts.current.set(q.id, draft);
+    if (!writePracticeDraft(draftKey, draft)) setDraftNotice('practice.draftNotPersistent');
+    setSaveStatus(t('exam.unsaved'));
     setAnswersByQuestionId((prev) => ({ ...prev, [q.id]: next }));
-    scheduleSave(q.id, next);
+    scheduleSave(q.id, next, q.type);
   };
 
   const handleWritingChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -310,46 +355,13 @@ const WritingPracticeRoom: React.FC = () => {
     }
   };
 
-  const handleAiScore = async () => {
-    if (!session?.id || !q?.id || !userAnswer.trim() || !revisionState || revisionState.scorePending || revisionState.scoreUsed >= revisionState.scoreLimit) return;
-    setAiBusy(true);
-    try {
-      const res = await writingApi.aiScore(session.id, q.id, userAnswer);
-      setScoreFeedback(res.data.aiFeedback);
-      setScoreFeedbackAnswer(userAnswer);
-      setScoreAiUsageLogId(res.data.aiUsageLogId);
-      const draftText = draftBeforeAiRef.current || userAnswer;
-      const diff = computeClientWordDiff(draftText, userAnswer);
-      telemetry.recordAiScoreSubmit({
-        wordCount: countEnglishWords(userAnswer),
-        aiUsageLogId: res.data.aiUsageLogId,
-        content: userAnswer,
-        revisionCountAfterAi: telemetry.getRevisionCountAfterAi(),
-        changedWordsCount: diff.changedWordsCount,
-        addedWordsCount: diff.addedWordsCount,
-        deletedWordsCount: diff.deletedWordsCount,
-        wordCountChange: diff.wordCountChange,
-        sentenceCountChange: diff.sentenceCountChange,
-        revisionDistance: diff.revisionDistance,
-        draft1WordCount: diff.draftWordCount,
-        rubricSubscores: res.data.rubricSubscores ?? undefined,
-      });
-    } catch (error: unknown) {
-      const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
-      setSaveStatus(response?.status === 503 ? t('practice.aiUnavailableRetry') : response?.data?.message || t('practice.aiError'));
-    } finally {
-      try { await refreshRevisionState(q.id); } catch { /* Refresh on the next state request. */ }
-      setAiBusy(false);
-    }
-  };
-
   const handleAdoptRevision = async (usageLogId: number) => {
     if (!session?.id || !q?.id || aiRequestInFlight.current) return;
     aiRequestInFlight.current = true;
     setAiBusy(true);
-    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    cancelScheduledSave();
     try {
-      await examsApi.submitAnswer(session.id, q.id, userAnswer, { wordCount: countEnglishWords(userAnswer) });
+      if (!await persistAnswer(q.id, userAnswer, q.type)) return;
       await writingApi.adoptSuggestion(session.id, usageLogId);
       await refreshRevisionState(q.id);
       setSaveStatus(t('practice.adoptionSaved'));
@@ -361,24 +373,27 @@ const WritingPracticeRoom: React.FC = () => {
     }
   };
 
-  const goToQuestion = async (nextIdx: number, reason: 'next_question' | 'prev_question') => {
-    if (!q?.id) return;
-    await persistAnswer(q.id, userAnswer, q.type);
-    if (isWritingQuestionType(q.type)) {
-      await telemetry.endTask(reason);
+  const afterSaving = async (action?: () => void | Promise<void>) => {
+    if (!q || actionInFlight.current || aiBusy) return;
+    actionInFlight.current = true;
+    setSubmitting(true);
+    cancelScheduledSave();
+    try {
+      if (await persistAnswer(q.id, userAnswer, q.type)) await action?.();
+    } finally {
+      actionInFlight.current = false;
+      setSubmitting(false);
     }
-    setCurrentIdx(nextIdx);
   };
 
-  const handleSaveAndExit = async () => {
-    if (q?.id) {
-      await persistAnswer(q.id, userAnswer, q.type);
-    }
-    navigate('/student/exams');
-  };
+  const goToQuestion = (nextIdx: number, reason: 'next_question' | 'prev_question') =>
+    afterSaving(async () => {
+      if (isWritingQuestionType(q.type)) await telemetry.endTask(reason);
+      setCurrentIdx(nextIdx);
+    });
 
   const handleFinishPractice = async () => {
-    if (!session?.id || submitting) return;
+    if (!session?.id || actionInFlight.current) return;
     const ok = await confirm({
       title: t('practice.confirmFinishTitle'),
       message: t('practice.confirmFinishMessage'),
@@ -386,30 +401,26 @@ const WritingPracticeRoom: React.FC = () => {
       cancelLabel: t('practice.confirmFinishCancel'),
     });
     if (!ok) return;
-
-    setSubmitting(true);
-    setSaveStatus(t('practice.submitting'));
-    try {
-      if (q?.id) {
-        await persistAnswer(q.id, userAnswer, q.type);
+    await afterSaving(async () => {
+      setSaveStatus(t('practice.submitting'));
+      try {
+        if (isWritingQuestionType(q.type)) await telemetry.endTask('next_question');
+        const answers = questions.map((item) => ({
+          questionId: item.id,
+          content: answersByQuestionId[item.id] ?? '',
+          wordCount: countEnglishWords(answersByQuestionId[item.id] ?? ''),
+        }));
+        await examsApi.submit(session.id, answers);
+        for (const draft of pendingDrafts.current.values()) clearSyncedPracticeDraft(draftKey, draft);
+        pendingDrafts.current.clear();
+        if (student?.id && examId) {
+          localStorage.removeItem(practiceLastQuestionStorageKey(student.id, Number(examId)));
+        }
+        navigate(`/student/result/${examId}`);
+      } catch {
+        setSaveStatus(t('practice.submitFail'));
       }
-      if (isWritingQuestionType(q?.type)) {
-        await telemetry.endTask('next_question');
-      }
-      const answers = questions.map((item) => ({
-        questionId: item.id,
-        content: answersByQuestionId[item.id] ?? (item.id === q?.id ? userAnswer : ''),
-        wordCount: countEnglishWords(answersByQuestionId[item.id] ?? (item.id === q?.id ? userAnswer : '')),
-      }));
-      await examsApi.submit(session.id, answers);
-      if (student?.id && examId) {
-        localStorage.removeItem(practiceLastQuestionStorageKey(student.id, Number(examId)));
-      }
-      navigate(`/student/result/${examId}`);
-    } catch {
-      setSaveStatus(t('practice.submitFail'));
-      setSubmitting(false);
-    }
+    });
   };
 
   const answeredCount = countAnsweredQuestions(
@@ -423,20 +434,20 @@ const WritingPracticeRoom: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center" style={{ minHeight: '50vh' }}>
-        <div className="spinner" />
-      </div>
+      <main className="flex justify-center items-center" style={{ minHeight: '50vh' }}>
+        <h1>{t('practice.modeLabel')}</h1><div className="spinner" />
+      </main>
     );
   }
 
   if (error || !q) {
     return (
-      <div className="container content py-xl">
-        <div className="alert alert-danger">{error || t('practice.loadError')}</div>
+      <main className="container content py-xl">
+        <h1>{t('practice.modeLabel')}</h1><div role="alert" className="alert alert-danger">{t(error || 'practice.loadError')}</div>
         <button type="button" className="btn btn-secondary mt-md" onClick={() => navigate('/student/exams')}>
           {t('practice.backList')}
         </button>
-      </div>
+      </main>
     );
   }
 
@@ -456,7 +467,7 @@ const WritingPracticeRoom: React.FC = () => {
           <button
             type="button"
             className="btn btn-secondary btn-sm shrink-0"
-            onClick={() => void handleSaveAndExit()}
+            onClick={() => void afterSaving(() => { navigate('/student/exams'); })}
             disabled={submitting || aiBusy}
           >
             {t('practice.saveAndExit')}
@@ -471,6 +482,11 @@ const WritingPracticeRoom: React.FC = () => {
         }}
       >
         <div className={`mx-auto w-full exam-panel${isWriting ? ' exam-panel--writing' : ' card'}`}>
+          {draftNotice && <div className={`alert ${draftNotice === 'practice.draftRestored' ? 'alert-info' : 'alert-danger'} flex flex-wrap items-center gap-md mb-md`}>
+            <span role={draftNotice === 'practice.draftRestored' ? 'status' : 'alert'}>{t(draftNotice)}</span>
+            <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy}
+              onClick={() => void afterSaving()}>{t('practice.retrySave')}</button>
+          </div>}
           {isWriting ? (
             <WritingExamWorkspace
               question={q}
@@ -499,7 +515,7 @@ const WritingPracticeRoom: React.FC = () => {
               revisionFeedbackOutdated={revisionFeedbackOutdated}
               scoreFeedbackOutdated={scoreFeedbackOutdated}
               revisionAiUsageLogId={revisionAiUsageLogId}
-              scoreAiUsageLogId={scoreAiUsageLogId}
+              scoreAiUsageLogId={score?.aiUsageLogId}
               onChange={handleWritingChange}
               onFocus={() => undefined}
               onBlur={() => undefined}
@@ -508,7 +524,6 @@ const WritingPracticeRoom: React.FC = () => {
               onHintOpen={telemetry.openHint}
               onHintClose={telemetry.closeHint}
               onAiRevision={() => void handleAiRevision()}
-              onAiScore={() => void handleAiScore()}
               onAdoptRevision={usageLogId => void handleAdoptRevision(usageLogId)}
               onFeedbackPanelOpen={(kind, aiUsageLogId) => {
                 if (kind === 'revision') telemetry.openRevisionFeedback(aiUsageLogId);
@@ -543,56 +558,21 @@ const WritingPracticeRoom: React.FC = () => {
 
               <div className="form-group mb-2xl">
                 {isChoiceQuestion(q.type) ? (
-                  <div
-                    className="flex flex-col gap-md"
-                    role={q.type === 'multiple_selection' ? 'group' : 'radiogroup'}
-                    aria-label={t('exam.question', { n: currentIdx + 1 })}
-                  >
-                    {(q.options ?? []).map((opt, i) => {
-                      const label = String.fromCharCode(65 + i);
-                      const isMulti = q.type === 'multiple_selection';
-                      const isSelected = isMulti ? userAnswer.split(',').includes(label) : userAnswer === label;
-
-                      return (
-                        <label
-                          key={i}
-                          className="p-md choice-option flex items-center gap-md"
-                          style={{
-                            border: isSelected ? '2px solid var(--color-primary)' : '2px solid transparent',
-                            background: isSelected ? 'var(--color-primary-light)' : 'white',
-                          }}
-                        >
-                          <input
-                            type={isMulti ? 'checkbox' : 'radio'}
-                            className="choice-option__input"
-                            name={`question-${q.id}`}
-                            value={label}
-                            checked={isSelected}
-                            disabled={aiBusy || submitting}
-                            onChange={() => handleSelectionChange(label, isMulti)}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="option-marker flex items-center justify-center rounded-full font-bold"
-                            style={{
-                              background: isSelected ? 'var(--color-primary)' : 'var(--palette-f0f4f8)',
-                              color: isSelected ? 'white' : 'var(--palette-64748b)',
-                            }}
-                          >
-                            {label}
-                          </span>
-                          <span className="text-md min-w-0">{formatOptionText(opt, label)}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <ChoiceQuestionOptions
+                    options={q.options ?? []}
+                    multiple={q.type === 'multiple_selection'}
+                    label={t('exam.question', { n: currentIdx + 1 })}
+                    selection={userAnswer}
+                    disabled={aiBusy || submitting}
+                    onSelect={letter => handleSelectionChange(letter, q.type === 'multiple_selection')}
+                  />
                 ) : null}
               </div>
             </>
           )}
 
           <div className="exam-actions-bar flex flex-col-reverse gap-md sm:flex-row sm:flex-wrap justify-between items-stretch sm:items-center">
-            <div className="text-xs text-secondary self-center sm:self-auto">{saveStatus || null}</div>
+            <div role="status" className="text-sm text-secondary self-center sm:self-auto">{saveStatus || null}</div>
             <ExamQuestionNavButtons
               previousLabel={t('exam.previous')}
               nextLabel={currentIdx >= questions.length - 1 ? t('practice.finish') : t('exam.next')}

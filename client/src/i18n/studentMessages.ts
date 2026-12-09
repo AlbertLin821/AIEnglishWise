@@ -97,6 +97,7 @@ export const studentMessages = {
       typeInstructionsNote: '以上說明為本卷實際出現的題型；開始後請依題目內容作答。',
     },
     typeInstructions: {
+      chinese_writing: '請閱讀題目、寫作情境與引導，完成中文文章。',
       multiple_choice: '請閱讀題目後，從選項中選出唯一正確答案。選定後可切換題目，系統會自動儲存。',
       multiple_selection: '請閱讀題目後，可選擇一個或多個正確選項。選定後可切換題目，系統會自動儲存。',
       essay: '請觀察題目圖片，使用指定字彙撰寫一個完整英文句子。請用英文作答。',
@@ -264,6 +265,10 @@ export const studentMessages = {
       introStart: '開始練習',
       introContinue: '繼續練習',
       saveAndExit: '儲存並離開',
+      saveFailedRetry: '答案尚未同步。請重新儲存，或稍後用同一瀏覽器回到這場練習。',
+      draftRestored: '已恢復這場練習的草稿。答案尚未同步，請重新儲存。',
+      draftNotPersistent: '瀏覽器無法保留這份草稿。關閉分頁前請重新儲存。',
+      retrySave: '重新儲存',
       progressLabel: '已作答 {{answered}} / 共 {{total}} 題',
       loadError: '無法載入練習卷，請稍後再試。',
       backList: '返回列表',
@@ -288,6 +293,7 @@ export const studentMessages = {
       aiRevisionHelp: '分析目前草稿，提供優先修改方向，不顯示分數。',
       aiScore: 'AI 評分與回饋',
       essayAiReview: 'AI 批改',
+      chineseAiScoreHelp: '依題意與內容、組織、詞語及句法標點評分，提供中文回饋與修改重點。',
       aiScoreHelp: '依目前草稿提供分數、CEFR、四向度評語與改善重點。',
       aiRequiresDraft: '請先輸入草稿內容，再使用 AI 功能。',
       viewRevision: '查看 AI 寫作建議',
@@ -402,6 +408,7 @@ export const studentMessages = {
       typeInstructionsNote: 'Only the question types included in this exam are listed above.',
     },
     typeInstructions: {
+      chinese_writing: 'Read the topic and writing context, then write your response in Chinese.',
       multiple_choice:
         'Read each question and select the one best answer. Your choice is saved when you move to another question.',
       multiple_selection:
@@ -581,6 +588,10 @@ export const studentMessages = {
       introStart: 'Start practice',
       introContinue: 'Continue practice',
       saveAndExit: 'Save and exit',
+      saveFailedRetry: 'Your answer has not synced. Save again or reopen this practice in the same browser later.',
+      draftRestored: 'Your draft for this practice has been restored. Save again to sync your answer.',
+      draftNotPersistent: 'This browser could not keep your draft. Save again before closing the tab.',
+      retrySave: 'Save again',
       progressLabel: 'Answered {{answered}} / {{total}}',
       loadError: 'Unable to load this practice set. Please try again later.',
       backList: 'Back to list',
@@ -606,6 +617,7 @@ export const studentMessages = {
       aiRevisionHelp: 'Analyze the current draft and show prioritized revision advice without a score.',
       aiScore: 'AI Score & Feedback',
       essayAiReview: 'AI Review',
+      chineseAiScoreHelp: 'Assess content, organization, word choice, syntax and punctuation, with feedback in Chinese.',
       aiScoreHelp: 'Score the current draft and show CEFR, rubric feedback, and priorities.',
       aiRequiresDraft: 'Enter a draft before using an AI tool.',
       viewRevision: 'View AI writing advice',

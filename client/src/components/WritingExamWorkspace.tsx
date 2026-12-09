@@ -134,18 +134,19 @@ export default function WritingExamWorkspace({
   const suggestedWords =
     contentMeta.suggestedWordCount ?? getSuggestedWordCount(type, question.content, question.contentHtml);
   const resolvedPlaceholder =
-    type === 'paragraph_writing' && suggestedWords
+    type === 'chinese_writing' ? '請在此撰寫中文文章…' : type === 'paragraph_writing' && suggestedWords
       ? tr('exam.chartPlaceholderWithCount', { count: suggestedWords })
       : placeholder;
-  const hasImage = Boolean(imageSrc);
+  const hasImage = type !== 'chinese_writing' && Boolean(imageSrc);
   const { word1: targetWord1, word2: targetWord2 } = resolveTargetWordPair(question.word1, question.word2);
   const hasWordPair = Boolean(targetWord1 || targetWord2);
   const isEmail = type === 'email_writing';
   const isAcademic = type === 'academic_discussion';
+  const isChinese = type === 'chinese_writing';
   const isEssayWriting = type === 'essay_writing';
-  const writingPointsTitle = isEmail ? tr('exam.taskInstructions') : tr('exam.writingPoints');
+  const writingPointsTitle = isChinese ? '寫作情境與引導' : isEmail ? tr('exam.taskInstructions') : tr('exam.writingPoints');
   const isPractice = mode === 'practice';
-  const writingAreaLabel = isAcademic ? tr('exam.yourResponse') : tr('exam.writingSection');
+  const writingAreaLabel = isChinese ? '寫作區域' : isAcademic ? tr('exam.yourResponse') : tr('exam.writingSection');
   const parsedEmailParts = isEmail ? parseEmailAnswer(userAnswer) : null;
   const emailParts = parsedEmailParts
     ? {
@@ -255,7 +256,7 @@ export default function WritingExamWorkspace({
       <section ref={promptZoneRef} className="exam-question-zone" aria-labelledby="exam-question-heading">
         <div className="exam-zone-header">
           <h3 id="exam-question-heading" className="exam-zone-header__title">
-            {tr('exam.writingTask')}
+            {isChinese ? '題目' : tr('exam.writingTask')}
           </h3>
           <span className="exam-zone-header__index">{tr('exam.question', { n: questionIndex + 1 })}</span>
         </div>
@@ -276,7 +277,7 @@ export default function WritingExamWorkspace({
           ) : null}
 
           <div className="exam-question-copy">
-            {!isEssayWriting && contentMeta.directionsHtml ? (
+            {!isChinese && !isEssayWriting && contentMeta.directionsHtml ? (
               <section className="exam-structured-block exam-structured-block--directions">
                 <h4 className="exam-structured-block__title">{tr('exam.directions')}</h4>
                 <div
@@ -306,7 +307,7 @@ export default function WritingExamWorkspace({
 
             {!isAcademic && (question.contentHtml || question.content) ? (
               <section className="exam-structured-block exam-structured-block--prompt">
-                <h4 className="exam-structured-block__title">
+                <h4 hidden={isChinese} className="exam-structured-block__title">
                   {isEssayWriting ? tr('exam.essayPromptDescription') : tr('exam.prompt')}
                 </h4>
                 <QuestionRichContent
@@ -441,7 +442,7 @@ export default function WritingExamWorkspace({
                     </span>
                   </div>
                 ) : null}
-                <div className="exam-control-tooltip-wrap">
+                {onAiScore && <div className="exam-control-tooltip-wrap">
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
@@ -458,9 +459,9 @@ export default function WritingExamWorkspace({
                   </button>
                   <span id={`ai-score-tooltip-${question.id}`} role="tooltip" className="exam-control-tooltip">
                     <strong>{aiScoreLabel}</strong>
-                    <span>{scoreLimit != null && scoreUsed >= scoreLimit ? (locale === 'en' ? 'All scoring rounds used.' : '評分次數已用完。') : scoreUnavailable ? (locale === 'en' ? 'Checking scoring status or waiting for AI.' : '正在確認使用狀態或等待 AI 評分。') : hasDraft ? tr('practice.aiScoreHelp') : tr('practice.aiRequiresDraft')}</span>
+                    <span>{scoreLimit != null && scoreUsed >= scoreLimit ? (locale === 'en' ? 'All scoring rounds used.' : '評分次數已用完。') : scoreUnavailable ? (locale === 'en' ? 'Checking scoring status or waiting for AI.' : '正在確認使用狀態或等待 AI 評分。') : hasDraft ? tr(isChinese ? 'practice.chineseAiScoreHelp' : 'practice.aiScoreHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
-                </div>
+                </div>}
                 {scoreFeedback ? (
                   <div className="exam-control-tooltip-wrap">
                     <button
@@ -611,9 +612,9 @@ export default function WritingExamWorkspace({
 
             <footer className="exam-writing-footer exam-writing-footer--stats">
               <span className="exam-writing-stat">
-                {tr('exam.wordCount')}：<strong>{wordCount}</strong> {tr('exam.wordsUnit')}
+                {isChinese ? '字數' : tr('exam.wordCount')}：<strong>{isChinese ? (userAnswer.match(/\p{Script=Han}|[A-Za-z]+(?:[-'][A-Za-z]+)*/gu) ?? []).length : wordCount}</strong> {isChinese ? '字' : tr('exam.wordsUnit')}
               </span>
-              {isPractice && suggestedWords ? (
+              {!isChinese && isPractice && suggestedWords ? (
                 <span className="exam-writing-stat exam-writing-stat--muted">
                   {tr('exam.suggestedWords')}：{suggestedWords} {tr('exam.wordsUnit')}
                 </span>

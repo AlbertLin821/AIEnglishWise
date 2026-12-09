@@ -1,0 +1,2485 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link rel="canonical" href="https://outwiseai.mizul.org/" /><meta name="description" content="OutWise AI 口說與寫作學習平台，提供英文與中文寫作、教學引導與學習回饋。" /><title>OutWise AI｜AI 輔助鷹架 × AI 即時評測 英文口說（8大題型）與寫作（7大題型）智慧練習平台</title>
+  <link rel="stylesheet" href="/home/assets/tailwind.css" /><link rel="stylesheet" href="/home/home.css?v=d72cec401a7b" /><script defer src="/home/home.js?v=d72cec401a7b"></script>
+  <script src="/home/assets/chart.umd.min.js"></script>
+  <script src="/home/assets/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .clean-grid {
+      background-color: #ffffff;
+    }
+    .glass-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .glass-card-active {
+      background: #ffffff;
+      border: 1.5px solid #1e3a8a;
+      box-shadow: 0 10px 28px -8px rgba(30, 58, 138, 0.12);
+    }
+    .glass-card-writing-active {
+      background: #ffffff;
+      border: 1.5px solid #1e3a8a;
+      box-shadow: 0 10px 28px -8px rgba(30, 58, 138, 0.12);
+    }
+    @keyframes pulseWave {
+      0%, 100% { transform: scaleY(0.35); opacity: 0.45; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+    .wave-bar {
+      transform-origin: center;
+      animation: pulseWave 1.2s ease-in-out infinite;
+    }
+    .wave-paused .wave-bar {
+      animation-play-state: paused;
+      transform: scaleY(0.3);
+      opacity: 0.3;
+    }
+    input[type="range"] {
+      accent-color: #1e3a8a;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="clean-grid min-h-screen antialiased selection:bg-blue-100 selection:text-blue-950">
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- UNIFIED CENTERED BRAND HEADER + SUB-PAGE OPTIONS DIRECTLY UNDER NAME -->
+  <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md"><div class="preview-account"><select id="preview-language"><option value="zh">繁體中文</option><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4 flex flex-col items-center text-center space-y-4">
+      <!-- Brand Name -->
+      <button type="button" data-page="home" class="focus:outline-none group">
+        <div class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
+          OutWise <span class="text-blue-800">AI</span>
+        </div>
+        <div class="text-xs sm:text-sm font-medium text-slate-600 mt-1">
+          AI 英文口說與寫作練習平台
+        </div>
+      </button>
+
+      
+      <!-- Sub-Page Options Placed Directly Underneath the Name -->
+      <nav aria-label="次分頁選單" class="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80" id="desktopNavTabs"><div class="preview-nav-side"><button type="button" data-page="speaking" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">8 大口說</button><button type="button" data-page="writing" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">七大寫作</button><button type="button" data-page="chinese" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">中文寫作</button><button type="button" data-page="pedagogy" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">核心理念</button></div><div class="preview-nav-home"><button type="button" data-page="home" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-slate-900 text-white font-semibold transition">首頁總覽</button></div><div class="preview-nav-side"><button type="button" data-page="analytics" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">學習軌跡與 CEFR</button><button type="button" data-page="teachers" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">各級教師方案</button><button type="button" data-page="contact" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">研發團隊與試用</button><button type="button" id="openReportBtnTop" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-blue-900 bg-white border border-slate-200 hover:bg-slate-50 transition">學習報告範例</button></div></nav>
+    </div>
+  </header>
+  <main>
+
+  <!-- PAGE 0 (HOME): CONCISE INTRO + 6 CLEAN SUB-PAGE COLOR BLOCKS + R&D ATTRIBUTION CARD -->
+  <section id="heroSection" class="py-10 sm:py-14 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8 w-full">
+
+      <p class="text-center text-sm sm:text-base text-slate-600 max-w-2xl mx-auto">
+        結合 AI 動態輔助鷹架與即時診斷評測，專為國小、國中、高中、大學英語教學打造。
+      </p>
+
+<div class="preview-hero-entry"><h1 data-i18n="hero">選擇你的練習，開始表達。</h1><div class="preview-entry-actions"><button class="preview-primary" type="button" data-open-entry="speaking"><svg class="preview-entry-arrow" viewBox="0 0 48 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M45 12H3m10-9L3 12l10 9"/></svg><strong data-i18n="speakEntry">口說平台</strong></button><button class="preview-secondary" type="button" data-open-entry="writing"><strong data-i18n="writeEntry">寫作平台</strong><svg class="preview-entry-arrow" viewBox="0 0 48 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h42M35 3l10 9-10 9"/></svg></button></div></div>
+      <!-- Clean 6-Block Sub-Page Portal Grid (每個色塊點擊進入獨立次分頁) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <button type="button" id="heroSpeakingQuickBtn" data-page="speaking" class="text-left rounded-2xl bg-[#eef4fb] hover:bg-[#e2ecf8] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-blue-900 uppercase">01 / Speaking</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">8 大口說題型</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">多益・托福・雅思改編，含朗讀、圖片、60秒陳述、4~6題訪談與3分鐘討論。</p>
+          </div>
+        </button>
+
+        <button type="button" id="heroWritingQuickBtn" data-page="writing" class="text-left rounded-2xl bg-[#f1f5f9] hover:bg-[#e5ecf3] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-slate-600 uppercase">02 / Writing</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">英文寫作題型</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">涵蓋單選題、照片描述、圖表描述、Email、學術討論、Paragraph 與 Essay。</p>
+          </div>
+        </button>
+
+        <button type="button" data-page="pedagogy" class="text-left rounded-2xl bg-[#f5f5f4] hover:bg-[#eaeae8] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-slate-600 uppercase">03 / Pedagogy</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">AI 鷹架 × 診斷</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">融合 EAP・ESP・ESAP 動態評量，提供 L1–L3 分層引導與即時弱點分析。</p>
+          </div>
+        </button>
+
+        <button type="button" id="heroReportQuickBtn" data-page="analytics" class="text-left rounded-2xl bg-[#eaf3f7] hover:bg-[#ddebf1] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-slate-600 uppercase">04 / Analytics</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">學習軌跡 × CEFR</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">紀錄完整學習歷程、CAFP 弱點雷達、落點模擬器與完整學習報告樣張。</p>
+          </div>
+        </button>
+
+        <button type="button" data-page="teachers" class="text-left rounded-2xl bg-[#f3f4f8] hover:bg-[#e7e9f0] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-slate-600 uppercase">05 / Schools</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">各級教師合作方案</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">國小、國中、高中、大學英語課程導入建議，以及單班試用與全校授權方案。</p>
+          </div>
+        </button>
+
+        <button type="button" data-page="contact" class="text-left rounded-2xl bg-[#eef2f6] hover:bg-[#e2e8ef] p-7 transition flex flex-col justify-between min-h-[180px] group">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-xs font-bold tracking-widest text-slate-600 uppercase">06 / Contact</span>
+            <span class="text-xs font-semibold text-slate-600 group-hover:translate-x-0.5 transition-transform">進入分頁 →</span>
+          </div>
+          <div class="space-y-1.5 pt-5">
+            <div class="text-2xl font-extrabold text-slate-900">研發團隊與試用洽詢</div>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">開發團隊介紹、聯絡窗口信箱，以及線上快速產生免費試用與採購洽詢信件。</p>
+          </div>
+        </button>
+      </div>
+
+      <!-- Quiet R&D Attribution Bar Placed Below the Grid (移開主標題區，改置於底部資訊列) -->
+      <div class="preview-team-link">
+        
+        <button type="button" data-page="contact" class="font-semibold text-blue-900 hover:underline shrink-0">
+          研發團隊與試用 →
+        </button>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- SECTION 1: CORE PEDAGOGY & AI ARCHITECTURE -->
+  <section id="coreTechSection" class="hidden py-14 sm:py-16 bg-white min-h-[calc(100vh-180px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      <div class="text-center max-w-3xl mx-auto space-y-3">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+          <i data-lucide="cpu" class="w-3.5 h-3.5 text-blue-800"></i>
+          <span>外語教學理論 × 動態評量科學 × 即時語音文本診斷 AI</span>
+        </div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">為什麼英語教師選擇 OutWise AI？</h2>
+        <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+          突破傳統檢定題庫「只給分數卻不知如何改進」或通用 AI「直接幫學生代寫」的教學痛點，OutWise AI 將動態評量（Dynamic Assessment）轉化為可追蹤、可分層介入的課堂智慧助教。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="glass-card rounded-2xl p-6 hover:border-slate-300 transition space-y-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-900">
+            <i data-lucide="git-branch-plus" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">AI 動態評量與漸進鷹架</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            依據學生即時反應提供 <span class="text-slate-900 font-semibold">L1 審題構思 → L2 句構與轉折詞 → L3 高分語用示範</span> 三階段輔助，同時紀錄「獨立表現」與「鷹架激發潛能」。
+          </p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6 hover:border-slate-300 transition space-y-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-900">
+            <i data-lucide="scan-search" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">及時診斷與弱點分析</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            針對口說與寫作即時剖析 <span class="text-slate-900 font-semibold">複雜度（C）、精準度（A）、流暢度（F）、語用與連貫（P）</span>，秒級定位發音斷句、語法盲點與邏輯斷裂處。
+          </p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6 hover:border-slate-300 transition space-y-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-900">
+            <i data-lucide="globe-2" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">EAP・ESP・ESAP 跨域題庫</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            從國中小日常情境、高中探究實作，無縫銜接大學 <span class="text-slate-900 font-semibold">EAP 學術英文、ESP 專業商用／科技英文、ESAP 全英授課（EMI）</span>研討與論文寫作。
+          </p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6 hover:border-slate-300 transition space-y-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-blue-900">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900">學習軌跡・落點與 CEFR 報告</h3>
+          <p class="text-sm text-slate-600 leading-relaxed">
+            自動留存歷次口說逐字稿、寫作雙稿修訂對比與成長曲線，精準換算 <span class="text-slate-900 font-semibold">CEFR 等級與多益／托福／雅思落點</span>，一鍵產出完整學習報告。
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: INTERACTIVE 8 SPEAKING TASKS & 7 WRITING TASKS WORKBENCH -->
+  <section id="labSection" class="hidden py-14 sm:py-16 bg-white min-h-[calc(100vh-180px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div class="space-y-2">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+            <i data-lucide="flask-conical" class="w-3.5 h-3.5 text-blue-800"></i>
+            <span>互動體驗艙｜點擊切換「8大口說題型」與「英文寫作題型」現場操作預覽</span>
+          </div>
+          <h2 id="labMainHeading" class="text-2xl sm:text-4xl font-extrabold text-slate-900">8 大口說改編題型 AI 互動實驗室</h2>
+          <p class="text-sm sm:text-base text-slate-600 max-w-3xl">
+            全面對標多益（TOEIC）、新制托福（TOEFL iBT）與雅思（IELTS）口說及寫作關鍵指標，教師可依班級程度自由勾選題型、設定鷹架層級並指派課後練習。
+          </p>
+        </div>
+
+        <!-- Engine Mode Switcher -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200 self-start shrink-0">
+          <button type="button" id="modeSpeakingBtn" class="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition bg-slate-900 text-white shadow-sm">
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="mic" class="w-4 h-4"></i> 口說 AI 引擎（8 大題型）</span>
+          </button>
+          <button type="button" id="modeWritingBtn" class="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="pen-tool" class="w-4 h-4"></i> 寫作 AI 引擎（7 大題型）</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- PANEL A: SPEAKING LAB (8 QUESTION TYPES)                  -->
+      <!-- ========================================================= -->
+      <div id="speakingLabContainer" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left: 8 Question Types Selector -->
+        <div class="lg:col-span-5 space-y-2" id="speakingTaskList"></div>
+
+        <!-- Right: Interactive Speaking Workbench -->
+        <div class="lg:col-span-7 glass-card-active rounded-2xl p-5 sm:p-7 space-y-6">
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="wbTaskBadge" class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-900 border border-blue-200">口說題型 01</span>
+                <span id="wbExamOrigin" class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">TOEIC Speaking 改編</span>
+                <span id="wbDomainTag" class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">發音・意群斷句</span>
+              </div>
+              <h3 id="wbTaskTitle" class="text-xl sm:text-2xl font-extrabold text-slate-900 pt-1">1. 朗讀句子 Read a Text Aloud</h3>
+              <p id="wbTaskDesc" class="text-xs sm:text-sm text-slate-600"></p>
+            </div>
+
+            <!-- Interactive Timer Widget -->
+            <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
+              <i data-lucide="timer" class="w-4 h-4 text-slate-700"></i>
+              <span id="wbTimerDisplay" class="font-mono text-base font-bold text-slate-900">00:45</span>
+              <button type="button" id="wbTimerToggleBtn" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition">
+                模擬計時
+              </button>
+              <button type="button" id="wbTimerResetBtn" class="p-1 rounded-lg text-slate-600 hover:text-slate-900 transition" title="重設計時">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Special Control for Task 7: Custom 4-6 Questions Selector -->
+          <div id="task7CustomControl" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-800"></i>
+                <span>情境訪談題數彈性配置（可自行決定題數，基本 4～6 題）：</span>
+              </div>
+              <div class="inline-flex rounded-lg bg-white p-1 border border-slate-200 gap-1">
+                <button type="button" data-qcount="4" class="qcount-btn px-3 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white">4 題組</button>
+                <button type="button" data-qcount="5" class="qcount-btn px-3 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">5 題組</button>
+                <button type="button" data-qcount="6" class="qcount-btn px-3 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">6 題組</button>
+              </div>
+            </div>
+            <p class="text-xs text-slate-600">系統依設定題數自動編排「背景暖身 → 具體挑戰 → 情境應變 → 觀點延伸」之連貫訪談題鏈。</p>
+          </div>
+
+          <!-- Prompt & Multimodal Stimulus Box -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs font-semibold text-slate-600">
+              <span class="flex items-center gap-1.5 text-slate-800"><i data-lucide="book-open-check" class="w-4 h-4 text-blue-800"></i> 口說題目情境與評量素材預覽</span>
+              <span id="wbCefrTarget" class="text-slate-600">適用範圍：CEFR A2 – C1</span>
+            </div>
+
+            <div id="wbImageWrapper" class="hidden rounded-xl overflow-hidden border border-slate-200 max-w-md mx-auto bg-white">
+              <img loading="lazy"
+                src="/home/assets/image-4d7a00dc6f9b0144.jpg"
+                alt="大學圖書館綠能專題討論情境圖片"
+                class="w-full h-auto object-cover"
+              />
+            </div>
+
+            <div id="wbInfoTableWrapper" class="hidden rounded-xl border border-slate-200 overflow-hidden text-xs bg-white">
+              <div class="bg-slate-100 px-3 py-2 font-bold text-slate-800 border-b border-slate-200">2026 International Green Tech Student Symposium — Schedule</div>
+              <div class="divide-y divide-slate-200">
+                <div class="grid grid-cols-3 px-3 py-2"><span class="text-slate-600">09:30 – 10:45</span><span class="font-semibold text-slate-900">Keynote: AI Smart Grids</span><span class="text-slate-700 text-right">Auditorium A</span></div>
+                <div class="grid grid-cols-3 px-3 py-2"><span class="text-slate-600">11:00 – 12:15</span><span class="font-semibold text-slate-900">Poster Session (ESP Teams)</span><span class="text-slate-700 text-right">Hall B (2F)</span></div>
+                <div class="grid grid-cols-3 px-3 py-2"><span class="text-slate-600">13:30 – 15:00</span><span class="font-semibold text-slate-900">Hands-on Solar Workshop</span><span class="text-blue-900 font-medium text-right">*Pre-registration ($15)</span></div>
+              </div>
+            </div>
+
+            <div id="wbPromptContent" class="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line"></div>
+          </div>
+
+          <!-- AI Graduated Scaffolding Selector -->
+          <div class="rounded-xl bg-blue-50/40 border border-blue-200/80 p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs sm:text-sm font-bold text-blue-950 flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4 text-blue-800"></i>
+                <span>口說 AI 動態輔助鷹架（分層提示引導，紀錄鷹架使用軌跡）</span>
+              </div>
+              <div class="inline-flex rounded-lg bg-white p-1 border border-slate-200 gap-1">
+                <button type="button" data-scaffold="1" class="scaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white">L1 概念啟動</button>
+                <button type="button" data-scaffold="2" class="scaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">L2 句構與轉折詞</button>
+                <button type="button" data-scaffold="3" class="scaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">L3 高分語用對照</button>
+              </div>
+            </div>
+            <div id="wbScaffoldBody" class="text-xs sm:text-sm text-slate-700 bg-white rounded-lg p-3.5 border border-slate-200 leading-relaxed"></div>
+          </div>
+
+          <!-- Live Student Response & Real-Time AI Assessment Box -->
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="wbStudentInput" class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="audio-waveform" class="w-4 h-4 text-blue-800"></i>
+                <span>學生口說轉譯逐字稿／現場修改測試（可直接編輯文字體驗即時診斷）：</span>
+              </label>
+              <div id="waveIndicator" class="wave-paused flex items-center gap-1 h-5 px-2">
+                <span class="wave-bar w-1 h-4 bg-blue-800 rounded-full" style="animation-delay:0s"></span>
+                <span class="wave-bar w-1 h-5 bg-slate-600 rounded-full" style="animation-delay:0.15s"></span>
+                <span class="wave-bar w-1 h-3 bg-blue-800 rounded-full" style="animation-delay:0.3s"></span>
+                <span class="wave-bar w-1 h-5 bg-slate-600 rounded-full" style="animation-delay:0.45s"></span>
+                <span class="wave-bar w-1 h-4 bg-blue-800 rounded-full" style="animation-delay:0.2s"></span>
+              </div>
+            </div>
+
+            <textarea
+              id="wbStudentInput"
+              rows="3"
+              class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed"
+            ></textarea>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="text-xs text-slate-600">
+                字數統計：<span id="wbLiveWordCount" class="font-bold text-slate-900">0</span> words｜偵測銜接詞：<span id="wbLiveConnectorCount" class="font-bold text-slate-900">0</span> 個
+              </div>
+              <button type="button" id="runLiveEvalBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-800 hover:bg-blue-900 text-white shadow-sm transition">
+                <i data-lucide="zap" class="w-4 h-4"></i>
+                <span>執行口說 AI 即時評測</span>
+              </button>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-1 rounded-md bg-blue-50 border border-blue-200 text-xs font-extrabold text-blue-900" id="wbEvalCefrBadge">CEFR B2</span>
+                  <span class="text-sm font-bold text-slate-900">AI 即時診斷總評：<span id="wbEvalOverallScore" class="text-blue-800">4.0</span> / 5.0</span>
+                </div>
+                <span class="text-[11px] text-slate-600">0.5 級距動態評量規準</span>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div class="rounded-lg bg-white p-2.5 border border-slate-200">
+                  <div class="text-[11px] text-slate-600">Complexity 複雜度</div>
+                  <div id="scoreC" class="text-base font-extrabold text-slate-900 mt-0.5">4.0</div>
+                </div>
+                <div class="rounded-lg bg-white p-2.5 border border-slate-200">
+                  <div class="text-[11px] text-slate-600">Accuracy 精準度</div>
+                  <div id="scoreA" class="text-base font-extrabold text-slate-900 mt-0.5">4.0</div>
+                </div>
+                <div class="rounded-lg bg-white p-2.5 border border-slate-200">
+                  <div class="text-[11px] text-slate-600">Fluency 流暢度</div>
+                  <div id="scoreF" class="text-base font-extrabold text-slate-900 mt-0.5">4.5</div>
+                </div>
+                <div class="rounded-lg bg-white p-2.5 border border-slate-200">
+                  <div class="text-[11px] text-slate-600">Pragmatics 語用連貫</div>
+                  <div id="scoreP" class="text-base font-extrabold text-slate-900 mt-0.5">4.0</div>
+                </div>
+              </div>
+
+              <div id="wbDiagnosticFeedback" class="text-xs sm:text-sm text-slate-700 leading-relaxed space-y-1.5"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================= -->
+      <!-- PANEL B: WRITING LAB (7 QUESTION TYPES)                   -->
+      <!-- ========================================================= -->
+      <div id="writingLabContainer" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left: 7 Writing Question Types Selector -->
+        <div class="lg:col-span-5 space-y-2" id="writingTaskList"></div>
+
+        <!-- Right: Interactive Writing Workbench -->
+        <div class="lg:col-span-7 glass-card-writing-active rounded-2xl p-5 sm:p-7 space-y-6">
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="wTaskBadge" class="px-2.5 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-900 border border-blue-200">寫作題型 01</span>
+                <span id="wExamOrigin" class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">句構與篇章診斷</span>
+                <span id="wCefrRange" class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">CEFR A1 – C1</span>
+              </div>
+              <h3 id="wTaskTitle" class="text-xl sm:text-2xl font-extrabold text-slate-900 pt-1">1. 單選題 Multiple-Choice Diagnostics</h3>
+              <p id="wTaskDesc" class="text-xs sm:text-sm text-slate-600"></p>
+            </div>
+          </div>
+
+          <!-- Writing Stimulus & Prompt Area -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div class="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-4 h-4 text-blue-800"></i>
+              <span>寫作題目與多模態素材預覽</span>
+            </div>
+
+            <!-- Photo Stimulus for Writing Task 2 -->
+            <div id="wPhotoStimulus" class="hidden rounded-xl overflow-hidden border border-slate-200 max-w-md mx-auto bg-white">
+              <img loading="lazy"
+                src="/home/assets/image-4d7a00dc6f9b0144.jpg"
+                alt="照片描述寫作題型示範圖"
+                class="w-full h-auto object-cover"
+              />
+            </div>
+
+            <!-- Visual Data Chart Stimulus for Writing Task 3 (圖表描述) -->
+            <div id="wChartStimulus" class="hidden rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs">
+              <div class="font-bold text-slate-900 flex items-center justify-between">
+                <span>University Student Modes of English Practice (2022 vs. 2026)</span>
+                <span class="text-[11px] text-slate-600">Unit: % of students</span>
+              </div>
+              <div class="space-y-2">
+                <div>
+                  <div class="flex justify-between text-slate-700 mb-1"><span>AI-Scaffolded Speaking & Writing Platforms</span><span class="font-bold text-blue-900">2022: 18% → 2026: 68%</span></div>
+                  <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden flex">
+                    <div class="bg-slate-300 h-2.5" style="width:18%"></div>
+                    <div class="bg-blue-800 h-2.5" style="width:50%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-slate-700 mb-1"><span>Traditional Paper Workbooks Only</span><span class="font-bold text-slate-700">2022: 64% → 2026: 22%</span></div>
+                  <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                    <div class="bg-slate-500 h-2.5" style="width:22%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-slate-700 mb-1"><span>Peer Study Groups & Language Corners</span><span class="font-bold text-slate-700">2022: 35% → 2026: 41%</span></div>
+                  <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                    <div class="bg-slate-700 h-2.5" style="width:41%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Academic Discussion Board Stimulus for Writing Task 5 (學術討論) -->
+            <div id="wDiscussionStimulus" class="hidden rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs">
+              <div class="font-bold text-slate-900 border-b border-slate-200 pb-1.5">Online Seminar Board — Prof. Lin (Applied Linguistics)</div>
+              <p class="text-slate-700 leading-relaxed"><strong>Prof. Lin:</strong> Should universities evaluate students primarily through final standardized tests, or through continuous dynamic assessment portfolios? Share and justify your position.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <div class="rounded-lg bg-slate-50 p-2.5 border border-slate-200 text-slate-700">
+                  <strong class="text-slate-900">Alex:</strong> Standardized exams are objective and efficient for comparing applicants across different institutions.
+                </div>
+                <div class="rounded-lg bg-slate-50 p-2.5 border border-slate-200 text-slate-700">
+                  <strong class="text-slate-900">Maya:</strong> Continuous portfolios capture real growth over time and reduce single-day test anxiety.
+                </div>
+              </div>
+            </div>
+
+            <div id="wPromptContent" class="text-sm sm:text-base text-slate-800 leading-relaxed whitespace-pre-line"></div>
+
+            <!-- Interactive MCQ Options exclusively for Writing Task 1 (單選題) -->
+            <div id="wMcqInteractiveBox" class="hidden pt-2 space-y-2">
+              <div class="text-xs font-bold text-blue-900">點擊選項體驗「單選題及時診斷與動態鷹架解析」：</div>
+              <div id="wMcqOptionsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+              <div id="wMcqFeedbackBanner" class="rounded-xl bg-white border border-slate-200 p-3 text-xs text-slate-700 leading-relaxed"></div>
+            </div>
+          </div>
+
+          <!-- Writing L1 / L2 / L3 Graduated Scaffolding -->
+          <div class="rounded-xl bg-blue-50/40 border border-blue-200/80 p-4 sm:p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs sm:text-sm font-bold text-blue-950 flex items-center gap-1.5">
+                <i data-lucide="compass" class="w-4 h-4 text-blue-800"></i>
+                <span>寫作 AI 輔助鷹架（分層構思引導，杜絕 AI 直接代寫）</span>
+              </div>
+              <div class="inline-flex rounded-lg bg-white p-1 border border-slate-200 gap-1">
+                <button type="button" data-wscaffold="1" class="wscaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white">L1 審題與架構</button>
+                <button type="button" data-wscaffold="2" class="wscaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">L2 句型與銜接詞</button>
+                <button type="button" data-wscaffold="3" class="wscaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900">L3 高分修訂要點</button>
+              </div>
+            </div>
+            <div id="wScaffoldBody" class="text-xs sm:text-sm text-slate-700 bg-white rounded-lg p-3.5 border border-slate-200 leading-relaxed"></div>
+          </div>
+
+          <!-- Draft 1 vs Draft 2 Revision Comparison & Live Writing Evaluator -->
+          <div id="wDraftComparisonSection" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-slate-600">學生初稿（Draft 1 — 鷹架前）</span>
+                  <span id="wDraft1Band" class="text-[11px] px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 font-semibold">CEFR B1</span>
+                </div>
+                <p id="wDraft1Text" class="text-xs sm:text-sm text-slate-600 leading-relaxed"></p>
+              </div>
+
+              <div class="rounded-xl bg-blue-50/40 border border-blue-200 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-blue-900">AI 鷹架引導修訂稿（Draft 2）</span>
+                  <span id="wDraft2Band" class="text-[11px] px-2 py-0.5 rounded bg-blue-100 text-blue-900 font-semibold">CEFR B2</span>
+                </div>
+                <p id="wDraft2Text" class="text-xs sm:text-sm text-slate-900 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- Editable Live Writing Test Box -->
+            <div class="space-y-2.5 pt-1">
+              <label for="wLiveInput" class="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="edit-3" class="w-4 h-4 text-blue-800"></i>
+                <span>現場測試寫作 AI 即時評測（可直接編輯下方文句並點擊評測）：</span>
+              </label>
+              <textarea
+                id="wLiveInput"
+                rows="3"
+                class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed"
+              ></textarea>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs text-slate-600">
+                  字數：<span id="wLiveWordCount" class="font-bold text-slate-900">0</span> words｜邏輯轉折詞：<span id="wLiveTransitionCount" class="font-bold text-slate-900">0</span> 組
+                </div>
+                <button type="button" id="runWritingEvalBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-blue-800 hover:bg-blue-900 text-white shadow-sm transition">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  <span>執行寫作 AI 即時診斷</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <i data-lucide="git-compare" class="w-4 h-4 text-blue-800"></i> 寫作弱點分析與修訂診斷回饋
+                </span>
+                <span id="wLiveScoreBadge" class="text-xs font-extrabold text-blue-900">評測級分：4.5 / 5.0（CEFR B2+）</span>
+              </div>
+              <div id="wRevisionAnalysis" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: LEARNING TRAJECTORY, PLACEMENT & CEFR ANALYTICS CENTER -->
+  <section id="AnalyticsSection" class="hidden py-14 sm:py-16 bg-white min-h-[calc(100vh-180px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div class="space-y-2">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-blue-800"></i>
+            <span>教師後台數據預覽（以下為各學制教學示範樣本數據）</span>
+          </div>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">紀錄學習軌跡・落點分析・CEFR 完整學習報告</h2>
+          <p class="text-sm sm:text-base text-slate-600 max-w-3xl">
+            每一次口說錄音與寫作修訂皆自動轉化為結構化數據，協助教師即時掌握全班 CEFR 落點分佈、弱點雷達與「獨立產出 vs. 鷹架潛能」成長曲線。
+          </p>
+        </div>
+
+        <button type="button" id="openReportBtnAnalytics" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition self-start">
+          <i data-lucide="file-check-2" class="w-4 h-4"></i>
+          <span>檢視完整個人學習報告樣張</span>
+        </button>
+      </div>
+
+      <!-- Cohort Switcher for Charts -->
+      <div class="flex flex-wrap items-center justify-between gap-3 glass-card rounded-2xl p-3 sm:px-5">
+        <span class="text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <i data-lucide="users" class="w-4 h-4 text-blue-800"></i>
+          <span>切換示範班級檢視學習軌跡與弱點雷達：</span>
+        </span>
+        <div class="flex flex-wrap gap-2" id="cohortButtons">
+          <button type="button" data-cohort="elem" class="cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:text-slate-900 transition">國小高年級示範班</button>
+          <button type="button" data-cohort="jh" class="cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:text-slate-900 transition">國中雙語示範班</button>
+          <button type="button" data-cohort="sh" class="cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:text-slate-900 transition">高中英文專題班</button>
+          <button type="button" data-cohort="uni" class="cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition">大學 EAP/ESP 示範班</button>
+        </div>
+      </div>
+
+      <!-- Charts Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">學期動態評量學習軌跡（獨立產出 vs. 鷹架輔助潛能）</h3>
+              <p id="cohortTrajectorySubtitle" class="text-xs text-slate-600 mt-0.5"></p>
+            </div>
+            <span class="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-medium">自動追蹤歷次作答</span>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="trajectoryChart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">CAFP 四維度弱點分析雷達</h3>
+              <p class="text-xs text-slate-600 mt-0.5">期初基準診斷 vs. 目前班級平均表現</p>
+            </div>
+            <span id="cohortAvgCefrBadge" class="text-xs font-extrabold px-2.5 py-1 rounded-md bg-blue-50 text-blue-900 border border-blue-200">平均落點：B2</span>
+          </div>
+          <div class="relative h-72 w-full">
+            <canvas id="radarChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive CEFR & International Test Placement Simulator -->
+      <div class="glass-card rounded-2xl p-6 sm:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-7 space-y-4">
+            <div class="inline-flex items-center gap-1.5 text-xs font-bold text-blue-900">
+              <i data-lucide="gauge" class="w-4 h-4"></i>
+              <span>互動式 CEFR 評測與國際檢定落點換算模擬器</span>
+            </div>
+            <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900">拉動四維度評分滑桿，即時體驗 OutWise AI 落點分析邏輯</h3>
+            <p class="text-xs sm:text-sm text-slate-600">
+              採用 <span class="text-slate-900 font-semibold">1.0 – 5.0（0.5 級距）</span>評分規準，綜合換算 CEFR 等級以及多益口說寫作、托福、雅思參考落點區間，支援學校精準分班與教學成效檢核。
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Complexity 句構與詞彙複雜度</span>
+                  <span id="simValC" class="text-slate-900 font-bold">3.5</span>
+                </div>
+                <input id="simSliderC" type="range" min="1" max="5" step="0.5" value="3.5" class="w-full" />
+              </div>
+
+              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Accuracy 語法與發音精準度</span>
+                  <span id="simValA" class="text-slate-900 font-bold">3.5</span>
+                </div>
+                <input id="simSliderA" type="range" min="1" max="5" step="0.5" value="3.5" class="w-full" />
+              </div>
+
+              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Fluency 語流與產出流暢度</span>
+                  <span id="simValF" class="text-slate-900 font-bold">4.0</span>
+                </div>
+                <input id="simSliderF" type="range" min="1" max="5" step="0.5" value="4.0" class="w-full" />
+              </div>
+
+              <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5">
+                <div class="flex justify-between text-xs font-semibold">
+                  <span class="text-slate-700">Pragmatics 語用得體與連貫度</span>
+                  <span id="simValP" class="text-slate-900 font-bold">4.0</span>
+                </div>
+                <input id="simSliderP" type="range" min="1" max="5" step="0.5" value="4.0" class="w-full" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Placement Output Card -->
+          <div class="lg:col-span-5 rounded-2xl bg-slate-50 border border-slate-200 p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-4">
+              <div>
+                <div class="text-xs text-slate-600">CAFP 綜合核定級分（0.5 級距）</div>
+                <div class="text-3xl font-extrabold text-slate-900 mt-1"><span id="simTotalScore" class="text-blue-900">4.0</span> <span class="text-sm font-normal text-slate-600">/ 5.0</span></div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-slate-600">CEFR 評測落點</div>
+                <div id="simCefrLevel" class="text-2xl font-black text-blue-900 mt-1">CEFR B2</div>
+              </div>
+            </div>
+
+            <div class="space-y-2 text-xs sm:text-sm">
+              <div class="flex justify-between py-1.5 border-b border-slate-200">
+                <span class="text-slate-600">TOEIC 口說／寫作參考區間</span>
+                <span id="simToeicBand" class="font-bold text-slate-900">150 – 170 / 200</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-200">
+                <span class="text-slate-600">TOEFL iBT 口說／寫作參考區間</span>
+                <span id="simToeflBand" class="font-bold text-slate-900">20 – 24 / 30</span>
+              </div>
+              <div class="flex justify-between py-1.5 border-b border-slate-200">
+                <span class="text-slate-600">IELTS 雅思口說／寫作參考帶</span>
+                <span id="simIeltsBand" class="font-bold text-slate-900">Band 5.5 – 6.5</span>
+              </div>
+            </div>
+
+            <div id="simPrescriptionText" class="rounded-xl bg-white border border-slate-200 p-3 text-xs text-slate-700 leading-relaxed"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: ELEMENTARY, JUNIOR HIGH, SENIOR HIGH & UNIVERSITY TEACHER SOLUTIONS -->
+  <section id="schoolStageSection" class="hidden py-14 sm:py-16 bg-white min-h-[calc(100vh-180px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <div class="text-center max-w-3xl mx-auto space-y-3">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+          <i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-blue-800"></i>
+          <span>跨學制垂直銜接方案｜歡迎各級學校英語教師洽詢合作與採購</span>
+        </div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">專為國小、國中、高中、大學英語教師設計的教學導入藍圖</h2>
+        <p class="text-sm sm:text-base text-slate-600">
+          從國中小基礎句構與開口習慣、高中圖表作文與學習歷程，到大學 EAP／ESP／ESAP 學術討論與專業寫作，皆能彈性勾選最適切題型組合。
+        </p>
+      </div>
+
+      <!-- 4 School Stage Tabs -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="stageSelectorGrid">
+        <button type="button" data-stage="elem" class="stage-tab rounded-xl p-4 text-left transition glass-card hover:border-slate-300">
+          <div class="text-xs font-semibold text-slate-600">Elementary School</div>
+          <div class="text-lg font-extrabold text-slate-900 mt-0.5">國小英語教師</div>
+          <div class="text-xs text-slate-600 mt-1">朗讀發音・照片描述與單選基礎</div>
+        </button>
+        <button type="button" data-stage="jh" class="stage-tab rounded-xl p-4 text-left transition glass-card hover:border-slate-300">
+          <div class="text-xs font-semibold text-slate-600">Junior High School</div>
+          <div class="text-lg font-extrabold text-slate-900 mt-0.5">國中英語教師</div>
+          <div class="text-xs text-slate-600 mt-1">生活問答・照片造句與段落寫作</div>
+        </button>
+        <button type="button" data-stage="sh" class="stage-tab rounded-xl p-4 text-left transition glass-card hover:border-slate-300">
+          <div class="text-xs font-semibold text-slate-600">Senior High School</div>
+          <div class="text-lg font-extrabold text-slate-900 mt-0.5">高中英語教師</div>
+          <div class="text-xs text-slate-600 mt-1">60秒觀點・圖表描述・長篇作文</div>
+        </button>
+        <button type="button" data-stage="uni" class="stage-tab rounded-xl p-4 text-left transition glass-card-active">
+          <div class="text-xs font-semibold text-blue-800">University (EAP / ESP / ESAP)</div>
+          <div class="text-lg font-extrabold text-slate-900 mt-0.5">大學英語教師</div>
+          <div class="text-xs text-slate-600 mt-1">雙向思辨・Email・學術討論與論文</div>
+        </button>
+      </div>
+
+      <!-- Dynamic Stage Detail Card -->
+      <div id="stageDetailPanel" class="glass-card rounded-2xl p-6 sm:p-8"></div>
+
+      <!-- Licensing & Partnership Models -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+        <div class="glass-card rounded-2xl p-6 flex flex-col justify-between space-y-5">
+          <div class="space-y-3">
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">教師個人／單班先行</span>
+            <h3 class="text-xl font-extrabold text-slate-900">免費教師試用與教學體驗</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">提供國小、國中、高中、大學現職英語教師申請試用帳號，完整體驗 8 大口說與 英文寫作題型、AI 動態鷹架及班級管理報表。</p>
+            <ul class="text-xs sm:text-sm text-slate-700 space-y-2 pt-1">
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 開放 8 大口說 ＋ 英文寫作全模組</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 即時 CAFP 弱點分析與 CEFR 落點預覽</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 專任研究助理協助快速開通導覽</li>
+            </ul>
+          </div>
+          <button type="button" data-plan="免費教師試用帳號申請" class="select-plan-btn w-full py-3 rounded-xl text-sm font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 transition">
+            申請免費教師試用
+          </button>
+        </div>
+
+        <div class="glass-card-active rounded-2xl p-6 flex flex-col justify-between space-y-5 relative">
+          <div class="space-y-3">
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold bg-blue-50 text-blue-900 border border-blue-200">主力推薦導入方案</span>
+            <h3 class="text-xl font-extrabold text-slate-900">學期班級／學年科系授權採購</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">適合單一班級、雙語實驗班、大一共同英文或應用英語／專業系所導入，完整追蹤整學期學生學習軌跡與前後測進步幅度。</p>
+            <ul class="text-xs sm:text-sm text-slate-700 space-y-2 pt-1">
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 教師專屬管理後台與作業彈性派發</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 完整學習軌跡紀錄與個人診斷報告匯出</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 支援學校經費核銷規格與技術客服</li>
+            </ul>
+          </div>
+          <button type="button" data-plan="班級／科系授權採購報價洽詢" class="select-plan-btn w-full py-3 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition">
+            洽詢班級／科系授權報價
+          </button>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6 flex flex-col justify-between space-y-5">
+          <div class="space-y-3">
+            <span class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">全校雙語／EMI 客製合作</span>
+            <h3 class="text-xl font-extrabold text-slate-900">全校授權與 EAP・ESP 校本題庫共建</h3>
+            <p class="text-sm text-slate-600 leading-relaxed">針對雙語重點學校、技術型高中或大專校院語言中心／EMI 中心，由高科大研發團隊協助客製領域專屬題庫與教師研習。</p>
+            <ul class="text-xs sm:text-sm text-slate-700 space-y-2 pt-1">
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 校本課程 ESP / ESAP 專屬口說寫作題庫訂製</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 跨年級 CEFR 落點大數據分析報表</li>
+              <li class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-blue-800 shrink-0"></i> 教學實踐／產學計畫合作與工作坊支援</li>
+            </ul>
+          </div>
+          <button type="button" data-plan="全校導入／客製化題庫與產學合作洽詢" class="select-plan-btn w-full py-3 rounded-xl text-sm font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 transition">
+            洽詢全校合作與客製專案
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: R&D TEAM & TRIAL / PURCHASE CONTACT CENTER -->
+  <section id="teamContactSection" class="hidden py-14 sm:py-16 bg-white min-h-[calc(100vh-180px)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+      <div class="text-center max-w-3xl mx-auto space-y-3">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+          <i data-lucide="building-2" class="w-3.5 h-3.5 text-blue-800"></i>
+          <span>學術實證研發 × 資訊工程實作</span>
+        </div>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">研發團隊與試用／合作採購聯絡中心</h2>
+        <p class="text-sm sm:text-base text-slate-600">
+          由<strong class="text-slate-900">國立高雄科技大學應用英語系林智忠助理教授研究團隊</strong>研發，結合應用語言學動態評量研究與敏捷資訊系統開發，誠摯邀請全國國小、國中、高中、大學英語教師洽詢合作及採購。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <!-- Left Column: Developers & Direct Contact Cards -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="glass-card rounded-2xl p-6 space-y-4">
+            <div class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-2">
+              <i data-lucide="code-2" class="w-4 h-4 text-blue-800"></i>
+              <span>開發人員（Development Team）</span>
+            </div>
+
+            <div class="space-y-3">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-start gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-slate-900 flex items-center justify-center text-white font-extrabold shrink-0">
+                  林
+                </div>
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-extrabold text-slate-900">林智忠 博士</h3>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-medium">計畫主持・教學評量架構</span>
+                  </div>
+                  <p class="text-xs text-slate-700 font-medium">國立高雄科技大學 應用英語系 助理教授</p>
+                  <p class="text-xs text-slate-600 leading-relaxed">主導 EAP / ESP / ESAP 動態評量理論、分層 AI 輔助鷹架與 8 大口說 × 英文寫作評測規準研發。</p>
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-start gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-slate-200 border border-slate-300 flex items-center justify-center text-slate-800 font-extrabold shrink-0">
+                  林
+                </div>
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base font-extrabold text-slate-900">林子烜</h3>
+                    <span class="text-[11px] px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-medium">系統工程・AI 平台開發</span>
+                  </div>
+                  <p class="text-xs text-slate-700 font-medium">國立嘉義大學 資訊管理系學生</p>
+                  <p class="text-xs text-slate-600 leading-relaxed">負責 OutWise AI 前後端互動練習平台、AI 即時評測引擎串接與學習軌跡數據報表系統開發。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Official Trial & Inquiry Contacts Box -->
+          <div class="glass-card-active rounded-2xl p-6 space-y-4">
+            <div class="text-xs font-bold uppercase tracking-wider text-blue-900 flex items-center gap-2">
+              <i data-lucide="mail-check" class="w-4 h-4"></i>
+              <span>試用聯絡與合作採購窗口</span>
+            </div>
+
+            <div class="space-y-3">
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                <div>
+                  <div class="text-sm font-extrabold text-slate-900">林智忠 助理教授</div>
+                  <div class="text-xs text-slate-600">國立高雄科技大學 應用英語系｜課程合作・全校導入規劃</div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <code class="text-xs sm:text-sm font-mono text-slate-800 bg-white px-2.5 py-1 rounded-md border border-slate-200">cchlin09@nkust.edu.tw</code>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-copy="cchlin09@nkust.edu.tw" class="copy-email-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition flex items-center gap-1">
+                      <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
+                    </button>
+                    <a href="mailto:cchlin09@nkust.edu.tw?subject=%5BOutWise%20AI%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 寫信
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                <div>
+                  <div class="text-sm font-extrabold text-slate-900">田哲嘉 專任研究助理</div>
+                  <div class="text-xs text-slate-600">林智忠助理教授研究團隊｜試用帳號開通・購買報價與操作諮詢</div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <code class="text-xs sm:text-sm font-mono text-slate-800 bg-white px-2.5 py-1 rounded-md border border-slate-200">chihchungnkust@gmail.com</code>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-copy="chihchungnkust@gmail.com" class="copy-email-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition flex items-center gap-1">
+                      <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
+                    </button>
+                    <a href="mailto:chihchungnkust@gmail.com?subject=%5BOutWise%20AI%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 寫信
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Teacher Trial & Purchase Inquiry Generator -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-6 sm:p-8 space-y-5">
+          <div class="space-y-1">
+            <h3 class="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-5 h-5 text-blue-800"></i>
+              <span>快速建立教師試用／學校合作購買洽詢單</span>
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-600">填寫以下資訊，系統將自動為您彙整洽詢內容，可一鍵開啟郵件軟體寄送予林智忠助理教授與田哲嘉專任研究助理，或複製信件全文。</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="inqName" class="block text-xs font-semibold text-slate-700 mb-1">教師姓名 / 職稱</label>
+              <input id="inqName" type="text" placeholder="例如：陳雅婷 英語科召集人" class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900" />
+            </div>
+            <div>
+              <label for="inqSchool" class="block text-xs font-semibold text-slate-700 mb-1">服務學校與科系／年級</label>
+              <input id="inqSchool" type="text" placeholder="例如：市立仁愛國中／國立〇〇大學語言中心" class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900" />
+            </div>
+            <div>
+              <label for="inqStage" class="block text-xs font-semibold text-slate-700 mb-1">任教學制</label>
+              <select id="inqStage" class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900">
+                <option value="國小英語">國小英語（Elementary）</option>
+                <option value="國中英語">國中英語（Junior High）</option>
+                <option value="高中職英語">高中職英語（Senior High / Vocational）</option>
+                <option value="大學英語（EAP / ESP / ESAP）" selected>大學英語（EAP / ESP / ESAP）</option>
+              </select>
+            </div>
+            <div>
+              <label for="inqType" class="block text-xs font-semibold text-slate-700 mb-1">洽詢方案類別</label>
+              <select id="inqType" class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none px-3.5 py-2.5 text-sm text-slate-900">
+                <option value="免費教師試用帳號申請">免費教師試用帳號申請</option>
+                <option value="班級／科系授權採購報價洽詢">班級／科系授權採購報價洽詢</option>
+                <option value="全校導入／客製化題庫與產學合作洽詢">全校導入／客製化題庫與產學合作洽詢</option>
+                <option value="教師增能研習講座邀約">教師增能研習講座邀約</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <span class="block text-xs font-semibold text-slate-700 mb-2">預計體驗或購買重點模組（可複選）：</span>
+            <div class="flex flex-wrap gap-2" id="inqModuleChecks">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" value="8大口說改編題型與AI動態鷹架" checked class="accent-slate-900" /> 8大口說題型與AI鷹架
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" value="英文寫作題型（單選/照片/圖表/Email/學術討論/段落/Essay）" checked class="accent-slate-900" /> 英文寫作題型與即時評測
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" value="學習軌跡・CEFR落點與完整學習報告" checked class="accent-slate-900" /> 學習軌跡・CEFR落點與學習報告
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" value="EAP/ESP/ESAP專業課程題庫" class="accent-slate-900" /> EAP / ESP / ESAP 客製題庫
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label for="inqNote" class="block text-xs font-semibold text-slate-700 mb-1">預計班級人數或補充需求（選填）</label>
+            <textarea id="inqNote" rows="2" placeholder="例如：預計下學期 2 個班約 70 位學生使用，希望了解試用帳號開通與學校採購報價單..." class="w-full rounded-xl bg-white border border-slate-300 focus:border-blue-800 focus:outline-none px-3.5 py-2 text-sm text-slate-900"></textarea>
+          </div>
+
+          <!-- Live Generated Email Preview -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-800">自動生成洽詢信件預覽：</span>
+              <button type="button" id="copyInquiryDraftBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-700 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製信件全文
+              </button>
+            </div>
+            <pre id="inqPreviewBox" class="text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto"></pre>
+          </div>
+
+          <div class="flex flex-wrap gap-3 pt-1">
+            <a id="mailtoBothBtn" href="mailto:cchlin09@nkust.edu.tw,chihchungnkust@gmail.com" class="flex-1 min-w-[220px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition">
+              <i data-lucide="send" class="w-4 h-4"></i>
+              <span>一鍵開啟郵件寄送洽詢（同步致林智忠老師與田哲嘉助理）</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <section id="chinesePreviewSection" class="hidden preview-chinese"><div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8"><div class="preview-section-title"><div><h1>中文寫作</h1><p>題目、寫作情境與引導、寫作區域，保留三個主要區塊。</p></div><button type="button" data-open-entry="writing" class="preview-login">進入 Writing 平台</button></div><div class="preview-demo-note">中文作答介面示意 · 提示可操作；本頁不批改、不扣額度、不保存作答。</div><section class="preview-paper"><h2>題目</h2><p>一次讓我改變想法的經驗</p></section><section class="preview-paper"><h2>寫作情境與引導</h2><p>回想一次與他人意見不同的經驗。交代事情的背景、你的想法如何改變，以及從中得到的收穫。</p></section><section class="preview-paper"><div class="preview-write-heading"><label for="chinese-draft">寫作區域</label><div class="preview-writing-tools"><button type="button" data-chinese-hint="1" aria-expanded="false" aria-controls="chinese-hint">提示 1</button><button type="button" data-chinese-hint="2" aria-expanded="false" aria-controls="chinese-hint">提示 2</button><button type="button" data-chinese-hint="3" aria-expanded="false" aria-controls="chinese-hint">提示 3</button><button type="button" data-chinese-ai="advice">AI 建議</button><button type="button" data-chinese-ai="score">AI 評分</button></div></div><p id="chinese-hint" class="preview-hint" hidden aria-live="polite"></p><textarea id="chinese-draft" rows="9" placeholder="請在此試寫中文。離開或重新整理後不保留。"></textarea><p class="preview-word-count">字數：<output id="chinese-count">0</output> 字</p><p id="chinese-ai-note" role="status"></p></section><div class="preview-chinese-explainer"><h2>同樣的練習流程，中文專用的回饋</h2><p>提示由老師依中文題目設定。AI 建議及評分使用中文專用指令與獨立 API；使用次數依每位學生、每題計算。正式功能請登入 Writing 平台。</p></div></div></section>
+  </main>
+  <footer class="border-t border-slate-200 bg-white py-10 text-xs text-slate-600">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="text-sm font-extrabold text-slate-900">OutWise <span class="text-blue-800">AI</span>｜英文口說（8大題型）× 英文寫作（7大題型）AI 輔助鷹架與即時評測平台</div>
+        <div>國立高雄科技大學 應用英語系林智忠老師研究團隊研發｜開發人員：林智忠 博士、林子烜（國立嘉義大學資訊管理系學生）</div>
+      </div>
+      <div class="space-y-1 sm:text-right">
+        <div>試用與合作聯絡：林智忠 助理教授（<span class="text-slate-800 font-medium">cchlin09@nkust.edu.tw</span>）</div>
+        <div>專任研究助理：田哲嘉（<span class="text-slate-800 font-medium">chihchungnkust@gmail.com</span>）</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL: COMPREHENSIVE STUDENT LEARNING REPORT SAMPLE -->
+  <div id="reportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/45 backdrop-blur-sm p-4">
+    <div class="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6">
+      <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">OutWise AI 完整學習報告樣張（教師後台與學生學習歷程匯出預覽）</span>
+          <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">個人英語口說（8題型）× 寫作（7題型）動態評量與 CEFR 落點診斷報告</h3>
+          <p class="text-xs text-slate-600 mt-0.5">示範學習者：王〇宇（EAP/ESP 專班）｜累計軌跡：口說 24 次練習・寫作 14 次雙稿與診斷任務</p>
+        </div>
+        <button type="button" id="closeReportModalBtn" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" aria-label="關閉視窗">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="rounded-xl bg-slate-50 p-4 border border-slate-200">
+          <div class="text-xs text-slate-600">綜合 CEFR 評測等級</div>
+          <div class="text-2xl font-black text-blue-900 mt-1">B2 <span class="text-xs font-semibold text-slate-600">(高階獨立使用者)</span></div>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 border border-slate-200">
+          <div class="text-xs text-slate-600">獨立表現成長幅度</div>
+          <div class="text-2xl font-black text-slate-900 mt-1">+1.0 <span class="text-xs font-semibold text-slate-600">(3.0 → 4.0)</span></div>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 border border-slate-200">
+          <div class="text-xs text-slate-600">AI 鷹架依賴度變化</div>
+          <div class="text-2xl font-black text-slate-900 mt-1">-42% <span class="text-xs font-semibold text-blue-800">成功內化遷移</span></div>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 border border-slate-200">
+          <div class="text-xs text-slate-600">國際檢定落點對照</div>
+          <div class="text-sm font-extrabold text-slate-900 mt-2">TOEIC S&W 320+ / IELTS 6.0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- 8 Speaking Tasks Table -->
+        <div class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-900">口說 8 大改編題型診斷表現</h4>
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">口說題型</th>
+                  <th class="py-2 px-2">獨立</th>
+                  <th class="py-2 px-2">潛能</th>
+                  <th class="py-2 px-3">及時診斷摘要</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 bg-white text-slate-700">
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">1. 朗讀句子 Read Aloud</td><td class="py-2 px-2 text-slate-700 font-bold">4.5</td><td class="py-2 px-2 text-blue-900 font-bold">5.0</td><td class="py-2 px-3">意群斷句自然，學術字重音穩定</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">2. 圖片描述 Picture Desc.</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">空間方位與進行式推論流暢</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">3. 回答問題 Respond Qs</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">破題迅速，可補充具體細節</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">4. 依資訊回答 Info Q&A</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">議程時間與星號條件轉述精確</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">5. 短篇陳述意見 (60s)</td><td class="py-2 px-2 text-slate-700 font-bold">3.5</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">透過 L2 鷹架強化 T-E-E 收尾</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">6. 聽力覆誦 Listen & Repeat</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">長句記憶穩定，注意關係子句弱讀</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">7. 情境訪談 (4~6題)</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">跨題語氣連貫，回應得體</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">8. 雙向深度討論 (3分鐘)</td><td class="py-2 px-2 text-slate-700 font-bold">3.5</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">面對反問能舉證，讓步句可再精練</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 7 Writing Tasks Table -->
+        <div class="space-y-2">
+          <h4 class="text-sm font-bold text-slate-900">寫作 7 大核心題型診斷表現</h4>
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">寫作題型</th>
+                  <th class="py-2 px-2">初稿</th>
+                  <th class="py-2 px-2">修訂</th>
+                  <th class="py-2 px-3">弱點與修訂軌跡摘要</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 bg-white text-slate-700">
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">1. 單選題 MCQ Diagnostics</td><td class="py-2 px-2 text-slate-700 font-bold">4.5</td><td class="py-2 px-2 text-blue-900 font-bold">5.0</td><td class="py-2 px-3">精準掌握轉折副詞與分詞構句</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">2. 照片描述 Photo Desc.</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">指定雙關鍵詞搭配與時態正確</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">3. 圖表描述 Chart Desc.</td><td class="py-2 px-2 text-slate-700 font-bold">3.5</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">升級數據上升／倍數比較學術動詞</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">4. Email 撰寫</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">三項任務全涵蓋，商務禮貌語氣佳</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">5. 學術討論 Academic Disc.</td><td class="py-2 px-2 text-slate-700 font-bold">3.5</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">成功整合同學論點並提出新視角</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">6. Paragraph Writing</td><td class="py-2 px-2 text-slate-700 font-bold">4.0</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">主題句聚焦，段落內聚性顯著提升</td></tr>
+                <tr><td class="py-2 px-3 font-semibold text-slate-900">7. Essay Writing</td><td class="py-2 px-2 text-slate-700 font-bold">3.5</td><td class="py-2 px-2 text-blue-900 font-bold">4.5</td><td class="py-2 px-3">多段落立場一致，讓步反駁層次分明</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div class="text-xs sm:text-sm text-slate-700">
+          <strong class="text-slate-900">教師端支援一鍵匯出：</strong>可批次下載全班成績與學習軌跡總表（CSV / Excel）及個人 PDF 診斷報告書，完美對接學習歷程檔案與校務教學成效評鑑。
+        </div>
+        <button type="button" id="modalGoInquiryBtn" class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition">
+          立即洽詢免費試用
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. GROUNDED DATA: 8 SPEAKING TASKS
+    // ==========================================
+    var SPEAKING_TASKS = [
+      {
+        id: 1,
+        badge: '口說題型 01',
+        shortName: '1. 朗讀句子 Read a Text Aloud',
+        examOrigin: 'TOEIC Speaking 改編',
+        domainTag: '發音・重音・意群斷句',
+        cefrRange: '適用範圍：CEFR Pre-A1 – B2',
+        timerSec: 45,
+        desc: '檢測母子音清晰度、多音節字重音、語調起伏與意群停頓（Thought Groups），AI 即時標示發音偏誤與卡頓處。',
+        prompt: '請以自然流暢語調朗讀以下校園國際展公告：\n"Welcome to the Annual Green Innovation Expo at our university. / Before entering the main exhibition hall, / please scan your digital pass at the registration desk / and pick up a headset for live bilingual guided tours."',
+        scaffolds: {
+          1: '【L1 意群與語調概念提示】注意斜線（/）處的微停頓：前半段時間介系詞片語語調微揚（↗），句尾核心指令語調平穩下降（↘）。',
+          2: '【L2 重音與連音鷹架】關鍵多音節重音：in-no-VA-tion、ex-hi-BI-tion、reg-is-TRA-tion。注意連音："pick_up_a" 自然連讀不中斷。',
+          3: '【L3 語用表達示範】將語氣重音放在關鍵行動詞（scan, digital pass, headset），讓聽眾一眼掌握入場步驟。'
+        },
+        sampleResponse: 'Welcome to the Annual Green Innovation Expo at our university. Before entering the main exhibition hall, please scan your digital pass at the registration desk and pick up a headset for live bilingual guided tours.',
+        baseScores: { c: 4.0, a: 4.0, f: 4.5, p: 4.0 },
+        feedback: '• 亮點診斷：意群切分（Before entering... / please scan...）清楚自然，語速穩定。\n• 弱點分析與建議：多音節學術字 "exhibition" 第三音節重音可再飽滿，建議搭配音節拆解重複練習。'
+      },
+      {
+        id: 2,
+        badge: '口說題型 02',
+        shortName: '2. 圖片描述 Picture Description',
+        examOrigin: 'TOEIC / 全民英檢口說改編',
+        domainTag: '視覺觀察・空間與動作描繪',
+        cefrRange: '適用範圍：CEFR A1 – B2',
+        timerSec: 45,
+        hasImage: true,
+        desc: '訓練學生由「整體場景 → 核心人物動作 → 空間細節與情境推論」有條理地口頭描繪畫面。',
+        prompt: '請觀察上方圖片，在 45 秒內完整描述畫面中的場景、人物互動、桌面上的綠能模型以及整體討論氛圍。',
+        scaffolds: {
+          1: '【L1 三層次觀察策略】第 1 句交代地點與人物總覽（Where & Who）→ 第 2–3 句描述動作與桌上物品（Actions & Objects）→ 第 4 句推論討論主題（Inference）。',
+          2: '【L2 空間與進行式句構鷹架】可用句型："This picture shows four students sitting around..."、"In the center of the table, there is..."',
+          3: '【L3 高階推論語用銜接】加入合理推測提升複雜度："Judging from the solar panel and wind turbine models on the table, they appear to be collaborating on a renewable energy project."'
+        },
+        sampleResponse: 'This picture takes place in a bright modern university library. Four diverse students are sitting around a wooden table and discussing a group project actively. In the middle of the table, there is a solar panel and wind turbine model alongside laptops and notebooks. Judging from their focused expressions, they are collaborating on a clean energy presentation.',
+        baseScores: { c: 4.0, a: 4.0, f: 4.0, p: 4.5 },
+        feedback: '• 亮點診斷：完整涵蓋場景、人物進行式動作與太陽能模型細節，並以 "Judging from..." 展現高階語用推論。\n• 弱點分析與建議：背景環境（如左側落地窗採光與後方書架區）可補充 1 句空間方位詞，讓層次更立體。'
+      },
+      {
+        id: 3,
+        badge: '口說題型 03',
+        shortName: '3. 回答問題 Respond to Questions',
+        examOrigin: 'TOEIC / IELTS Part 1 改編',
+        domainTag: '即時反應・生活與學習議題',
+        cefrRange: '適用範圍：CEFR A1 – B2',
+        timerSec: 30,
+        desc: '模擬無準備時間之即時問答，訓練學生迅速破題回應並補充具體原因與生活實例。',
+        prompt: 'Question: How often do you use digital tools to practice English outside the classroom, and which feature helps you improve the most?',
+        scaffolds: {
+          1: '【L1 即時破題構思】先直接回答使用頻率（Frequency），再點出一項最有幫助的功能（Feature）與具體原因（Why）。',
+          2: '【L2 句型與轉折詞鷹架】頻率開場："I use digital learning tools almost four times a week..."；點出原因："The feature that benefits me the most is..., mainly because..."',
+          3: '【L3 細節延伸示範】補充對比強化說服力："For instance, real-time diagnostic feedback helps me notice tense errors immediately instead of repeating the same mistake."'
+        },
+        sampleResponse: 'I use AI English learning platforms about four times a week after class. The feature that helps me improve the most is real-time scaffolding feedback, mainly because it guides me with sentence hints when I get stuck instead of just giving me the final answer.',
+        baseScores: { c: 4.0, a: 4.5, f: 4.0, p: 4.0 },
+        feedback: '• 亮點診斷：精準回應雙子題（頻率＋關鍵功能），因果連接詞 "mainly because" 與對比結構 "instead of..." 運用得宜。\n• 弱點分析與建議：可在結尾加上一句近期實際進步的小例子，讓 30 秒作答更飽滿。'
+      },
+      {
+        id: 4,
+        badge: '口說題型 04',
+        shortName: '4. 依據提供資訊回答問題 Info-Based Q&A',
+        examOrigin: 'TOEIC Speaking 改編',
+        domainTag: '圖表擷取・EAP/ESP 實務轉譯',
+        cefrRange: '適用範圍：CEFR A2 – C1',
+        timerSec: 30,
+        hasInfoTable: true,
+        desc: '結合課表、研討會議程或商務通知圖卡，評測學生快速掃描關鍵資訊並以正確語氣口頭回覆提問之能力。',
+        prompt: '請根據上方【2026 國際綠能科技學生研討會議程表】回答同學提問：\n"Hi! I really want to attend the Hands-on Solar Workshop in the afternoon. Could you tell me what time it starts and whether I need to prepare anything beforehand?"',
+        scaffolds: {
+          1: '【L1 資訊定位提示】鎖定表格第 3 列「Hands-on Solar Workshop」，確認兩個關鍵點：(1) 起訖時間 13:30–15:00，(2) 星號備註（事先報名與 $15 費用）。',
+          2: '【L2 資訊轉述句構鷹架】"According to the symposium schedule, the Hands-on Solar Workshop runs from 1:30 PM to 3:00 PM. Please note that..."',
+          3: '【L3 語用提醒對照】轉化為自然提醒語氣："Also, keep in mind that pre-registration is required and there is a 15-dollar material fee."'
+        },
+        sampleResponse: 'Sure! According to the symposium schedule, the Hands-on Solar Workshop takes place in the afternoon from 1:30 to 3:00 PM. Also, please keep in mind that pre-registration is required beforehand, and there is a fifteen-dollar fee.',
+        baseScores: { c: 4.0, a: 4.5, f: 4.5, p: 4.5 },
+        feedback: '• 亮點診斷：時間格式口語轉換自然，且完整涵蓋星號備註之事先報名與 $15 費用條件！\n• 弱點分析與建議：語用禮貌度極佳，若再主動補充場地或相關場次可達 5.0 滿分水準。'
+      },
+      {
+        id: 5,
+        badge: '口說題型 05',
+        shortName: '5. 短篇陳述意見 Express an Opinion (60s)',
+        examOrigin: 'TOEIC / TOEFL 口說改編',
+        domainTag: '60秒立場論證・T-E-E 架構',
+        cefrRange: '適用範圍：CEFR B1 – C1',
+        timerSec: 60,
+        desc: '在 60 秒內針對教育、職場或社會議題明確表態，運用「立場主張 → 理由剖析 → 具體例證 → 總結」展現邏輯說服力。',
+        prompt: 'Prompt (60 seconds): Some educators believe students should rely on AI tools to polish all their English assignments, while others argue AI should provide guided hints rather than finished answers. Which view do you support and why?',
+        scaffolds: {
+          1: '【L1 T-E-E 論證藍圖】Topic Sentence（明確選邊站，10 秒）→ Explanation（解釋原因，20 秒）→ Example（舉親身練習實例，20 秒）→ Conclusion（重申立場，10 秒）。',
+          2: '【L2 學術論證轉折詞鷹架】表態："I firmly support the view that..."；剖析："The primary reason is that..."；舉例："For example..."；收尾："Therefore..."',
+          3: '【L3 反方讓步高分結構】加入讓步子句展現思辨深度："While direct AI polishing saves time in the short run, graduated scaffolding truly builds learners\' independent proficiency."'
+        },
+        sampleResponse: 'While automated AI polishing saves time in the short run, I firmly support the view that AI should provide guided hints rather than finished answers. The main reason is that language acquisition requires active cognitive processing. For example, when an AI platform highlights my tense issue and offers structural hints, I learn how to revise my own sentences independently. Therefore, guided scaffolding builds lasting English proficiency.',
+        baseScores: { c: 4.5, a: 4.5, f: 4.0, p: 4.5 },
+        feedback: '• 亮點診斷：開場運用 "While..." 讓步子句精準破題，完整落實 60 秒 T-E-E 論證結構，因果與舉例銜接緊密。\n• 弱點分析與建議：口頭發表時注意抽象名詞組 "active cognitive processing" 之語速放慢強調。'
+      },
+      {
+        id: 6,
+        badge: '口說題型 06',
+        shortName: '6. 聽力覆誦 Listen and Repeat',
+        examOrigin: '新制 TOEFL iBT 口說改編',
+        domainTag: '聽覺工作記憶・音韻語構重現',
+        cefrRange: '適用範圍：CEFR A1 – C1',
+        timerSec: 20,
+        desc: '對標最新國際學術口說測驗趨勢，學生聆聽校園或專業情境語音並精準覆誦，同步診斷聽辨盲點與語法內化程度。',
+        prompt: '【校園與研討會情境語音模擬 — 聽完立即覆誦】\nTarget Audio Script (14 words):\n"Students enrolled in the engineering seminar must submit their research outline before Friday noon."',
+        scaffolds: {
+          1: '【L1 語意區塊記憶法（Chunking）】將長句切為 3 個意義區塊記住：[誰：修工程研討課的學生] + [做什麼：必須繳交研究大綱] + [何時：週五中午前]。',
+          2: '【L2 語法結構弱讀提示】注意過去分詞後位修飾 "Students [enrolled in...]" 的連音與弱讀，切勿漏掉介系詞 "in" 與所有格 "their"。',
+          3: '【L3 節奏重音對照】核心重音落在實詞：STU-dents / en-ROLLED / en-gi-NEER-ing SEM-i-nar / sub-MIT / RE-search OUT-line / FRI-day NOON。'
+        },
+        sampleResponse: 'Students enrolled in the engineering seminar must submit their research outline before Friday noon.',
+        baseScores: { c: 4.0, a: 4.5, f: 4.5, p: 4.0 },
+        feedback: '• 亮點診斷：14 字複雜名詞片語（過去分詞片語 enrolled in...）完整重現，無遺漏功能詞！\n• 弱點分析與建議：助動詞 "must submit" 交接處子音群 /sts/ 可輕化連讀，讓語流更自然。'
+      },
+      {
+        id: 7,
+        badge: '口說題型 07',
+        shortName: '7. 情境訪談題 Contextual Interviews',
+        examOrigin: '新制 TOEFL / IELTS 改編（自訂 4~6 題）',
+        domainTag: '彈性 4～6 題組・連貫情境追問',
+        cefrRange: '適用範圍：CEFR A2 – C1',
+        timerSec: 45,
+        isContextual: true,
+        desc: '圍繞單一核心主題進行連貫訪談。教師或練習者可自行決定題數（基本配置 4～6 題），系統由淺入深動態組題！',
+        prompt: '',
+        scaffolds: {
+          1: '【L1 連貫訪談策略】前段題目（Q1–Q2）重在個人真實經驗具體化；中後段題目（Q3–Q6）則需拉高視角，分析利弊或提出制度建議。',
+          2: '【L2 跨題語域轉換鷹架】經驗敘述："In my previous team project, I..." → 比較分析："Compared with traditional lectures..." → 政策建議："Schools could address this by..."',
+          3: '【L3 專業語彙升級對照】將口語詞彙升級為 EAP/ESP 搭配詞：如把 "work together well" 提升為 "foster interdisciplinary collaboration"。'
+        },
+        sampleResponse: 'In my previous semester project, working in a cross-departmental team taught me how to explain technical terms clearly. Compared with studying alone, team-based learning exposes us to diverse perspectives, although scheduling meetings requires proactive communication.',
+        baseScores: { c: 4.5, a: 4.0, f: 4.0, p: 4.5 },
+        feedback: '• 亮點診斷：成功從個人經驗自然過渡至比較分析，語氣具高度訪談互動感。\n• 弱點分析與建議：第 4～6 題涉及抽象評估時，建議搭配假設語氣強化論證層次。'
+      },
+      {
+        id: 8,
+        badge: '口說題型 08',
+        shortName: '8. 雙向深度討論 Two-Way Discussion (3分鐘)',
+        examOrigin: 'IELTS Part 3 / ESAP 學術研討改編',
+        domainTag: '3分鐘多輪思辨・AI 即時追問',
+        cefrRange: '適用範圍：CEFR B1 – C1+',
+        timerSec: 180,
+        desc: '高階口說思辨題型！AI 考官／學伴依據學生的回答進行 3 分鐘（180 秒）動態追問、反詰與觀點協商，深度鍛鍊 EMI 與國際研討溝通力。',
+        prompt: '【3 分鐘雙向深度討論主題：AI 時代下專業人才的核心競爭力（ESAP Seminar）】\n• AI 考官開場提問："Welcome to our 3-minute discussion. Many industries are automating routine tasks. How should university curricula adapt to prepare students for this shift?"\n• 動態追問機制：AI 會依您的論點即時延伸反問（如質疑導入成本、追問專業倫理或要求舉出科系實例）。',
+        scaffolds: {
+          1: '【L1 雙向互動語用策略】面對追問時，先「肯定提問價值（Acknowledge）」→「釐清適用條件（Qualify）」→「提出科系具體例證（Substantiate）」。',
+          2: '【L2 學術討論話輪銜接鷹架】承接追問："That raises a crucial point regarding..."；溫和修正立場："To clarify my earlier argument..."',
+          3: '【L3 高階思辨連貫示範】"While technical automation handles repetitive data analysis, human professionals remain indispensable in ethical judgment and cross-cultural negotiation."'
+        },
+        sampleResponse: 'That raises a crucial point. While AI systems can automate routine data processing efficiently, university curricula should focus more on interdisciplinary problem-solving and ethical judgment. In my department, combining domain knowledge with clear English communication prepares us to collaborate across global teams.',
+        baseScores: { c: 4.5, a: 4.5, f: 4.0, p: 5.0 },
+        feedback: '• 亮點診斷：話輪承接詞 "That raises a crucial point" 展現優異雙向研討語用素養（Pragmatics 5.0），精準回應追問！\n• 弱點分析與建議：在 3 分鐘互動尾聲可主動整合雙方共識完成高品質收束。'
+      }
+    ];
+
+    var CONTEXTUAL_INTERVIEW_POOL = [
+      'Q1 [暖身背景]: Tell me briefly about a group project or English presentation you worked on recently.',
+      'Q2 [具體挑戰]: What was the biggest communication challenge you encountered during that experience, and how did you handle it?',
+      'Q3 [偏好比較]: Do you prefer preparing speaking tasks individually or practicing with peers and AI feedback? Why?',
+      'Q4 [情境應變]: Suppose a teammate disagrees with your proposal right before the deadline. How would you negotiate a solution?',
+      'Q5 [制度評估]: How can schools or universities better design English courses to connect with real-world workplace needs?',
+      'Q6 [未來展望]: Looking ahead five years, how do you think multilingual communication skills will shape your future career field?'
+    ];
+
+    // ==========================================
+    // 2. GROUNDED DATA: 7 WRITING QUESTION TYPES
+    // ==========================================
+    var WRITING_TASKS = [
+      {
+        id: 1,
+        badge: '寫作題型 01',
+        shortName: '1. 單選題 Multiple-Choice Diagnostics',
+        examOrigin: 'TOEIC / TOEFL 語法與篇章修訂改編',
+        cefrRange: 'CEFR A1 – C1',
+        isMcq: true,
+        desc: '針對寫作常犯之句構銜接、時態語態、分詞構句與學術轉折詞進行精準單選診斷，選錯時立即觸發分層動態鷹架解析。',
+        prompt: '請選出最符合學術篇章邏輯與句法結構之選項填入空格：\n"The research team calibrated the optical sensors three times; __________, the margin of error dropped below two percent in the final trial."',
+        mcqOptions: [
+          { key: 'A', label: '(A) nevertheless', correct: false, hint: '診斷提示："nevertheless" 表達「儘管如此（轉折讓步）」，但前後兩句為「反覆校正三次 → 誤差降至 2% 以下」的正向因果關係，邏輯不符！' },
+          { key: 'B', label: '(B) consequently', correct: true, hint: '精準答對！"consequently" 為副詞連接詞（因此、結果），完美銜接前句分號（;）與後句逗號（,），準確表達實驗校正帶來的正向結果。' },
+          { key: 'C', label: '(C) because of', correct: false, hint: '診斷提示："because of" 為介系詞片語，後方須接名詞片語而非完整子句，且與前方分號標點結構衝突。' },
+          { key: 'D', label: '(D) whereas', correct: false, hint: '診斷提示："whereas" 為對比連接詞（然而、鑑於），後接副詞子句時後方不加逗號，且語意非對比關係。' }
+        ],
+        scaffolds: {
+          1: '【L1 標點與語意關係判斷】觀察空格前後標點為「分號 ; + 空格 + 逗號 ,」，代表空格需填入「轉折副詞（Conjunctive Adverb）」，再判斷前後句是因果還是反轉。',
+          2: '【L2 選項詞性篩檢鷹架】刪去介系詞片語（because of）與從屬連接詞（whereas），在 nevertheless（讓步）與 consequently（因果）之間比對語意。',
+          3: '【L3 寫作遷移應用】在您自己的 Essay 或圖表寫作中，善用 "; consequently," 或 "; therefore," 可有效避免逗號誤接（Comma Splice）錯誤！'
+        },
+        d1Band: '修訂前誤用连接詞',
+        draft1: 'The research team calibrated the sensors three times, so the error dropped, it became very accurate.',
+        d2Band: 'CEFR B2+ 精準句構',
+        draft2: 'The research team calibrated the optical sensors three times; consequently, the margin of error dropped below two percent in the final trial.',
+        analysis: '• 句法弱點診斷：初稿出現典型逗號誤接句（Comma Splice: "...dropped, it became..."）。\n• 鷹架修訂亮點：透過單選題診斷掌握分號搭配轉折副詞 "; consequently,"，一句話同時提升語法精準度（Accuracy）與學術語域！'
+      },
+      {
+        id: 2,
+        badge: '寫作題型 02',
+        shortName: '2. 照片描述 Photo Description',
+        examOrigin: 'TOEIC Writing Q1–Q5 / 國中小看圖寫作改編',
+        cefrRange: 'CEFR A1 – B2',
+        hasPhoto: true,
+        desc: '依據真實情境照片與系統指定關鍵字（或自由觀察），撰寫語法正確且生動描繪畫面互動之英文句子或短段。',
+        prompt: '請根據上方圖書館討論照片，完整運用以下兩個指定關鍵字撰寫 1～2 句精確描寫畫面情境的英文句子：\n指定詞彙組：【 discuss / renewable 】',
+        scaffolds: {
+          1: '【L1 主詞與核心動作定位】確認主詞（four university students），將動詞 "discuss" 搭配進行式（are discussing），並將形容詞 "renewable" 修飾桌上的能源模型。',
+          2: '【L2 句構擴寫鷹架】基礎句構："[Subject] + are discussing + [Object involving renewable energy] + [Prepositional phrase of place]."',
+          3: '【L3 分詞片語高分升級】加入附帶狀況分詞片語："Sitting around a library table, four students are actively discussing a renewable energy project with solar and wind models."'
+        },
+        d1Band: 'CEFR A2',
+        draft1: 'Four students discuss about renewable energy model on the table in library.',
+        d2Band: 'CEFR B2',
+        draft2: 'Sitting around a sunlit library table, four students are actively discussing a renewable energy prototype featuring solar panels and wind turbines.',
+        analysis: '• 表層語法修訂：修正及物動詞誤加介系詞偏誤（discuss about → are discussing），並補齊冠詞（a renewable energy prototype）。\n• 深層結構升級：句首加入現在分詞構句 "Sitting around..." 描繪空間細節，大幅提升句構複雜度（Complexity）。'
+      },
+      {
+        id: 3,
+        badge: '寫作題型 03',
+        shortName: '3. 圖表描述 Chart & Data Description',
+        examOrigin: 'IELTS Academic Task 1 / EAP 數據寫作改編',
+        cefrRange: 'CEFR B1 – C1',
+        hasChart: true,
+        desc: '訓練學生解讀統計圖表（長條圖、折線圖、比例表），客觀歸納整體趨勢（Overview）、關鍵增減幅度與跨組比較。',
+        prompt: '請根據上方【2022 與 2026 大學生英語練習方式比例變化圖表】，撰寫一段 80–120 字之趨勢摘要與關鍵數據對比分析。',
+        scaffolds: {
+          1: '【L1 圖表寫作三步結構】第 1 句改寫圖表主題（Paraphrase）→ 第 2 句點出最顯著總體趨勢（Overall Trend：AI 平台大增、傳統紙本大減）→ 第 3–4 句引用具體百分比對比。',
+          2: '【L2 數據變化動詞與副詞鷹架】大幅攀升："surged dramatically from 18% to 68%"；顯著下滑："declined sharply from 64% to 22%"；穩定微增："rose modestly to 41%"。',
+          3: '【L3 對比連接結構】使用 "In stark contrast," 或 "while peer study groups experienced a modest 6-percentage-point increase" 展現精確量化比較。'
+        },
+        d1Band: 'CEFR B1',
+        draft1: 'The chart shows how college students practice English in 2022 and 2026. AI platform goes up a lot from 18% to 68%. Paper workbooks go down from 64% to 22%. Peer study groups change a little bit from 35% to 41%.',
+        d2Band: 'CEFR B2+',
+        draft2: 'The comparison chart illustrates shifts in university students\' English practice preferences between 2022 and 2026. Overall, AI-scaffolded platforms experienced dramatic growth, surging nearly fourfold from 18% to 68%. In stark contrast, reliance on traditional paper workbooks alone declined sharply from 64% to 22%, while participation in peer study groups rose modestly from 35% to 41%.',
+        analysis: '• 語域與詞彙升級：將口語動詞（goes up a lot / go down）升級為精準 EAP 數據動詞組（surging nearly fourfold / declined sharply）。\n• 篇章結構診斷：新增 "Overall," 總覽句與 "In stark contrast," 對比轉折，完全符合國際學術圖表寫作高分標準。'
+      },
+      {
+        id: 4,
+        badge: '寫作題型 04',
+        shortName: '4. Email 撰寫 Email Writing',
+        examOrigin: 'TOEIC Q6–Q7 / 新制 TOEFL / ESP 商務改編',
+        cefrRange: 'CEFR A2 – C1',
+        desc: '模擬真實校園與跨國職場書信往返，評測學生是否完整回應來信三項任務要求、維持恰當禮貌語氣（Register）與清晰段落格式。',
+        prompt: '【情境任務】您收到國際研討會籌備處 Dr. Carter 來信詢問您的發表需求。請撰寫一封回覆 Email，務必包含以下三點：\n1. 感謝邀請並確認出席下週五上午場次；\n2. 說明團隊簡報需要投影轉接線與雙麥克風；\n3. 禮貌詢問是否能於週四下午先行測試設備。',
+        scaffolds: {
+          1: '【L1 任務檢核表（Task Checklist）】主旨欄（Subject）簡明扼要 → 開場致謝確認出席（Task 1）→ 具體列出硬體需求（Task 2）→ 禮貌詢問場勘測試時間（Task 3）→ 專業結尾敬語。',
+          2: '【L2 商務禮貌請求句構鷹架】說明需求："For our joint presentation, we kindly request..."；禮貌詢問："Would it be possible for our team to test the equipment on Thursday afternoon?"',
+          3: '【L3 語用得體度精修】避免直接祈使句（如 Give us two microphones），改以間接疑問句與感謝收尾（We appreciate your assistance in advance）。'
+        },
+        d1Band: 'CEFR B1',
+        draft1: 'Dear Dr. Carter, Thank you for inviting us. We will come to Friday morning session. Please give us an HDMI adapter and two microphones for our slides. Also can we test the room on Thursday afternoon? Best, Alex.',
+        d2Band: 'CEFR B2+',
+        draft2: 'Dear Dr. Carter, Thank you very much for the invitation. I am writing to confirm that our team will attend next Friday\'s morning session. Because two presenters will co-deliver our slides, we would appreciate it if the venue could provide an HDMI adapter and two wireless microphones. Additionally, would it be possible for us to run a brief equipment check on Thursday afternoon? Thank you in advance for your support. Sincerely, Alex Lin',
+        analysis: '• 任務完整度診斷：三項指定溝通任務 100% 完整達成且分段條理分明。\n• ESP 語用升級（Pragmatics）：將生硬祈使句 "Please give us..." 修訂為高禮貌度商務句構 "we would appreciate it if..."，展現成熟職場溝通素養。'
+      },
+      {
+        id: 5,
+        badge: '寫作題型 05',
+        shortName: '5. 學術討論 Academic Discussion',
+        examOrigin: '新制 TOEFL iBT 學術論壇寫作改編',
+        cefrRange: 'CEFR B1 – C1+',
+        hasDiscussion: true,
+        desc: '閱讀大學教授提出的研討議題與兩位同學的不同立場貼文後，在 10 分鐘內撰寫至少 100 字之學術論壇回應，對話既有觀點並提出原創論據。',
+        prompt: '請閱讀上方【Prof. Lin 課堂線上討論區】中 Alex 與 Maya 的觀點，撰寫您的討論區回應：明確表達您的立場、回應同學論點並補充新的教育實證理由。',
+        scaffolds: {
+          1: '【L1 學術討論互動三要素】(1) 點名呼應或部分修正某位同學的觀點（Engage with peers）→ (2) 提出自己更深入的核心主張（Advance the discussion）→ (3) 補充具體教學機制或實例支持（Justify）。',
+          2: '【L2 對話與延伸句構鷹架】呼應同學："While Alex rightly points out the efficiency of standardized exams, I align more closely with Maya\'s view that..."；新增視角："Furthermore, one crucial aspect not yet mentioned is..."',
+          3: '【L3 避免重複原貼文詞彙】切勿照抄題目字句，將 "capture real growth" 改寫為 "track longitudinal learning trajectories and diagnostic mediation"。'
+        },
+        d1Band: 'CEFR B1+',
+        draft1: 'I agree with Maya that continuous portfolios are better than one final test. Alex says standardized tests are fair, which is true, but one test makes students very nervous. With dynamic assessment portfolios, teachers can see how students improve every week and give useful hints.',
+        d2Band: 'CEFR C1',
+        draft2: 'While Alex rightly highlights the administrative efficiency of standardized exams, I strongly concur with Maya that continuous dynamic assessment portfolios offer a far more accurate evaluation of proficiency. Beyond merely reducing test anxiety, ongoing portfolios track students\' longitudinal learning trajectories and reveal how effectively learners internalize feedback across revisions—diagnostic insights that a single high-stakes test simply cannot capture.',
+        analysis: '• 互動語用亮點：精準結合 Alex 與 Maya 雙方論點進行批判性對話，而非自說自話。\n• 深層論證貢獻：提出討論串未提及之新論點（追蹤長期修訂吸收率與動態診斷價值），詞彙密度與句構達 CEFR C1 水準！'
+      },
+      {
+        id: 6,
+        badge: '寫作題型 06',
+        shortName: '6. 段落寫作 Paragraph Writing',
+        examOrigin: '國高中核心寫作 / 大一基礎 EAP 段落訓練',
+        cefrRange: 'CEFR A2 – B2+',
+        desc: '紮實鍛鍊英文寫作最小核心單位：從精準主題句（Topic Sentence）、層次分明的支持論據（Supporting Sentences）到有力結論句（Concluding Sentence）。',
+        prompt: 'Paragraph Topic: Explain ONE major benefit of practicing English speaking and writing with immediate diagnostic feedback (80–120 words, single well-structured paragraph).',
+        scaffolds: {
+          1: '【L1 單段結構藍圖（T-E-E-C）】Topic Sentence（點出單一核心效益）→ Explanation（解釋心理或學習機制）→ Example（舉實際課堂或自主練習為例）→ Concluding Sentence（首尾呼應總結）。',
+          2: '【L2 段落內聚力轉折詞鷹架】展開說明："Specifically, immediate diagnosis allows learners to..."；舉例支撐："For instance, when students revise..."；收束全段："Ultimately, this timely loop transforms..."',
+          3: '【L3 主題一致性檢核（Unity Check）】確保每一句支持句都緊扣第 1 句設定的核心效益，不偏題發散至無關話題。'
+        },
+        d1Band: 'CEFR B1',
+        draft1: 'Immediate feedback is very helpful for English learners. When we finish speaking or writing, we still remember what we wanted to say. If the teacher gives back our paper two weeks later, we already forget our thoughts. Immediate hints help us fix mistakes right away, so we learn faster.',
+        d2Band: 'CEFR B2',
+        draft2: 'Receiving immediate diagnostic feedback significantly accelerates learners\' self-correction in English speaking and writing. Specifically, when feedback arrives right after production, students\' intended meaning is still fresh in working memory. Unlike delayed grading returned weeks later, real-time scaffolding prompts learners to notice and repair grammatical gaps on the spot. Ultimately, this timely feedback loop prevents error fossilization and builds lasting confidence.',
+        analysis: '• 段落一致性與聚焦度：主題句明確鎖定 "accelerates learners\' self-correction"，四句支持與結論句層層推進無冗詞。\n• 學術語彙強化：將口語概念精煉為 "working memory" 與 "prevents error fossilization"，段落結構嚴謹。'
+      },
+      {
+        id: 7,
+        badge: '寫作題型 07',
+        shortName: '7. 長篇作文 Essay Writing',
+        examOrigin: 'TOEIC Essay / IELTS Task 2 / 大學 EAP 論說長文',
+        cefrRange: 'CEFR B1 – C1+',
+        desc: '支援三至五段式完整英文議論文與問題解決長文寫作，AI 針對「引言主旨句（Thesis）、主體段論證深度、讓步反駁段與跨段連貫」提供雙稿診斷。',
+        prompt: 'Essay Prompt (250–300 words): In an increasingly globalized academic and professional world, should schools prioritize communicative output skills (speaking and writing) equally with receptive skills (listening and reading)? Develop a multi-paragraph essay with specific reasons and examples.',
+        scaffolds: {
+          1: '【L1 多段落長文架構】第 1 段：背景引入 ＋ 明確主旨句（Thesis Statement）→ 第 2 段：職場與國際協作產出需求 → 第 3 段：產出練習對語言內化的促進作用（含反方讓步）→ 第 4 段：總結與教育政策展望。',
+          2: '【L2 跨段落銜接句構鷹架】主體段一破題："First and foremost, active output competence serves as..."；讓步轉折段："Admittedly, receptive input lays the foundation; nevertheless, without structured output practice..."',
+          3: '【L3 論點深化檢核】檢查每個主體段是否皆具備清晰的「分論點句 + 因果推演 + 具體教育／職場案例」，避免空泛口號式重複。'
+        },
+        d1Band: 'CEFR B1+（節錄主旨與核心論證段）',
+        draft1: 'In Taiwan, many students study reading and listening for many years, but they still feel afraid to speak or write in English. I strongly believe schools must treat speaking and writing equally important. Although reading gives us vocabulary, we can only truly master a language when we organize our own thoughts to communicate with international partners.',
+        d2Band: 'CEFR C1（節錄修訂後主旨與核心論證段）',
+        draft2: 'For decades, traditional language instruction has heavily favored receptive comprehension, leaving many learners hesitant when required to articulate ideas in global settings. To bridge this gap, schools must elevate speaking and writing to equal priority alongside listening and reading. Admittedly, rich input builds foundational vocabulary; nevertheless, productive output compels learners to actively synthesize grammar and pragmatics, transforming passive knowledge into authentic communicative competence.',
+        analysis: '• 跨段論證宏觀診斷：修訂稿建立強而有力的引言對比鉤子（Hook）與精準 Thesis Statement。\n• 句構與語用精修：運用不定詞目的片語 "To bridge this gap," 與讓步轉折 "; nevertheless,"，展現高階長篇議論文掌控力。'
+      }
+    ];
+
+    // ==========================================
+    // 3. GROUNDED DATA: 4 SCHOOL STAGE SOLUTIONS
+    // ==========================================
+    var STAGE_DATA = {
+      elem: {
+        title: '國小英語教師專屬方案（Elementary English）',
+        badge: 'CEFR Pre-A1 – A2｜啟發開口自信・建立基礎句構語感',
+        inquiryOption: '國小英語',
+        painPoints: '解決大班教學難以逐一聆聽每位學童發音、學生害怕唸錯不敢開口，以及缺乏看圖造句即時引導的痛點。',
+        recTasks: [
+          '【口說】1. 朗讀句子 Read Aloud、2. 圖片描述 Picture Description、6. 聽力覆誦 Listen & Repeat',
+          '【寫作】1. 單選題（基礎語法與句構辨識）、2. 照片描述（關鍵字看圖造句引導）',
+          '【管理】視覺化發音弱點字清單、學期成長軌跡獎章報告'
+        ],
+        workflow: '課堂帶讀核心句型 → 指派圖片朗讀與看圖造句趣味任務 → AI 給予正向鼓勵與 L1/L2 詞彙提示 → 教師後台一鍵掌握全班弱點。',
+        cohortSubtitle: '國小六年級雙語示範班（12 週朗讀口說與照片造句成長軌跡）',
+        avgCefr: '平均落點：A1+',
+        trajectory: {
+          labels: ['第1週', '第3週', '第5週', '第7週', '第9週', '第12週'],
+          independent: [1.5, 2.0, 2.0, 2.5, 2.5, 3.0],
+          scaffolded: [2.5, 3.0, 3.0, 3.5, 3.5, 4.0]
+        },
+        radar: { baseline: [1.5, 2.0, 1.5, 2.0], current: [2.5, 3.0, 3.5, 3.0] }
+      },
+      jh: {
+        title: '國中英語教師專屬方案（Junior High English）',
+        badge: 'CEFR A1 – B1｜會考聽說讀寫奠基・差異化分層鷹架',
+        inquiryOption: '國中英語',
+        painPoints: '針對班級程度雙峰現象，透過 L1–L3 動態鷹架支撐基礎學生完成口說問答與段落寫作，同時大幅減輕教師批改負擔。',
+        recTasks: [
+          '【口說】2. 圖片描述、3. 回答問題、6. 聽力覆誦、7. 情境訪談（4題生活組）',
+          '【寫作】1. 單選題、2. 照片描述、4. Email 撰寫（基礎生活書信）、6. Paragraph Writing（引導段落）',
+          '【管理】個人 CAFP 弱點雷達圖、學期前後測 CEFR 落點對照單'
+        ],
+        workflow: '課前單選題與聽力覆誦暖身診斷 → 課中分組口說練習 → 課後 OutWise AI 分層鷹架完成生活 Email 與短段寫作修訂。',
+        cohortSubtitle: '國中八年級英語班（12 週生活問答與段落寫作軌跡）',
+        avgCefr: '平均落點：A2+',
+        trajectory: {
+          labels: ['第1週', '第3週', '第5週', '第7週', '第9週', '第12週'],
+          independent: [2.0, 2.0, 2.5, 3.0, 3.0, 3.5],
+          scaffolded: [3.0, 3.5, 3.5, 4.0, 4.0, 4.5]
+        },
+        radar: { baseline: [2.0, 2.0, 2.5, 2.0], current: [3.0, 3.5, 3.5, 3.5] }
+      },
+      sh: {
+        title: '高中職英語教師專屬方案（Senior High / Vocational）',
+        badge: 'CEFR A2 – B2｜觀點思辨・圖表與長篇寫作・學習歷程檔案',
+        inquiryOption: '高中職英語',
+        painPoints: '精準對接高中大考英文作文（看圖／圖表／書信／論說文）與雙語班專題口說發表，並匯出雙稿修訂歷程供學生納入學習歷程檔案。',
+        recTasks: [
+          '【口說】4. 依據提供資訊回答問題、5. 短篇陳述意見（60秒）、7. 情境訪談（4~6題面試與探究）',
+          '【寫作】3. 圖表描述、4. Email 撰寫、6. Paragraph Writing、7. Essay Writing（雙稿修訂診斷）',
+          '【管理】學習歷程專屬 PDF 能力成長報告、CEFR 與英檢落點換算'
+        ],
+        workflow: '議題閱讀輸入 → 60 秒口說立場發表 → 圖表或長篇 Essay 初稿提交 → 依據 AI 結構鷹架完成二稿精修並匯出歷程報告。',
+        cohortSubtitle: '高中二年級英文專題班（12 週觀點口說與 Essay 雙稿寫作軌跡）',
+        avgCefr: '平均落點：B1+',
+        trajectory: {
+          labels: ['第1週', '第3週', '第5週', '第7週', '第9週', '第12週'],
+          independent: [2.5, 2.5, 3.0, 3.5, 3.5, 4.0],
+          scaffolded: [3.5, 3.5, 4.0, 4.0, 4.5, 4.5]
+        },
+        radar: { baseline: [2.5, 2.5, 2.5, 3.0], current: [3.5, 4.0, 3.5, 4.0] }
+      },
+      uni: {
+        title: '大學英語教師專屬方案（University EAP・ESP・ESAP）',
+        badge: 'CEFR B1 – C1+｜大一英文・專業英文・EMI 學術討論與國際檢定',
+        inquiryOption: '大學英語（EAP / ESP / ESAP）',
+        painPoints: '全面支援大學共同英文、應用英語系、商管科技醫護 ESP 及 EMI 全英課程，一次滿足多益口說寫作、新制托福與雅思培訓需求。',
+        recTasks: [
+          '【口說】完整 8 大口說題型全開通（含 7. 自訂 4~6 題專業訪談、8. 3分鐘雙向深度討論）',
+          '【寫作】3. 圖表描述（EAP 數據）、4. Email 撰寫（ESP 商務）、5. 學術討論（Academic Discussion）、7. Essay Writing',
+          '【管理】全班學習軌跡與鷹架依賴度分析、TOEIC / TOEFL / IELTS 落點總表匯出'
+        ],
+        workflow: '期初 CEFR 落點分級 → 依學群指派 EAP/ESP/ESAP 口說與寫作任務 → 追蹤鷹架內化遷移率 → 期末產出教學評鑑與檢定落點報表。',
+        cohortSubtitle: '大學 EAP/ESP 專業英文班（12 週八大口說與七大寫作學習軌跡）',
+        avgCefr: '平均落點：B2',
+        trajectory: {
+          labels: ['第1週', '第3週', '第5週', '第7週', '第9週', '第12週'],
+          independent: [3.0, 3.0, 3.5, 3.5, 4.0, 4.5],
+          scaffolded: [4.0, 4.0, 4.5, 4.5, 4.5, 5.0]
+        },
+        radar: { baseline: [3.0, 3.0, 3.0, 3.0], current: [4.0, 4.0, 4.0, 4.5] }
+      }
+    };
+
+    // ==========================================
+    // 4. APPLICATION STATE
+    // ==========================================
+    var state = {
+      labMode: 'speaking',
+      selectedTaskId: 1,
+      activeScaffold: 1,
+      contextualQCount: 4,
+      timerRunning: false,
+      timerRemaining: 45,
+      timerIntervalId: null,
+      selectedWritingId: 1,
+      activeWritingScaffold: 1,
+      selectedMcqKey: 'B',
+      selectedStage: 'uni',
+      selectedCohort: 'uni',
+      currentPage: 'home'
+    };
+
+    var PAGE_META = {
+      home: { title: '首頁總覽', nextKey: 'speaking', nextLabel: '前往：8 大口說題型 →' },
+      speaking: { title: '01 / 8 大口說題型體驗', nextKey: 'writing', nextLabel: '前往下一頁：英文寫作題型 →' },
+      writing: { title: '02 / 英文寫作題型體驗', nextKey: 'pedagogy', nextLabel: '前往下一頁：AI 鷹架 × 核心理念 →' },
+      pedagogy: { title: '03 / AI 鷹架 × 動態評量理念', nextKey: 'analytics', nextLabel: '前往下一頁：學習軌跡與 CEFR →' },
+      analytics: { title: '04 / 學習軌跡與 CEFR 評測中心', nextKey: 'teachers', nextLabel: '前往下一頁：各級教師合作方案 →' },
+      teachers: { title: '05 / 國小至大學教師合作方案', nextKey: 'contact', nextLabel: '前往下一頁：研發團隊與試用洽詢 →' },
+      chinese: { title: '中文寫作｜介面與功能示範', nextKey: 'contact', nextLabel: '前往團隊與試用 →' },
+      contact: { title: '06 / 研發團隊與試用洽詢中心', nextKey: 'home', nextLabel: '返回首頁總覽 →' }
+    };
+
+    function navigateToPage(pageKey) {
+      if (!PAGE_META[pageKey]) pageKey = 'home';
+      state.currentPage = pageKey;
+      if (pageKey !== 'speaking') stopTimer();
+
+      var allSectionIds = ['heroSection', 'coreTechSection', 'labSection', 'AnalyticsSection', 'schoolStageSection', 'teamContactSection', 'chinesePreviewSection'];
+      for (var i = 0; i < allSectionIds.length; i++) {
+        var secEl = document.getElementById(allSectionIds[i]);
+        if (secEl) secEl.classList.add('hidden');
+      }
+
+      if (pageKey === 'home') {
+        document.getElementById('heroSection').classList.remove('hidden');
+
+      } else {
+
+
+
+
+
+        if (pageKey === 'chinese') { document.getElementById('chinesePreviewSection').classList.remove('hidden'); } else if (pageKey === 'pedagogy') {
+          document.getElementById('coreTechSection').classList.remove('hidden');
+        } else if (pageKey === 'speaking') {
+          state.labMode = 'speaking';
+          document.getElementById('labSection').classList.remove('hidden');
+          document.getElementById('speakingLabContainer').classList.remove('hidden');
+          document.getElementById('writingLabContainer').classList.add('hidden');
+          document.getElementById('labMainHeading').textContent = '8 大口說改編題型 AI 互動實驗室';
+          document.getElementById('modeSpeakingBtn').className = 'px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition bg-slate-900 text-white shadow-sm';
+          document.getElementById('modeWritingBtn').className = 'px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        } else if (pageKey === 'writing') {
+          state.labMode = 'writing';
+          document.getElementById('labSection').classList.remove('hidden');
+          document.getElementById('speakingLabContainer').classList.add('hidden');
+          document.getElementById('writingLabContainer').classList.remove('hidden');
+          document.getElementById('labMainHeading').textContent = '英文寫作核心題型 AI 互動實驗室';
+          document.getElementById('modeWritingBtn').className = 'px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition bg-slate-900 text-white shadow-sm';
+          document.getElementById('modeSpeakingBtn').className = 'px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900';
+        } else if (pageKey === 'analytics') {
+          document.getElementById('AnalyticsSection').classList.remove('hidden');
+          requestAnimationFrame(function () {
+            renderAnalyticsCharts();
+          });
+        } else if (pageKey === 'teachers') {
+          document.getElementById('schoolStageSection').classList.remove('hidden');
+        } else if (pageKey === 'contact') {
+          document.getElementById('teamContactSection').classList.remove('hidden');
+        }
+      }
+
+      // Highlight active sub-page tab right underneath OutWise AI name
+      var navTabs = document.querySelectorAll('.nav-tab-btn');
+      for (var n = 0; n < navTabs.length; n++) {
+        var p = navTabs[n].getAttribute('data-page');
+        if (p === pageKey) {
+          navTabs[n].className = 'nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-slate-900 text-white font-semibold transition';
+        } else {
+          navTabs[n].className = 'nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition';
+        }
+      }
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        window.scrollTo(0, 0);
+      }
+    }
+
+    var trajectoryChartInstance = null;
+    var radarChartInstance = null;
+
+    // ==========================================
+    // 5. HELPER FUNCTIONS
+    // ==========================================
+    function showToast(msg) {
+      var container = document.getElementById('toastContainer');
+      if (!container) return;
+      var el = document.createElement('div');
+      el.className = 'pointer-events-auto flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm font-semibold text-white shadow-lg transition-all duration-300';
+      el.innerHTML = '<span class="w-2 h-2 rounded-full bg-blue-300 shrink-0"></span><span></span>';
+      el.querySelectorAll('span')[1].textContent = msg;
+      container.appendChild(el);
+      setTimeout(function () {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 300);
+      }, 2800);
+    }
+
+    function copyTextSafe(text, successMsg) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast(successMsg || '已複製到剪貼簿！');
+          }).catch(function () {
+            fallbackCopy(text, successMsg);
+          });
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      } catch (e) {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg || '已複製到剪貼簿！');
+      } catch (err) {
+        showToast('請手動選取文字複製');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function roundHalf(val) {
+      return Math.round(val * 2) / 2;
+    }
+
+    function formatTime(sec) {
+      var m = Math.floor(sec / 60);
+      var s = sec % 60;
+      return (m < 10 ? '0' + m : '' + m) + ':' + (s < 10 ? '0' + s : '' + s);
+    }
+
+    function mapScoreToCefrInfo(score) {
+      if (score >= 4.5) {
+        return {
+          cefr: 'CEFR C1',
+          toeic: '180 – 200 / 200',
+          toefl: '25 – 30 / 30',
+          ielts: 'Band 7.0 – 8.0',
+          advice: '診斷處方：具備高階學術與專業思辨能力，建議挑戰口說題型 8（3分鐘雙向深度討論）與寫作題型 5、7（學術討論與長篇 Essay）。'
+        };
+      } else if (score >= 4.0) {
+        return {
+          cefr: 'CEFR B2',
+          toeic: '150 – 170 / 200',
+          toefl: '20 – 24 / 30',
+          ielts: 'Band 5.5 – 6.5',
+          advice: '診斷處方：能獨立完成結構化觀點陳述、圖表描述與專業 Email，建議減少 L2 鷹架依賴並精進讓步反駁句構。'
+        };
+      } else if (score >= 3.0) {
+        return {
+          cefr: 'CEFR B1',
+          toeic: '120 – 140 / 200',
+          toefl: '15 – 19 / 30',
+          ielts: 'Band 4.5 – 5.0',
+          advice: '診斷處方：日常與校園溝通穩定，建議搭配口說 60 秒陳述與寫作 Paragraph Writing 雙稿鷹架強化段落連貫度。'
+        };
+      } else if (score >= 2.0) {
+        return {
+          cefr: 'CEFR A2',
+          toeic: '80 – 110 / 200',
+          toefl: '10 – 14 / 30',
+          ielts: 'Band 3.5 – 4.0',
+          advice: '診斷處方：掌握基礎生活句構，建議優先透過圖片／照片描述與單選題診斷搭配 L1/L2 鷹架建立完整句產出自信。'
+        };
+      }
+      return {
+        cefr: 'CEFR Pre-A1 / A1',
+        toeic: '50 – 70 / 200',
+        toefl: '基礎入門階段',
+        ielts: 'Band 2.5 – 3.0',
+        advice: '診斷處方：處於語音與核心詞彙萌發期，建議以朗讀句子、聽力覆誦與基礎單選／看圖造句循序引導。'
+      };
+    }
+
+    // ==========================================
+    // 6. RENDER SPEAKING LAB (8 TASKS)
+    // ==========================================
+    function renderSpeakingTaskList() {
+      var listEl = document.getElementById('speakingTaskList');
+      if (!listEl) return;
+      var html = '';
+      for (var i = 0; i < SPEAKING_TASKS.length; i++) {
+        var t = SPEAKING_TASKS[i];
+        var isActive = t.id === state.selectedTaskId;
+        var cardCls = isActive
+          ? 'glass-card-active'
+          : 'glass-card hover:border-slate-300';
+        var extraTag = '';
+        if (t.id === 5) extraTag = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">60秒</span>';
+        if (t.id === 7) extraTag = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">自訂4~6題</span>';
+        if (t.id === 8) extraTag = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">3分鐘互動</span>';
+
+        html += '<button type="button" data-taskid="' + t.id + '" class="speaking-task-btn w-full text-left rounded-xl p-3.5 transition flex items-center justify-between gap-3 ' + cardCls + '">' +
+          '<div class="min-w-0">' +
+            '<div class="flex flex-wrap items-center gap-1.5">' +
+              '<span class="text-xs sm:text-sm font-extrabold ' + (isActive ? 'text-blue-900' : 'text-slate-900') + '">' + t.shortName + '</span>' +
+              extraTag +
+            '</div>' +
+            '<div class="text-[11px] text-slate-600 truncate mt-0.5">' + t.examOrigin + '｜' + t.domainTag + '</div>' +
+          '</div>' +
+          '<span class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ' + (isActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600') + '">→</span>' +
+        '</button>';
+      }
+      listEl.innerHTML = html;
+    }
+
+    function getActiveTask() {
+      for (var i = 0; i < SPEAKING_TASKS.length; i++) {
+        if (SPEAKING_TASKS[i].id === state.selectedTaskId) return SPEAKING_TASKS[i];
+      }
+      return SPEAKING_TASKS[0];
+    }
+
+    function stopTimer() {
+      if (state.timerIntervalId) {
+        clearInterval(state.timerIntervalId);
+        state.timerIntervalId = null;
+      }
+      state.timerRunning = false;
+      var btn = document.getElementById('wbTimerToggleBtn');
+      if (btn) btn.textContent = '模擬計時';
+      var wave = document.getElementById('waveIndicator');
+      if (wave) wave.classList.add('wave-paused');
+    }
+
+    function renderSpeakingWorkbench(resetInput) {
+      var task = getActiveTask();
+      if (resetInput) {
+        stopTimer();
+        state.timerRemaining = task.timerSec;
+      }
+
+      document.getElementById('wbTaskBadge').textContent = task.badge;
+      document.getElementById('wbExamOrigin').textContent = task.examOrigin;
+      document.getElementById('wbDomainTag').textContent = task.domainTag;
+      document.getElementById('wbTaskTitle').textContent = task.shortName;
+      document.getElementById('wbTaskDesc').textContent = task.desc;
+      document.getElementById('wbCefrTarget').textContent = task.cefrRange;
+      document.getElementById('wbTimerDisplay').textContent = formatTime(state.timerRemaining);
+
+      var t7Bar = document.getElementById('task7CustomControl');
+      if (task.isContextual) {
+        t7Bar.classList.remove('hidden');
+        var qBtns = document.querySelectorAll('.qcount-btn');
+        for (var i = 0; i < qBtns.length; i++) {
+          var cnt = parseInt(qBtns[i].getAttribute('data-qcount'), 10);
+          if (cnt === state.contextualQCount) {
+            qBtns[i].className = 'qcount-btn px-3 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white';
+          } else {
+            qBtns[i].className = 'qcount-btn px-3 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+          }
+        }
+        var selectedQs = CONTEXTUAL_INTERVIEW_POOL.slice(0, state.contextualQCount);
+        document.getElementById('wbPromptContent').textContent =
+          '【當前已設定：' + state.contextualQCount + ' 題連貫情境訪談題組（每題作答 45 秒）】\n' + selectedQs.join('\n');
+      } else {
+        t7Bar.classList.add('hidden');
+        document.getElementById('wbPromptContent').textContent = task.prompt;
+      }
+
+      var imgWrap = document.getElementById('wbImageWrapper');
+      if (task.hasImage) imgWrap.classList.remove('hidden');
+      else imgWrap.classList.add('hidden');
+
+      var infoWrap = document.getElementById('wbInfoTableWrapper');
+      if (task.hasInfoTable) infoWrap.classList.remove('hidden');
+      else infoWrap.classList.add('hidden');
+
+      var scBtns = document.querySelectorAll('.scaffold-btn');
+      for (var j = 0; j < scBtns.length; j++) {
+        var lvl = parseInt(scBtns[j].getAttribute('data-scaffold'), 10);
+        if (lvl === state.activeScaffold) {
+          scBtns[j].className = 'scaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white';
+        } else {
+          scBtns[j].className = 'scaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+        }
+      }
+      document.getElementById('wbScaffoldBody').textContent = task.scaffolds[state.activeScaffold];
+
+      if (resetInput) {
+        document.getElementById('wbStudentInput').value = task.sampleResponse;
+        evaluateLiveInput(true);
+      }
+    }
+
+    function evaluateLiveInput(isInitialPreset) {
+      var task = getActiveTask();
+      var inputEl = document.getElementById('wbStudentInput');
+      var raw = (inputEl.value || '').trim();
+      var words = raw ? raw.split(/\s+/) : [];
+      var wordCount = words.length;
+
+      var connectors = ['because', 'although', 'while', 'however', 'therefore', 'moreover', 'furthermore', 'first', 'initially', 'eventually', 'according', 'judging', 'compared', 'for example', 'for instance'];
+      var lower = raw.toLowerCase();
+      var foundConnectors = 0;
+      for (var i = 0; i < connectors.length; i++) {
+        if (lower.indexOf(connectors[i]) !== -1) foundConnectors++;
+      }
+
+      document.getElementById('wbLiveWordCount').textContent = String(wordCount);
+      document.getElementById('wbLiveConnectorCount').textContent = String(foundConnectors);
+
+      var c, a, f, p, fbText;
+      if (isInitialPreset && raw === task.sampleResponse) {
+        c = task.baseScores.c;
+        a = task.baseScores.a;
+        f = task.baseScores.f;
+        p = task.baseScores.p;
+        fbText = task.feedback;
+      } else if (wordCount === 0) {
+        c = 1.0; a = 1.0; f = 1.0; p = 1.0;
+        fbText = '• 系統偵測到尚未輸入口說轉譯內容，請輸入英文句子或點擊左側題型載入示範作答進行即時診斷。';
+      } else {
+        var uniqueSet = {};
+        var longWords = 0;
+        for (var w = 0; w < words.length; w++) {
+          var clean = words[w].toLowerCase().replace(/[^a-z]/g, '');
+          if (clean) {
+            uniqueSet[clean] = true;
+            if (clean.length >= 7) longWords++;
+          }
+        }
+        var uniqueCount = Object.keys(uniqueSet).length;
+        c = Math.min(5.0, Math.max(1.5, roundHalf(1.5 + (longWords / Math.max(4, wordCount)) * 7 + (wordCount >= 25 ? 1.0 : 0.5))));
+        p = Math.min(5.0, Math.max(1.5, roundHalf(2.0 + Math.min(2.5, foundConnectors * 0.8) + (wordCount >= 18 ? 0.5 : 0))));
+        f = Math.min(5.0, Math.max(1.5, roundHalf(1.5 + Math.min(3.0, wordCount / 12))));
+        a = Math.min(5.0, Math.max(1.5, roundHalf((c + p + (uniqueCount / Math.max(1, wordCount)) * 4.5) / 3)));
+
+        fbText = '• AI 即時語料診斷：共偵測 ' + wordCount + ' 個英文字詞、' + longWords + ' 個進階多音節詞彙與 ' + foundConnectors + ' 組語篇銜接詞。\n' +
+          '• 動態鷹架建議：' + (foundConnectors < 2
+            ? '建議點選上方「L2 句構與轉折詞鷹架」，加入因果或讓步連接詞（如 While / Therefore）提升語用連貫分數。'
+            : '篇章轉折銜接良好！可進一步對照「L3 高分語用示範」精煉專業搭配詞。');
+      }
+
+      var avg = roundHalf((c + a + f + p) / 4);
+      var cefrObj = mapScoreToCefrInfo(avg);
+
+      document.getElementById('scoreC').textContent = c.toFixed(1);
+      document.getElementById('scoreA').textContent = a.toFixed(1);
+      document.getElementById('scoreF').textContent = f.toFixed(1);
+      document.getElementById('scoreP').textContent = p.toFixed(1);
+      document.getElementById('wbEvalOverallScore').textContent = avg.toFixed(1);
+      document.getElementById('wbEvalCefrBadge').textContent = cefrObj.cefr;
+      document.getElementById('wbDiagnosticFeedback').innerHTML = fbText.replace(/\n/g, '<br />');
+    }
+
+    // ==========================================
+    // 7. RENDER WRITING LAB (7 TASKS)
+    // ==========================================
+    function getActiveWritingTask() {
+      for (var i = 0; i < WRITING_TASKS.length; i++) {
+        if (WRITING_TASKS[i].id === state.selectedWritingId) return WRITING_TASKS[i];
+      }
+      return WRITING_TASKS[0];
+    }
+
+    function renderWritingTaskList() {
+      var listEl = document.getElementById('writingTaskList');
+      if (!listEl) return;
+      var html = '';
+      for (var i = 0; i < WRITING_TASKS.length; i++) {
+        var wt = WRITING_TASKS[i];
+        var isActive = wt.id === state.selectedWritingId;
+        var cardCls = isActive
+          ? 'glass-card-writing-active'
+          : 'glass-card hover:border-slate-300';
+
+        html += '<button type="button" data-wtaskid="' + wt.id + '" class="writing-task-btn w-full text-left rounded-xl p-3.5 transition flex items-center justify-between gap-3 ' + cardCls + '">' +
+          '<div class="min-w-0">' +
+            '<div class="text-xs sm:text-sm font-extrabold ' + (isActive ? 'text-blue-900' : 'text-slate-900') + '">' + wt.shortName + '</div>' +
+            '<div class="text-[11px] text-slate-600 truncate mt-0.5">' + wt.examOrigin + '｜' + wt.cefrRange + '</div>' +
+          '</div>' +
+          '<span class="shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold ' + (isActive ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600') + '">→</span>' +
+        '</button>';
+      }
+      listEl.innerHTML = html;
+    }
+
+    function renderWritingWorkbench(resetInput) {
+      var wt = getActiveWritingTask();
+      document.getElementById('wTaskBadge').textContent = wt.badge;
+      document.getElementById('wExamOrigin').textContent = wt.examOrigin;
+      document.getElementById('wCefrRange').textContent = '適用：' + wt.cefrRange;
+      document.getElementById('wTaskTitle').textContent = wt.shortName;
+      document.getElementById('wTaskDesc').textContent = wt.desc;
+      document.getElementById('wPromptContent').textContent = wt.prompt;
+
+      // Stimulus toggles
+      var photoEl = document.getElementById('wPhotoStimulus');
+      if (wt.hasPhoto) photoEl.classList.remove('hidden'); else photoEl.classList.add('hidden');
+
+      var chartEl = document.getElementById('wChartStimulus');
+      if (wt.hasChart) chartEl.classList.remove('hidden'); else chartEl.classList.add('hidden');
+
+      var discEl = document.getElementById('wDiscussionStimulus');
+      if (wt.hasDiscussion) discEl.classList.remove('hidden'); else discEl.classList.add('hidden');
+
+      // MCQ Interactive Box for Task 1
+      var mcqBox = document.getElementById('wMcqInteractiveBox');
+      if (wt.isMcq) {
+        mcqBox.classList.remove('hidden');
+        var grid = document.getElementById('wMcqOptionsGrid');
+        var optHtml = '';
+        var activeHint = '';
+        var isChosenCorrect = false;
+        for (var m = 0; m < wt.mcqOptions.length; m++) {
+          var opt = wt.mcqOptions[m];
+          var selected = opt.key === state.selectedMcqKey;
+          if (selected) {
+            activeHint = opt.hint;
+            isChosenCorrect = opt.correct;
+          }
+          var optCls = 'border-slate-200 bg-white text-slate-700 hover:border-slate-400';
+          if (selected && opt.correct) optCls = 'border-blue-800 bg-blue-50 text-blue-950 font-bold';
+          else if (selected && !opt.correct) optCls = 'border-slate-500 bg-slate-100 text-slate-900 font-bold';
+
+          optHtml += '<button type="button" data-mcqkey="' + opt.key + '" class="mcq-opt-btn text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition ' + optCls + '">' +
+            opt.label +
+          '</button>';
+        }
+        grid.innerHTML = optHtml;
+        var banner = document.getElementById('wMcqFeedbackBanner');
+        banner.className = 'rounded-xl p-3 text-xs leading-relaxed border ' +
+          (isChosenCorrect ? 'bg-blue-50/70 border-blue-200 text-blue-950' : 'bg-slate-100 border-slate-300 text-slate-800');
+        banner.textContent = activeHint;
+      } else {
+        mcqBox.classList.add('hidden');
+      }
+
+      // Scaffolding buttons & text
+      var wScBtns = document.querySelectorAll('.wscaffold-btn');
+      for (var k = 0; k < wScBtns.length; k++) {
+        var slvl = parseInt(wScBtns[k].getAttribute('data-wscaffold'), 10);
+        if (slvl === state.activeWritingScaffold) {
+          wScBtns[k].className = 'wscaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition bg-slate-900 text-white';
+        } else {
+          wScBtns[k].className = 'wscaffold-btn px-2.5 py-1 rounded-md text-xs font-bold transition text-slate-600 hover:text-slate-900';
+        }
+      }
+      document.getElementById('wScaffoldBody').textContent = wt.scaffolds[state.activeWritingScaffold];
+
+      // Draft 1 vs Draft 2
+      document.getElementById('wDraft1Band').textContent = wt.d1Band;
+      document.getElementById('wDraft1Text').textContent = wt.draft1;
+      document.getElementById('wDraft2Band').textContent = wt.d2Band;
+      document.getElementById('wDraft2Text').textContent = wt.draft2;
+
+      if (resetInput) {
+        document.getElementById('wLiveInput').value = wt.draft2;
+        evaluateLiveWriting(true);
+      }
+    }
+
+    function evaluateLiveWriting(isInitialPreset) {
+      var wt = getActiveWritingTask();
+      var raw = (document.getElementById('wLiveInput').value || '').trim();
+      var words = raw ? raw.split(/\s+/) : [];
+      var wc = words.length;
+
+      var transitions = ['consequently', 'overall', 'contrast', 'while', 'furthermore', 'additionally', 'specifically', 'ultimately', 'admittedly', 'nevertheless', 'however', 'therefore', 'because', 'although'];
+      var lower = raw.toLowerCase();
+      var tCount = 0;
+      for (var i = 0; i < transitions.length; i++) {
+        if (lower.indexOf(transitions[i]) !== -1) tCount++;
+      }
+
+      document.getElementById('wLiveWordCount').textContent = String(wc);
+      document.getElementById('wLiveTransitionCount').textContent = String(tCount);
+
+      if (isInitialPreset && raw === wt.draft2) {
+        document.getElementById('wLiveScoreBadge').textContent = '評測級分：4.5 / 5.0（' + wt.d2Band + '）';
+        document.getElementById('wRevisionAnalysis').innerHTML = wt.analysis.replace(/\n/g, '<br />');
+        return;
+      }
+
+      if (wc === 0) {
+        document.getElementById('wLiveScoreBadge').textContent = '評測級分：1.0 / 5.0（尚未輸入文本）';
+        document.getElementById('wRevisionAnalysis').textContent = '請於上方輸入英文寫作內容以執行即時語法、句構複雜度與篇章連貫診斷。';
+        return;
+      }
+
+      var longW = 0;
+      for (var j = 0; j < words.length; j++) {
+        if (words[j].replace(/[^a-zA-Z]/g, '').length >= 7) longW++;
+      }
+      var score = Math.min(5.0, Math.max(1.5, roundHalf(2.0 + Math.min(1.5, wc / 35) + Math.min(1.0, tCount * 0.4) + Math.min(0.5, longW / 12))));
+      var cefrInfo = mapScoreToCefrInfo(score);
+
+      document.getElementById('wLiveScoreBadge').textContent = '評測級分：' + score.toFixed(1) + ' / 5.0（' + cefrInfo.cefr + '）';
+      document.getElementById('wRevisionAnalysis').innerHTML =
+        '• 即時寫作診斷：共 ' + wc + ' 字，包含 ' + longW + ' 個高階學術詞彙與 ' + tCount + ' 組邏輯轉折標記。<br />' +
+        '• 修訂建議：' + (tCount < 2
+          ? '可點選上方「L2 句型與銜接詞鷹架」，適度加入對比或因果銜接詞強化句子間的邏輯推進。'
+          : '結構與轉折詞運用穩健！可對照上方初稿與二稿差異，持續深化論據細節。');
+    }
+
+    // ==========================================
+    // 8. RENDER SCHOOL STAGE SOLUTIONS
+    // ==========================================
+    function renderSchoolStage() {
+      var st = STAGE_DATA[state.selectedStage];
+      if (!st) return;
+
+      var tabs = document.querySelectorAll('.stage-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        var key = tabs[i].getAttribute('data-stage');
+        if (key === state.selectedStage) {
+          tabs[i].className = 'stage-tab rounded-xl p-4 text-left transition glass-card-active';
+        } else {
+          tabs[i].className = 'stage-tab rounded-xl p-4 text-left transition glass-card hover:border-slate-300';
+        }
+      }
+
+      var tasksHtml = '';
+      for (var k = 0; k < st.recTasks.length; k++) {
+        tasksHtml += '<li class="flex items-start gap-2"><span class="text-blue-800 font-bold">•</span><span>' + st.recTasks[k] + '</span></li>';
+      }
+
+      var panel = document.getElementById('stageDetailPanel');
+      panel.innerHTML =
+        '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">' +
+          '<div class="lg:col-span-7 space-y-4">' +
+            '<span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-900 border border-blue-200">' + st.badge + '</span>' +
+            '<h3 class="text-xl sm:text-2xl font-extrabold text-slate-900">' + st.title + '</h3>' +
+            '<p class="text-sm text-slate-600 leading-relaxed">' + st.painPoints + '</p>' +
+            '<div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1.5">' +
+              '<div class="text-xs font-bold text-slate-800">建議課堂與課後導入流程：</div>' +
+              '<p class="text-xs sm:text-sm text-slate-600 leading-relaxed">' + st.workflow + '</p>' +
+            '</div>' +
+          '</div>' +
+          '<div class="lg:col-span-5 rounded-xl bg-slate-50 border border-slate-200 p-5 space-y-4">' +
+            '<div class="text-sm font-bold text-slate-900">學制推薦口說 × 寫作題型配置：</div>' +
+            '<ul class="text-xs sm:text-sm text-slate-700 space-y-2.5">' + tasksHtml + '</ul>' +
+            '<button type="button" id="applyStageToInquiryBtn" class="w-full py-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition">' +
+              '帶入「' + st.inquiryOption + '」洽詢免費試用與合作 →' +
+            '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    // ==========================================
+    // 9. RENDER ANALYTICS CHARTS & CEFR SIMULATOR
+    // ==========================================
+    function renderAnalyticsCharts() {
+      var cData = STAGE_DATA[state.selectedCohort];
+      if (!cData) return;
+
+      document.getElementById('cohortTrajectorySubtitle').textContent = cData.cohortSubtitle;
+      document.getElementById('cohortAvgCefrBadge').textContent = cData.avgCefr;
+
+      var btns = document.querySelectorAll('.cohort-btn');
+      for (var i = 0; i < btns.length; i++) {
+        var key = btns[i].getAttribute('data-cohort');
+        if (key === state.selectedCohort) {
+          btns[i].className = 'cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition';
+        } else {
+          btns[i].className = 'cohort-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-600 border border-slate-200 hover:text-slate-900 transition';
+        }
+      }
+
+      if (typeof Chart === 'undefined') return;
+
+      var ctxLine = document.getElementById('trajectoryChart').getContext('2d');
+      if (trajectoryChartInstance) trajectoryChartInstance.destroy();
+      trajectoryChartInstance = new Chart(ctxLine, {
+        type: 'line',
+        data: {
+          labels: cData.trajectory.labels,
+          datasets: [
+            {
+              label: 'AI 鷹架輔助表現（學習潛能 ZPD）',
+              data: cData.trajectory.scaffolded,
+              borderColor: '#64748b',
+              backgroundColor: 'rgba(100, 116, 139, 0.08)',
+              borderWidth: 2,
+              borderDash: [6, 4],
+              tension: 0.35,
+              fill: false,
+              pointRadius: 4
+            },
+            {
+              label: '學生無輔助獨立表現（Independent Score）',
+              data: cData.trajectory.independent,
+              borderColor: '#1e3a8a',
+              backgroundColor: 'rgba(30, 58, 138, 0.08)',
+              borderWidth: 2.5,
+              tension: 0.35,
+              fill: true,
+              pointRadius: 4.5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              min: 1.0,
+              max: 5.0,
+              ticks: { stepSize: 0.5, color: '#475569' },
+              grid: { color: '#e2e8f0' }
+            },
+            x: {
+              ticks: { color: '#334155' },
+              grid: { color: '#f1f5f9' }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: '#1e293b', boxWidth: 14, font: { size: 12 } } }
+          }
+        }
+      });
+
+      var ctxRadar = document.getElementById('radarChart').getContext('2d');
+      if (radarChartInstance) radarChartInstance.destroy();
+      radarChartInstance = new Chart(ctxRadar, {
+        type: 'radar',
+        data: {
+          labels: ['Complexity 複雜度', 'Accuracy 精準度', 'Fluency 流暢度', 'Pragmatics 語用連貫'],
+          datasets: [
+            {
+              label: '期初基準診斷',
+              data: cData.radar.baseline,
+              borderColor: '#94a3b8',
+              backgroundColor: 'rgba(148, 163, 184, 0.16)',
+              borderWidth: 1.8
+            },
+            {
+              label: '目前班級平均',
+              data: cData.radar.current,
+              borderColor: '#1e3a8a',
+              backgroundColor: 'rgba(30, 58, 138, 0.14)',
+              borderWidth: 2.2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            r: {
+              min: 1,
+              max: 5,
+              ticks: { stepSize: 1, backdropColor: 'transparent', color: '#64748b' },
+              grid: { color: '#e2e8f0' },
+              angleLines: { color: '#e2e8f0' },
+              pointLabels: { color: '#1e293b', font: { size: 11 } }
+            }
+          },
+          plugins: {
+            legend: { labels: { color: '#1e293b', boxWidth: 12, font: { size: 12 } } }
+          }
+        }
+      });
+    }
+
+    function updateCefrSimulator() {
+      var c = parseFloat(document.getElementById('simSliderC').value);
+      var a = parseFloat(document.getElementById('simSliderA').value);
+      var f = parseFloat(document.getElementById('simSliderF').value);
+      var p = parseFloat(document.getElementById('simSliderP').value);
+
+      document.getElementById('simValC').textContent = c.toFixed(1);
+      document.getElementById('simValA').textContent = a.toFixed(1);
+      document.getElementById('simValF').textContent = f.toFixed(1);
+      document.getElementById('simValP').textContent = p.toFixed(1);
+
+      var avg = roundHalf((c + a + f + p) / 4);
+      var info = mapScoreToCefrInfo(avg);
+
+      document.getElementById('simTotalScore').textContent = avg.toFixed(1);
+      document.getElementById('simCefrLevel').textContent = info.cefr;
+      document.getElementById('simToeicBand').textContent = info.toeic;
+      document.getElementById('simToeflBand').textContent = info.toefl;
+      document.getElementById('simIeltsBand').textContent = info.ielts;
+      document.getElementById('simPrescriptionText').textContent = info.advice;
+    }
+
+    // ==========================================
+    // 10. INQUIRY EMAIL BUILDER
+    // ==========================================
+    function updateInquiryDraft() {
+      var name = (document.getElementById('inqName').value || '').trim() || '〇〇教師';
+      var school = (document.getElementById('inqSchool').value || '').trim() || '〇〇學校';
+      var stage = document.getElementById('inqStage').value;
+      var type = document.getElementById('inqType').value;
+      var note = (document.getElementById('inqNote').value || '').trim();
+
+      var checkedEls = document.querySelectorAll('#inqModuleChecks input[type="checkbox"]:checked');
+      var mods = [];
+      for (var i = 0; i < checkedEls.length; i++) {
+        mods.push(checkedEls[i].value);
+      }
+      var modText = mods.length > 0 ? mods.join('、') : 'OutWise AI 口說與寫作全模組';
+
+      var subject = '[OutWise AI 合作與試用洽詢] ' + school + ' ' + name + ' — ' + type;
+      var body =
+        '林智忠助理教授、田哲嘉專任研究助理 您好：\n\n' +
+        '我是服務於「' + school + '」的 ' + name + '（任教學制：' + stage + '）。\n' +
+        '瀏覽 OutWise AI 英文口說寫作智慧練習平台主頁後，對於貴團隊研發之 AI 輔助動態鷹架與即時診斷評測系統深感興趣，希望能進一步洽詢：\n\n' +
+        '• 洽詢項目：' + type + '\n' +
+        '• 預計應用模組：' + modText + '\n' +
+        (note ? '• 預計規模與補充說明：' + note + '\n' : '') +
+        '\n期待能與研究團隊進一步聯繫了解試用開通與合作購買細節，謝謝您！\n\n' +
+        name + ' 敬上';
+
+      document.getElementById('inqPreviewBox').textContent = body;
+      var mailtoHref = 'mailto:cchlin09@nkust.edu.tw,chihchungnkust@gmail.com?subject=' +
+        encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      document.getElementById('mailtoBothBtn').setAttribute('href', mailtoHref);
+    }
+
+    // ==========================================
+    // 11. EVENT DELEGATION & INITIALIZATION
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', function () {
+      if (window.lucide && window.lucide.createIcons) {
+        window.lucide.createIcons();
+      }
+
+      renderSpeakingTaskList();
+      renderSpeakingWorkbench(true);
+      renderWritingTaskList();
+      renderWritingWorkbench(true);
+      renderSchoolStage();
+      renderAnalyticsCharts();
+      updateCefrSimulator();
+      updateInquiryDraft();
+
+
+
+      // Mode switcher inside Lab syncs directly with Speaking / Writing sub-pages
+      document.getElementById('modeSpeakingBtn').addEventListener('click', function () {
+        navigateToPage('speaking');
+      });
+
+      document.getElementById('modeWritingBtn').addEventListener('click', function () {
+        navigateToPage('writing');
+      });
+
+      // Speaking Timer Toggle & Reset
+      document.getElementById('wbTimerToggleBtn').addEventListener('click', function () {
+        if (state.timerRunning) {
+          stopTimer();
+        } else {
+          if (state.timerRemaining <= 0) {
+            state.timerRemaining = getActiveTask().timerSec;
+          }
+          state.timerRunning = true;
+          this.textContent = '暫停計時';
+          document.getElementById('waveIndicator').classList.remove('wave-paused');
+          state.timerIntervalId = setInterval(function () {
+            if (state.timerRemaining > 0) {
+              state.timerRemaining--;
+              document.getElementById('wbTimerDisplay').textContent = formatTime(state.timerRemaining);
+            } else {
+              stopTimer();
+              showToast('示範倒數結束。本頁沒有錄音或產生真實診斷。');
+            }
+          }, 1000);
+        }
+      });
+
+      document.getElementById('wbTimerResetBtn').addEventListener('click', function () {
+        stopTimer();
+        state.timerRemaining = getActiveTask().timerSec;
+        document.getElementById('wbTimerDisplay').textContent = formatTime(state.timerRemaining);
+      });
+
+      // Speaking Live Evaluation
+      document.getElementById('runLiveEvalBtn').addEventListener('click', function () {
+        evaluateLiveInput(false);
+        showToast('已更新示範試算，這不是實際錄音或 AI 評測。');
+      });
+      document.getElementById('wbStudentInput').addEventListener('input', function () {
+        evaluateLiveInput(false);
+      });
+
+      // Writing Live Evaluation
+      document.getElementById('runWritingEvalBtn').addEventListener('click', function () {
+        evaluateLiveWriting(false);
+        showToast('已更新示範試算，這不是正式 AI 批改。');
+      });
+      document.getElementById('wLiveInput').addEventListener('input', function () {
+        evaluateLiveWriting(false);
+      });
+
+      // Simulator Sliders
+      var sliderIds = ['simSliderC', 'simSliderA', 'simSliderF', 'simSliderP'];
+      for (var s = 0; s < sliderIds.length; s++) {
+        document.getElementById(sliderIds[s]).addEventListener('input', updateCefrSimulator);
+      }
+
+      // Inquiry form inputs
+      var inqIds = ['inqName', 'inqSchool', 'inqStage', 'inqType', 'inqNote'];
+      for (var q = 0; q < inqIds.length; q++) {
+        document.getElementById(inqIds[q]).addEventListener('input', updateInquiryDraft);
+        document.getElementById(inqIds[q]).addEventListener('change', updateInquiryDraft);
+      }
+      document.getElementById('inqModuleChecks').addEventListener('change', updateInquiryDraft);
+
+      document.getElementById('copyInquiryDraftBtn').addEventListener('click', function () {
+        var text = document.getElementById('inqPreviewBox').textContent;
+        copyTextSafe(text, '已複製洽詢信件全文！可直接貼上寄出。');
+      });
+
+      // Report Modal Open/Close
+      function openReportModal() {
+        var m = document.getElementById('reportModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+      function closeReportModal() {
+        var m = document.getElementById('reportModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+      document.getElementById('openReportBtnTop').addEventListener('click', openReportModal);
+      document.getElementById('openReportBtnAnalytics').addEventListener('click', openReportModal);
+      document.getElementById('closeReportModalBtn').addEventListener('click', closeReportModal);
+      document.getElementById('modalGoInquiryBtn').addEventListener('click', function () {
+        closeReportModal();
+        navigateToPage('contact');
+      });
+      document.getElementById('reportModal').addEventListener('click', function (e) {
+        if (e.target === this) closeReportModal();
+      });
+
+      // Delegated clicks
+      document.addEventListener('click', function (e) {
+        var pageBtn = e.target.closest('[data-page]');
+        if (pageBtn) {
+          var targetPage = pageBtn.getAttribute('data-page');
+          navigateToPage(targetPage);
+          return;
+        }
+
+        var taskBtn = e.target.closest('.speaking-task-btn');
+        if (taskBtn) {
+          state.selectedTaskId = parseInt(taskBtn.getAttribute('data-taskid'), 10);
+          state.activeScaffold = 1;
+          renderSpeakingTaskList();
+          renderSpeakingWorkbench(true);
+          return;
+        }
+
+        var scBtn = e.target.closest('.scaffold-btn');
+        if (scBtn) {
+          state.activeScaffold = parseInt(scBtn.getAttribute('data-scaffold'), 10);
+          renderSpeakingWorkbench(false);
+          return;
+        }
+
+        var qcBtn = e.target.closest('.qcount-btn');
+        if (qcBtn) {
+          state.contextualQCount = parseInt(qcBtn.getAttribute('data-qcount'), 10);
+          renderSpeakingWorkbench(false);
+          showToast('情境訪談題已切換為 ' + state.contextualQCount + ' 題連貫題組！');
+          return;
+        }
+
+        var wTaskBtn = e.target.closest('.writing-task-btn');
+        if (wTaskBtn) {
+          state.selectedWritingId = parseInt(wTaskBtn.getAttribute('data-wtaskid'), 10);
+          state.activeWritingScaffold = 1;
+          renderWritingTaskList();
+          renderWritingWorkbench(true);
+          return;
+        }
+
+        var wScBtn = e.target.closest('.wscaffold-btn');
+        if (wScBtn) {
+          state.activeWritingScaffold = parseInt(wScBtn.getAttribute('data-wscaffold'), 10);
+          renderWritingWorkbench(false);
+          return;
+        }
+
+        var mcqBtn = e.target.closest('.mcq-opt-btn');
+        if (mcqBtn) {
+          state.selectedMcqKey = mcqBtn.getAttribute('data-mcqkey');
+          renderWritingWorkbench(false);
+          return;
+        }
+
+        var stBtn = e.target.closest('.stage-tab');
+        if (stBtn) {
+          state.selectedStage = stBtn.getAttribute('data-stage');
+          renderSchoolStage();
+          return;
+        }
+
+        var applyStageBtn = e.target.closest('#applyStageToInquiryBtn');
+        if (applyStageBtn) {
+          var stInfo = STAGE_DATA[state.selectedStage];
+          if (stInfo) {
+            document.getElementById('inqStage').value = stInfo.inquiryOption;
+            updateInquiryDraft();
+          }
+          navigateToPage('contact');
+          showToast('已切換至洽詢分頁並帶入「' + stInfo.inquiryOption + '」設定！');
+          return;
+        }
+
+        var planBtn = e.target.closest('.select-plan-btn');
+        if (planBtn) {
+          var planVal = planBtn.getAttribute('data-plan');
+          document.getElementById('inqType').value = planVal;
+          updateInquiryDraft();
+          navigateToPage('contact');
+          showToast('已切換至洽詢分頁並帶入「' + planVal + '」！');
+          return;
+        }
+
+        var cohortBtn = e.target.closest('.cohort-btn');
+        if (cohortBtn) {
+          state.selectedCohort = cohortBtn.getAttribute('data-cohort');
+          renderAnalyticsCharts();
+          return;
+        }
+
+        var copyBtn = e.target.closest('.copy-email-btn');
+        if (copyBtn) {
+          var email = copyBtn.getAttribute('data-copy');
+          copyTextSafe(email, '已複製聯絡信箱：' + email);
+        }
+      });
+    });
+  </script>
+<dialog id="platform-entry" aria-labelledby="entry-title" aria-describedby="entry-description" closedby="any"><div class="preview-dialog-top"><h1 id="entry-title" data-i18n="choose">選擇登入平台</h1><form method="dialog"><button autofocus class="preview-close" aria-label="關閉 / Close">×</button></form></div><p id="entry-description" data-i18n="entryDescription">先選擇口說或寫作，再輸入帳號密碼。系統會辨識學生、老師或管理員。</p><div class="preview-entry-links"><a data-platform="speaking" href="/speaking/login"><strong>Speaking</strong><span data-i18n="speakLogin">口說登入 ↗</span></a><a data-platform="writing" href="/speaking/writing/login"><strong>Writing</strong><span data-i18n="writeLogin">英文／中文寫作登入 ↗</span></a></div><p class="preview-real-note" data-i18n="realNote">選擇口說或寫作平台，系統會於登入後辨識身分。請於所選平台輸入帳號密碼。</p></dialog>
+</body>
+</html>

@@ -9,7 +9,7 @@ export function Help({ id, children }: { id: string; children: React.ReactNode }
   </span>;
 }
 
-export default function WritingAiSettingsFields({ value, practice, hideHeading = false, onChange }: {
+export default function WritingAiSettingsFields({ value, hideHeading = false, onChange }: {
   value: WritingAiSettings;
   practice: boolean;
   hideHeading?: boolean;
@@ -17,6 +17,7 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
 }) {
   return <fieldset className="form-group writing-ai-settings">
     <legend className={hideHeading ? 'exam-setup-sr-only' : 'form-label'}>AI 回饋設定 {!hideHeading && <Help id="ai-settings-help">學生開始練習時會保存設定；之後修改不影響已開始的練習。</Help>}</legend>
+    <p className="text-sm text-secondary">下方語言、建議主題與評分補充事項適用於英文題型。中文題型使用「中文寫作專用設定」與獨立批改服務；每位學生的所有題目共用同一組建議次數。</p>
     <div className="writing-ai-settings__label"><label className="form-label" htmlFor="ai-feedback-language">語言</label><Help id="ai-language-help">選擇語言即可；只需填教學重點，題目、學生文章、輸出語言與必要格式由系統處理。</Help></div>
     <select id="ai-feedback-language" className="form-input" value={value.feedbackLanguagePolicy === 'student' ? 'student' : value.feedbackLanguage}
       onChange={(event) => onChange(event.target.value === 'student' ? { ...value, feedbackLanguagePolicy: 'student' } : { ...value, feedbackLanguagePolicy: 'teacher', feedbackLanguage: event.target.value as WritingAiSettings['feedbackLanguage'] })}>
@@ -27,12 +28,11 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
       <option value="en">English</option>
       <option value="vi">Tiếng Việt</option>
     </select>
-    {practice && <>
-      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-revision-limit">AI 建議次數</label><Help id="ai-revision-limit-help">輸入每位學生每題可使用的 AI 建議次數（1～99 次）。每次建議可選不同主題。</Help></div>
-      <input id="ai-revision-limit" className="form-input" type="number" min={1} max={99} step={1} required
-        value={value.revisionLimit}
+      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-revision-limit">AI 建議次數</label><Help id="ai-revision-limit-help">輸入每位學生整份考卷可使用的 AI 建議次數（1～3 次）。每次建議可選不同主題。</Help></div>
+      <input id="ai-revision-limit" className="form-input" type="number" min={1} max={3} step={1} required
+        value={Math.min(3, value.revisionLimit)}
         onChange={(event) => onChange({ ...value, revisionLimit: event.target.value === '' ? 0 : Number(event.target.value) })} />
-      {Array.from({ length: Math.min(99, Math.max(0, Number.isInteger(value.revisionLimit) ? value.revisionLimit : 0)) }, (_, index) => <div className="mt-md" key={index}>
+      {Array.from({ length: Math.min(3, Math.max(0, Number.isInteger(value.revisionLimit) ? value.revisionLimit : 0)) }, (_, index) => <div className="mt-md" key={index}>
         <div className="writing-ai-settings__label"><label className="form-label" htmlFor={`ai-revision-topic-${index}`}>第 {index + 1} 次建議主題</label><Help id={`ai-topic-help-${index}`}>選擇本次建議的主要方向；下方可另外填寫這一次專屬的 Prompt。後續建議會參考前一次文章與回饋。</Help></div>
         <select id={`ai-revision-topic-${index}`} className="form-input"
           value={value.revisionTopics?.[index] ?? (value.revisionPrompts[index]?.trim() ? 'custom' : 'both')}
@@ -55,16 +55,31 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
             onChange({ ...value, revisionPrompts });
           }} />
       </div>)}
-    </>}
-    {practice && <>
-      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-score-limit">AI 評分次數</label><Help id="ai-score-limit-help">輸入每位學生每題可使用的 AI 評分次數（1～99 次），可獨立於建議次數設定。</Help></div>
-      <input id="ai-score-limit" className="form-input" type="number" min={1} max={99} step={1} required
-        value={value.scoreLimit ?? 1}
-        onChange={(event) => onChange({ ...value, scoreLimit: event.target.value === '' ? 0 : Number(event.target.value) })} />
-    </>}
+    <p>整份考卷交卷評分一次。首次成功取得建議或批改時使用 1 個寫作 credit（NT$10）。</p>
+
     <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-score-prompt">評分補充事項</label><Help id="ai-score-prompt-help">選填。可補充評分時的教學重點；系統會保留既有評分尺度、評分欄位及所選語言。此設定適用於每次 AI 評分。</Help></div>
     <textarea id="ai-score-prompt" className="form-input" rows={4} maxLength={12000}
       placeholder="選填"
       value={value.scorePrompt} onChange={(event) => onChange({ ...value, scorePrompt: event.target.value })} />
+    <details className="mt-md">
+      <summary className="form-label">中文寫作專用設定</summary>
+      <p className="text-sm text-secondary">中文建議與評分以繁體中文回覆。留空使用中文預設規則，不會沿用英文 Prompt。提示內容請到各題的「中文提示設定」編輯。</p>
+      {Array.from({ length: Math.min(3, Math.max(0, Number.isInteger(value.revisionLimit) ? value.revisionLimit : 0)) }, (_, index) => <div className="form-group mt-md" key={index}>
+        <label className="form-label" htmlFor={`chinese-ai-revision-${index}`}>中文第 {index + 1} 次 AI 建議重點</label>
+        <textarea id={`chinese-ai-revision-${index}`} className="form-input" rows={4} maxLength={12000}
+          placeholder="例：檢查段落銜接，指出論述不足之處，提供中文修改例句。"
+          value={value.chineseRevisionPrompts?.[index] ?? ''} onChange={event => {
+            const prompts = [...(value.chineseRevisionPrompts ?? [])];
+            prompts[index] = event.target.value;
+            onChange({ ...value, chineseRevisionPrompts: Array.from({ length: prompts.length }, (_, i) => prompts[i] ?? '') });
+          }} />
+      </div>)}
+      <div className="form-group mt-md">
+        <label className="form-label" htmlFor="chinese-ai-score-prompt">中文評分補充事項</label>
+        <textarea id="chinese-ai-score-prompt" className="form-input" rows={4} maxLength={12000}
+          placeholder="例：著重切題程度、內容發展、組織連貫、詞語運用、句法與標點。"
+          value={value.chineseScorePrompt ?? ''} onChange={event => onChange({ ...value, chineseScorePrompt: event.target.value })} />
+      </div>
+    </details>
   </fieldset>;
 }

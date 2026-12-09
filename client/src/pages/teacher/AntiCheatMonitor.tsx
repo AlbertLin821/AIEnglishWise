@@ -136,7 +136,7 @@ const AntiCheatMonitor: React.FC = () => {
         {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
       </div>
       <div className="mb-lg">
-        <h3>{t('cheat.title')}</h3>
+        <h1>{t('cheat.title')}</h1>
         {totalAlerts > alerts.length ? (
           <p className="text-secondary text-xs mt-xs">
             {t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts })}
@@ -161,7 +161,7 @@ const AntiCheatMonitor: React.FC = () => {
                     <span className="badge badge-danger">{t('cheat.abnormalPrefix')}: {formatEventType(alert.eventType)}</span>
                     <span className="text-xs text-secondary">{new Date(alert.createdAt).toLocaleTimeString()}</span>
                   </div>
-                  <h4 className="mb-xs">{alert.session.student.name} ({alert.session.student.studentId})</h4>
+                  <h2 className="mb-xs">{alert.session.student.name} ({alert.session.student.studentId})</h2>
                   <p className="text-sm text-secondary">{t('cheat.exam')}: {alert.session.exam.title}</p>
                 </div>
                 <div className="card-actions">
@@ -189,7 +189,7 @@ const AntiCheatMonitor: React.FC = () => {
       </div>
       <div className="mt-xl">
         <div className="mb-md">
-          <h4>{t('cheat.recentTitle')}</h4>
+          <h2>{t('cheat.recentTitle')}</h2>
           <p className="text-secondary text-sm">{t('cheat.recentHint')}</p>
         </div>
         {recentAlerts.length === 0 ? (

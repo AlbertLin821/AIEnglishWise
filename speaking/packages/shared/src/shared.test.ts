@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_TIMING, formatDuration } from './timing.js';
-import { TASK_TYPES, TASK_TYPE_EXAM, TASK_TYPE_LABEL } from './task-types.js';
+import { AUTHORING_TASK_TYPES, TASK_TYPES, TASK_TYPE_EXAM, TASK_TYPE_LABEL } from './task-types.js';
 import { LOCALES, isLocale } from './locales.js';
 
 describe('題型時間規格', () => {
@@ -53,4 +53,11 @@ describe('語言', () => {
     expect(isLocale('fr')).toBe(false);
     expect(isLocale(undefined)).toBe(false);
   });
+});
+it('new authoring offers exactly eight types and preserves the requested durations', () => {
+  expect(AUTHORING_TASK_TYPES).toHaveLength(8);
+  expect(AUTHORING_TASK_TYPES).not.toContain('IELTS_PART_1');
+  expect(AUTHORING_TASK_TYPES).not.toContain('IELTS_PART_2');
+  expect(DEFAULT_TIMING.EXPRESS_OPINION.answerSec).toBe(60);
+  expect(DEFAULT_TIMING.IELTS_PART_3.answerSec).toBe(180);
 });

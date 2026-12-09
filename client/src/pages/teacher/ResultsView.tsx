@@ -45,7 +45,7 @@ function readSavedFilters(): { classId: number | null; examId: number | null; da
 
 const ResultsView: React.FC = () => {
   const role = getTeacherRole();
-  const canGrade = role === 'admin';
+  const canGrade = role === 'admin' || role === 'teacher';
   const { t, locale } = useTeacherLocale();
   const navigate = useNavigate();
   const { notify } = useToast();
@@ -247,8 +247,9 @@ const ResultsView: React.FC = () => {
       const res = await fetchSelectedResults();
       if (currentFilterRef.current === requestFilterKey) setResults(res.data);
       notify(t('results.regradeSuccess'), 'success');
-    } catch {
-      notify(t('results.regradeFailed'), 'error');
+    } catch (error) {
+      const message = (error as { response?: { data?: { message?: string } } }).response?.data?.message;
+      notify(message || t('results.regradeFailed'), 'error');
     } finally {
       setRegradingSessionId(null);
     }
@@ -450,9 +451,9 @@ const ResultsView: React.FC = () => {
   return (
     <div>
       <div className="page-header">
-        <h3>{t('results.title')}</h3>
+        <h1>{t('results.title')}</h1>
         <div className="toolbar">
-          {canGrade && (
+          {role === 'admin' && (
             <button
               type="button"
               className="btn btn-primary"

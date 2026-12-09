@@ -20,11 +20,9 @@ if (!fs.existsSync(envFile)) {
 }
 const credentialsFile = path.join(root, '.secrets/local-docker-accounts.json');
 fs.mkdirSync(path.dirname(credentialsFile), { recursive: true });
-if (!fs.existsSync(credentialsFile)) {
-  const credentials = {
-    writing: { admin: { email: 'admin@writing.outwise.local', password: 'LocalDev123!' }, teacher: { email: 'teacher@writing.outwise.local', password: 'LocalDev123!' }, student: { studentId: 'OW1001', password: 'Aa12345!' } },
-    speaking: { admin: { email: 'admin@speaking.outwise.local', password: 'LocalDev123!' }, teacher: { email: 'teacher@speaking.outwise.local', password: 'LocalDev123!' }, student: { email: 'student@speaking.outwise.local', password: 'Aa12345!' } },
-  };
-  fs.writeFileSync(credentialsFile, JSON.stringify(credentials, null, 2));
-}
-console.log('Local Docker configuration prepared. Existing secrets and accounts were preserved.');
+const credentials = Object.fromEntries(['writing', 'speaking'].map(platform => [platform, {
+  admin: { email: `admin@${platform}.outwise.local`, password: 'admin123!' },
+  teacher: { email: `teacher@${platform}.outwise.local`, password: 'teacher123!' },
+}]));
+fs.writeFileSync(credentialsFile, JSON.stringify(credentials, null, 2));
+console.log('Local Docker configuration and test accounts prepared.');
