@@ -57,11 +57,34 @@ export default function PracticeQuestionGenerator({
   const [error, setError] = useState('');
   const [generated, setGenerated] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const generateButton = useRef<HTMLButtonElement>(null);
   const fileRequest = useRef(0);
   const request = useRef<AbortController | null>(null);
   const visualTask = type === 'essay' || type === 'paragraph_writing';
   const canAttach = source?.isPhoto && type !== 'essay_writing' && type !== 'chinese_writing';
   const attachImage = Boolean(canAttach && attach);
+
+  // A new file changes the preview height. Uploading that same file later must not scroll again.
+  useLayoutEffect(() => {
+    const button = generateButton.current;
+    if (!source?.data || !button) return;
+    const viewport = window.visualViewport;
+    const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    const limit = bottom - 8;
+    const offset = button.getBoundingClientRect().bottom - limit;
+    if (offset > 0) window.scrollBy({ top: Math.ceil(offset), behavior: 'instant' });
+  }, [source?.data]);
+
+  // Wait for Tiptap to paint the draft before positioning the prompt in a long form.
+  useLayoutEffect(() => {
+    if (!generated) return;
+    const frame = requestAnimationFrame(() => {
+      const form = generateButton.current?.closest('.question-editor-form');
+      const prompt = form?.querySelector<HTMLElement>('.rich-editor__content');
+      prompt?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [generated]);
 
   useLayoutEffect(
     () => () => {
@@ -111,7 +134,7 @@ export default function PracticeQuestionGenerator({
     const controller = new AbortController();
     const { signal } = controller;
     request.current = controller;
-    let attaching = false;
+    let pendingAttachment: PracticeQuestionDraft | undefined;
     try {
       if (hasDraft || (attachImage && hasImage)) {
         const replace = await confirm({
@@ -148,7 +171,7 @@ export default function PracticeQuestionGenerator({
       if (!validDraft(data.draft)) throw new Error('Invalid response');
       let imageUrl: string | undefined;
       if (source?.data.images?.[0] && attachImage) {
-        attaching = true;
+        pendingAttachment = data.draft;
         imageUrl =
           source.uploadedUrl ??
           (await questionsApi.attachPracticeImage(examId, source.data.images[0], signal)).data.imageUrl;
@@ -160,15 +183,16 @@ export default function PracticeQuestionGenerator({
       setGenerated(true);
     } catch (e) {
       if (signal.aborted) return;
+      if (pendingAttachment) {
+        onDraft(pendingAttachment);
+        setError('attachFailed');
+        return;
+      }
       const response = (e as { response?: { status?: number; data?: { code?: string; message?: string } } }).response;
       setError(
-        attaching
-          ? 'attachFailed'
-          : response?.status === 403 || response?.status === 404
-            ? 'noAccess'
-            : response?.status === 429
-              ? 'busy'
-              : (response?.data?.code ?? response?.data?.message ?? 'DRAFT_UNAVAILABLE'),
+        response?.status === 403 || response?.status === 404
+          ? 'noAccess'
+          : response?.data?.code ?? (response?.status === 429 ? 'DRAFT_BUSY' : 'DRAFT_UNAVAILABLE'),
       );
     } finally {
       if (request.current === controller) {
@@ -209,11 +233,40 @@ export default function PracticeQuestionGenerator({
           'Hãy giảm số trang hoặc kích thước ảnh.',
         );
       case 'DRAFT_IMAGES':
+        return t(
+          '請檢查圖片格式和大小，或換一張圖片再試。',
+          'Check the image format and size or try a different image.',
+          'Hãy kiểm tra định dạng và kích thước ảnh hoặc thử ảnh khác.',
+        );
       case 'DRAFT_IMAGE_UNAVAILABLE':
         return t(
-          '目前無法處理圖片，請更換素材或改用文字。',
-          'Unable to process this image. Try another source or use text.',
-          'Không thể xử lý ảnh. Hãy đổi tài liệu hoặc dùng văn bản.',
+          '無法辨識圖片內容，請換一張清晰的圖片或改用文字。',
+          'Could not read the image. Try a clearer image or use text.',
+          'Không nhận diện được nội dung ảnh. Hãy dùng ảnh rõ hơn hoặc nhập văn bản.',
+        );
+      case 'DRAFT_QUOTA_EXCEEDED':
+        return t(
+          'AI 服務額度不足，請聯絡管理員確認可用額度。你也可以自行輸入題目。',
+          'The AI service has insufficient credits. Contact an administrator or enter the question manually.',
+          'Dịch vụ AI không đủ hạn mức. Hãy liên hệ quản trị viên hoặc tự nhập đề.',
+        );
+      case 'DRAFT_OUTPUT_TRUNCATED':
+        return t(
+          'AI 已達單次輸出上限，題目不完整。請重新生成。',
+          'The AI reached its output limit before finishing the question. Generate it again.',
+          'AI đã đạt giới hạn đầu ra trước khi hoàn thành đề. Hãy tạo lại.',
+        );
+      case 'DRAFT_LEVEL_MISMATCH':
+        return t(
+          '題目未通過所選 CEFR 程度的檢查。請重新生成或調整素材。',
+          'The draft did not meet the selected CEFR requirements. Generate it again or adjust the source.',
+          'Đề chưa đạt yêu cầu của trình độ CEFR đã chọn. Hãy tạo lại hoặc điều chỉnh tài liệu.',
+        );
+      case 'DRAFT_TIMEOUT':
+        return t(
+          'AI 服務回應逾時，請稍後再試。',
+          'The AI service timed out. Try again shortly.',
+          'Dịch vụ AI phản hồi quá chậm. Vui lòng thử lại sau.',
         );
       case 'DRAFT_INPUT':
         return t(
@@ -234,7 +287,13 @@ export default function PracticeQuestionGenerator({
           'AI generation is not configured. Contact an administrator or enter the question manually.',
           'Chưa cấu hình AI. Hãy liên hệ quản trị viên hoặc tự nhập đề.',
         );
-      case 'busy':
+      case 'DRAFT_RATE_LIMIT':
+        return t(
+          '每分鐘最多生成六次題目，請稍後再試。',
+          'You can generate up to six questions per minute. Please wait and try again.',
+          'Bạn có thể tạo tối đa sáu đề mỗi phút. Vui lòng đợi rồi thử lại.',
+        );
+      case 'DRAFT_BUSY':
         return t(
           '出題服務忙碌中，請稍後再試。',
           'The service is busy. Try again shortly.',
@@ -242,9 +301,9 @@ export default function PracticeQuestionGenerator({
         );
       case 'attachFailed':
         return t(
-          '無法附上圖片，草稿已保留。請換圖或取消附圖後重試。',
-          'Could not attach the image. Your draft is unchanged. Try a different image or uncheck the attachment.',
-          'Không thể đính kèm ảnh. Bản nháp vẫn giữ nguyên. Hãy đổi ảnh hoặc bỏ chọn đính kèm.',
+          '題目已填入下方，但圖片未更新。請在「題目圖片」重新上傳並預覽，再儲存。',
+          'The draft is ready, but the image did not update. Upload it under Question image and preview before saving.',
+          'Đã điền đề bên dưới nhưng ảnh chưa được cập nhật. Hãy tải lại ảnh ở mục ảnh đề bài và xem trước khi lưu.',
         );
       default:
         return t(
@@ -345,10 +404,17 @@ export default function PracticeQuestionGenerator({
                 )}
               </span>
             </div>
+            <p className="text-sm text-secondary">
+              {t(
+                '按下「生成題目」後，文字和檔案內容會送交 AI。請先移除個人資料。',
+                'Generating sends your text and file contents to AI. Remove personal information first.',
+                'Khi tạo đề, văn bản và nội dung tệp sẽ được gửi cho AI. Hãy xóa thông tin cá nhân trước.',
+              )}
+            </p>
             {reading && <span role="status">{t('正在讀取檔案…', 'Reading file…', 'Đang đọc tệp…')}</span>}
             {source && (
               <div>
-                <div className="practice-question-generator__row">
+                <div className={source.isPhoto ? 'practice-question-generator__photo' : 'practice-question-generator__row'}>
                   {source.isPhoto && (
                     <img src={source.data.images?.[0]} alt={t('參考圖片', 'Source image', 'Ảnh tham khảo')} />
                   )}
@@ -403,16 +469,10 @@ export default function PracticeQuestionGenerator({
                 )}
               </p>
             ) : null}
-            <p className="text-sm text-secondary">
-              {t(
-                '按下「生成題目」後，文字和檔案內容會送交 AI。請先移除個人資料。',
-                'Generating sends your text and file contents to AI. Remove personal information first.',
-                'Khi tạo đề, văn bản và nội dung tệp sẽ được gửi cho AI. Hãy xóa thông tin cá nhân trước.',
-              )}
-            </p>
           </fieldset>
           <div className="practice-question-generator__row">
             <button
+              ref={generateButton}
               type="button"
               className="btn btn-primary"
               disabled={busy || uploadingImage || reading || (!keywords.trim() && !source)}

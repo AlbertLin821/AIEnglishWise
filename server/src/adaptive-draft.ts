@@ -47,6 +47,7 @@ export type AdaptiveDraftInput = DraftSource & {
 
 function adaptiveFormat({ stage, type, focus, difficulty }: AdaptiveDraftInput) {
   const practice = stage === 'practice';
+  const hintCount = practice ? 3 : 0;
   const instructions = [
     practice
       ? 'Create an adaptive writing practice task.'
@@ -68,9 +69,10 @@ function adaptiveFormat({ stage, type, focus, difficulty }: AdaptiveDraftInput) 
     .join('\n');
   return {
     promptVersion: 'adaptive-question-draft-v1',
+    hintCount,
     instructions,
     parse(raw: string) {
-      const { draft } = parseDraftFields(raw, { maxContent: 3000, withHints: practice });
+      const { draft } = parseDraftFields(raw, { maxContent: 3000, hintCount });
       if (singleSentence.test(draft.content)) throw Error('Expected connected writing');
       if (
         [draft.content, ...draft.hints].some(

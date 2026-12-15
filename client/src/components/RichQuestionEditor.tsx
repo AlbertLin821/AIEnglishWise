@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
@@ -152,6 +152,9 @@ export default function RichQuestionEditor({
     },
   });
 
+  // setContent skips onUpdate for imported drafts but still dispatches a transaction.
+  const empty = useEditorState({ editor, selector: ({ editor }) => editor?.isEmpty });
+
   useEffect(() => {
     if (!editor) return;
     const normalized = sanitizeQuestionHtml(content) || plainTextToQuestionHtml(content);
@@ -195,7 +198,7 @@ export default function RichQuestionEditor({
   };
 
   if (!editor) {
-    return <div className="form-input rich-editor__loading">Loading editor…</div>;
+    return <div className="form-input rich-editor__loading" role="status">{locale === 'en' ? 'Loading editor…' : '正在載入編輯器…'}</div>;
   }
 
   const imageSelected = editor.isActive('image');
@@ -300,8 +303,8 @@ export default function RichQuestionEditor({
       />
       <div className="rich-editor__surface">
         <EditorContent editor={editor} />
-        {!questionHtmlToPlainText(editor.getHTML()) && !editor.isActive('image') && placeholder ? (
-          <div className="rich-editor__placeholder">{placeholder}</div>
+        {empty && placeholder ? (
+          <div className="rich-editor__placeholder" aria-hidden="true">{placeholder}</div>
         ) : null}
       </div>
     </div>

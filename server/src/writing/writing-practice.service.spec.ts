@@ -114,7 +114,7 @@ describe('AI revision quota and recovery', () => {
       }
       return 1;
     });
-    const config = { get: (name: string) => ({ NKUST_AI_API_KEY: 'test', NKUST_AI_MODEL: 'test-model' } as Record<string, string>)[name] };
+    const config = { get: (name: string) => ({ NKUST_AI_API_KEY: 'test', NKUST_AI_MODEL: 'test-model', NKUST_AI_BASE_URL: 'https://campus.example/v1' } as Record<string, string>)[name] };
     const completion = (data: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(data) } }] });
     const provider = jest.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(completion({ feedback: 'EN: Check agreement. ZH: 檢查主詞與動詞。' }))

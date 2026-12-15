@@ -59,7 +59,7 @@ type Patch = {
 };
 
 async function setup() {
-  jest.replaceProperty(process, 'env', { ...process.env, NKUST_AI_API_KEY: 'fixture', OPENAI_API_KEY: '' });
+  jest.replaceProperty(process, 'env', { ...process.env, NKUST_AI_API_KEY: 'fixture', NKUST_AI_BASE_URL: 'https://campus.example/v1', OPENAI_API_KEY: '' });
   let result = grade();
   const requests: unknown[] = [];
   jest.spyOn(global, 'fetch').mockImplementation(async (_, init) => {

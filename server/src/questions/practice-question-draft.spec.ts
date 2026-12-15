@@ -20,6 +20,13 @@ const source: DraftInput = {
   keywords: 'gardens',
 };
 const teacher = { user: { id: 2, role: 'teacher' } };
+const garden = {
+  detail1: 'a small plant',
+  detail2: 'a garden bed',
+  word1: 'plant',
+  word2: 'garden',
+  question: 'Where is the plant?',
+};
 const base = {
   content:
     'Should schools grow vegetables? Explain your opinion with examples.',
@@ -131,7 +138,7 @@ describe('teacher practice draft generation', () => {
     await expect(generate({ documentText })).resolves.toEqual({
       draft: base,
       model: 'campus-model',
-      promptVersion: 'practice-question-draft-v1',
+      promptVersion: 'practice-question-draft-v2',
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe(
@@ -149,16 +156,6 @@ describe('teacher practice draft generation', () => {
   });
 
   it.each([
-    [
-      'essay',
-      'A1',
-      {
-        ...base,
-        word1: 'plant',
-        word2: 'seed',
-        writingPoints: 'Use both words.',
-      },
-    ],
     ['general_paragraph_writing', 'A2', { ...base, ...guidance }],
     [
       'paragraph_writing',
@@ -230,7 +227,7 @@ describe('teacher practice draft generation', () => {
     expect(body(1).messages[1].content[1].image_url.url).toBe(jpeg);
     fetch.mockRejectedValueOnce(Error()).mockResolvedValueOnce(reply(base));
     await expect(generate(input)).rejects.toMatchObject({
-      response: { code: 'DRAFT_IMAGE_UNAVAILABLE' },
+      response: { code: 'DRAFT_UNAVAILABLE' },
     });
     expect(fetch).toHaveBeenCalledTimes(4);
   });
@@ -309,6 +306,284 @@ describe('teacher practice draft generation', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['A1', 'garden', 'Where is the plant?', 'one thing', '5-10'],
+    [
+      'A2',
+      'garden',
+      'What is in the garden and what color is it?',
+      'Join two details',
+      '8-15',
+    ],
+    [
+      'B1',
+      'might',
+      'Why might this plant need water?',
+      'likely reason',
+      '12-20',
+    ],
+    [
+      'B2',
+      'although',
+      '“growing food” or “teaching biology”',
+      'justify your choice',
+      '15-25',
+    ],
+    [
+      'C1',
+      'arguably',
+      'How far does the plant show that the gardener cares?',
+      'alternative reading',
+      '18-30',
+    ],
+    [
+      'C2',
+      'tellingly',
+      'Does this thriving plant conceal a more fragile future?',
+      'skeptical magazine editor',
+      '20-35',
+    ],
+  ])(
+    'grounds the %s task and enforces the writing skill in the student prompt',
+    async (level, word2, question, goal, suggestedWordCount) => {
+      const { generate, fetch, body } = setup(backup);
+      const materials =
+        level === 'B2'
+          ? {
+              detail1: garden.detail1,
+              detail2: garden.detail2,
+              word1: garden.word1,
+              word2,
+              optionA: 'growing food',
+              optionB: 'teaching biology',
+            }
+          : { ...garden, word2, question };
+      fetch.mockResolvedValueOnce(reply(materials));
+      const result = await generate({
+        type: 'essay',
+        level,
+        keywords: '',
+        images: [jpeg],
+        attachImage: true,
+      });
+      expect(result).toMatchObject({
+        model: 'Furen-omni',
+        promptVersion: 'picture-sentence-v3',
+        draft: {
+          word1: 'plant',
+          word2,
+          suggestedWordCount,
+          writingPoints: expect.any(String),
+        },
+      });
+      const { content, hints } = result.draft;
+      expect(content).toContain(question);
+      expect(content).toContain('Write one sentence');
+      expect(content).toContain(goal);
+      expect(content).toContain(word2);
+      expect(content).not.toContain('Scene notes');
+      expect(new Set(hints).size).toBe(3);
+      expect(hints[0]).toContain(garden.detail1);
+      expect(hints[0]).toContain(garden.detail2);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(body().model).toBe('Furen-omni');
+      expect(body().chat_template_kwargs).toEqual({ enable_thinking: false });
+      expect(body().max_tokens).toBeGreaterThan(3000);
+      const schema = body().response_format.json_schema.schema;
+      expect(schema.required).toEqual(Object.keys(materials));
+      if (!level.startsWith('A'))
+        expect(schema.properties.word2.enum).toContain(word2);
+      const [system, user] = body().messages;
+      expect(system.content).toContain('CEFR Level ' + level);
+      expect(system.content).toContain('exactly one complete English sentence');
+      expect(user.content[0].text).toContain('CEFR ' + level);
+      expect(user.content[0].text).not.toContain('"keywords":""');
+      expect(user.content[1].image_url.url).toBe(jpeg);
+    },
+  );
+
+  it.each([true, false])(
+    'gives standalone scene notes when the picture is hidden (reference image %s)',
+    async (useImage) => {
+      const { generate, fetch, body } = setup();
+      fetch.mockResolvedValueOnce(reply(garden));
+      const { draft } = await generate({
+        type: 'essay',
+        level: 'A1',
+        images: useImage ? [jpeg] : [],
+      });
+      expect(draft.content).toContain(
+        'Scene notes: a small plant / a garden bed.',
+      );
+      expect(draft.hints[0]).toContain('Think about');
+      expect(body().messages[0].content).toContain('sees only your text');
+      expect(body().model).toBe(useImage ? 'Furen-omni' : 'campus-model');
+    },
+  );
+
+  const photo = {
+    type: 'essay',
+    level: 'A1',
+    keywords: '',
+    images: [jpeg],
+    attachImage: true,
+  };
+  const truncated = (content: string | null = null) =>
+    Response.json({
+      choices: [{ finish_reason: 'length', message: { content } }],
+      usage: { completion_tokens: 3000 },
+    });
+  it('accepts a two-word A1 subject question without another request', async () => {
+    const { generate, fetch } = setup();
+    fetch.mockResolvedValueOnce(
+      reply({
+        ...garden,
+        word1: 'plant',
+        word2: 'grows',
+        question: 'What grows?',
+      }),
+    );
+    const { draft } = await generate(photo);
+    expect(draft.content).toContain('What grows?');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers from the observed length stop with the original image and larger budget, without saving a partial draft', async () => {
+    const { generate, fetch, body, prisma } = setup();
+    fetch
+      .mockResolvedValueOnce(truncated())
+      .mockResolvedValueOnce(reply(garden));
+    await expect(generate(photo)).resolves.toMatchObject({
+      draft: { word1: garden.word1 },
+      model: 'Furen-omni',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(body(1).max_tokens).toBeGreaterThan(body().max_tokens);
+    expect(body(1).messages[1]).toEqual(body().messages[1]);
+    expect(prisma.question.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects even parseable data marked as truncated and stops at two calls', async () => {
+    const { generate, fetch } = setup();
+    fetch
+      .mockResolvedValueOnce(truncated(JSON.stringify(garden)))
+      .mockResolvedValueOnce(truncated());
+    await expect(generate(photo)).rejects.toMatchObject({
+      response: { code: 'DRAFT_OUTPUT_TRUNCATED' },
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['A1', { word1: 'photosynthesis' }],
+    ['A1', { question: 'Why would this plant help the garden?' }],
+    ['A2', { word1: 'garden' }],
+    ['B1', { word2: 'garden' }],
+    [
+      'B1',
+      {
+        word1: 'why',
+        word2: 'might',
+        question: 'Why might the plant need sunlight?',
+      },
+    ],
+    ['B2', { word2: 'although', question: 'What kind of plant is this?' }],
+    [
+      'B2',
+      {
+        word2: 'although',
+        optionA: 'growing a plant',
+        optionB: 'growing a plant',
+      },
+    ],
+    ['C1', { word2: 'garden' }],
+    ['C2', { word1: 'innovative', word2: 'collaborative' }],
+    [
+      'C2',
+      {
+        word2: 'perhaps',
+        question: 'What tension between impressions is evident in the scene?',
+      },
+    ],
+    ['C2', { word2: 'perhaps', question: '<b>Which plant?</b>' }],
+  ] as const)(
+    'withholds mismatched %s materials after one corrective attempt %#',
+    async (level, data) => {
+      const { generate, fetch } = setup();
+      fetch.mockImplementation(async () => reply({ ...garden, ...data }));
+      await expect(generate({ ...photo, level })).rejects.toMatchObject({
+        response: { code: 'DRAFT_LEVEL_MISMATCH' },
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('corrects a weak draft once, using the backup if configured', async () => {
+    const { generate, fetch, body } = setup(backup);
+    fetch
+      .mockResolvedValueOnce(reply({ ...garden, word2: 'plant' }))
+      .mockResolvedValueOnce(reply(garden));
+    const result = await generate(photo);
+    expect(result.model).toBe(backup.AI_MODEL);
+    expect(result.draft.content).toContain(garden.question);
+    expect(body(1).messages[0].content).toContain('Check every field');
+    expect(body(1).messages[1]).toEqual(body().messages[1]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [402, 'payment_required', 'DRAFT_QUOTA_EXCEEDED'],
+    [429, 'insufficient_quota', 'DRAFT_QUOTA_EXCEEDED'],
+    [403, '餘額不足', 'DRAFT_QUOTA_EXCEEDED'],
+    [429, 'rate_limit_exceeded', 'DRAFT_BUSY'],
+    [415, 'unsupported media', 'DRAFT_IMAGE_UNAVAILABLE'],
+    [400, 'invalid_image_format', 'DRAFT_IMAGE_UNAVAILABLE'],
+    [504, 'gateway timeout', 'DRAFT_TIMEOUT'],
+    [500, 'server error', 'DRAFT_UNAVAILABLE'],
+    [401, 'invalid key', 'DRAFT_NOT_CONFIGURED'],
+    [200, 'quota_exceeded', 'DRAFT_QUOTA_EXCEEDED'],
+  ] as const)(
+    'distinguishes provider %i %s from failures to read an image',
+    async (status, code, expected) => {
+      const { generate, fetch } = setup();
+      fetch.mockResolvedValueOnce(
+        Response.json(
+          { error: { code, message: 'private diagnostics' } },
+          { status },
+        ),
+      );
+      await expect(generate(photo)).rejects.toMatchObject({
+        status: 503,
+        response: {
+          code: expected,
+          message: expect.not.stringContaining('private'),
+        },
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not invent missing details for an unreadable picture', async () => {
+    const { generate, fetch } = setup();
+    fetch.mockResolvedValueOnce(reply({ ...garden, detail1: '', detail2: '' }));
+    await expect(generate(photo)).rejects.toMatchObject({
+      response: { code: 'DRAFT_IMAGE_UNAVAILABLE' },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes reference images and PDF pages to the configured vision model but keeps text-only calls on the text model', async () => {
+    const { generate, body } = setup({ NKUST_VISION_MODEL: 'vision-model' });
+    await generate({ images: [jpeg, jpeg], documentText: 'Garden plan' });
+    expect(body().model).toBe('vision-model');
+    expect(body().messages[1].content[0].text).toContain('Garden plan');
+    expect(body().messages[1].content).toHaveLength(3);
+    expect(body().messages[0].content).toContain('No image will be shown');
+    await generate({ documentText: 'Garden plan' });
+    expect(body(1).model).toBe('campus-model');
+    expect(typeof body(1).messages[1].content).toBe('string');
+  });
+
   it('preserves the ordered images on fallback and states exactly what students can see', async () => {
     const { generate, fetch, body, probe } = setup(backup);
     fetch.mockResolvedValueOnce(new Response(null, { status: 415 }));
@@ -341,15 +616,6 @@ describe('teacher practice draft generation', () => {
     ['essay_writing', { ...base, hints: ['Duplicate', 'Duplicate', 'Third'] }],
     ['essay_writing', { ...base, hints: ['One'] }],
     [
-      'essay',
-      {
-        ...base,
-        writingPoints: 'Use both words.',
-        word1: 'Grow',
-        word2: 'grow',
-      },
-    ],
-    [
       'paragraph_writing',
       { ...base, ...guidance, content: 'Refer to the chart above.' },
     ],
@@ -378,7 +644,7 @@ describe('teacher practice draft generation', () => {
     await expect(generate({ images: [jpeg] })).rejects.toMatchObject({
       status: 503,
       response: {
-        code: 'DRAFT_IMAGE_UNAVAILABLE',
+        code: 'DRAFT_UNAVAILABLE',
         message: expect.not.stringContaining('private'),
       },
     });

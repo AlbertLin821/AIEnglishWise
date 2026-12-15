@@ -1030,13 +1030,10 @@ const QuestionManagement: React.FC = () => {
                 <tbody>
                   {questions.map((q) => (
                     <tr key={q.id}>
-                      <td data-label={t('questions.order')}>{q.orderNum}</td>
-                      <td data-label={t('questions.typeLabel')}>
-                        <span className="text-xs text-secondary">{questionTypeLabel(q.type, t, locale)}</span>
-                      </td>
                       {editingId === q.id ? (
-                        <td colSpan={timed ? 4 : 3} className="question-editor-cell">
+                        <td colSpan={timed ? 6 : 5} className="question-editor-cell">
                           <div className="p-sm bg-alt border-radius flex flex-col gap-sm question-editor-form">
+                            <strong>{t('questions.edit')} · {t('questions.order')} {q.orderNum}</strong>
                             <select
                               aria-label={t('questions.typeLabel')}
                               className="form-input text-sm"
@@ -1166,6 +1163,8 @@ const QuestionManagement: React.FC = () => {
                         </td>
                       ) : (
                         <>
+                          <td data-label={t('questions.order')}>{q.orderNum}</td>
+                          <td data-label={t('questions.typeLabel')} className="text-sm">{questionTypeLabel(q.type, t, locale)}</td>
                           <td data-label={t('questions.maxPointsLabel')} className="text-sm">{q.maxPoints ?? 100}</td>
                           {timed && <td data-label={t('questions.timeLimitHeader')} className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>}
                           <td data-label={t('questions.contentHeader')} className="question-management-content">
@@ -1194,23 +1193,23 @@ const QuestionManagement: React.FC = () => {
                               <button type="button" className="btn btn-xs btn-secondary" onClick={() => setMaterialQuestionId(q.id)}>{materialLabels(locale).title}</button>
                               <button
                                 type="button"
-                                className="btn btn-xs btn-ghost btn-square btn-ghost-secondary"
+                                className="btn btn-sm btn-secondary"
                                 aria-label={t('questions.edit')}
                                 title={t('questions.edit')}
                                 onClick={() => startEdit(q)}
                                 disabled={!canManageSelected}
                               >
-                                <Pencil size={16} aria-hidden="true" />
+                                <Pencil size={16} aria-hidden="true" /> {t('questions.edit')}
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-xs btn-ghost btn-square btn-ghost-danger"
+                                className="btn btn-sm btn-ghost btn-ghost-danger"
                                 aria-label={t('questions.delete')}
                                 title={t('questions.delete')}
                                 onClick={() => handleDelete(q.id)}
                                 disabled={!canManageSelected}
                               >
-                                <Trash2 size={16} aria-hidden="true" />
+                                <Trash2 size={16} aria-hidden="true" /> {t('questions.delete')}
                               </button>
                             </div>
                           </td>
@@ -1366,7 +1365,9 @@ const QuestionManagement: React.FC = () => {
                 {t('questions.cancel')}
               </button>
               <button type="submit" disabled={generating} className="btn btn-primary btn-square">
-                {t('questions.confirmAdd')}
+                {!timed && isWritingQuestionType(type)
+                  ? interfaceLocale === 'vi' ? 'Thêm vào ngân hàng câu hỏi' : interfaceLocale === 'en' ? 'Add to question bank' : '加入題庫'
+                  : t('questions.confirmAdd')}
               </button>
             </div>
           </form>
@@ -1449,7 +1450,7 @@ const QuestionManagement: React.FC = () => {
                 <p className="text-sm text-secondary mb-lg">
                   {t('questions.importOverview')}
                 </p>
-                <div className="action-group mb-lg">
+                <div className="action-group question-import-options mb-lg">
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('txt')}>
                     <Type size={16} /> {t('questions.txtImport')}
                   </button>

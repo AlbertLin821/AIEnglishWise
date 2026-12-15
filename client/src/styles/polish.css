@@ -52,6 +52,18 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 /* Narrow single-form pages (password, feedback language): breathing room under the title. */
 .modal-card > h1 { margin-bottom: var(--space-sm); }
 
+.admin-workspace .question-editor-form > .staff-editor-actions {
+  position: static;
+  margin-top: var(--space-lg);
+}
+.question-editor-form :is(input, textarea, select, [contenteditable]) {
+  scroll-margin-block: 6rem 2rem;
+}
+.admin-workspace .question-editor-cell { white-space: normal; }
+.question-management-table .question-management-actions .table-actions { flex-wrap: wrap; gap: 8px; }
+.modal-card .question-import-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.question-editor-form .rich-editor__placeholder { line-height: 1.6; overflow-wrap: anywhere; }
+
 /* Guidance shown where a page would otherwise be blank (e.g. question bank before an exam is chosen). */
 .empty-guide { display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); padding: var(--space-2xl, 3rem) var(--space-lg); text-align: center; color: var(--color-text-secondary); border-style: dashed; }
 .empty-guide svg { color: var(--color-primary, #1e3a8a); opacity: .7; }

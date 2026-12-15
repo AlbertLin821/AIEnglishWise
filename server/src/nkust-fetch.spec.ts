@@ -1,11 +1,14 @@
 import { ConfigService } from '@nestjs/config';
-import { Agent } from 'undici';
+import { Agent, fetch as campusFetch } from 'undici';
 import { assess } from './adaptive';
 import { NKUST_BASE_URL, writingAiFetch } from './nkust-fetch';
 import { PracticeDraftGenerator } from './questions/practice-question-draft';
 import { ScoringService } from './scoring/scoring.service';
 
-jest.mock('undici', () => ({ Agent: jest.fn() }));
+jest.mock('undici', () => ({
+  Agent: jest.fn(),
+  fetch: jest.fn((...args: Parameters<typeof fetch>) => globalThis.fetch(...args)),
+}));
 
 const campus = { NKUST_AI_API_KEY: 'primary-fixture', NKUST_AI_MODEL: 'campus-model' };
 const backup = { OPENAI_API_KEY: 'backup-fixture', AI_MODEL: 'gpt-4o-mini' };
@@ -21,6 +24,7 @@ it('reuses a connection-only deadline on the exact campus host and preserves eac
   await writingAiFetch(new URL(NKUST_BASE_URL + '/chat/completions'), init);
   expect(Agent).toHaveBeenCalledTimes(1);
   expect(Agent).toHaveBeenCalledWith({ connect: { timeout: 3000 } });
+  expect(campusFetch).toHaveBeenCalledTimes(2);
   const dispatcher = jest.mocked(Agent).mock.instances[0];
   for (const [, options] of fetch.mock.calls) {
     expect(options?.signal).toBe(init.signal);
