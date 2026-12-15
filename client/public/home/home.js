@@ -32,6 +32,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#desktopNavTabs [data-page]').forEach(element => {
       element.textContent = dictionary[locale].nav[navKeys.indexOf(element.dataset.page)];
     });
+    if (window.HomeI18n) window.HomeI18n.setLocale(locale);
   }
   document.getElementById('preview-language').addEventListener('change', event => applyLanguage(event.target.value));
   for (const id of ['labSection', 'AnalyticsSection']) {
