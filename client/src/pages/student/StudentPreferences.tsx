@@ -27,7 +27,7 @@ export default function StudentPreferences() {
     catch { setError(text.error); }
     finally { setBusy(false); }
   }
-  return <Layout><section className="card modal-card modal-card--md" aria-labelledby="feedback-preference-title">
+  return <Layout><div className="flex justify-center"><section className="card modal-card modal-card--md" aria-labelledby="feedback-preference-title">
     <h1 id="feedback-preference-title">{text.title}</h1><p className="text-secondary mb-lg">{text.help}</p>
     {loading ? <p role="status">{text.loading}</p> : <form onSubmit={save} aria-busy={busy}>
       <label className="form-label" htmlFor="student-feedback-language">{text.title}</label>
@@ -37,5 +37,5 @@ export default function StudentPreferences() {
     </form>}
     {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" type="button" disabled={busy || loading} onClick={() => void load()}>{text.retry}</button></div>}
     {saved && <p role="status">{text.saved}</p>}<p className="mt-lg"><Link to="/student/exams">{text.back}</Link></p>
-  </section></Layout>;
+  </section></div></Layout>;
 }

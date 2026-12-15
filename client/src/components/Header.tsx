@@ -1,7 +1,7 @@
 import React from 'react';
 import { StaffAccount } from '../../../speaking/packages/ui/src/components/StaffWorkspace';
 import { PlatformButton } from '../../../speaking/packages/ui/src/components/PlatformNavigation';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
@@ -44,6 +44,8 @@ const Header: React.FC = () => {
     }
   };
 
+  // Signed-in students outside a running exam or practice get the full student menu.
+  const studentNav = !authSurface && studentSurface && !!localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
   const menuLabel = useTeacherI18n ? tTeacher('nav.menu') : '功能選單';
 
   return (
@@ -85,12 +87,13 @@ const Header: React.FC = () => {
               <li>
                 <Link to="/">{vi?'Trang chủ':navI18n ? tHeader('header.home') : '首頁'}</Link>
               </li>
-              {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/change-password">{tStudent('login.changePassword')}</Link></li> : null}
-              {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</Link></li> : null}
+              {studentNav ? <li><NavLink to="/student/exams">{tStudent('header.myTests')}</NavLink></li> : null}
+              {studentNav ? <li><NavLink to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</NavLink></li> : null}
+              {studentNav ? <li><NavLink to="/student/change-password">{tStudent('login.changePassword')}</NavLink></li> : null}
               {teacher || !authSurface && studentSurface && localStorage.getItem('studentToken') ? (
                 <>
                   {teacher && <li><Link to="/teacher/dashboard">{vi?'Khu vực giáo viên':studentSurface ? (navI18n ? 'Switch to staff area' : '切換到教職員區') : (navI18n ? tHeader('header.teacherPortal') : '教職員區')} ({teacher.role === 'admin' ? (vi?'Quản trị viên':navI18n ? 'Admin' : '管理員') : (vi?'Giáo viên':navI18n ? 'Teacher' : '老師')})</Link></li>}
-                  <li><button onClick={handleLogout} className="btn btn-sm btn-secondary">{vi?'Đăng xuất':navI18n ? tHeader('header.logout') : '登出'}</button></li>
+                  <li><button onClick={handleLogout} className="btn btn-sm btn-secondary header-logout">{vi?'Đăng xuất':navI18n ? tHeader('header.logout') : '登出'}</button></li>
                 </>
               ) : (
                 <li>

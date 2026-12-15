@@ -6,6 +6,7 @@ export const studentMessages = {
   'zh-TW': {
     header: {
       home: '首頁',
+      myTests: '我的測驗',
       teacherLogin: '管理登入',
       teacherPortal: '管理端',
       logout: '登出',
@@ -319,6 +320,7 @@ export const studentMessages = {
   en: {
     header: {
       home: 'Home',
+      myTests: 'My tests',
       teacherLogin: 'Management sign in',
       teacherPortal: 'Dashboard',
       logout: 'Sign Out',
