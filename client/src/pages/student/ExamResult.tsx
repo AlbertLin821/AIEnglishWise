@@ -310,7 +310,10 @@ const ExamResult: React.FC = () => {
               );
               const writingScoreValue = resolveWritingScore(answer);
               const cefrLevelValue = resolveCefrLevel(answer);
-              const feedbackPending = !answer.aiFeedback?.trim();
+              // Only call it pending while grading is actually running; a graded answer without
+              // written feedback must not read as "still grading" next to its final score.
+              const gradingInProgress = !hasScore && !isFullyGraded;
+              const feedbackPending = !answer.aiFeedback?.trim() && gradingInProgress;
               const content = answer.content?.trim() || '';
               const choice = answer.question?.type === 'multiple_choice' || answer.question?.type === 'multiple_selection';
               const answerText = (choice ? selectedChoiceText(content, answer.question?.options) : content) || t('result.noAnswer');
@@ -359,7 +362,7 @@ const ExamResult: React.FC = () => {
                     <div className="exam-result-answer">{answerText}</div>
                   </section>
 
-                  {isWritingType ? (
+                  {isWritingType && (cefrLevelValue || writingScoreValue !== null || feedbackPending) ? (
                     <div className="exam-result-metrics" aria-label={t('result.answerFeedback')}>
                       {answer.question?.type !== 'chinese_writing' && <div className="exam-result-metric">
                         <span className="exam-result-metric__label">{t('result.cefrLevel')}</span>
@@ -378,7 +381,7 @@ const ExamResult: React.FC = () => {
                       feedback={answer.aiFeedback}
                       locale={locale}
                       pending={feedbackPending}
-                      pendingLabel={t('result.pendingFeedback')}
+                      pendingLabel={gradingInProgress ? t('result.pendingFeedback') : t('result.noFeedback')}
                     />
                   </section>
                   {answer.question && <QuestionLearningMaterial questionId={answer.question.id} sessionId={session.id} locale={locale} />}
