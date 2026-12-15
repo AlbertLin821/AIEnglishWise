@@ -99,6 +99,11 @@ export const workspaceVi: Record<string, Record<string, string>> = {
     columnView: 'Cột',
   },
   questions: {
+    pickExamTitle: 'Hãy chọn một bài thi',
+    pickExamHint: 'Sau khi chọn bài thi, câu hỏi sẽ hiện ở đây để bạn thêm, sửa hoặc nhập.',
+    noExamsTitle: 'Chưa có bài thi',
+    noExamsHint: 'Câu hỏi phải thuộc một bài thi. Hãy tạo bài thi trước rồi quay lại thêm câu hỏi.',
+    goToExams: 'Đến bài thi',
     allClasses: 'Tất cả lớp',
     classFilter: 'Lọc theo lớp',
     selectExam: 'Chọn bài thi',

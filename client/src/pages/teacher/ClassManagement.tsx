@@ -14,7 +14,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { classesApi, studentsApi, teachersApi } from '../../api';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
-import { FileSpreadsheet, Type, Import, ChevronRight } from 'lucide-react';
+import { FileSpreadsheet, Type, Import, ChevronRight, Users } from 'lucide-react';
 import {
   formatSessionTotalScore,
   hasCompleteScores,
@@ -1464,7 +1464,9 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         </div>
       </div>
 
-      {loading ? <div className="spinner"></div> : classLoadError ? <div role="alert">{locale === 'en' ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={fetchClasses}>{locale === 'en' ? 'Retry' : '重試'}</button></div> : !classes.length ? <p>{locale === 'en' ? 'No classes yet.' : '尚無班級。'}</p> : classListLayout === 'columns' ? (
+      {loading ? <div className="spinner"></div> : classLoadError ? <div role="alert">{locale === 'en' ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={fetchClasses}>{locale === 'en' ? 'Retry' : '重試'}</button></div> : !classes.length ? <div className="card empty-guide"><Users size={40} aria-hidden="true" /><h2>{interfaceLocale === 'vi' ? 'Chưa có lớp' : locale === 'en' ? 'No classes yet' : '尚無班級'}</h2><p>{teacherRole === 'admin'
+              ? t('classes.empty')
+              : interfaceLocale === 'vi' ? 'Khi quản trị viên thêm bạn vào một lớp, lớp đó sẽ hiện ở đây.' : locale === 'en' ? 'Classes appear here once an administrator adds you to one.' : '管理員把你加入班級後，班級會出現在這裡。'}</p></div> : classListLayout === 'columns' ? (
         <div className="class-columns">
           <div className="class-columns__list" role="group" aria-label={t('classes.className')}>
             {sortedClasses.map(c => (

@@ -51,3 +51,15 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 
 /* Narrow single-form pages (password, feedback language): breathing room under the title. */
 .modal-card > h1 { margin-bottom: var(--space-sm); }
+
+/* Guidance shown where a page would otherwise be blank (e.g. question bank before an exam is chosen). */
+.empty-guide { display: flex; flex-direction: column; align-items: center; gap: var(--space-sm); padding: var(--space-2xl, 3rem) var(--space-lg); text-align: center; color: var(--color-text-secondary); border-style: dashed; }
+.empty-guide svg { color: var(--color-primary, #1e3a8a); opacity: .7; }
+.empty-guide h2 { margin: var(--space-xs) 0 0; font-size: 18px; font-weight: 600; color: var(--color-text); }
+.empty-guide p { max-width: 46ch; margin: 0; line-height: 1.6; }
+.empty-guide .btn { margin-top: var(--space-sm); }
+
+/* Writing exam: on desktop the answer box was ~16rem tall with empty space below; give essays room to breathe. */
+@media (min-width: 961px) {
+  .exam-writing-paper { min-height: clamp(16rem, 44dvh, 32rem); }
+}

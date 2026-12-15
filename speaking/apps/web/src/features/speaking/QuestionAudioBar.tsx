@@ -69,13 +69,12 @@ export function QuestionAudioBar({ text, audioUrl, playCount, className, beforeP
       {(playbackActive || audio.speaking) && <Button variant="outline" disabled={starting} onClick={() => { audio.stop(); wasPlaying.current = false; onPlaybackEnd?.(); }}>{t('recording.stopAudio')}</Button>}
       {audio.failed && <p role="alert" className="text-sm text-danger">{t('speak.audioRetry')}</p>}
 
-      <span className="tabular shrink-0 text-sm text-ink-soft">
-        {audio.remaining === null
-          ? t('speak.questionAudio')
-          : audio.remaining > 0
-            ? `${audio.played} / ${audio.playCount}`
-            : t('speak.playOnce')}
-      </span>
+      {/* Unlimited plays need no counter; repeating the "question audio" label here read as a duplicate. */}
+      {audio.remaining !== null && (
+        <span className="tabular shrink-0 text-sm text-ink-soft">
+          {audio.remaining > 0 ? `${audio.played} / ${audio.playCount}` : t('speak.playOnce')}
+        </span>
+      )}
 
       <span className="h-1 min-w-16 flex-1 overflow-hidden rounded-full bg-line">
         <span

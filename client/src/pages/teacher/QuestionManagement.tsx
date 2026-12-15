@@ -982,6 +982,15 @@ const QuestionManagement: React.FC = () => {
         )
       )}
 
+      {!loading && !loadError && !selectedExamId && !searchParams.get('examId') && (
+        <div className="card empty-guide">
+          <FileText size={40} aria-hidden="true" />
+          <h2>{visibleExams.length ? t('questions.pickExamTitle') : t('questions.noExamsTitle')}</h2>
+          <p>{visibleExams.length ? t('questions.pickExamHint') : t('questions.noExamsHint')}</p>
+          {!visibleExams.length && <button type="button" className="btn btn-primary" onClick={() => navigate('/teacher/exams')}>{t('questions.goToExams')}</button>}
+        </div>
+      )}
+
       {!loading && !loadError && selectedExamId && !showAdd && (
         <div className="card">
           {timed && !qLoading && !questionError && <p className="text-sm text-secondary mb-md">
