@@ -1,9 +1,10 @@
+import {verifyLogin} from './verify-login.js';
 import { ForbiddenException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
 
-import bcrypt from 'bcryptjs';
+
 
 import type { AuthSession, AuthUser, LoginInput, RegisterInput } from '@speakingwise/shared';
 
@@ -67,7 +68,7 @@ export class AuthService {
     if (failure && failure.count >= 10) throw new HttpException('Too many sign-in attempts. Try again later', 429);
 
     // 不區分「帳號不存在」與「密碼錯誤」，避免洩漏哪些 email 已註冊
-    if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+    if (!user || !(await verifyLogin(input.password, user.passwordHash))) {
       if (this.loginFailures.size > 10_000) this.loginFailures.clear();
       this.loginFailures.set(input.email, { count: (failure?.count ?? 0) + 1, startedAt: failure?.startedAt ?? now, version });
       throw new UnauthorizedException({ message: 'Invalid credentials' });

@@ -4,6 +4,7 @@ type ResizableTableContainerProps = {
   children: React.ReactNode;
   className?: string;
   storageKey?: string;
+  autoFit?: boolean;
   /**
    * When provided, the column-resize setup only re-runs when this value changes
    * instead of on every `children` change. This is required for virtualized
@@ -21,6 +22,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
   children,
   className = '',
   storageKey,
+  autoFit = false,
   columnsSignature,
   scrollRef,
 }) => {
@@ -36,6 +38,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
     if (!container || !table || !headerRow) return;
 
     table.classList.add('table--resizable');
+    table.classList.toggle('table--auto-fit', autoFit);
 
     const headers = Array.from(headerRow.querySelectorAll('th')) as HTMLTableCellElement[];
     if (headers.length === 0) return;
@@ -72,9 +75,10 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       const width =
         typeof savedWidths?.[index] === 'number' && Number.isFinite(savedWidths[index]) && savedWidths[index] >= MIN_COLUMN_WIDTH
           ? savedWidths[index]
-          : Math.max(MIN_COLUMN_WIDTH, Math.ceil(header.getBoundingClientRect().width));
-      cols[index].style.width = `${width}px`;
-      header.style.width = `${width}px`;
+          : autoFit ? undefined : Math.max(MIN_COLUMN_WIDTH, Math.ceil(header.getBoundingClientRect().width));
+      const cssWidth = width === undefined ? '' : `${width}px`;
+      cols[index].style.width = cssWidth;
+      header.style.width = cssWidth;
 
       let handle = header.querySelector('.table-resizable__handle') as HTMLSpanElement | null;
       if (!handle) {
@@ -87,8 +91,9 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       handle.tabIndex = 0;
       handle.setAttribute('aria-label', `${header.textContent?.trim() || `Column ${index + 1}`} — 欄寬 / column width`);
       handle.setAttribute('aria-valuemin', String(MIN_COLUMN_WIDTH));
-      handle.setAttribute('aria-valuenow', String(Math.round(width)));
-      handle.setAttribute('aria-valuetext', `${Math.round(width)} px`);
+      const measured = Math.round(width ?? header.getBoundingClientRect().width);
+      handle.setAttribute('aria-valuenow', String(measured));
+      handle.setAttribute('aria-valuetext', `${measured} px`);
       handle.title = '← → 調整欄寬 / Resize column';
     });
 
@@ -97,7 +102,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       try {
         const widths = cols.map((col) => {
           const raw = Number.parseFloat(col.style.width);
-          return Number.isFinite(raw) ? raw : MIN_COLUMN_WIDTH;
+          return Number.isFinite(raw) ? raw : null;
         });
         window.localStorage.setItem(`table-widths:${storageKey}`, JSON.stringify(widths));
       } catch {
@@ -157,7 +162,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
         event.stopPropagation();
-        const width = Number.parseFloat(cols[index].style.width) || MIN_COLUMN_WIDTH;
+        const width = Number.parseFloat(cols[index].style.width) || header.getBoundingClientRect().width;
         const delta = (event.shiftKey ? 64 : 16) * (event.key === 'ArrowRight' ? 1 : -1);
         setColumnWidth(index, width + delta);
         persistWidths();
@@ -173,7 +178,7 @@ const ResizableTableContainer: React.FC<ResizableTableContainerProps> = ({
       stopResize();
       cleanupListeners.forEach((fn) => fn());
     };
-  }, [resizeDep, storageKey]);
+  }, [resizeDep, storageKey, autoFit]);
 
   return (
     <div

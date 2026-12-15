@@ -1,3 +1,28 @@
+model AdaptivePlan {
+  id String @id
+  room String
+  title String
+  steps Json
+  created DateTime @default(now()) @db.Timestamptz(6)
+  records AdaptiveRecord[]
+  @@index([room], map: "adaptive_room")
+  @@map("adaptive_plans")
+}
+
+model AdaptiveRecord {
+  plan String
+  learner String
+  name String
+  history Json @default("[]")
+  advice Json @default("[]")
+  lease DateTime? @db.Timestamptz(6)
+  opened Int @default(0)
+  version Int @default(0)
+  assignment AdaptivePlan @relation(fields: [plan], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@id([plan, learner])
+  @@map("adaptive_records")
+}
+
 generator client {
   provider = "prisma-client-js"
 }

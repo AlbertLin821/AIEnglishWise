@@ -313,10 +313,10 @@ export default function WritingQuestionEditorFields({
 
       <details className="writing-hints-settings form-group mb-md" open={isEssayWriting || isChinese || undefined}>
         <summary className={labelClass}>
-          {en ? (isEssayWriting || isChinese ? 'Practice hints' : 'Suggested length and practice hints') : isChinese ? '中文提示設定（練習模式用）' : isEssayWriting ? '提示設定（練習模式用）' : '字數建議與提示（練習模式用）'}
+          {en ? (isChinese ? 'Practice hints' : 'Suggested length and practice hints') : isChinese ? '中文提示設定（練習模式用）' : '字數建議與提示（練習模式用）'}
         </summary>
         <div className="writing-hints-settings__content">
-          {!isEssayWriting && !isChinese ? (
+          {!isChinese ? (
             <div className="form-group mb-sm">
               <label className={hintLabelClass}>{en ? 'Suggested length' : '字數建議'}</label>
               <input

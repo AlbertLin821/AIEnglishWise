@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
 import { TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
 import { api } from '../../lib/api';
+import {useSession} from '../../lib/session';
 import { useLocale } from '../../lib/locale';
 
 interface Material {
@@ -18,6 +19,7 @@ interface Material {
 
 export function MaterialsPage() {
   const { t } = useTranslation();
+  const actor=useSession(state=>state.user);
   const locale = useLocale((state) => state.locale);
   const [search, setSearch] = useState('');
   const copy = locale === 'zh-TW' ? {
@@ -31,7 +33,7 @@ export function MaterialsPage() {
     noResults: 'No matching materials', clear: 'Clear search',
   };
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['materials', locale],
+    queryKey: ['materials', locale, actor?.role,actor?.id],
     queryFn: () => api.get<Material[]>(`/exams/materials?locale=${locale}`),
   });
   const filtered = data?.filter((item) =>
@@ -88,12 +90,12 @@ export function MaterialsPage() {
               </details>
             ))}
           </div>
-          <Link
+          {actor?.role==='STUDENT'?<Link
             to={`/practice/${item.id}`}
             className="mt-3 inline-flex min-h-11 items-center text-sm text-ink underline"
           >
             {t('progress.practiceAgain')}
-          </Link>
+          </Link>:<p className="mt-3 text-sm text-ink-soft">{locale==='en'?'Read-only material':locale==='vi'?'Tài liệu chỉ đọc':'教材預覽（唯讀）'}</p>}
         </Panel>
       ))}
     </div>

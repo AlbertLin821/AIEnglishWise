@@ -1,4 +1,6 @@
 import React from 'react';
+import { StaffAccount } from '../../../speaking/packages/ui/src/components/StaffWorkspace';
+import { PlatformButton } from '../../../speaking/packages/ui/src/components/PlatformNavigation';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
@@ -13,7 +15,7 @@ const Header: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { locale: studentLocale, t: tStudent } = useStudentLocale();
-  const { locale: teacherLocale, t: tTeacher } = useTeacherLocale();
+  const { interfaceLocale: teacherLocale, t: tTeacher } = useTeacherLocale();
   const { available: sidebarAvailable, open: sidebarOpen, toggle: toggleSidebar } = useSidebar();
   const teacherData = localStorage.getItem('teacher');
   let teacher = null;
@@ -23,6 +25,7 @@ const Header: React.FC = () => {
 
   const studentSurface = location.pathname === '/' || location.pathname === '/writing' || location.pathname.startsWith('/student');
   const teacherSurface = location.pathname.startsWith('/teacher');
+  const vi = teacherSurface && teacherLocale==='vi';
   const useTeacherI18n = teacherSurface && teacherLocale === 'en';
   const useStudentI18n = studentSurface && studentLocale === 'en';
   const tHeader = useTeacherI18n ? tTeacher : tStudent;
@@ -62,7 +65,7 @@ const Header: React.FC = () => {
           {teacherSurface && teacher?.role === 'admin' ? (
             <div className="platform-switch" role="group" aria-label="Switch platform">
               <button type="button" aria-pressed="true">Writing</button>
-              <button type="button" aria-pressed="false" onClick={() => window.location.assign('/speaking/switch/speaking')}>Speaking</button>
+              <PlatformButton destination="Speaking" locale={teacherLocale} getToken={() => localStorage.getItem('token')} />
             </div>
           ) : (<Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
             <span>
@@ -70,19 +73,24 @@ const Header: React.FC = () => {
             </span>
           </Link>)}
         </div>
-        <div className="header-actions">
+        {teacherSurface && teacher ? <StaffAccount name={teacher.name} locale={teacherLocale}>
+          <TeacherLanguageSwitch/>
+          <Link to="/">{vi?'Trang chủ':useTeacherI18n?'Home':'首頁'}</Link>
+          <Link to="/teacher/security">{vi?'Đổi mật khẩu của tôi':useTeacherI18n?'Change my password':'修改我的密碼'}</Link>
+          <button type="button" onClick={handleLogout}>{vi?'Đăng xuất':useTeacherI18n?'Sign out':'登出'}</button>
+        </StaffAccount> : <div className="header-actions">
           {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface ? <StudentLanguageSwitch /> : null}
           <nav>
             <ul className="header-nav">
               <li>
-                <Link to="/">{navI18n ? tHeader('header.home') : '首頁'}</Link>
+                <Link to="/">{vi?'Trang chủ':navI18n ? tHeader('header.home') : '首頁'}</Link>
               </li>
               {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/change-password">{tStudent('login.changePassword')}</Link></li> : null}
               {!authSurface && studentSurface && localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/') ? <li><Link to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</Link></li> : null}
               {teacher || !authSurface && studentSurface && localStorage.getItem('studentToken') ? (
                 <>
-                  {teacher && <li><Link to="/teacher/dashboard">{studentSurface ? (navI18n ? 'Switch to staff area' : '切換到教職員區') : (navI18n ? tHeader('header.teacherPortal') : '教職員區')} ({teacher.role === 'admin' ? (navI18n ? 'Admin' : '管理員') : (navI18n ? 'Teacher' : '老師')})</Link></li>}
-                  <li><button onClick={handleLogout} className="btn btn-sm btn-secondary">{navI18n ? tHeader('header.logout') : '登出'}</button></li>
+                  {teacher && <li><Link to="/teacher/dashboard">{vi?'Khu vực giáo viên':studentSurface ? (navI18n ? 'Switch to staff area' : '切換到教職員區') : (navI18n ? tHeader('header.teacherPortal') : '教職員區')} ({teacher.role === 'admin' ? (vi?'Quản trị viên':navI18n ? 'Admin' : '管理員') : (vi?'Giáo viên':navI18n ? 'Teacher' : '老師')})</Link></li>}
+                  <li><button onClick={handleLogout} className="btn btn-sm btn-secondary">{vi?'Đăng xuất':navI18n ? tHeader('header.logout') : '登出'}</button></li>
                 </>
               ) : (
                 <li>
@@ -91,7 +99,7 @@ const Header: React.FC = () => {
               )}
             </ul>
           </nav>
-        </div>
+        </div>}
       </div>
     </header>
   );

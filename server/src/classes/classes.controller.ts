@@ -3,12 +3,18 @@ import {
 } from '@nestjs/common';
 import { ClassesService } from './classes.service';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsOptional, IsInt, IsBoolean, IsArray, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsEmail, IsNotEmpty, IsString, IsOptional, IsInt, IsBoolean, IsArray, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateClassDto {
   @IsNotEmpty() @IsString() name: string;
   @IsOptional() @IsString() description?: string;
+}
+
+class NewClassDto extends CreateClassDto {
+  @IsOptional() @IsEmail() teacherEmail?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsEmail({}, {each:true}) assistantEmails?: string[];
+  @IsOptional() @IsArray() @ArrayMaxSize(500) @IsString({each:true}) students?: string[];
 }
 
 class ClassImportItem {
@@ -76,7 +82,7 @@ export class ClassesController {
 
   @Post()
   @Roles('admin')
-  create(@Body() dto: CreateClassDto, @Request() req: any) {
+  create(@Body() dto: NewClassDto, @Request() req: any) {
     return this.classesService.create(dto, req.user.id);
   }
 

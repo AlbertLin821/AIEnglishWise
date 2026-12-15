@@ -9,8 +9,8 @@ import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import { PublicAuthLayout } from './PublicAuthLayout';
 
-const platformTab = 'inline-flex min-h-11 items-center justify-center border-b-2 border-transparent px-2 text-sm font-semibold text-ink-soft hover:text-brand aria-[current=page]:border-brand aria-[current=page]:text-brand focus-visible:bg-brand! focus-visible:text-white! focus-visible:outline-hidden!';
-const helpLink = 'inline-flex min-h-11 items-center text-sm text-brand underline decoration-1 underline-offset-4';
+const platformTab = 'inline-flex min-h-12 items-center justify-center border-b-2 border-transparent px-2 text-base font-semibold text-ink-soft hover:text-brand aria-[current=page]:border-brand aria-[current=page]:bg-brand-light aria-[current=page]:text-brand focus-visible:bg-brand! focus-visible:text-white! focus-visible:outline-hidden!';
+const helpLink = 'inline-flex min-h-11 min-w-11 items-center text-sm text-brand underline decoration-1 underline-offset-4';
 
 export function LoginPage({ writing = false }: { writing?: boolean }) {
   const { t } = useTranslation();
@@ -91,17 +91,25 @@ export function LoginPage({ writing = false }: { writing?: boolean }) {
       {new URLSearchParams(location.search).get('changed') === '1' && <p className="mt-4 text-sm text-ink" role="status">{t('security.passwordChanged')}</p>}
       <form noValidate className="mt-6 flex flex-col gap-4" onSubmit={event => void submit(event)}>
         <FormLayout defaultOptionality="required">
-          <Field id="speaking-email" ref={accountRef} error={showValidation ? accountError : undefined} label={t('auth.account')} type={writing || localTest ? 'text' : 'email'} autoComplete="username" required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setError(null); }} />
+          <Field
+            id="speaking-email" ref={accountRef} label={t('auth.account')}
+            hint={t(writing ? 'auth.writingAccountHint' : 'auth.speakingAccountHint')}
+            error={showValidation ? accountError : undefined}
+            type={writing || localTest ? 'text' : 'email'} autoComplete="username" required maxLength={254}
+            value={email} onChange={event => { setEmail(event.target.value); setError(null); }}
+          />
           <PasswordField id="speaking-password" ref={passwordRef} error={showValidation ? passwordError : undefined} label={t('auth.password')} autoComplete="current-password" required maxLength={128} value={password} onChange={event => { setPassword(event.target.value); setError(null); }} />
         </FormLayout>
         {error && <p role="alert" className="text-sm text-danger">{t(error)}</p>}
         <Button type="submit" size="lg" fullWidth disabled={submitting}>{submitting ? t('auth.submitting') : t('auth.login')}</Button>
       </form>
-      <p className="mt-3">
-        {writing
-          ? <a className={helpLink} href="/student/forgot-password">{t('security.forgot')}</a>
-          : <Link className={helpLink} to="/forgot-password">{t('security.forgot')}</Link>}
-      </p>
+      <nav aria-label={t('security.forgot')} className="mt-4 border-t border-line pt-3">
+        <p className="font-semibold">{t('security.forgot')}</p>
+        <div className="flex flex-wrap gap-x-5">
+          {writing?<a className={helpLink} href="/student/forgot-password">{t('security.student')}</a>:<Link className={helpLink} to="/forgot-password?kind=student">{t('security.student')}</Link>}
+          {writing?<a className={helpLink} href="/teacher/forgot-password">{locale==='vi'?'Giáo viên / Quản trị viên':locale==='en'?'Teacher / Admin':'老師／管理員'}</a>:<Link className={helpLink} to="/forgot-password?kind=staff">{locale==='vi'?'Giáo viên / Quản trị viên':locale==='en'?'Teacher / Admin':'老師／管理員'}</Link>}
+        </div>
+      </nav>
     </>
   </PublicAuthLayout>;
 }

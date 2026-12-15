@@ -9,7 +9,7 @@ export class AppService {
   constructor(private prisma: PrismaService) {}
 
   getHello(): string {
-    return 'OutWise AI API';
+    return 'AIEnglishWise API';
   }
 
   async getActiveAnnouncements() {

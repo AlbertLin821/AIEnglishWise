@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { prepareSpeakingCharge, spendSpeakingCredit } from '../ai/speaking-credits.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -22,7 +23,7 @@ export class AttemptAiService {
     const attempt = await this.db.attempt.findUnique({ where: { id }, include: { recordings: { include: { transcript: true } }, score: true } });
     if (!attempt) throw new NotFoundException();
     if (actor.id !== attempt.userId && actor.role !== 'ADMIN') {
-      if (actor.role !== 'TEACHER' || !attempt.classId || !await this.db.speakingClass.findFirst({ where: { id: attempt.classId, teacherId: actor.id } })) throw new NotFoundException();
+      if (actor.role !== 'TEACHER' || !attempt.classId || !await this.db.speakingClass.findFirst({ where: { id: attempt.classId, ...assignedClass(actor.id) } })) throw new NotFoundException();
     }
     return attempt;
   }

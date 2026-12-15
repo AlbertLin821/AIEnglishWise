@@ -1,3 +1,4 @@
+export { prepareNkustAudio } from './nkust-audio.js';
 import { createGeminiGateway } from './gemini.js';
 import { createOpenAiGateway } from './openai.js';
 import { createSyntheticGateway } from './synthetic.js';

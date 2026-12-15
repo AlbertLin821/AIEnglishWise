@@ -17,6 +17,7 @@ import {
   clearSyncedPracticeDraft, createPracticeDraft, practiceDraftScope, readPracticeDrafts,
   writePracticeDraft, type PracticeDraft,
 } from '../../utils/practiceDrafts';
+import './WritingRoom.css';
 
 type RevisionState = {
   limit: number;
@@ -390,6 +391,7 @@ const WritingPracticeRoom: React.FC = () => {
     afterSaving(async () => {
       if (isWritingQuestionType(q.type)) await telemetry.endTask(reason);
       setCurrentIdx(nextIdx);
+      window.scrollTo(0, 0);
     });
 
   const handleFinishPractice = async () => {
@@ -452,7 +454,7 @@ const WritingPracticeRoom: React.FC = () => {
   }
 
   return (
-    <div className="exam-page practice-room">
+    <div className="exam-page practice-room writing-room">
       <div className="header" style={{ position: 'relative' }}>
         <div className="container header-inner exam-room-bar">
           <div className="flex items-center gap-lg min-w-0">

@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { scoreLabel, type Locale } from '@speakingwise/shared';
+import { Button } from '@speakingwise/ui';
+
+interface ResponseResult {
+  id: string;
+  questionIndex: number;
+  task: { title: string };
+  startedAt: string | null;
+  status: string;
+  skipped: boolean;
+  score: { overall: number; details?: unknown } | null;
+}
+
+export interface ClassRun {
+  id: string;
+  mode: 'EXAM' | 'PRACTICE';
+  assessment: string;
+  startedAt: string;
+  submittedAt: string | null;
+  user: { name: string; email: string; deletedAt: string | null };
+  average: number | null;
+  scale: 5 | 100 | null;
+  scoredCount: number;
+  questionCount: number;
+  questions: ResponseResult[];
+}
+
+const labels = {
+  'zh-TW': {
+    view: '查看考卷',
+    hide: '收合考卷',
+    practice: '練習',
+    graded: '已評',
+    average: '已評題目平均',
+    mixed: '評分量尺不同',
+    pending: '尚無分數',
+    submitted: '交卷',
+    started: '開始',
+  },
+  en: {
+    view: 'View assessment',
+    hide: 'Collapse assessment',
+    practice: 'Practice',
+    graded: 'Scored',
+    average: 'Average of scored answers',
+    mixed: 'Different scoring scales',
+    pending: 'No scores yet',
+    submitted: 'Submitted',
+    started: 'Started',
+  },
+  vi: {
+    view: 'Xem bài thi',
+    hide: 'Thu gọn bài thi',
+    practice: 'Luyện tập',
+    graded: 'Đã chấm',
+    average: 'Điểm trung bình các câu đã chấm',
+    mixed: 'Khác thang điểm',
+    pending: 'Chưa có điểm',
+    submitted: 'Đã nộp',
+    started: 'Bắt đầu',
+  },
+};
+
+export function ClassResultRow({
+  run,
+  locale,
+  attemptId,
+  onView,
+  statusText,
+}: {
+  run: ClassRun;
+  locale: Locale;
+  attemptId: string | null;
+  onView: (id: string) => void;
+  statusText: (status: string) => string;
+}) {
+  const { t } = useTranslation();
+  const copy = labels[locale];
+  const [open, setOpen] = useState(() =>
+    run.questions.some((question) => question.id === attemptId),
+  );
+  const practice = run.mode === 'PRACTICE' ? run.questions[0] : null;
+  const scoring = run.questions.some(
+    (question) => !question.skipped && !question.score && ['SUBMITTED', 'SCORING'].includes(question.status),
+  );
+  const skipped = run.questions.filter((question) => question.skipped).length;
+  const time = run.submittedAt ?? run.startedAt;
+  const average =
+    run.average !== null && run.scale !== null
+      ? `${run.average.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} / ${run.scale}`
+      : run.scoredCount
+        ? copy.mixed
+        : copy.pending;
+  const response = (question: ResponseResult) => (
+    <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end">
+      <span className="text-sm tabular-nums">
+        {question.skipped
+          ? t('assessment.skipped')
+          : question.score
+            ? scoreLabel(question.score)
+            : statusText(question.status)}
+      </span>
+      {!question.skipped && (
+        <Button id={'attempt-' + question.id} variant="outline" onClick={() => onView(question.id)}>
+          {t('progress.view')}
+        </Button>
+      )}
+    </div>
+  );
+  return (
+    <li className="min-w-0 py-4 [overflow-wrap:anywhere]">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">
+            {run.user.name} ·{' '}
+            {practice
+              ? `${copy.practice} · ${practice.task.title} · ${practice.questionIndex + 1}`
+              : run.assessment}
+          </p>
+          <p className="mt-1 text-sm text-ink-soft">
+            {run.submittedAt ? copy.submitted : copy.started}{' '}
+            <time dateTime={time}>
+              {new Date(time).toLocaleString(locale, { timeZone: 'Asia/Taipei' })}
+            </time>
+            {' · '}
+            {run.user.email}
+            {run.user.deletedAt && ` · ${t('security.deleted')}`}
+          </p>
+        </div>
+        {practice ? (
+          response(practice)
+        ) : (
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="text-sm tabular-nums">
+              <p>
+                {copy.graded} {run.scoredCount} / {run.questionCount}
+                {scoring && ' · ' + t('speak.scoring')}
+                {skipped > 0 && ' · ' + t('assessment.skipped') + ' ' + skipped}
+              </p>
+              <p className="font-medium">
+                {run.average !== null && copy.average + ' '}
+                {average}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              aria-expanded={open}
+              aria-controls={'questions-' + run.id}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? copy.hide : copy.view}
+            </Button>
+          </div>
+        )}
+      </div>
+      {!practice && (
+        <ol
+          hidden={!open}
+          id={'questions-' + run.id}
+          aria-label={run.assessment}
+          className="mt-3 divide-y divide-line border-l-2 border-line pl-3 sm:pl-5"
+        >
+          {open &&
+            run.questions.map((question, index) => (
+              <li
+                key={question.id}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <p className="min-w-0 text-sm">
+                  {index + 1}. {question.task.title}
+                </p>
+                {response(question)}
+              </li>
+            ))}
+        </ol>
+      )}
+    </li>
+  );
+}

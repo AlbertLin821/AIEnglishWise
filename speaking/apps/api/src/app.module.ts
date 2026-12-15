@@ -21,7 +21,9 @@ import { BankManagementModule } from './exams/bank-management.module.js';
 import { DiscussionsModule } from './attempts/discussions.controller.js';
 import { AttemptAiModule } from './attempts/attempt-ai.module.js';
 
+import { AdaptiveController } from './adaptive.controller.js';
 @Module({
+  controllers: [AdaptiveController],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,

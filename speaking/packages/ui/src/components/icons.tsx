@@ -79,7 +79,7 @@ export function SettingsIcon(props: IconProps) {
 export function MenuIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M4 7h16M4 12h16M4 17h16" />
+      <path d="M4 5h16M4 12h16M4 19h16" />
     </Icon>
   );
 }

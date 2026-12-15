@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { taskUnits, scoreLabel, cafpFromDetails, TASK_TYPE_LABEL } from '@speakingwise/shared';
 import { Prisma } from '@prisma/client';
@@ -27,7 +28,7 @@ export class AttemptsService {
     let deletedClass = false;
     if (actor.role === 'TEACHER' || query.classId) {
       if (!query.classId) throw new BadRequestException('Choose a class');
-      const classroom = await this.prisma.speakingClass.findFirst({ where: { id: query.classId, ...(actor.role === 'TEACHER' ? { teacherId: actor.id } : {}) }, select: { deletedAt: true } });
+      const classroom = await this.prisma.speakingClass.findFirst({ where: { id: query.classId, ...(actor.role === 'TEACHER' ? { ...assignedClass(actor.id) } : {}) }, select: { deletedAt: true } });
       if (!classroom) throw new ForbiddenException('Class access required');
       deletedClass = Boolean(classroom.deletedAt);
       const member = await this.prisma.classMember.findFirst({ where: { classId: query.classId, userId }, select: { userId: true } });

@@ -1,11 +1,43 @@
-import type React from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+import { CircleHelp } from 'lucide-react';
 
 import { type WritingAiSettings } from '../utils/writingAiSettings';
 
-export function Help({ id, children }: { id: string; children: React.ReactNode }) {
-  return <span className="writing-ai-help">
-    <button type="button" className="writing-ai-help__button" aria-label="顯示說明" aria-describedby={id}>?</button>
-    <span id={id} role="tooltip" className="writing-ai-help__tooltip">{children}</span>
+export function Help({ id, children }: { id: string; children: ReactNode }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || !button.current || !tip.current) return;
+    const anchor = button.current;
+    const bubble = tip.current;
+    const stop = autoUpdate(anchor, bubble, async () => {
+      const { x, y } = await computePosition(anchor, bubble, {
+        placement: 'top-start', middleware: [offset(4), flip(), shift({ padding: 10 })],
+      });
+      Object.assign(bubble.style, { left: x + 'px', top: y + 'px' });
+    });
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener('keydown', dismiss, true);
+    return () => {
+      stop();
+      document.removeEventListener('keydown', dismiss, true);
+    };
+  }, [open]);
+  return <span className="writing-ai-help" onMouseLeave={() => setOpen(false)}>
+    <button ref={button} type="button" className="writing-ai-help__button" aria-label="顯示說明" aria-describedby={id}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setOpen(true); }}
+      onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setOpen(true); }}
+      onClick={e => { e.currentTarget.focus({ preventScroll: true }); setOpen(true); }}
+      onBlur={() => setOpen(false)}>
+      <CircleHelp size={18} aria-hidden="true" />
+    </button>
+    <span ref={tip} hidden={!open} id={id} role="tooltip" className="writing-ai-help__tooltip">{children}</span>
   </span>;
 }
 

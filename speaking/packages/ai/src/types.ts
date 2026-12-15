@@ -44,6 +44,7 @@ export interface TranscribeInput {
 }
 
 export interface ScoreInput {
+  batchKey?: string;
   transcript: string;
   taskType: string;
   /** 題目的英文內容與作答要求。 */

@@ -1,10 +1,20 @@
+import {ClassTools, ClassViews, type ClassLayout as ClassListLayout} from '../../../../speaking/packages/ui/src/components/ClassTools';
+import { StudentDirectory } from '../../../../speaking/packages/ui/src/components/StudentDirectory';
+async function loadDirectory(q:string,page:number) {
+  const {data}=await studentsApi.directory(q,page);
+  return {total:data.total,items:data.items.map((s:{id:number;name:string;studentId:string;schoolName:string;classes:{class:{id:number;name:string}}[]})=>({
+    id:String(s.id),name:s.name,account:s.studentId,schoolName:s.schoolName,
+    classes:s.classes.map(row=>({id:String(row.class.id),name:row.class.name}))
+  }))};
+}
+import { StudentManager } from '../../../../speaking/packages/ui/src/components/StudentManager';
 import { ClassCredits } from './ClassCredits';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { classesApi, studentsApi, teachersApi } from '../../api';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
-import { FileSpreadsheet, Type, List, LayoutGrid } from 'lucide-react';
+import { FileSpreadsheet, Type, Import, ChevronRight } from 'lucide-react';
 import {
   formatSessionTotalScore,
   hasCompleteScores,
@@ -30,6 +40,7 @@ function sessionStatusLine(session: any, en = false): string {
   const now = new Date();
   if (!ex) return `${title}（${session.status}）`;
   const end = new Date(ex.endTime);
+  const ended = end.getTime() > 0 && now > end;
   const start = new Date(ex.startTime);
 
   switch (session.status) {
@@ -38,13 +49,13 @@ function sessionStatusLine(session: any, en = false): string {
     case 'submitted':
       return `${title}：已繳卷（待評分）`;
     case 'in_progress':
-      return now > end ? `${title}：逾期未交` : `${title}：作答中`;
+      return ended ? `${title}：逾期未交` : `${title}：作答中`;
     case 'paused':
       return `${title}：暫停中`;
     case 'pending':
     default:
       if (now < start) return `${title}：尚未開考`;
-      if (now > end) return `${title}：未應考（已截止）`;
+      if (ended) return `${title}：未應考（已截止）`;
       return `${title}：可進入應考`;
   }
 }
@@ -61,7 +72,6 @@ type StudentImportRow = { studentId: string; name: string; schoolName: string };
 type ImportMode = 'text' | 'excel';
 type ClassImportRow = { name: string; description?: string };
 type ClassImportMode = 'text' | 'excel';
-type ClassListLayout = 'cards' | 'list';
 type ImportProgress = {
   processed: number;
   total: number;
@@ -188,8 +198,12 @@ function parseStudentImportRows(rows: unknown[][]): StudentImportRow[] {
 }
 
 function parseBulkStudentImportText(text: string): StudentImportRow[] {
-  const rows = text.split('\n').map((line) => line.split(/\s+/));
-  return parseStudentImportRows(rows);
+  const rows = text.split('\n').map((line) => line.trim().split(/\s+/));
+  const nonEmpty = rows.filter(row => row.some(Boolean));
+  const parsed = parseStudentImportRows(nonEmpty);
+  const expected = nonEmpty.length - (nonEmpty.length && getHeaderMap(nonEmpty[0]!) ? 1 : 0);
+  if (parsed.length !== expected) throw new Error('Invalid student rows');
+  return parsed;
 }
 
 function detectClassHeaderColumn(value: string): keyof ClassImportRow | null {
@@ -267,7 +281,86 @@ function findDuplicateStudentIds(rows: StudentImportRow[]): string[] {
   return [...duplicates].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }));
 }
 
-const ClassManagement: React.FC = () => {
+type RosterStudent = {
+  id: number;
+  studentId: string;
+  name: string;
+  schoolName?: string;
+  sessions?: any[];
+};
+
+function StudentCells({ student: s }: { student: RosterStudent }) {
+  const { t, locale } = useTeacherLocale();
+  return (
+    <>
+      <td className="cell-student-id"><b>{s.studentId}</b></td>
+      <td className="cell-nowrap">{s.name}</td>
+      <td className="cell-nowrap">{s.schoolName}</td>
+      <td className="cell-wrap" data-label={t('classes.sessionStatus')}>
+        {s.sessions?.length ? (
+          <ul style={{ margin: 0, paddingLeft: '1.15rem', fontSize: '0.875rem', lineHeight: 1.5 }}>
+            {s.sessions.map((sess: any) => (
+              <li key={sess.id}>{sessionStatusLine(sess, locale === 'en')}</li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-secondary">{t('classes.noSessions')}</span>
+        )}
+      </td>
+      <td className="text-sm cell-wrap-sm" data-label={t('classes.totalScore')}>
+        {gradedWeightedSummary(s.sessions, locale === 'en')}
+      </td>
+    </>
+  );
+}
+
+function ClassRoster({ classId }: { classId: number }) {
+  const { t, locale } = useTeacherLocale();
+  const [rows, setRows] = useState<RosterStudent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    studentsApi.getByClass(classId).then(
+      res => { if (active) setRows(res.data); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [classId, attempt]);
+
+  if (failed) return (
+    <div className="roster-message" role="alert">
+      {locale === 'en' ? 'Could not load students.' : '無法載入學生名單。'}
+      <button type="button" className="btn btn-secondary" onClick={() => {
+        setFailed(false);
+        setAttempt(n => n + 1);
+      }}>{locale === 'en' ? 'Retry' : '重試'}</button>
+    </div>
+  );
+  if (!rows) return <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading students' : '載入學生名單'} />;
+  if (!rows.length) return <p className="roster-message">{t('classes.emptyStudents')}</p>;
+  return (
+    <div className="class-roster__scroll">
+      <table className="table table--sticky-header">
+        <thead>
+          <tr>
+            <th>{t('classes.studentId')}</th>
+            <th>{t('classes.name')}</th>
+            <th>{t('classes.school')}</th>
+            <th>{t('classes.sessionStatus')}</th>
+            <th>{t('classes.totalScore')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(student => <tr key={student.id}><StudentCells student={student} /></tr>)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly }) => {
   const navigate = useNavigate();
   const { notify } = useToast();
   const confirm = useConfirm();
@@ -279,7 +372,7 @@ const ClassManagement: React.FC = () => {
   const [editingClassId, setEditingClassId] = useState<number | null>(null);
   const [classListLayout, setClassListLayout] = useState<ClassListLayout>(() => {
     const saved = localStorage.getItem('classListLayout');
-    return saved === 'list' ? 'list' : 'cards';
+    return saved === 'cards' || saved === 'columns' ? saved : 'list';
   });
   const [classSortMode, setClassSortMode] = useState<ClassSortMode>(() => {
     const saved = localStorage.getItem('classSortMode');
@@ -298,7 +391,16 @@ const ClassManagement: React.FC = () => {
   const [classImportSubmitting, setClassImportSubmitting] = useState(false);
 
   // Drill-down State
-  const [selectedClass, setSelectedClass] = useState<any>(null);
+  const {interfaceLocale} = useTeacherLocale();
+  const [params, setParams] = useSearchParams();
+  const linkedId = params.get('classId');
+  const [classDetails, setClassDetails] = useState<any>(null);
+  const selectedClass = linkedId && String(classDetails?.id) === linkedId
+    ? classDetails : classes.find(c => String(c.id) === linkedId);
+  useEffect(()=>{if(linkedId) window.scrollTo(0,0)},[linkedId]);
+  const setSelectedClass = (item: { id: number } | null) => {
+    setParams(item ? { classId: String(item.id) } : {});
+  };
   const [students, setStudents] = useState<any[]>([]);
   const [studentsLoading, setStudentsLoading] = useState(false);
   const studentsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -315,10 +417,10 @@ const ClassManagement: React.FC = () => {
   const [selectedTeacherIds, setSelectedTeacherIds] = useState<number[]>([]);
   const [selectedTeacherRole, setSelectedTeacherRole] = useState<'owner' | 'member'>('member');
   const [assigningTeacher, setAssigningTeacher] = useState(false);
-  const [showStudentModal, setShowStudentModal] = useState(false);
-  const [editingStudent, setEditingStudent] = useState<any>(null);
+
   const [showImport, setShowImport] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
+  const [importPassword, setImportPassword] = useState('');
   const [importText, setImportText] = useState('');
   const [importPreview, setImportPreview] = useState<StudentImportRow[]>([]);
   const [importError, setImportError] = useState('');
@@ -333,7 +435,9 @@ const ClassManagement: React.FC = () => {
   const [activeImportController, setActiveImportController] = useState<AbortController | null>(null);
   const importCancelledRef = useRef(false);
   const importSessionIdRef = useRef('');
+  const [previewId, setPreviewId] = useState<number | null>(null);
   const sortedClasses = useMemo(() => sortClassesByName(classes, classSortMode), [classes, classSortMode]);
+  const preview = sortedClasses.find(c => c.id === previewId) ?? sortedClasses[0];
   const teacherRole = (() => {
     try {
       return JSON.parse(localStorage.getItem('teacher') || '{}')?.role ?? '';
@@ -341,7 +445,7 @@ const ClassManagement: React.FC = () => {
       return '';
     }
   })();
-  const canManageStudents = teacherRole === 'admin' || teacherRole === 'teacher';
+
 
   const [classLoadError, setClassLoadError] = useState(false);
   const fetchClasses = async () => {
@@ -353,24 +457,32 @@ const ClassManagement: React.FC = () => {
     finally { setLoading(false); }
   };
 
+  const studentRequest = useRef(0);
+  const [rosterId, setRosterId] = useState<number>();
+  const [rosterError, setRosterError] = useState(false);
   const fetchStudents = async (classId: number) => {
+    const request = ++studentRequest.current;
+    setRosterError(false);
     setStudentsLoading(true);
     try {
       const res = await studentsApi.getByClass(classId);
-      setStudents(res.data);
-    } catch (err) { console.error(err); }
-    finally { setStudentsLoading(false); }
+      if (request === studentRequest.current) { setStudents(res.data); setRosterId(classId); }
+    } catch { if (request === studentRequest.current) setRosterError(true); }
+    finally { if (request === studentRequest.current) setStudentsLoading(false); }
   };
 
+  const detailsRequest=useRef(0);
   const fetchClassDetails = async (classId: number) => {
+    const request=++detailsRequest.current;
     setTeachersLoading(true);
     try {
       const [classRes, teachersRes] = await Promise.all([
         classesApi.getById(classId),
         teacherRole === 'admin' ? teachersApi.getAll() : Promise.resolve({ data: [] }),
       ]);
-      setSelectedClass(classRes.data);
-      setAllTeachers(teachersRes.data);
+      if(request!==detailsRequest.current)return;
+      setClassDetails(classRes.data);
+      setAllTeachers(Array.isArray(teachersRes.data)?teachersRes.data:[]);
     } catch (err) {
       console.error(err);
       notify(t('classes.errorLoadTeachers'), 'error');
@@ -396,11 +508,13 @@ const ClassManagement: React.FC = () => {
   }, [classSortMode]);
 
   useEffect(() => {
+    detailsRequest.current++;
+    setClassDetails(null);setRosterId(undefined);
     if (selectedClass?.id) {
       fetchStudents(selectedClass.id);
-      fetchClassDetails(selectedClass.id);
+      if(teacherRole==='admin') void fetchClassDetails(selectedClass.id);
     }
-  }, [selectedClass?.id]);
+  }, [selectedClass?.id, studentsOnly]);
 
   // Class Actions
   const handleClassSave = async (e: React.FormEvent) => {
@@ -408,8 +522,7 @@ const ClassManagement: React.FC = () => {
     try {
       if (editingClassId) {
         await classesApi.update(editingClassId, newClass);
-      } else {
-        await classesApi.create(newClass);
+        setClassDetails((current:any)=>current?.id===editingClassId?{...current,...newClass}:current);
       }
       setShowClassModal(false);
       setNewClass({ name: '', description: '' });
@@ -540,31 +653,6 @@ const ClassManagement: React.FC = () => {
     } catch { notify(t('classes.errorDelete'), 'error'); }
   };
 
-  const clearClassStudents = async () => {
-    if (!selectedClass) return;
-    if (!(await confirm({
-      message: t('classes.confirmClearStudents', { name: selectedClass.name }),
-      title: t('classes.clearTitle'),
-      confirmLabel: t('classes.clearConfirm'),
-      tone: 'danger',
-      focusCancel: true,
-    }))) return;
-    if (!(await confirm({ message: t('classes.finalClear', { name: selectedClass.name }), confirmLabel: t('classes.clearConfirm'),
-      cancelLabel: locale === 'en' ? 'Cancel' : '取消', tone: 'danger', confirmFirst: true, focusCancel: true }))) return;
-    try {
-      const res = await classesApi.clearStudents(selectedClass.id, false);
-      const deletedStudentCount = Number(res.data?.deletedStudentCount || 0);
-      const removedMemberships = Number(res.data?.removedMemberships || 0);
-      await fetchStudents(selectedClass.id);
-      await fetchClasses();
-      notify(t('classes.clearDone', {
-        memberships: removedMemberships,
-        students: deletedStudentCount,
-      }), 'success');
-    } catch {
-      notify(t('classes.errorClearStudents'), 'error');
-    }
-  };
 
   const openTeacherManageModal = async () => {
     if (!selectedClass) return;
@@ -642,42 +730,24 @@ const ClassManagement: React.FC = () => {
   );
 
   // Student Actions
-  const handleStudentSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      if (editingStudent.id) {
-        await studentsApi.update(editingStudent.id, {
-          name: editingStudent.name,
-          schoolName: editingStudent.schoolName,
-        });
-      } else {
-        await studentsApi.create({ ...editingStudent, classId: selectedClass.id });
-      }
-      setShowStudentModal(false);
-      fetchStudents(selectedClass.id);
-    } catch (err: any) { notify(err.response?.data?.message || t('classes.errorSave'), 'error'); }
-  };
+  const invalidPassword = (value: string) => value && (
+    value.trim() !== value || value.length < 6 || new TextEncoder().encode(value).length > 72
+  );
 
-  const removeStudentFromClass = async (id: number) => {
-    const student = students.find((item: any) => item.id === id);
-    const name = student ? `${student.name} (${student.studentId})` : String(id);
-    if (!(await confirm({
-      message: `${t('classes.confirmRemoveStudent')}：${name}`,
-      confirmLabel: t('classes.deleteConfirm'),
-      tone: 'danger',
-      focusCancel: true,
-    }))) return;
-    if (!(await confirm({ message: t('classes.finalDeleteStudent', { name }), confirmLabel: t('classes.deleteConfirm'),
-      cancelLabel: locale === 'en' ? 'Cancel' : '取消', tone: 'danger', confirmFirst: true, focusCancel: true }))) return;
-    try {
-      await studentsApi.delete(id, selectedClass.id);
-      fetchStudents(selectedClass.id);
-      fetchClasses();
-    } catch { notify(t('classes.errorRemoveStudent'), 'error'); }
-  };
+  const passwordField = (value: string, change: (next: string) => void) => (
+    <div className="form-group">
+      <label className="form-label" htmlFor="student-initial-password">{t('classes.initialPassword')}</label>
+      <input id="student-initial-password" className="form-input" type="password" autoComplete="new-password"
+        value={value} disabled={importSubmitting} onChange={e => change(e.target.value)} />
+      <p className="text-sm text-secondary">{t('classes.passwordHelp')}</p>
+      {invalidPassword(value) && <p role="alert" className="text-sm text-danger">{t('classes.passwordRule')}</p>}
+    </div>
+  );
+
 
   const resetImportState = () => {
     setImportMode(null);
+    setImportPassword('');
     setImportText('');
     setImportPreview([]);
     setImportError('');
@@ -797,6 +867,25 @@ const ClassManagement: React.FC = () => {
     reader.readAsBinaryString(file);
   };
 
+  const handleTxtUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setImportParsing(true);
+    setImportError('');
+    setImportText('');
+    try {
+      if (!/\.txt$/i.test(file.name)) throw new Error();
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (input.isConnected) setImportText(content);
+    } catch {
+      input.value = '';
+      if (input.isConnected) setImportError(t('classes.txtError'));
+    } finally {
+      setImportParsing(false);
+    }
+  };
+
   const handleTextPreview = () => {
     if (importParsing) return;
     setImportParsing(true);
@@ -805,6 +894,8 @@ const ClassManagement: React.FC = () => {
       try {
         const data = parseBulkStudentImportText(importText).filter((s) => s.studentId && s.name && s.schoolName);
         setPreviewOrError(data);
+      } catch {
+        setImportError(t('classes.textHint'));
       } finally {
         setImportParsing(false);
       }
@@ -812,6 +903,7 @@ const ClassManagement: React.FC = () => {
   };
 
   const handleConfirmImport = async () => {
+    if (invalidPassword(importPassword)) return;
     if (importSubmitting || importParsing) return;
     if (importPreview.length === 0) {
       setImportError('請先檢視並確認要匯入的資料。');
@@ -855,7 +947,7 @@ const ClassManagement: React.FC = () => {
         setActiveImportController(controller);
         const res = await studentsApi.bulkImport(batch, selectedClass.id, importSessionIdRef.current, {
           signal: controller.signal,
-        });
+        }, importPassword || undefined);
         if (importCancelledRef.current || res.data?.cancelled) {
           throw new Error('IMPORT_CANCELLED');
         }
@@ -921,23 +1013,7 @@ const ClassManagement: React.FC = () => {
     opts?: { index?: number; measureRef?: (node: Element | null) => void },
   ) => (
     <tr key={s.id} data-index={opts?.index} ref={opts?.measureRef}>
-      <td className="cell-student-id"><b>{s.studentId}</b></td>
-      <td className="cell-nowrap">{s.name}</td>
-      <td className="cell-nowrap">{s.schoolName}</td>
-      <td className="cell-wrap">
-        {s.sessions?.length ? (
-          <ul style={{ margin: 0, paddingLeft: '1.15rem', fontSize: '0.875rem', lineHeight: 1.5 }}>
-            {s.sessions.map((sess: any) => (
-              <li key={sess.id}>{sessionStatusLine(sess, locale === 'en')}</li>
-            ))}
-          </ul>
-        ) : (
-          <span className="text-secondary">{t('classes.noSessions')}</span>
-        )}
-      </td>
-      <td className="text-sm cell-wrap-sm">
-        {gradedWeightedSummary(s.sessions, locale === 'en')}
-      </td>
+      <StudentCells student={s} />
       <td className="action-cell">
         <ActionMenu>
           <button
@@ -947,52 +1023,77 @@ const ClassManagement: React.FC = () => {
           >
             {t('classes.gradesAndQuestions')}
           </button>
-          {canManageStudents && (
-            <>
-              <button type="button" className="action-menu__item" onClick={() => { setEditingStudent(s); setShowStudentModal(true); }}>{t('classes.edit')}</button>
-              <button
-                type="button"
-                className="action-menu__item action-menu__item--danger"
-                onClick={() => removeStudentFromClass(s.id)}
-              >
-                {t('classes.removeFromClass')}
-              </button>
-            </>
-          )}
         </ActionMenu>
       </td>
     </tr>
   );
 
-  if (selectedClass) {
-    return (
-      <div className="fade-in">
-        <div className="page-header">
-          <div className="flex items-center gap-md">
-            <button className="btn btn-secondary btn-xs" onClick={() => setSelectedClass(null)}>← {t('classes.backToList')}</button>
-            <h1>{t('classes.studentManagementTitle', { name: selectedClass.name })}</h1>
-          </div>
-          <div className="toolbar">
-            {teacherRole === 'admin' ? <button className="btn btn-secondary" onClick={openTeacherManageModal}>
-              {t('classes.manage')}
-            </button> : null}
-            {canManageStudents && (
-              <>
-                {teacherRole === 'admin' ? <button className="btn btn-primary flex items-center gap-xs" onClick={openImportModal}>
-                  <FileSpreadsheet size={16} /> {t('classes.import')}
-                </button> : null}
-                <button className="btn btn-primary" onClick={() => { setEditingStudent({ studentId: '', name: '', schoolName: '' }); setShowStudentModal(true); }}>
-                  {t('classes.addStudent')}
-                </button>
-                <button className="btn btn-danger" onClick={clearClassStudents}>
-                  {t('classes.clearAllStudents')}
-                </button>
-              </>
-            )}
+  const classEditor=showClassModal&&!showTeacherManageModal&&(
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.editClass')!}>
+          <div className="card modal-card modal-card--sm">
+            <h3 className="mb-lg">{t('classes.editClass')}</h3>
+            {selectedClass&&teacherRole==='admin'&&<button type="button" className="btn btn-secondary mb-md" onClick={openTeacherManageModal}>{t('classes.manage')}</button>}
+            <form onSubmit={handleClassSave}>
+              <div className="form-group">
+                <label htmlFor="new-class-name">{t('classes.className')}</label>
+                <input autoFocus id="new-class-name" className="form-input" value={newClass.name} onChange={e => setNewClass({...newClass, name: e.target.value})} required />
+              </div>
+              <div className="form-group">
+                <label htmlFor="new-class-description">{t('classes.description')}</label>
+                <textarea id="new-class-description" className="form-input" value={newClass.description} onChange={e => setNewClass({...newClass, description: e.target.value})} />
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={() => { setShowClassModal(false); setEditingClassId(null); setNewClass({name:'', description:''}); }}>{t('classes.cancel')}</button>
+                <button type="submit" className="btn btn-primary">{t('classes.save')}</button>
+              </div>
+            </form>
           </div>
         </div>
-
-        {teacherRole === 'admin' && <ClassCredits key={selectedClass.id} id={selectedClass.id} name={selectedClass.name} locale={locale} />}
+      );
+  if (studentsOnly || linkedId) {
+    const id = selectedClass?.id;
+    const vi=interfaceLocale==='vi';
+    const en = locale === 'en';
+    return <section className="student-workspace">
+      <div className="staff-heading"><h1>{selectedClass?.name??(vi?'Học sinh':en?'Students':'學生名單')}</h1>
+        <div className="staff-actions">
+          <Link to="/teacher/classes">{vi?'Danh sách lớp':en?'All classes':'班級列表'}</Link>
+          {id&&<Link to={'/teacher/results?classId='+id}>{vi?'Kết quả':en?'Results':'學生成績'}</Link>}
+          {id&&<Link to={'/teacher/publications?classId='+id}>{vi?'Công bố':en?'Publications':'發布測驗'}</Link>}
+          {id&&teacherRole==='admin'&&<ClassTools locale={interfaceLocale} rooms={sortedClasses} credits={r=><ClassCredits embedded key={r.id} id={Number(r.id)} name={r.name} locale={interfaceLocale}/>} current={selectedClass}/>}
+          {id&&<button type="button" className="btn btn-secondary" onClick={()=>{
+            setEditingClassId(id);setNewClass({name:selectedClass.name,description:selectedClass.description??''});setShowClassModal(true);
+          }}>{vi?'Cài đặt lớp':en?'Class settings':'班級設定'}</button>}
+        </div></div>
+      <label className="staff-select">{vi?'Lớp học':en ? 'Class' : '班級'}
+        <select className="form-input" value={linkedId ?? ''} onChange={e=>e.target.value?setParams({classId:e.target.value}):navigate('/teacher/students')}>
+          <option value="">{vi?'Tất cả lớp':en?'All classes':'全部班級'}</option>
+          {sortedClasses.map(c=><option key={c.id} value={c.id}>{[c.name,...(c.teachers??[]).map((r:any)=>r.teacher?.name)].filter(Boolean).join(' · ')}</option>)}
+        </select>
+      </label>
+      {!linkedId&&<p className="text-sm text-secondary">{vi?'Chọn lớp để thêm hoặc quản lý học sinh.':en?'Select a class to add or manage students.':teacherRole==='admin'?'選擇班級後可新增學生、匯入名單或管理密碼。':'選擇班級後可新增學生或管理密碼。'}</p>}
+      {!linkedId&&<StudentDirectory key={params.get('q')??''} locale={interfaceLocale} initial={params.get('q')??''} load={loadDirectory} choose={(room,focus)=>setParams({classId:room,focus})}/>}
+      {classLoadError || (linkedId&&rosterError) ? <div role="alert">{vi?'Không thể tải danh sách':en?'Could not load the roster':'名單載入失敗'} <button className="btn btn-secondary" onClick={()=>id ? fetchStudents(id) : fetchClasses()}>{en?'Retry':'重新載入'}</button></div>
+        : loading || (id && rosterId!==id) ? <div role="status">{en?'Loading…':'載入中…'}</div>
+        : linkedId&&!id ? <p role="alert">{vi?'Không tìm thấy lớp':en?'Class unavailable':'找不到可管理的班級'}</p> : id && <StudentManager key={id+'-'+(params.get('focus')??'')} focusId={params.get('focus')??undefined}
+        onCloseReset={()=>setParams({classId:String(id)},{replace:true})}
+        advancedImport={teacherRole==='admin'?openImportModal:undefined} locale={interfaceLocale} admin={teacherRole==='admin'} className={selectedClass.name}
+        resetId={params.get('reset') ?? undefined}
+        students={students.map(s=>({id:String(s.id),account:s.studentId,name:s.name,schoolName:s.schoolName??''}))}
+        reload={()=>{ setParams({classId:String(id)},{replace:true}); void fetchStudents(id); }}
+        save={({account,name,schoolName},studentId,initialPassword)=>studentId
+          ? studentsApi.update(Number(studentId),{name,schoolName})
+          : studentsApi.create({studentId:account,name,schoolName,classId:id,initialPassword})}
+        reset={(ids,password)=>studentsApi.resetPasswords(id,ids.map(Number),password)}
+        clear={()=>classesApi.clearStudents(id,false)}
+        remove={(studentId,permanent)=>studentsApi.delete(Number(studentId),permanent?undefined:id)}
+        history={studentId=><Link to={'/teacher/result/'+studentId}>{vi?'Hồ sơ học tập':en?'Learning history':'學習歷程'}</Link>}
+        readExcel={async file=>{const book=XLSX.read(await file.arrayBuffer());return XLSX.utils.sheet_to_json<string[]>(book.Sheets[book.SheetNames[0]!]!,{header:1,raw:false,defval:''})}}
+        importBatch={async (rows,password)=>{
+          const res=await studentsApi.bulkImport(rows.map(({account,name,schoolName})=>({studentId:account,name,schoolName})),id,undefined,undefined,password);
+          if(res.data.errors?.length||res.data.cancelled) throw new Error('Import failed');
+        }}/>}
+      {id&&<><details className="staff-fold"><summary>{vi?'Tóm tắt kết quả':en?'Score summary':'作答與成績摘要'}</summary>
         <div className="card table-card">
           {studentsLoading ? <div className="spinner"></div> : (
             <ResizableTableContainer
@@ -1042,38 +1143,8 @@ const ClassManagement: React.FC = () => {
           )}
         </div>
 
-        {showStudentModal && (
-          <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingStudent.id ? t('classes.editStudent')! : t('classes.addStudent')!}>
-            <div className="card modal-card modal-card--sm">
-              <h3 className="mb-lg">{editingStudent.id ? t('classes.edit') : t('classes.add')}</h3>
-              <form onSubmit={handleStudentSave}>
-                <div className="form-group">
-                  <label htmlFor="edit-student-id">{t('classes.studentId')}</label>
-                  <input id="edit-student-id" className="form-input" value={editingStudent.studentId} disabled={!!editingStudent.id}
-                    onChange={e => setEditingStudent({...editingStudent, studentId: e.target.value})} required />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="edit-student-name">{t('classes.name')}</label>
-                  <input id="edit-student-name" className="form-input" value={editingStudent.name}
-                    onChange={e => setEditingStudent({...editingStudent, name: e.target.value})} required />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="edit-student-school">{t('classes.school')}</label>
-                  <input id="edit-student-school" className="form-input" value={editingStudent.schoolName ?? ''}
-                    onChange={e => setEditingStudent({...editingStudent, schoolName: e.target.value})} required />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="edit-student-class">{t('classes.className')}</label>
-                  <input id="edit-student-class" className="form-input" value={selectedClass.name} disabled />
-                </div>
-                <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowStudentModal(false)}>{t('classes.cancel')}</button>
-                  <button type="submit" className="btn btn-primary">{t('classes.save')}</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+
+      </details>
 
         {showImport && (
           <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.importStudents')!}>
@@ -1135,6 +1206,7 @@ const ClassManagement: React.FC = () => {
                   <p className="text-sm text-secondary mb-md">
                     {t('classes.importPreviewHint', { count: importPreview.length, className: selectedClass.name })}
                   </p>
+                  {passwordField(importPassword, setImportPassword)}
                   <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-management-import-preview">
                     <table className="table">
                       <thead>
@@ -1174,7 +1246,7 @@ const ClassManagement: React.FC = () => {
                       <FileSpreadsheet size={16} /> {t('classes.excelImport')}
                     </button>
                     <button className="btn btn-secondary btn-sm" onClick={() => selectImportMode('text')}>
-                      <Type size={16} /> {t('classes.textImport')}
+                      <Type size={16} /> {t('classes.textImport')} / TXT
                     </button>
                   </div>
                   <div className="modal-actions">
@@ -1223,6 +1295,9 @@ const ClassManagement: React.FC = () => {
                 <>
                   <h3 className="mb-md">{t('classes.textImportTitle')}</h3>
                   <p className="text-sm text-secondary mb-md">{t('classes.textHint')}</p>
+                  <label className="form-label" htmlFor="student-txt">{t('classes.txtFile')}</label>
+                  <input id="student-txt" type="file" accept=".txt" className="form-input mb-md"
+                    disabled={importParsing} onChange={handleTxtUpload} />
                   <textarea className="form-input mb-md" style={{ minHeight: '200px' }}
                     value={importText} onChange={e => setImportText(e.target.value)} disabled={importParsing}
                     placeholder={'學校名稱 111000 王小明\n學校名稱 111001 李小華'} />
@@ -1241,6 +1316,7 @@ const ClassManagement: React.FC = () => {
           </div>
         )}
 
+        {classEditor}
         {showTeacherManageModal && (
           <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('classes.manageTeachers')!}>
             <div className="card modal-card modal-card--lg">
@@ -1349,57 +1425,68 @@ const ClassManagement: React.FC = () => {
             </div>
           </div>
         )}
-      </div>
-    );
+      </>}
+    </section>;
   }
 
   return (
     <div className="fade-in">
-      <div className="page-header">
+      <div className="staff-heading">
         <h1>{t('classes.title')}</h1>
-        <div className="toolbar">
+        <div className="staff-actions">
           <select
             className="form-input"
             style={{ width: 150, padding: '6px 10px' }}
-            value=""
+            value={classSortMode}
             onChange={(e) => setClassSortMode(e.target.value as ClassSortMode)}
             aria-label={t('classSort.aria')}
           >
-            <option value="" disabled>篩選</option>
-            <option value="createdDesc">新增時間</option>
-            <option value="nameAsc">名稱</option>
-            <option value="countDesc">人數</option>
+            <option value="createdDesc">{interfaceLocale==="vi"?"Ngày tạo":locale==="en"?"Created":"新增時間"}</option>
+            <option value="nameAsc">{interfaceLocale==="vi"?"Tên":locale==="en"?"Name":"名稱"}</option>
+            <option value="countDesc">{interfaceLocale==="vi"?"Sĩ số":locale==="en"?"Size":"人數"}</option>
           </select>
-          <div className="view-toggle" role="group" aria-label={t('classes.listLayout')!}>
-            <button
-              type="button"
-              className={`view-toggle__btn ${classListLayout === 'list' ? 'view-toggle__btn--active' : ''}`}
-              onClick={() => setClassListLayout('list')}
-              title={t('classes.listView')}
-              aria-label={t('classes.listView')}
-              aria-pressed={classListLayout === 'list'}
-            >
-              <List size={18} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`view-toggle__btn ${classListLayout === 'cards' ? 'view-toggle__btn--active' : ''}`}
-              onClick={() => setClassListLayout('cards')}
-              title={t('classes.cardView')}
-              aria-label={t('classes.cardView')}
-              aria-pressed={classListLayout === 'cards'}
-            >
-              <LayoutGrid size={18} aria-hidden="true" />
-            </button>
-          </div>
-          {teacherRole === 'admin' ? <button className="btn btn-secondary" onClick={() => setShowClassImport(true)}>
-            <FileSpreadsheet size={16} /> {t('classes.importClass')}
-          </button> : null}
-          {teacherRole === 'admin' ? <button className="btn btn-primary" onClick={() => setShowClassModal(true)}>{t('classes.create')}</button> : null}
+          <ClassViews locale={interfaceLocale} value={classListLayout} change={setClassListLayout} />
+          {teacherRole === 'admin' && (
+            <>
+              <ClassTools locale={interfaceLocale} rooms={sortedClasses} credits={r=><ClassCredits embedded key={r.id} id={Number(r.id)} name={r.name} locale={interfaceLocale}/>} create={async input=>{
+                try {
+                  const created=await classesApi.create(input);
+                  void fetchClasses();
+                  setParams({classId:String(created.data.id)});
+                } catch(error:any){throw new Error([error.response?.data?.message||t('classes.errorOperation')].flat().join('、'))}
+              }}/>
+              <button type="button" className="btn btn-secondary class-icon" onClick={() => setShowClassImport(true)}
+                title={t('classes.importClass')} aria-label={t('classes.importClass')}>
+                <Import size={20} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {loading ? <div className="spinner"></div> : classLoadError ? <div role="alert">{locale === 'en' ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={fetchClasses}>{locale === 'en' ? 'Retry' : '重試'}</button></div> : !classes.length ? <p>{locale === 'en' ? 'No classes yet.' : '尚無班級。'}</p> : (
+      {loading ? <div className="spinner"></div> : classLoadError ? <div role="alert">{locale === 'en' ? 'Could not load classes.' : '無法載入班級。'} <button className="btn btn-secondary" onClick={fetchClasses}>{locale === 'en' ? 'Retry' : '重試'}</button></div> : !classes.length ? <p>{locale === 'en' ? 'No classes yet.' : '尚無班級。'}</p> : classListLayout === 'columns' ? (
+        <div className="class-columns">
+          <div className="class-columns__list" role="group" aria-label={t('classes.className')}>
+            {sortedClasses.map(c => (
+              <button key={c.id} type="button" aria-pressed={preview.id === c.id}
+                onClick={() => setPreviewId(c.id)}>
+                <span>{c.name}</span>
+                <small>{t('classes.studentCount', { count: c._count?.students ?? 0 })}</small>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <section className="class-roster" aria-label={preview.name}>
+            <div className="class-roster__header">
+              <h2 aria-live="polite">{preview.name}</h2>
+              <button type="button" className="btn btn-secondary" onClick={() => setSelectedClass(preview)}>
+                {locale === 'en' ? 'Manage students' : '學生管理'}
+              </button>
+            </div>
+            <ClassRoster key={preview.id} classId={preview.id} />
+          </section>
+        </div>
+      ) : (
         <div className="scroll-region-y">
           {classListLayout === 'cards' ? (
             <div className="grid class-list">
@@ -1407,7 +1494,7 @@ const ClassManagement: React.FC = () => {
                 <div
                   key={c.id}
                   className="card class-card hover-trigger"
-                  onClick={() => setSelectedClass({ id: c.id, name: c.name, description: c.description })}
+                  onClick={() => setSelectedClass(c)}
                 >
                   <div className="class-card__header">
                     <div className="class-card__body">
@@ -1445,58 +1532,16 @@ const ClassManagement: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="card table-card">
-              <ResizableTableContainer storageKey="class-management-class-list">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>{t('classes.className')}</th>
-                      <th>{t('classes.description')}</th>
-                      <th>{t('classes.studentCountHeader')}</th>
-                      <th>{t('classes.managingTeachers')}</th>
-                      <th>{t('classes.actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedClasses.map((c) => (
-                      <tr key={c.id}>
-                        <td className="cell-nowrap">
-                          <button
-                            type="button"
-                            className="btn btn-xs btn-secondary"
-                            onClick={() => setSelectedClass({ id: c.id, name: c.name, description: c.description })}
-                          >
-                            {c.name}
-                          </button>
-                        </td>
-                        <td className="cell-wrap-sm">{c.description || t('classes.noDescription')}</td>
-                        <td className="cell-nowrap">{c._count?.students || 0}</td>
-                        <td className="cell-wrap-sm">
-                          {(c.teachers ?? []).map((row: any) => row.teacher?.name).filter(Boolean).join('、') || '—'}
-                        </td>
-                        <td className="action-cell">
-                          <ActionMenu>
-                            <button
-                              type="button"
-                              className="action-menu__item"
-                              onClick={() => { setEditingClassId(c.id); setNewClass({name:c.name, description:c.description||''}); setShowClassModal(true); }}
-                            >
-                              {t('classes.edit')}
-                            </button>
-                            <button type="button" className="action-menu__item action-menu__item--danger" onClick={() => deleteClass(c.id)}>
-                              {t('classes.delete')}
-                            </button>
-                          </ActionMenu>
-                        </td>
-                      </tr>
-                    ))}
-                    {classes.length === 0 && (
-                      <tr><td colSpan={5} className="text-center text-secondary">{teacherRole === 'teacher' ? t('classes.emptyTeacher') : t('classes.empty')}</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </ResizableTableContainer>
-            </div>
+            <ul className="staff-list">{sortedClasses.map(c=><li key={c.id}>
+              <div><Link className="staff-class-name" to={'?classId='+c.id}>{c.name}</Link>
+                <small>{c._count?.students??0} {interfaceLocale==='vi'?'học sinh':locale==='en'?'students':'人'} · {(c.teachers??[]).map((row:any)=>row.teacher?.name).filter(Boolean).join('、')||'—'}</small>
+                {c.description&&<small>{c.description}</small>}</div>
+              <div className="staff-actions">
+                <Link to={'?classId='+c.id}>{interfaceLocale==='vi'?'Học sinh':locale==='en'?'Students':'學生名單'}</Link>
+                <button type="button" className="btn btn-secondary" onClick={()=>{setEditingClassId(c.id);setNewClass({name:c.name,description:c.description||''});setShowClassModal(true)}}>{t('classes.edit')}</button>
+                <ActionMenu><button type="button" className="action-menu__item action-menu__item--danger" onClick={()=>deleteClass(c.id)}>{t('classes.delete')}</button></ActionMenu>
+              </div>
+            </li>)}</ul>
           )}
         </div>
       )}
@@ -1610,27 +1655,7 @@ const ClassManagement: React.FC = () => {
         </div>
       )}
 
-      {showClassModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={editingClassId ? t('classes.editClass')! : t('classes.createClass')!}>
-          <div className="card modal-card modal-card--sm">
-            <h3 className="mb-lg">{editingClassId ? t('classes.editClass') : t('classes.createClass')}</h3>
-            <form onSubmit={handleClassSave}>
-              <div className="form-group">
-                <label htmlFor="new-class-name">{t('classes.className')}</label>
-                <input id="new-class-name" className="form-input" value={newClass.name} onChange={e => setNewClass({...newClass, name: e.target.value})} required />
-              </div>
-              <div className="form-group">
-                <label htmlFor="new-class-description">{t('classes.description')}</label>
-                <textarea id="new-class-description" className="form-input" value={newClass.description} onChange={e => setNewClass({...newClass, description: e.target.value})} />
-              </div>
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setShowClassModal(false); setEditingClassId(null); setNewClass({name:'', description:''}); }}>{t('classes.cancel')}</button>
-                <button type="submit" className="btn btn-primary">{editingClassId ? t('classes.save') : '新增'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {classEditor}
     </div>
   );
 };

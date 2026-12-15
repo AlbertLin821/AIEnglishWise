@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
-import { AppShell, cn } from '@speakingwise/ui';
+import { getAccessToken, refreshSession } from '../lib/api';
+import { AppShell, cn, PlatformButton, StaffWorkspace, StaffAccount } from '@speakingwise/ui';
 import { LOCALES, LOCALE_LABELS, LOCALE_SHORT } from '@speakingwise/i18n';
 
 import { useLocale } from '../lib/locale';
@@ -40,7 +41,7 @@ export function AppLayout() {
           : pathname === '/account-security' ? t('security.title')
             : pathname === '/teaching' ? (managementNav(locale, role === 'ADMIN').find(([key]) => key === managementSection(new URLSearchParams(search), hash))?.[1] ?? t('manage.title'))
               : t(NAV_ITEMS.find((item) => item.to === pathname)?.labelKey ?? 'nav.home');
-    document.title = `${section} | OutWise AI Speaking`;
+    document.title = `${section} | AIEnglishWise Speaking`;
   }, [pathname, search, hash, role, locale, t]);
 
   const studentNav = role === 'STUDENT' ? NAV_ITEMS : NAV_ITEMS.filter(item => item.to === '/materials');
@@ -50,16 +51,10 @@ export function AppLayout() {
     active ? 'bg-brand-light text-brand' : 'text-ink-soft hover:bg-slate-050 hover:text-brand',
   );
   const staff = role === 'TEACHER' || role === 'ADMIN';
-  const items = managementNav(locale, role === 'ADMIN');
-  const section = managementSection(new URLSearchParams(search), hash);
-  const nav = <>
-    {staff && items.map(([key, label]) => {
-      const active = pathname === '/teaching' && section === key;
-      return <Fragment key={key}><Link to={`/teaching?section=${key}`} aria-current={active ? 'page' : undefined} className={navStyle(active)}>{label}</Link>
-        {key === 'credits' && <NavLink to="/account-security" className={({ isActive }) => navStyle(isActive)}>{t('security.title')}</NavLink>}
-      </Fragment>;
-    })}
-    {staff && <NavLink to="/settings" className={({ isActive }) => navStyle(isActive)}>{t('nav.settings')}</NavLink>}
+  const section = pathname==='/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname.slice(1);
+  const workspace=(tabs=false)=><StaffWorkspace current={section} platform="speaking" tabs={tabs} locale={locale} role={role??''}
+    link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':'/teaching?section='+key}>{label}</Link>}/>;
+  const nav = staff ? workspace() : <>
     {studentNav.map((item) => (
       <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navStyle(isActive)}>
         {t(item.labelKey)}
@@ -78,19 +73,24 @@ export function AppLayout() {
       localeShortLabels={LOCALE_SHORT}
       sidebar={staff}
       platformSwitch={role === 'ADMIN' && <div className="platform-switch" role="group" aria-label="Switch platform">
-        <button type="button" aria-pressed="false" onClick={() => window.location.assign('/speaking/switch/writing')}>Writing</button>
+        <PlatformButton destination="Writing" locale={locale} getToken={getAccessToken} refresh={refreshSession} />
         <button type="button" aria-pressed="true">Speaking</button>
       </div> || undefined}
       nav={nav}
-      userArea={staff ? <>
+      userArea={staff ? <StaffAccount name={user?.name??''} locale={locale}>
+        <select className="staff-language" aria-label={t('settings.language')} value={locale} onChange={e=>setLocale(e.target.value as typeof locale)}>
+          {LOCALES.map(value=><option key={value} value={value}>{LOCALE_LABELS[value]}</option>)}
+        </select>
         <a href="/" className={navStyle(false)}>{locale === 'zh-TW' ? '首頁' : locale === 'vi' ? 'Trang chủ' : 'Home'}</a>
-        <span className="text-sm text-ink-soft">{user?.name}</span>
+        <Link to="/settings">{locale==='vi'?'Hồ sơ và tùy chọn':locale==='en'?'Profile & preferences':'個人資料與偏好'}</Link>
+        <Link to="/account-security">{locale==='vi'?'Đổi mật khẩu của tôi':locale==='en'?'Change my password':'修改我的密碼'}</Link>
         <button type="button" className="admin-logout" disabled={signingOut} onClick={() => {
           setSigningOut(true);
           void signOut().then(() => window.location.assign('/speaking/login')).finally(() => setSigningOut(false));
         }}>{t('auth.logout')}</button>
-      </> : <UserMenu />}
+      </StaffAccount> : <UserMenu />}
     >
+      {staff && workspace(true)}
       <Outlet />
     </AppShell>
   );

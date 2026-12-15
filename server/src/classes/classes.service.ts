@@ -1,9 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { STUDENT_PRIVATE_FIELDS } from '../auth/public-student';
 import { teacherSessionWhere } from '../auth/session-access';
 import { PrismaService } from '../prisma/prisma.service';
-import { retireStudentAccounts, withStudentTransaction } from '../students/student-retirement';
+import { withStudentTransaction } from '../students/student-retirement';
 import {
   ensureClassAccess,
   ensureClassManageAccess,
@@ -14,24 +13,6 @@ import {
 @Injectable()
 export class ClassesService {
   constructor(private prisma: PrismaService) {}
-
-  private async deleteOrphanStudents(tx: Prisma.TransactionClient, candidateStudentIds: number[], actorId: number) {
-    if (candidateStudentIds.length === 0) {
-      return 0;
-    }
-    const uniqueStudentIds = [...new Set(candidateStudentIds)];
-    const remainingClassCounts = await tx.studentClass.groupBy({
-      by: ['studentId'],
-      where: { studentId: { in: uniqueStudentIds }, removedAt: null, class: { deletedAt: null } },
-      _count: { studentId: true },
-    });
-    const studentsStillAssigned = new Set(remainingClassCounts.map((row) => row.studentId));
-    const orphanStudentIds = uniqueStudentIds.filter((studentId) => !studentsStillAssigned.has(studentId));
-    if (orphanStudentIds.length === 0) {
-      return 0;
-    }
-    return retireStudentAccounts(tx, orphanStudentIds, actorId);
-  }
 
   async findAll(actor: TeacherActor, page?: number, limit?: number) {
     const where = { deletedAt: null, ...(isAdminRole(actor.role) ? {} : { teachers: { some: { teacherId: actor.id } } }) };
@@ -97,14 +78,34 @@ export class ClassesService {
     });
   }
 
-  async create(data: { name: string; description?: string }, teacherId: number) {
+  async create(data: { name: string; description?: string; teacherEmail?: string; assistantEmails?: string[]; students?: string[] }, teacherId: number) {
+    if (!data.name.trim()) throw new BadRequestException('請填寫班級名稱');
+    const emails = [...new Set([data.teacherEmail, ...(data.assistantEmails ?? [])].filter(Boolean).map(v=>v!.trim().toLowerCase()))];
+    const teachers = emails.length ? await this.prisma.teacher.findMany({
+      where:{email:{in:emails,mode:'insensitive'},role:{in:['admin','teacher']}}, select:{id:true,email:true}
+    }) : [];
+    const teacher = (email:string) => {
+      const matches = teachers.filter(t=>t.email.toLowerCase()===email.trim().toLowerCase());
+      if(matches.length!==1) throw new BadRequestException('請確認授課老師 Email：'+email);
+      return matches[0].id;
+    };
+    const owner = data.teacherEmail ? teacher(data.teacherEmail) : teacherId;
+    const members = [...new Set((data.assistantEmails ?? []).map(teacher))];
+    if(members.includes(owner)) throw new BadRequestException('共同授課老師與授課老師重複');
+    const ids = [...new Set((data.students ?? []).map(v=>v.trim()))];
+    const rows = ids.length ? await this.prisma.student.findMany({
+      where:{studentId:{in:ids},deletedAt:null},select:{id:true,studentId:true}
+    }) : [];
+    const invalid = ids.filter(id=>rows.filter(s=>s.studentId===id).length!==1);
+    if(invalid.length) throw new BadRequestException('學號不存在或重複，請確認：'+invalid.join('、'));
     return this.prisma.class.create({
       data: {
         name: data.name,
         description: data.description,
         createdBy: teacherId,
+        students: {create:rows.map(s=>({studentId:s.id}))},
         teachers: {
-          create: { teacherId, role: 'owner' },
+          create: [{teacherId:owner,role:'owner'}, ...members.map(id=>({teacherId:id,role:'member'}))],
         },
       },
     });
@@ -203,42 +204,31 @@ export class ClassesService {
     await ensureClassManageAccess(this.prisma, actor, id);
     return withStudentTransaction(this.prisma, async (tx) => {
       await ensureClassManageAccess(tx, actor, id);
-      const linkedStudents = await tx.studentClass.findMany({
-        where: { classId: id, removedAt: null },
-        select: { studentId: true },
-      });
       const deletedClass = await tx.class.update({ where: { id, deletedAt: null }, data: { deletedAt: new Date() } });
       await tx.examSession.updateMany({ where: { classId: id, status: { in: ['pending', 'in_progress', 'paused'] } }, data: { status: 'cancelled', resultFlag: 'class_deleted' } });
       await tx.studentClass.updateMany({ where: { classId: id, removedAt: null }, data: { removedAt: new Date() } });
-      const deletedStudentCount = deleteStudents
-        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId), actor.id)
-        : 0;
       return {
         deletedClass,
-        deletedStudentCount,
+        deletedStudentCount: 0,
         historyRetained: true,
       };
     });
   }
 
   async clearStudents(id: number, actor: TeacherActor, deleteStudentRecords = false) {
+    if (deleteStudentRecords) throw new BadRequestException('清空班級只會移除班級關聯，請另行停用帳號');
     await ensureClassManageAccess(this.prisma, actor, id);
     return withStudentTransaction(this.prisma, async (tx) => {
       await ensureClassManageAccess(tx, actor, id);
-      const linkedStudents = await tx.studentClass.findMany({
-        where: { classId: id, removedAt: null },
-        select: { studentId: true },
-      });
       const removedMemberships = await tx.studentClass.updateMany({
         where: { classId: id, removedAt: null },
         data: { removedAt: new Date() },
       });
-      const deletedStudentCount = deleteStudentRecords
-        ? await this.deleteOrphanStudents(tx, linkedStudents.map((row) => row.studentId), actor.id)
-        : 0;
+      await tx.examSession.updateMany({ where: { classId:id, status: { in: ['pending','in_progress','paused'] } },
+        data: { status:'cancelled', resultFlag:'class_access_removed' } });
       return {
         removedMemberships: removedMemberships.count,
-        deletedStudentCount,
+        deletedStudentCount: 0,
         historyRetained: true,
       };
     });

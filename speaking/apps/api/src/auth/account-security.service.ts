@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac, randomInt } from 'node:crypto';
@@ -97,9 +98,9 @@ export class AccountSecurityService {
   async requests(actor: AuthUser) {
     this.requireStaff(actor);
     return this.prisma.studentPasswordRequest.findMany({
-      where: { status: 'pending', student: { role: 'STUDENT', ...(actor.role === 'ADMIN' ? {} : { memberships: { some: { removedAt: null, classroom: { teacherId: actor.id, deletedAt: null } } } }) } },
+      where: { status: 'pending', student: { role: 'STUDENT', ...(actor.role === 'ADMIN' ? {} : { memberships: { some: { removedAt: null, classroom: { ...assignedClass(actor.id), deletedAt: null } } } }) } },
       select: { id: true, requestedAt: true, student: { select: { id: true, email: true, name: true, memberships: {
-        where: { removedAt: null, classroom: { deletedAt: null, ...(actor.role === 'ADMIN' ? {} : { teacherId: actor.id }) } },
+        where: { removedAt: null, classroom: { deletedAt: null, ...(actor.role === 'ADMIN' ? {} : { ...assignedClass(actor.id) }) } },
         select: { classroom: { select: { id: true, name: true } } },
       } } } }, orderBy: { requestedAt: 'asc' }, take: 500,
     });
@@ -109,9 +110,9 @@ export class AccountSecurityService {
     this.requireStaff(actor);
     const passwordHash = await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, 12);
     await this.prisma.$transaction(async tx => {
-      const request = await tx.studentPasswordRequest.findUnique({ where: { id }, include: { student: { select: { role: true, memberships: { where: { removedAt: null, classroom: { deletedAt: null } }, select: { classroom: { select: { teacherId: true } } } } } } } });
+      const request = await tx.studentPasswordRequest.findUnique({ where: { id }, include: { student: { select: { role: true, memberships: { where: { removedAt: null, classroom: { deletedAt: null } }, select: { classroom: { select: { teacherId: true, assistants: {select:{teacherId:true}} } } } } } } } });
       if (!request || request.student.role !== 'STUDENT') throw new NotFoundException('Request not found');
-      if (actor.role !== 'ADMIN' && !request.student.memberships.some(row => row.classroom.teacherId === actor.id)) throw new ForbiddenException('Class access denied');
+      if (actor.role !== 'ADMIN' && !request.student.memberships.some(row => row.classroom.teacherId === actor.id || row.classroom.assistants.some(a=>a.teacherId===actor.id))) throw new ForbiddenException('Class access denied');
       const claimed = await tx.studentPasswordRequest.updateMany({ where: { id, status: 'pending' }, data: { status: 'resolved', handledAt: new Date(), handledBy: actor.id } });
       if (!claimed.count) throw new ConflictException('Request already handled');
       await this.changeCredentials(tx, request.userId, passwordHash);
@@ -167,8 +168,8 @@ export class AccountSecurityService {
       secure: String(this.config.get('SMTP_SECURE', 'true')) === 'true', auth: { user, pass },
       connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
     });
-    await transporter.sendMail({ from: { name: 'OutWise AI', address: this.config.get<string>('MAIL_FROM_EMAIL')?.trim() || user },
-      to: email, subject: 'OutWise AI password reset code', text: `Your verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.` });
+    await transporter.sendMail({ from: { name: 'AIEnglishWise', address: this.config.get<string>('MAIL_FROM_EMAIL')?.trim() || user },
+      to: email, subject: 'AIEnglishWise password reset code', text: `Your verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this message.` });
   }
 
   async resetWithCode(email: string, code: string, nextPassword: string) {
@@ -188,7 +189,62 @@ export class AccountSecurityService {
     return { updated: true };
   }
 
-  async createAccount(actor: AuthUser, input: { email: string; name: string; role: 'TEACHER' | 'STUDENT'; classId?: string; password?: string; provisionRequestId?: string }) {
+  private async checkRoster(db: Prisma.TransactionClient, actor: AuthUser, classId: string, ids: string[]) {
+    this.requireStaff(actor);
+    const classroom = await db.speakingClass.findFirst({ where: { id: classId, deletedAt: null,
+      ...(actor.role === 'ADMIN' ? {} : { ...assignedClass(actor.id) }) }, select: { id: true } });
+    if (!classroom) throw new ForbiddenException('Class access denied');
+    if (ids.length && await db.classMember.count({ where: { classId, userId: { in: ids }, removedAt: null,
+      user: { role: 'STUDENT', deletedAt: null } } }) !== ids.length) throw new ForbiddenException('Check class membership');
+  }
+
+  async editStudent(actor: AuthUser, input: { classId: string; studentId: string; name: string; schoolName: string }) {
+    return this.prisma.$transaction(async tx => {
+      await this.checkRoster(tx, actor, input.classId, [input.studentId]);
+      return tx.user.update({ where: { id: input.studentId }, data: { name: input.name, schoolName: input.schoolName }, select: { id: true } });
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async resetStudents(actor: AuthUser, input: { classId: string; studentIds: string[]; password: string }) {
+    const { studentIds, classId } = input;
+    await this.checkRoster(this.prisma, actor, classId, studentIds);
+    const hashes = await Promise.all(studentIds.map(() => bcrypt.hash(input.password, 12)));
+    return this.prisma.$transaction(async tx => {
+      await this.checkRoster(tx, actor, classId, studentIds);
+      for (const [i, id] of studentIds.entries()) await this.changeCredentials(tx, id, hashes[i]!);
+      await tx.studentPasswordRequest.updateMany({ where: { userId: { in: studentIds }, status: 'pending' },
+        data: { status: 'resolved', handledAt: new Date(), handledBy: actor.id } });
+      return { updated: studentIds.length };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async importStudents(actor: AuthUser, input: {
+    classId: string; initialPassword?: string; students: { email: string; name: string; schoolName: string }[];
+  }) {
+    if (actor.role !== 'ADMIN') throw new ForbiddenException('Administrator access required');
+    const { students, classId } = input;
+    const emails = students.map(row => row.email);
+    if (new Set(emails).size !== emails.length) throw new BadRequestException('Duplicate email');
+    await this.checkRoster(this.prisma, actor, classId, []);
+    const existing = await this.prisma.user.findMany({ where: { email: { in: emails } }, select: { email: true, role: true, deletedAt: true } });
+    if (existing.some(user => user.role !== 'STUDENT' || user.deletedAt)) throw new ConflictException('Unavailable email');
+    const known = new Set(existing.map(user => user.email));
+    const fresh = await Promise.all(students.filter(row => !known.has(row.email)).map(async row => ({
+      ...row, role: 'STUDENT' as const, accountEmail: row.email, passwordChangedAt: new Date(),
+      passwordHash: await bcrypt.hash(input.initialPassword ?? DEFAULT_STUDENT_PASSWORD, 12),
+    })));
+    return this.prisma.$transaction(async tx => {
+      await this.checkRoster(tx, actor, classId, []);
+      if (fresh.length) await tx.user.createMany({ data: fresh });
+      const users = await tx.user.findMany({ where: { email: { in: emails }, role: 'STUDENT', deletedAt: null }, select: { id: true } });
+      if (users.length !== students.length) throw new ConflictException('Accounts changed');
+      await tx.classMember.createMany({ data: users.map(user => ({ userId: user.id, classId })), skipDuplicates: true });
+      await tx.classMember.updateMany({ where: { classId, userId: { in: users.map(user => user.id) }, removedAt: { not: null } }, data: { removedAt: null } });
+      return { created: fresh.length, existing: existing.length };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async createAccount(actor: AuthUser, input: { email: string; name: string; role: 'TEACHER' | 'STUDENT'; classId?: string; schoolName?: string; password?: string; provisionRequestId?: string }) {
     this.requireStaff(actor);
     if (input.role === 'TEACHER' && actor.role !== 'ADMIN') throw new ForbiddenException('Only administrators can create teachers');
     if (input.role === 'TEACHER' && !input.password) throw new BadRequestException('Set an initial teacher password');
@@ -201,17 +257,17 @@ export class AccountSecurityService {
         return { id: previous.id, email: previous.email, name: previous.name, role: previous.role };
       }
     }
-    const passwordHash = await bcrypt.hash(input.role === 'TEACHER' ? input.password! : DEFAULT_STUDENT_PASSWORD, 12);
+    const passwordHash = await bcrypt.hash(input.password ?? DEFAULT_STUDENT_PASSWORD, 12);
     try {
       return await this.prisma.$transaction(async tx => {
         const currentActor = await tx.user.findUnique({ where: { id: actor.id }, select: { role: true } });
         if (!currentActor || (input.role === 'TEACHER' ? currentActor.role !== 'ADMIN' : !['ADMIN', 'TEACHER'].includes(currentActor.role))) throw new ForbiddenException('Account creation access denied');
         if (input.role === 'STUDENT') {
-          const classroom = await tx.speakingClass.findFirst({ where: { id: input.classId, deletedAt: null, ...(actor.role === 'ADMIN' ? {} : { teacherId: actor.id }) }, select: { id: true } });
+          const classroom = await tx.speakingClass.findFirst({ where: { id: input.classId, deletedAt: null, ...(actor.role === 'ADMIN' ? {} : { ...assignedClass(actor.id) }) }, select: { id: true } });
           if (!classroom) throw new ForbiddenException('Class access denied');
         }
         return tx.user.create({ data: { email: input.email, accountEmail: input.email, name: input.name, role: input.role, passwordHash, passwordChangedAt: new Date(), provisionRequestId: input.provisionRequestId,
-          ...(input.role === 'STUDENT' ? { memberships: { create: { classId: input.classId! } } } : {}) }, select: { id: true, email: true, name: true, role: true } });
+          ...(input.role === 'STUDENT' ? { schoolName: input.schoolName ?? '', memberships: { create: { classId: input.classId! } } } : {}) }, select: { id: true, email: true, name: true, role: true } });
       });
     } catch (error) {
       if (input.provisionRequestId && (error as { code?: string }).code === 'P2002') {

@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { probeTaskMedia } from './media-probe.js';
@@ -17,7 +18,7 @@ type Actor = { id: string; role: string };
 class LearningMaterialsController {
   constructor(private readonly prisma: PrismaService, private readonly storage: StorageService, private readonly config: ConfigService) {}
   private async authorise(user: Actor, taskId: string, query: { attemptId?: string; sessionId?: string }, edit = false): Promise<any> {
-    const permit = async (ownerId: string, classId: string | null) => user.role === 'ADMIN' || (user.role === 'STUDENT' ? ownerId === user.id : user.role === 'TEACHER' && classId && Boolean(await this.prisma.speakingClass.findFirst({ where: { id: classId, teacherId: user.id } })));
+    const permit = async (ownerId: string, classId: string | null) => user.role === 'ADMIN' || (user.role === 'STUDENT' ? ownerId === user.id : user.role === 'TEACHER' && classId && Boolean(await this.prisma.speakingClass.findFirst({ where: { id: classId, ...assignedClass(user.id) } })));
     const savedMaterial = (value: unknown) => value && typeof value === 'object' && Object.hasOwn(value, 'learningMaterial') ? (value as {learningMaterial: unknown}).learningMaterial : undefined;
     if (!edit && query.sessionId) {
       const session = await this.prisma.examSession.findFirst({ where: { id: query.sessionId, status: 'SUBMITTED', items: { some: { taskId } } }, include: { items: { where: {taskId}, select: {state:true} } } });

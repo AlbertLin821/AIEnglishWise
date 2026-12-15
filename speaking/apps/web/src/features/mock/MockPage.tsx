@@ -74,7 +74,7 @@ function MockSession({ id, onExit }: { id: string; onExit: () => void }) {
   const total = session.items.reduce((sum, entry) => sum + entry.state.units.length, 0);
   const completed = session.items.reduce((sum, entry) => sum + Math.min(entry.state.unitIndex, entry.state.units.length), 0);
   return <div className="flex flex-col gap-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold text-ink">{t('mock.title')}</h1><span className="tabular text-ink-soft">{completed} / {total}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold text-ink">{t('mock.title')}</h1><span className="tabular text-sm text-ink-soft">{t('assessment.progress')} · {completed} / {total}</span></div>
     <progress aria-label={t('assessment.progress')} max={total} value={completed} className="h-2 w-full accent-brand" />
     {session.status === 'IN_PROGRESS' && item && session.unit ? <ExamQuestion key={`${item.id}:${session.unit.index}`} session={session} item={item} unit={session.unit} refresh={() => query.refetch().then(() => undefined)} /> : <Panel title={t(`assessment.${session.status}`)} headerVariant="band">
       {session.status === 'IN_PROGRESS' ? <><p className="mb-4">{t('assessment.readySubmit')}</p><Button disabled={busy} onClick={() => void finish()}>{t('assessment.submit')}</Button></> : <>
@@ -139,7 +139,9 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
     finally { setBusy(false); }
   }
   const currentAnswer = session.attempts.find(row => row.taskId === item.taskId && row.questionIndex === unit.index);
-  return <Panel title={item.task.title} headerVariant="band" aside={<span className="tabular text-sm">{t(`assessment.${clock.phase}`)} · {discussion && clock.phase === 'answering' ? Math.max(0, 180 - Math.floor(recorder.elapsed)) : clock.remaining}s</span>}>
+  const recorded = recorder.status === 'recorded';
+  const pendingUpload = recorded && !uploaded && !recorder.uploaded && !recorder.syncing;
+  return <Panel title={item.task.title} headerVariant="band" aside={<span role="timer" aria-live="off" className="tabular font-semibold text-brand">{t(`assessment.${clock.phase}`)} · {discussion && clock.phase === 'answering' ? Math.max(0, 180 - Math.floor(recorder.elapsed)) : clock.remaining}s</span>}>
     <div className="flex flex-col gap-5">
       <TaskContent taskType={item.task.taskType} content={item.task.content} prompt={item.task.prompt} activeIndex={unit.index} selectionDisabled examMode notes={notes} onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Audio drafts use IndexedDB independently. */ } }} />
       <p className="text-sm text-ink-soft">{t('assessment.lockNotice')}</p>
@@ -148,14 +150,27 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
       {discussion && <DynamicDiscussion recorder={recorder} exam />}
       {recorder.error && <p role="alert" className="text-danger">{recorder.error}</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}
-      <Waveform analyser={recorder.analyser} audioBuffer={recorder.audioBuffer} height={64} idle={recorder.status === 'idle'} />
+      <div>
+        <p role="status" className="min-h-5 text-sm font-medium text-ink">
+          {uploaded ? t('speak.submitted')
+            : recorder.status === 'recording' ? t('speak.recording')
+            : recorder.status === 'paused' ? t('recording.paused')
+            : recorder.status === 'requesting' ? t('recording.requesting')
+            : pendingUpload ? t('recording.unsent')
+            : recorded ? t('speak.recorded') : null}
+        </p>
+        <Waveform analyser={recorder.analyser} audioBuffer={recorder.audioBuffer} height={64} idle={recorder.status === 'idle'} />
+      </div>
       {recorder.url && <audio controls src={recorder.url} className="w-full" />}
       {recorder.restored && <p className="text-sm text-brand">{t('speak.draftRestored')}</p>}
-      <div className="flex flex-wrap gap-3">
-        <Button disabled={busy || uploaded || recorder.syncing || clock.phase !== 'answering' || ['requesting','blocked'].includes(recorder.status) || recorder.status === 'recorded' || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))} onClick={() => ['recording', 'paused'].includes(recorder.status) ? recorder.stop() : void recorder.start()}>{t(['recording', 'paused'].includes(recorder.status) ? 'speak.stop' : 'speak.record')}</Button>
-        <Button variant="outline" disabled={busy || uploaded || recorder.syncing || !recorder.blob || recorder.status !== 'recorded'} onClick={() => void save()}>{t(uploaded ? 'speak.submitted' : error ? 'recording.retryUpload' : 'speak.submit')}</Button>
-        <Button variant="outline" disabled={busy || !uploaded} onClick={() => void advance(false)}>{t('progress.next')}</Button>
-        <Button variant="outline" disabled={busy || uploaded || ['recording', 'paused', 'requesting'].includes(recorder.status)} onClick={() => void advance(true)}>{t('assessment.skip')}</Button>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant={recorded || uploaded ? 'outline' : 'primary'} disabled={busy || uploaded || recorder.syncing || clock.phase !== 'answering' || ['requesting','blocked'].includes(recorder.status) || recorder.status === 'recorded' || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))} onClick={() => ['recording', 'paused'].includes(recorder.status) ? recorder.stop() : void recorder.start()}>{t(['recording', 'paused'].includes(recorder.status) ? 'speak.stop' : 'speak.record')}</Button>
+        <Button variant={pendingUpload ? 'primary' : 'outline'} disabled={busy || uploaded || recorder.syncing || !recorder.blob || recorder.status !== 'recorded'} onClick={() => void save()}>{t(uploaded ? 'speak.submitted' : error || (recorded && recorder.error) ? 'recording.retryUpload' : 'speak.submit')}</Button>
+        <Button variant={uploaded ? 'primary' : 'outline'} disabled={busy || !uploaded} onClick={() => void advance(false)}>{t('progress.next')}</Button>
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 border-t border-line pt-3 md:ml-auto md:w-auto md:border-t-0 md:border-l md:pt-0 md:pl-5">
+          {recorded && !uploaded && <p id="skip-warning" className="text-sm text-ink">{t('recording.skipWarning')}</p>}
+          <Button variant="ghost" aria-describedby={recorded && !uploaded ? 'skip-warning' : undefined} disabled={busy || uploaded || ['recording', 'paused', 'requesting'].includes(recorder.status)} onClick={() => void advance(true)}>{t('assessment.skip')}</Button>
+        </div>
       </div>
     </div>
   </Panel>;

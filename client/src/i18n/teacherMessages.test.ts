@@ -18,6 +18,11 @@ describe('teacher translations', () => {
     }
     expect([...new Set(missing)]).toEqual([]);
   });
+  it('translates Vietnamese workspace labels and keeps interpolation and fallback', () => {
+    expect(getTeacherString('vi','results.status.queued')).toBe('Đang chờ');
+    expect(getTeacherString('vi','exams.minutes',{count:15})).toBe('15 phút');
+    expect(getTeacherString('vi','accounts.currentList')).toBe(getTeacherString('en','accounts.currentList'));
+  });
   it('uses the actual class import response counts', () => {
     expect(getTeacherString('zh-TW', 'classes.classImportDone', { created: 2, updated: 1, skipped: 3 })).toContain('新增 2 筆、更新 1 筆、略過重複 3 筆');
   });

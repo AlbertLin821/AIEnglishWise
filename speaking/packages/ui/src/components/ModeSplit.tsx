@@ -50,7 +50,7 @@ export function ModeSplit({ examLabel, practiceLabel, exam, practice, className,
       </div>
 
       {beforePanel}
-      <div className={cn('grid gap-5', !singlePanel && 'lg:grid-cols-2')}>
+      <div className={cn('grid grid-cols-1 gap-5', !singlePanel && 'lg:grid-cols-2')}>
         <div hidden={singlePanel && side !== 'exam'} className={cn('flex-col', side === 'exam' ? 'flex' : !singlePanel && 'hidden lg:flex')}>{exam}</div>
         <div hidden={singlePanel && side !== 'practice'} className={cn('flex-col', side === 'practice' ? 'flex' : !singlePanel && 'hidden lg:flex')}>
           {practice}

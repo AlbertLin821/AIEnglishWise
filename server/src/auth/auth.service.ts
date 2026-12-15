@@ -1,3 +1,4 @@
+import {verifyLogin} from './verify-login.js';
 import { Injectable, Logger, UnauthorizedException, ForbiddenException, ConflictException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -69,7 +70,7 @@ export class AuthService {
       throw new UnauthorizedException('帳號或密碼錯誤');
     }
 
-    const isValid = await bcrypt.compare(password, teacher.passwordHash);
+    const isValid = await verifyLogin(password, teacher.passwordHash);
     if (!isValid) {
       this.recordFailure(normalizedEmail, this.teacherLoginFailures);
       throw new UnauthorizedException('帳號或密碼錯誤');
@@ -172,7 +173,7 @@ export class AuthService {
 
     if (!student || !student.passwordHash || typeof password !== 'string' ||
       (student.lockedUntil && student.lockedUntil > new Date()) ||
-      !(await bcrypt.compare(password, student.passwordHash))) {
+      !(await verifyLogin(password, student.passwordHash))) {
       this.recordFailure(normalized, this.studentLoginFailures);
       throw new UnauthorizedException('學號或密碼錯誤，請確認後重新輸入');
     }
@@ -225,6 +226,11 @@ export class AuthService {
     });
   }
 
+  clearStudentLoginFailures(studentId: string) {
+    this.clearFailure(studentId, this.studentLoginFailures);
+    this.studentResetRequests.delete(studentId);
+  }
+
   async resolveStudentPasswordReset(requestId: number, actor: TeacherActor) {
     const request = await this.prisma.studentPasswordResetRequest.findUnique({ where: { id: requestId }, include: { student: { select: { deletedAt: true, studentId: true } } } });
     if (!request) throw new NotFoundException('申請不存在');
@@ -241,8 +247,7 @@ export class AuthService {
         passwordHash, passwordChangedAt: new Date(), authVersion: { increment: 1 }, loginAttempts: 0, lockedUntil: null,
       } });
     });
-    this.clearFailure(request.student.studentId, this.studentLoginFailures);
-    this.studentResetRequests.delete(request.student.studentId);
+    this.clearStudentLoginFailures(request.student.studentId);
     return { message: '已重設為預設密碼，學生可重新登入並修改密碼。' };
   }
 
@@ -305,7 +310,7 @@ export class AuthService {
     const secure = String(process.env.SMTP_SECURE || 'true').toLowerCase() === 'true';
     const user = process.env.SMTP_USER;
     const pass = process.env.SMTP_PASS;
-    const fromName = process.env.MAIL_FROM_NAME || 'OutWise AI';
+    const fromName = process.env.MAIL_FROM_NAME || 'AIEnglishWise';
     const fromEmail = process.env.MAIL_FROM_EMAIL || user;
 
     if (!user || !pass || !fromEmail) {
@@ -334,7 +339,7 @@ export class AuthService {
       ].join('\n'),
       html: `
         <div style="font-family: Arial, 'Noto Sans TC', sans-serif; line-height: 1.7; color: #222;">
-          <h2 style="margin: 0 0 12px;">OutWise AI</h2>
+          <h2 style="margin: 0 0 12px;">AIEnglishWise</h2>
           <p>您好：</p>
           <p>您已申請重設密碼，請在系統中輸入以下 <strong>6 位數驗證碼</strong>：</p>
           <p style="font-size: 28px; letter-spacing: 6px; font-weight: 700; color: #7a4b2f;">${code}</p>

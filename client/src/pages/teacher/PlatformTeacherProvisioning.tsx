@@ -3,78 +3,141 @@ import { teachersApi } from '../../api';
 import PasswordInput from '../../components/PasswordInput';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
-const messages = {
-  'zh-TW': {
-    title: '開通老師平台資格', help: '選擇口說、寫作或兩者。兩個平台各自建立帳號與權限，登入仍然分開。',
-    name: '老師姓名', email: 'Email 帳號', password: '初始密碼', writing: 'Writing 寫作', speaking: 'Speaking 口說',
-    check: '檢查口說管理員登入', login: '開啟口說登入', ready: '口說管理員已驗證', required: '請先在口說端登入管理員，再回來檢查登入狀態。',
-    choose: '請至少選擇一個平台。', create: '建立選取的平台帳號', retry: '重試未完成的平台', success: '已建立', failed: '未完成', pending: '尚未建立', next: '建立另一位老師',
-    error: '建立失敗，請確認帳號是否已存在或稍後重試。', checking: '處理中…',
-  },
-  en: {
-    title: 'Provision teacher access', help: 'Choose Writing, Speaking or both. Each platform creates an independent account and keeps its own sign-in and permissions.',
-    name: 'Teacher name', email: 'Account email', password: 'Initial password', writing: 'Writing', speaking: 'Speaking',
-    check: 'Check Speaking administrator session', login: 'Open Speaking sign-in', ready: 'Speaking administrator verified', required: 'Sign in as a Speaking administrator, then return here and check the session.',
-    choose: 'Select at least one platform.', create: 'Create selected platform accounts', retry: 'Retry incomplete platforms', success: 'Created', failed: 'Incomplete', pending: 'Not created', next: 'Create another teacher',
-    error: 'Creation failed. Check whether the account already exists or try again later.', checking: 'Working…',
-  },
-};
 type Platform = 'writing' | 'speaking';
-export function PlatformTeacherProvisioning({ onCreated }: { onCreated: () => void }) {
-  const { locale } = useTeacherLocale();
-  const m = messages[locale];
-  const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
-  const [platforms, setPlatforms] = useState<Platform[]>(['writing']);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
-  const [results, setResults] = useState<Partial<Record<Platform, 'success' | 'failed'>>>({});
-  const [speakingToken, setSpeakingToken] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
-  const locked = Object.values(results).includes('success');
+type Account = { name: string; email: string; role: 'teacher' | 'admin' };
+type Result = 'success' | 'duplicate' | 'failed' | 'pendingRole';
+
+export function PlatformTeacherProvisioning({ existing, onCreated, onClose }: {
+  existing?: Account;
+  onCreated: () => void;
+  onClose: () => void;
+}) {
+  const { locale, t } = useTeacherLocale();
+  const en = locale === 'en';
+  const title = existing ? (en ? 'Enable Speaking' : '開通口說') : t('accounts.createAccount');
+  const labels = { writing: en ? 'Writing' : '寫作', speaking: en ? 'Speaking' : '口說' };
+  const status = {
+    success: en ? 'Enabled' : '已開通',
+    duplicate: en ? 'Email already in use. Existing account unchanged.' : '此 Email 已使用，未變更既有帳號。',
+    failed: en ? 'Could not confirm creation. Check the details and retry.' : '未能確認開通結果，請檢查資料後重試。',
+    pendingRole: en ? 'Account created. Retry to confirm administrator access.' : '帳號已建立，管理員權限尚未確認，請重試。',
+  };
+  const [name, setName] = useState(existing?.name ?? '');
+  const [email, setEmail] = useState(existing?.email ?? '');
+  const [role, setRole] = useState<Account['role']>(existing?.role ?? 'teacher');
+  const [password, setPassword] = useState('');
+  const [platforms, setPlatforms] = useState<Platform[]>(existing ? ['speaking'] : ['writing']);
+  const [requestId] = useState(() => crypto.randomUUID());
+  const [results, setResults] = useState<Partial<Record<Platform, Result>>>({});
+  const [busy, setBusy] = useState(false);
+  const [loginRequired, setLoginRequired] = useState(false);
+  const locked = Object.values(results).some(result => result === 'success' || result === 'pendingRole');
   const finished = platforms.length > 0 && platforms.every(platform => results[platform] === 'success');
-  async function checkSpeaking() {
-    const response = await fetch('/speaking/api/auth/refresh', { method: 'POST', credentials: 'include' });
-    const session = response.ok && response.status !== 204 ? await response.json() : null;
-    if (session?.user?.role !== 'ADMIN' || !session.accessToken) { setSpeakingToken(null); throw new Error(m.required); }
-    setSpeakingToken(session.accessToken);
-    return session.accessToken as string;
-  }
+
+  const tooLong = platforms.includes('speaking') && new TextEncoder().encode(password).length > 72;
+
   async function submit(event: React.FormEvent) {
-    event.preventDefault(); if (busy || !platforms.length) return;
-    setBusy(true); setNotice('');
+    event.preventDefault();
+    if (busy || tooLong || finished || !platforms.length) return;
+    setBusy(true);
+    setLoginRequired(false);
+    const body = { name: name.trim(), email: email.trim().toLowerCase(), password, provisionRequestId: requestId };
     try {
-      // Verify each selected platform before starting so one login cannot grant access to the other.
-      const token = platforms.includes('speaking') && results.speaking !== 'success' ? await checkSpeaking() : null;
+      let token = '';
+      if (platforms.includes('speaking') && results.speaking !== 'success') {
+        const response = await fetch('/speaking/api/auth/refresh', { method: 'POST', credentials: 'include' });
+        const session = response.ok && response.status !== 204 ? await response.json() : null;
+        if (session?.user?.role !== 'ADMIN' || !session.accessToken) {
+          setLoginRequired(true);
+          return;
+        }
+        token = session.accessToken;
+      }
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
       for (const platform of platforms) {
         if (results[platform] === 'success') continue;
+        let result: Result = 'failed';
         try {
-          const body = { name: name.trim(), email: email.trim().toLowerCase(), password, provisionRequestId: requestId };
-          if (platform === 'writing') await teachersApi.create({ ...body, role: 'teacher' });
-          else {
-            const response = await fetch('/speaking/api/account-security/accounts', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ...body, role: 'TEACHER' }) });
-            if (!response.ok) throw new Error(m.error);
+          if (platform === 'writing') {
+            await teachersApi.create({ ...body, role });
+            result = 'success';
+            onCreated();
+          } else {
+            const response = await fetch('/speaking/api/account-security/accounts', {
+              method: 'POST', headers, body: JSON.stringify({ ...body, role: 'TEACHER' }),
+            });
+            if (response.status === 409) result = 'duplicate';
+            if (response.ok) {
+              const created = await response.json();
+              // Only promote a newly created or idempotently replayed account.
+              if (created.id && created.email === body.email && created.role === 'TEACHER') {
+                if (role === 'admin') {
+                  result = 'pendingRole';
+                  const update = await fetch('/speaking/api/teaching/roles', {
+                    method: 'PATCH', headers, body: JSON.stringify({ email: body.email, role: 'ADMIN' }),
+                  });
+                  const updated = update.ok && await update.json();
+                  if (updated.id === created.id && updated.role === 'ADMIN') result = 'success';
+                } else result = 'success';
+              }
+            }
           }
-          setResults(previous => ({ ...previous, [platform]: 'success' }));
-        } catch { setResults(previous => ({ ...previous, [platform]: 'failed' })); setNotice(m.error); }
+        } catch (error) {
+          if ((error as { response?: { status?: number } }).response?.status === 409) result = 'duplicate';
+        }
+        setResults(previous => ({ ...previous, [platform]: result }));
       }
-      onCreated();
-    } catch (error) { setNotice(error instanceof Error ? error.message : m.error); }
-    finally { setBusy(false); }
+    } catch {
+      setLoginRequired(true);
+    } finally {
+      setBusy(false);
+    }
   }
-  return <section className="card mb-lg" aria-labelledby="platform-provision-title">
-    <h2 id="platform-provision-title">{m.title}</h2><p className="text-muted mb-md">{m.help}</p>
-    <form onSubmit={submit} className="flex flex-col gap-md">
-      <fieldset disabled={busy || locked} className="flex flex-wrap gap-md" style={{ border: 0, padding: 0, margin: 0 }}>
-        <label className="form-group flex flex-col gap-xs">{m.name}<input className="form-input" autoComplete="name" required maxLength={100} value={name} onChange={event => setName(event.target.value)} /></label>
-        <label className="form-group flex flex-col gap-xs">{m.email}<input className="form-input" type="email" autoComplete="off" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
-        <label className="form-group flex flex-col gap-xs">{m.password}<PasswordInput autoComplete="new-password" required minLength={8} maxLength={64} value={password} onChange={event => setPassword(event.target.value)} /></label>
-        <div className="action-group">{(['writing', 'speaking'] as const).map(platform => <label key={platform}><input type="checkbox" checked={platforms.includes(platform)} onChange={event => setPlatforms(previous => event.target.checked ? [...previous, platform] : previous.filter(value => value !== platform))} /> {m[platform]}</label>)}</div>
-      </fieldset>
-      {platforms.includes('speaking') && <div className="action-group"><a href="/speaking/login" target="_blank" rel="noopener noreferrer">{m.login}</a><button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { setBusy(true); setNotice(''); void checkSpeaking().then(() => setNotice(m.ready)).catch(() => setNotice(m.required)).finally(() => setBusy(false)); }}>{m.check}</button>{speakingToken && <span>{m.ready}</span>}</div>}
-      <ul>{platforms.map(platform => <li key={platform}>{m[platform]}: {results[platform] === 'success' ? m.success : results[platform] === 'failed' ? m.failed : m.pending}</li>)}</ul>
-      {!platforms.length && <p role="status">{m.choose}</p>}
-      {notice && <p role="status">{notice}</p>}
-      <div className="action-group"><button className="btn btn-primary" type="submit" disabled={busy || !platforms.length || finished}>{busy ? m.checking : finished ? m.success : locked ? m.retry : m.create}</button>
-        {finished && <button type="button" className="btn btn-secondary" onClick={() => { setName(''); setEmail(''); setPassword(''); setResults({}); setNotice(''); setRequestId(crypto.randomUUID()); }}>{m.next}</button>}</div>
-    </form>
-  </section>;
+
+  return <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="platform-provision-title">
+    <div className="card modal-card modal-card--sm">
+      <h3 className="mb-lg" id="platform-provision-title">{title}</h3>
+      <form onSubmit={submit} className="flex flex-col gap-md">
+        <fieldset disabled={busy || locked} className="flex flex-col gap-md" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+          {existing ? <p style={{ overflowWrap: 'anywhere' }}>{name} · {email}<br />{labels.writing} · {status.success}</p> : <>
+            <label className="form-group flex flex-col gap-xs">{en ? 'Name' : '姓名'}
+              <input className="form-input" required maxLength={80} value={name} onChange={e => setName(e.target.value)} />
+            </label>
+            <label className="form-group flex flex-col gap-xs">Email
+              <input className="form-input" type="email" autoComplete="off" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+            </label>
+          </>}
+          <label className="form-group flex flex-col gap-xs">{t('accounts.role')}
+            <select className="form-input" value={role} disabled={!!existing} onChange={e => setRole(e.target.value === 'admin' ? 'admin' : 'teacher')}>
+              <option value="teacher">{en ? 'Teacher' : '老師'}</option>
+              <option value="admin">{t('accounts.roles.admin')}</option>
+            </select>
+          </label>
+          {!existing && <div className="action-group">
+            <span>{en ? 'Platforms' : '開通平台'}</span>
+            {(['writing', 'speaking'] as const).map(platform => <label key={platform}>
+              <input type="checkbox" checked={platforms.includes(platform)} onChange={e => {
+                setPlatforms(e.target.checked ? [...platforms, platform] : platforms.filter(p => p !== platform));
+                setLoginRequired(false);
+                setResults({});
+              }} /> {labels[platform]}
+            </label>)}
+          </div>}
+          <label className="form-group flex flex-col gap-xs">{en ? 'Initial password' : '初始密碼'}
+            <PasswordInput autoComplete="new-password" required minLength={8} maxLength={64} placeholder={en ? 'At least 8 characters' : '至少 8 個字元'} value={password} onChange={e => setPassword(e.target.value)} />
+          </label>
+        </fieldset>
+        {platforms.includes('speaking') && <small>{en ? 'Manage Speaking accounts in Speaking. Existing passwords and roles are preserved.' : '口說帳號請在口說平台管理。既有帳號的密碼與角色會保留。'}</small>}
+        {tooLong && <p role="alert">{en ? 'Speaking passwords must be at most 72 bytes.' : '口說密碼不可超過 72 位元組，請縮短密碼。'}</p>}
+        {loginRequired && <p role="alert"><a href="/speaking/login" target="_blank" rel="noopener noreferrer">{en ? 'Sign in as a Speaking administrator' : '登入口說管理員帳號'}</a>{en ? ', then retry here.' : '後，請回來重試。'}</p>}
+        <div role="status">{platforms.map(p => results[p] && <p key={p}>{labels[p]} · {status[results[p]!]}</p>)}</div>
+        <div className="action-group" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{finished ? (en ? 'Done' : '完成') : t('accounts.cancel')}</button>
+          {!finished && <button className="btn btn-primary" type="submit" disabled={busy || tooLong || !platforms.length || !name.trim()}>
+            {busy ? (en ? 'Working…' : '處理中…') : locked ? (en ? 'Retry' : '重試未完成的平台') : existing ? (en ? 'Enable' : '開通') : t('accounts.create')}
+          </button>}
+        </div>
+      </form>
+    </div>
+  </div>;
 }

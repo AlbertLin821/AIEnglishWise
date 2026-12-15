@@ -40,6 +40,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (process.env.GRADING_ROLE === 'api') return;
     this.dispatchTimer = setInterval(() => { void this.dispatchPending().catch(() => this.logger.warn('Recording queue dispatch will retry')); }, 10000);
     this.dispatchTimer.unref();
   }

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
+import { AdaptivePractice, Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
 import { AUTHORING_TASK_TYPES, TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
@@ -71,18 +71,19 @@ export function PracticePage() {
         <p className="mt-1 text-sm text-ink-soft">{t('practice.subtitle')}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <AdaptivePractice speaking locale={i18n.language} load={()=>api.get('/adaptive')} send={body=>body instanceof FormData?api.form('/adaptive',body):api.post('/adaptive',body)}/>
+      <div className="grid items-end gap-4 md:grid-cols-3">
         <Field ref={searchRef} label={copy.search} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-soft">
           {copy.exam}
-          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="h-11 w-full rounded-md border border-line bg-white px-3 text-base font-normal text-ink focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allExams}</option>
             {data?.map((exam) => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
           </select>
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-soft">
           {copy.type}
-          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-11 w-full rounded-md border border-line bg-white px-3 text-base font-normal text-ink focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allTypes}</option>
             {AUTHORING_TASK_TYPES.map((type) => <option key={type} value={type}>{t(`task.${type}`)}</option>)}
           </select>

@@ -25,7 +25,16 @@ async function creditOwner(tx: Tx, attemptId: string) {
   const classId = attempt.classId ?? (attempt.sessionId ? (await tx.examSession.findUnique({ where: { id: attempt.sessionId }, select: { classId: true } }))?.classId : null);
   if (classId) {
     const classroom = await tx.speakingClass.findFirst({
-      where: { id: classId, deletedAt: null, teacher: { deletedAt: null, role: 'TEACHER' } }, select: { teacherId: true },
+      where: {
+        id: classId,
+        deletedAt: null,
+        teacher: { deletedAt: null },
+        OR: [
+          { teacher: { role: 'TEACHER' } },
+          { teacher: { role: 'ADMIN' }, activityCredits: { not: null } },
+        ],
+      },
+      select: { teacherId: true },
     });
     if (classroom) return { teacherId: classroom.teacherId, operation, classId };
   }

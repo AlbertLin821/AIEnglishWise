@@ -429,7 +429,7 @@ const StudentResultDetail: React.FC = () => {
     <div className="fade-in">
       <div className="page-header mb-xl">
         <div>
-          <h3 className="mb-xs">{student.name}</h3>
+          <h1 className="mb-xs">{student.name}</h1>
           <p className="text-secondary text-sm mb-0">
             {t('studentResult.subtitle', { studentId: student.studentId })}
           </p>
@@ -439,11 +439,14 @@ const StudentResultDetail: React.FC = () => {
         </button>
       </div>
 
-      <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
-      {student.sessions.length === 0 ? (
+      <PortfolioExport identifier={student.studentId} assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
+      {sortedSessions.length === 0 ? (
         <div className="card text-center py-3xl text-secondary">{t('studentResult.noSessions')}</div>
       ) : (
         <div className="flex flex-col gap-xl">
+          {sortedSessions.length>1&&<nav className="staff-actions" aria-label={locale==='en'?'Attempts':'作答場次'}>
+            {sortedSessions.map((s:any,i:number)=><a key={s.id} href={'#session-'+s.id}>{i+1} · {s.exam?.title??t('studentResult.removedExam')}</a>)}
+          </nav>}
           {sortedSessions.map((session: any) => {
             const answersSorted = sortSessionAnswers(session.answers);
             const showWeightedBlock =
@@ -453,7 +456,7 @@ const StudentResultDetail: React.FC = () => {
             const resultFlagBadge = sessionResultFlagBadge(session, t);
 
             return (
-              <div key={session.id} className="card">
+              <div key={session.id} tabIndex={-1} id={"session-"+session.id} className="card staff-session">
                 <div className="flex flex-col gap-md lg:flex-row lg:justify-between lg:items-start mb-lg">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-sm mb-xs">
@@ -507,7 +510,7 @@ const StudentResultDetail: React.FC = () => {
                 </div>
 
                 {showWeightedBlock && (
-                  <ResizableTableContainer className="mb-lg" storageKey="student-result-summary-v2">
+                  <ResizableTableContainer className="mb-lg staff-score-summary" storageKey="student-result-summary-v2">
                     <table className="table table--compact" style={{ fontSize: 'var(--font-size-sm)' }}>
                       <thead>
                         <tr>
@@ -527,7 +530,10 @@ const StudentResultDetail: React.FC = () => {
                             : null;
                           return (
                             <tr key={`sum-${ans.id}`}>
-                              <td className="font-medium">{t('studentResult.questionNumber', { n: qn })}</td>
+                              <td className="font-medium"><button type="button" className="staff-jump" onClick={()=>{
+                                const answer=document.getElementById('answer-'+ans.id) as HTMLDetailsElement|null;
+                                if(answer){answer.open=true;answer.querySelector('summary')?.focus();answer.scrollIntoView({block:'start'})}
+                              }}>{t('studentResult.questionNumber', { n: qn })}</button></td>
                               <td className="text-secondary">{questionTypeLabel(ans.question?.type)}</td>
                               <td className="text-secondary">{maxPts}</td>
                               <td>
@@ -574,8 +580,9 @@ const StudentResultDetail: React.FC = () => {
 
                 <div className="flex flex-col gap-lg">
                   {answersSorted.map((ans: any, idx: number) => (
+                    <details key={ans.id} className="staff-fold" id={'answer-'+ans.id} open={idx===0||ans.aiModel==='pending_review'}>
+                    <summary>{t('studentResult.questionNumber',{n:ans.question?.orderNum??idx+1})} · {questionTypeLabel(ans.question?.type)}{ans.aiModel==='pending_review'?' · '+t('studentResult.pending'):''}</summary>
                     <AnswerCard
-                      key={ans.id}
                       ans={ans}
                       idx={idx}
                       isViewer={isViewer}
@@ -595,6 +602,8 @@ const StudentResultDetail: React.FC = () => {
                         }
                       }}
                     />
+                    <a className="staff-jump" href={'#session-'+session.id}>{locale==='en'?'Back to attempt':'返回場次摘要'}</a>
+                    </details>
                   ))}
                 </div>
               </div>

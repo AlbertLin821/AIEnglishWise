@@ -1,4 +1,5 @@
 import { chargeWritingActivity, checkWritingActivityCredit } from '../teachers/ai-credits';
+import { NKUST_BASE_URL, writingAiFetch } from '../nkust-fetch';
 import { applyRunDefinition, applyAnswerDefinitions } from '../exams/run-definition';
 import { parseAiSettings, hasCompleteVietnameseAssessment, hasSingleLanguageFeedback, feedbackLanguageRule, localizeBuiltInPrompt, type WritingAiSettings } from '../writing/ai-settings';
 import {
@@ -129,6 +130,35 @@ type WritingQueueJob = {
 
 type WritingQueueSessionState = 'queued' | 'grading' | 'idle';
 
+// Hall rubrics include mechanics and other criteria absent from the four stored subscores.
+// Use only explicit overall totals on the task's rubric scale, independent of exam weighting.
+function hallWritingScores(type: string, feedback: string) {
+  const maximum = type === 'essay_writing' ? 40 : type === 'general_paragraph_writing' ? 25 : null;
+  if (!maximum) return;
+  let total: number | undefined;
+  for (const line of feedback.normalize('NFKC').split(/[\r\n]+/)) {
+    const text = line
+      .replace(/[*_`]/g, '')
+      .trim()
+      .replace(/^(?:#+|[-•])\s*/, '')
+      .replace(/^(?:EN|ZH|VI):\s*/i, '')
+      .replace(/^(?:English Essay|Paragraph Writing) Assessment\s*:?\s*/i, '');
+    const heading = /^(?:(?:overall|total)(?:\s+(?:writing|essay|paragraph))?\s+(?:score|marks?)|總分|總得分|總評分|總成績|整體(?:分數|評分|得分)|Tổng điểm)\s*:?\s*/i.exec(text);
+    if (!heading) continue;
+    const value = text.slice(heading[0].length).replace(/\s*\(滿分\s*:?\s*(\d+)\s*分?\)$/, '/$1');
+    const score = /^(\d+(?:\.\d+)?)\s*(?:points?|分)?\s*(?:\/|out\s+of)\s*(\d+)\s*(?:points?|分)?[.。]?$/i.exec(value);
+    if (!score || Number(score[2]) !== maximum) return;
+    const points = Number(score[1]);
+    if (points > maximum || (total !== undefined && total !== points)) return;
+    total = points;
+  }
+  if (total === undefined) return;
+  return {
+    aiScore: Math.round(total * 10_000 / maximum) / 100,
+    writingScore: Math.round(total * 500 / maximum) / 100,
+  };
+}
+
 function sanitizeAiFeedback(input: string): string {
   return String(input || '')
     .replace(/\[?用繁體中文說明具體問題，並直接告訴學生應如何修改。]?\s*/g, '')
@@ -181,6 +211,7 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
   private readonly writingJobsBySession = new Map<number, WritingQueueJob>();
   private readonly writingJobsInFlight = new Set<number>();
   private writingQueueTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoveryTimer?: ReturnType<typeof setTimeout>;
   private writingPumpActive = false;
   private shuttingDown = false;
   private writingMinuteBucket = 0;
@@ -194,18 +225,18 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
     if (chineseKey) this.chinese = new OpenAI({
       apiKey: chineseKey,
       baseURL: this.config.get<string>('CHINESE_AI_BASE_URL')?.trim() || 'https://api.openai.com/v1',
-      fetch: globalThis.fetch as unknown as OpenAIClientOptions['fetch'],
+      fetch: writingAiFetch as unknown as OpenAIClientOptions['fetch'],
       timeout: 60000,
       maxRetries: 0,
     });
-    const openaiKey = this.config.get<string>('OPENAI_API_KEY');
+    const openaiKey = this.config.get<string>('OPENAI_API_KEY')?.trim();
     const geminiKey = this.config.get<string>('GEMINI_API_KEY');
     const nkustKey = this.config.get<string>('NKUST_AI_API_KEY')?.trim();
     if (nkustKey) {
       this.nkust = new OpenAI({
         apiKey: nkustKey,
-        baseURL: this.config.get<string>('NKUST_AI_BASE_URL') || 'https://www.iai.nkust.edu.tw/aihub/v1',
-        fetch: globalThis.fetch as unknown as OpenAIClientOptions['fetch'],
+        baseURL: this.config.get<string>('NKUST_AI_BASE_URL') || NKUST_BASE_URL,
+        fetch: writingAiFetch as unknown as OpenAIClientOptions['fetch'],
         timeout: 60000,
         maxRetries: 0,
       });
@@ -226,13 +257,22 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit(): Promise<void> {
+    if (process.env.GRADING_ROLE === 'api') return;
+    await this.refreshWritingQueue();
+  }
+
+  private async refreshWritingQueue(): Promise<void> {
     await this.recoverPersistedWritingQueue().catch((err) => {
       this.logger.error(`Recover persisted AI writing queue failed: ${this.stringifyAiErr(err)}`);
     });
+    if (process.env.GRADING_ROLE === 'worker' && !this.shuttingDown) {
+      this.recoveryTimer = setTimeout(() => void this.refreshWritingQueue(), 5000);
+    }
   }
 
   onModuleDestroy(): void {
     this.shuttingDown = true;
+    clearTimeout(this.recoveryTimer);
     if (this.writingQueueTimer) clearTimeout(this.writingQueueTimer);
     this.writingQueueTimer = null;
   }
@@ -262,6 +302,7 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
     });
 
     for (const session of sessions) {
+      if (this.writingJobsBySession.has(session.id) || this.writingJobsInFlight.has(session.id)) continue;
       const answerIds = session.answers.map((answer) => answer.id);
       if (answerIds.length === 0) continue;
       await this.markWritingAnswersQueued(answerIds, 0);
@@ -520,7 +561,14 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
       },
     });
 
+    // Bound the separate review list so completed work does not inflate the live queue.
+    const reviews=await this.prisma.examSession.findMany({
+      where:{answers:{some:{aiModel:'pending_review'}}},
+      orderBy:[{submittedAt:'desc'},{id:'desc'}],take:100,
+      select:{id:true,student:{select:{id:true,studentId:true,name:true,classes:{select:{class:{select:{name:true}}}}}},exam:{select:{id:true,title:true}}}
+    });
     return {
+      reviews:reviews.map(({id,student,exam})=>({sessionId:id,student:{id:student.id,name:student.name,studentId:student.studentId},classes:student.classes.map(c=>c.class),exam})),
       total: rows.length,
       queued: rows.filter((row) => row.answers.some((answer) => answer.aiModel === 'ai_queued')).length,
       grading: rows.filter((row) => row.answers.some((answer) => answer.aiModel === 'ai_grading')).length,
@@ -555,6 +603,7 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
 
   private async requeueWritingJob(job: WritingQueueJob): Promise<void> {
     await this.markWritingAnswersQueued(job.answerIds, job.attempts);
+    this.writingJobsInFlight.delete(job.sessionId);
     this.upsertWritingQueueJob(job.sessionId, job.answerIds, job.estimatedChars, job.attempts);
     this.scheduleWritingPump(this.msUntilNextMinute());
   }
@@ -599,7 +648,7 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
       await this.gradeWritingAnswersBatch(jobs);
     } catch (err) {
       const retryableJobs = jobs.filter((job) => job.attempts < MAX_WRITING_QUEUE_RETRIES);
-      if (this.isRetryableAiError(err) && retryableJobs.length > 0) {
+      if ((this.isRetryableAiError(err) || (err instanceof Error && err.message.startsWith('AI writing response '))) && retryableJobs.length > 0) {
         this.logger.warn(
           `writing batch grading retry queued sessions=${jobs.map((job) => job.sessionId).join(',')} : ${this.stringifyAiErr(err).slice(0, 300)}`,
         );
@@ -935,7 +984,12 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     return '';
   }
 
-  async scoreWithOpenAI(prompt: string, client = this.openai, model = this.resolveOpenAiModel()): Promise<ScoringResult> {
+  async scoreWithOpenAI(
+    prompt: string,
+    client = this.openai,
+    model = this.resolveOpenAiModel(),
+    options?: { timeout: number; maxRetries: number },
+  ): Promise<ScoringResult> {
     if (!client) throw new Error('AI API key not configured');
 
     const response = await client.chat.completions.create(
@@ -946,6 +1000,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         { type: 'json_object' },
         0.3,
       ) as never,
+      options,
     );
 
     const content = response.choices[0]?.message?.content || '';
@@ -1044,7 +1099,11 @@ ${JSON.stringify(inputPayload, null, 2)}`;
           ? String(row.cefrLevel).trim() || null
           : null;
         const rubricSubscores = this.normalizeRubricSubscores(row.rubricSubscores);
-        if (expectedItem.type === 'chinese_writing') {
+        const hall = hallWritingScores(expectedItem.type, rawFeedback);
+        if (hall) {
+          aiScore = hall.aiScore;
+          writingScore = hall.writingScore;
+        } else if (expectedItem.type === 'chinese_writing') {
           const dimensions = rubricSubscores ? Object.values(rubricSubscores) : [];
           const valid = dimensions.filter((value): value is number => value !== null);
           if (valid.length !== 4) throw new Error('Chinese writing response is missing a rubric score');
@@ -1161,7 +1220,8 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     if (!client) {
       throw new ServiceUnavailableException('AI 批改服務暫時無法使用');
     }
-    const maxAttempts = 3;
+    const hasFallback = this.openai || (this.gemini && this.resolvePrimaryAiProvider() === 'gemini');
+    const maxAttempts = client === this.nkust && hasFallback ? 1 : 3;
     let last: unknown;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
@@ -1349,18 +1409,37 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     }
   }
 
-  async scoreChineseAI(prompt: string, validate?: (result: ScoringResult) => void): Promise<ScoringResult> {
+  private async withChineseProvider<T>(run: (client: OpenAI, model: string) => Promise<T>): Promise<T> {
     const model = this.config.get<string>('CHINESE_AI_MODEL')?.trim();
     if (!this.chinese || !model) throw new ServiceUnavailableException('中文批改尚未設定');
-    const result = await this.scoreWithOpenAI(prompt, this.chinese, model);
-    validate?.(result);
-    return result;
+    try {
+      return await run(this.chinese, model);
+    } catch (error) {
+      if (!this.openai || error instanceof OpenAI.APIUserAbortError ||
+          (error instanceof Error && error.name === 'AbortError')) throw error;
+      this.logger.warn('Chinese writing provider failed. Retrying the same Chinese request with OpenAI.');
+      return run(this.openai, this.resolveOpenAiModel());
+    }
   }
 
-  private async callChineseBatch(model: string, prompt: string): Promise<string> {
-    if (!this.chinese) throw new ServiceUnavailableException('中文批改尚未設定');
-    const response = await this.chinese.chat.completions.create(
+  async scoreChineseAI(prompt: string, validate?: (result: ScoringResult) => void): Promise<ScoringResult> {
+    return this.withChineseProvider(async (client, model) => {
+      // Both attempts must fit the student's 120-second revision request.
+      const timeout = client === this.chinese && this.openai ? 45_000 : 60_000;
+      const result = await this.scoreWithOpenAI(prompt, client, model, { timeout, maxRetries: 0 });
+      validate?.(result);
+      if (!hasSingleLanguageFeedback(result.feedback, 'zh-TW')) {
+        throw new BadRequestException('AI 未依指定語言回傳完整建議，請重試');
+      }
+      return result;
+    });
+  }
+
+  private async callChineseBatch(model: string, prompt: string, client = this.chinese): Promise<string> {
+    if (!client) throw new ServiceUnavailableException('中文批改尚未設定');
+    const response = await client.chat.completions.create(
       this.buildOpenAiChatRequest(model, prompt, AI_BATCH_MAX_OUTPUT_TOKENS, { type: 'json_object' }, 0.2) as never,
+      { timeout: 60_000, maxRetries: 0 },
     );
     return response.choices[0]?.message?.content || '';
   }
@@ -1375,17 +1454,38 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         items: session.items.filter(item => (item.type === 'chinese_writing') === chinese),
       })).filter(session => session.items.length > 0);
       if (!group.length) continue;
-      const prompt = chinese ? buildChineseBatchPrompt(group) : this.buildWritingBatchPrompt(group);
-      let raw: string;
+      // Use short, unambiguous per-request IDs. Only validated rows map back to database keys.
+      const wire = group.map((session,i)=>({...session,sessionId:i+1,items:session.items.map((item,j)=>({...item,answerId:i+1+group.length*j,questionId:j+1}))}));
+      const manifest=wire.map(s=>({sessionId:s.sessionId,items:s.items.map(({answerId,questionId})=>({answerId,questionId}))}));
+      const prompt = (chinese ? buildChineseBatchPrompt(wire) : this.buildWritingBatchPrompt(wire)) +
+        '\nCopy these identifiers exactly for each independent response. Do not renumber or move answers between students. '+JSON.stringify(manifest);
+      let parsedRows: ParsedWritingAiSession[];
       let modelUsed: string;
       if (chinese) {
-        modelUsed = this.config.get<string>('CHINESE_AI_MODEL')?.trim() || '';
-        if (!this.chinese || !modelUsed) throw new ServiceUnavailableException('中文批改尚未設定');
-        raw = await this.callChineseBatch(modelUsed, prompt);
+        ({ parsedRows, modelUsed } = await this.withChineseProvider(async (client, model) => {
+          const raw = await this.callChineseBatch(model, prompt, client);
+          const parsedRows = this.parseWritingBatchResponse(raw, wire);
+          if (parsedRows.some(row => row.overallFeedbackEn || row.overallFeedbackVi ||
+            !/[\u3400-\u9fff]/.test(row.overallFeedbackZh) ||
+            row.items.some(item => !/[\u3400-\u9fff]/.test(item.aiFeedback)))) {
+            throw new Error('AI writing response missing Chinese feedback');
+          }
+          return { parsedRows, modelUsed: model };
+        }));
       } else {
-        ({ raw, modelUsed } = await this.callBatchGradingModel(prompt, value => { this.parseWritingBatchResponse(value, group); }));
+        const result = await this.callBatchGradingModel(prompt, value => { this.parseWritingBatchResponse(value, wire); });
+        modelUsed = result.modelUsed;
+        parsedRows = this.parseWritingBatchResponse(result.raw, wire);
       }
-      for (const session of this.parseWritingBatchResponse(raw, group)) {
+      this.logger.log('Writing scoring batch size='+parsedRows.length);
+      for (const session of parsedRows) {
+        const origin=group[session.sessionId-1]!;
+        session.sessionId=origin.sessionId;
+        for(const item of session.items){
+          const original=origin.items[item.questionId-1]!;
+          item.answerId=original.answerId;
+          item.questionId=original.questionId;
+        }
         for (const item of session.items) {
           models.set(item.answerId, modelUsed);
           if (chinese) item.cefrLevel = null;
@@ -1640,6 +1740,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       await this.finalizeSessionStatusAfterScoring(sessionId);
       return { queued: 0 };
     }
+    if (process.env.GRADING_ROLE === 'api') return { queued: prep.answerIds.length };
     this.upsertWritingQueueJob(sessionId, prep.answerIds, prep.estimatedChars);
     void this.pumpWritingQueue();
     return { queued: prep.answerIds.length };
@@ -1650,7 +1751,21 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     force: boolean,
     teacherId?: number,
   ): Promise<{ answerIds: number[]; estimatedChars: number }> {
-    const session = await this.prisma.examSession.findUnique({
+    // Workers poll individual answers, but only one grade can be committed per paper.
+    // Publish every queued answer together before a worker can claim that grade.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM exam_sessions WHERE id = ${sessionId} FOR UPDATE`;
+      return this.queuePaperAnswers(tx, sessionId, force, teacherId);
+    }, { maxWait: 20_000, timeout: 10_000 });
+  }
+
+  private async queuePaperAnswers(
+    tx: Prisma.TransactionClient,
+    sessionId: number,
+    force: boolean,
+    teacherId?: number,
+  ): Promise<{ answerIds: number[]; estimatedChars: number }> {
+    const session = await tx.examSession.findUnique({
       where: { id: sessionId },
       include: {
         exam: {
@@ -1664,8 +1779,8 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         answers: true,
       },
     });
-    await applyRunDefinition(this.prisma, session);
-    if (!session) return { answerIds: [], estimatedChars: 0 };
+    if (!session || session.activityGradedAt) return { answerIds: [], estimatedChars: 0 };
+    await applyRunDefinition(tx, session);
 
     const pendingAnswerIds: number[] = [];
     const estimateInputs: Array<{ promptText?: string | null; content?: string | null }> = [];
@@ -1679,7 +1794,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       if (!needs) continue;
       const existingContent = String(existing?.content ?? '').trim();
       if (!existingContent) {
-        await this.prisma.answer.upsert({
+        await tx.answer.upsert({
           where: { sessionId_questionId: { sessionId, questionId: question.id } },
           update: {
             aiScore: 0,
@@ -1703,7 +1818,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         });
         continue;
       }
-      const row = await this.prisma.answer.upsert({
+      const row = await tx.answer.upsert({
         where: { sessionId_questionId: { sessionId, questionId: question.id } },
         update: {
           gradingTeacherId: teacherId ?? session.exam.createdBy,

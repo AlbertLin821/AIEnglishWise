@@ -2,6 +2,31 @@
 // PostgreSQL 16 + Prisma 6
 // 完整說明見 docs/development-plan.md 第 3 章
 
+model AdaptivePlan {
+  id String @id
+  room String
+  title String
+  steps Json
+  created DateTime @default(now()) @db.Timestamptz(6)
+  records AdaptiveRecord[]
+  @@index([room], map: "adaptive_room")
+  @@map("adaptive_plans")
+}
+
+model AdaptiveRecord {
+  plan String
+  learner String
+  name String
+  history Json @default("[]")
+  advice Json @default("[]")
+  lease DateTime? @db.Timestamptz(6)
+  opened Int @default(0)
+  version Int @default(0)
+  assignment AdaptivePlan @relation(fields: [plan], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@id([plan, learner])
+  @@map("adaptive_records")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -97,6 +122,7 @@ model SpeakingCreditUse {
 }
 
 model User {
+  schoolName String @default("")
   speakingCredits Int @default(0)
   scoreReviews SpeakingScoreReview[]
   id           String   @id @default(uuid()) @db.Uuid
@@ -124,6 +150,7 @@ model User {
   progress   ProgressSnapshot[]
   aiUsages   AiUsage[]
   refreshes  RefreshToken[]
+  teachingAssignments ClassTeacher[]
   ownedClasses SpeakingClass[] @relation("ClassTeacher")
   memberships ClassMember[]
   passwordRequests StudentPasswordRequest[] @relation("ResetStudent")
@@ -427,7 +454,27 @@ model DiscussionRound {
   @@map("discussion_rounds")
 }
 
+model StaffAnnouncement {
+  id String @id @default(uuid()) @db.Uuid
+  title String
+  content String
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@map("staff_announcements")
+}
+
+model ClassTeacher {
+  classId String @db.Uuid
+  teacherId String @db.Uuid
+  classroom SpeakingClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher User @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  @@id([classId, teacherId])
+  @@index([teacherId])
+  @@map("class_teachers")
+}
+
 model SpeakingClass {
+  assistants ClassTeacher[]
   activityCredits Int? @map("activity_credits")
   activityGrants ClassActivityGrant[]
   id String @id @default(uuid()) @db.Uuid

@@ -22,7 +22,7 @@ function optionalSessionId(value?: string): number | undefined {
   return id;
 }
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsInt, IsArray, ValidateNested, IsOptional, MaxLength, Min } from 'class-validator';
+import { IsNotEmpty, IsString, IsInt, IsArray, ArrayUnique, ArrayMinSize, ArrayMaxSize, ValidateNested, IsOptional, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class StudentImportItem {
@@ -31,7 +31,12 @@ class StudentImportItem {
   @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
 }
 
-export class BulkImportDto {
+class InitialPasswordDto {
+  @IsOptional() @IsString() @MaxLength(72)
+  initialPassword?: string;
+}
+
+export class BulkImportDto extends InitialPasswordDto {
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => StudentImportItem)
@@ -49,11 +54,18 @@ export class CancelImportDto {
   importSessionId: string;
 }
 
-export class CreateStudentDto {
+export class CreateStudentDto extends InitialPasswordDto {
   @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
   @IsNotEmpty() @IsString() @MaxLength(128) name: string;
   @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
   @IsInt() @Min(1) classId: number;
+}
+
+export class ResetStudentsDto {
+  @IsInt() @Min(1) classId: number;
+  @IsArray() @ArrayUnique() @ArrayMinSize(1) @ArrayMaxSize(50) @IsInt({ each: true }) @Min(1, { each: true })
+  studentIds: number[];
+  @IsString() @IsNotEmpty() @MaxLength(72) password: string;
 }
 
 export class UpdateStudentDto {
@@ -77,6 +89,17 @@ export class StudentsController {
   portfolio(@Param('id', ParseIntPipe) id: number, @Query() query: PortfolioQuery, @Request() req: any) {
     if (req.user.role === 'student') this.assertStudentSelf(req, id);
     return this.studentsService.portfolio(id, req.user, query);
+  }
+
+  @Get('directory')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  directory(@Request() req: {user:{id:number;role:string}}, @Query('q') q = '', @Query('page') page = '1') {
+    const value = Number(page);
+    if (typeof q !== 'string' || q.length > 254 || !Number.isSafeInteger(value) || value < 1 || value > 100000) {
+      throw new BadRequestException('查詢條件無效');
+    }
+    return this.studentsService.directory(req.user, q.trim(), value);
   }
 
   @Get()
@@ -185,7 +208,14 @@ export class StudentsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   bulkImport(@Body() dto: BulkImportDto, @Request() req: any) {
-    return this.studentsService.bulkImport(dto.students, dto.classId, req.user, dto.importSessionId);
+    return this.studentsService.bulkImport(dto.students, dto.classId, req.user, dto.importSessionId, dto.initialPassword);
+  }
+
+  @Post('reset-passwords')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  resetPasswords(@Body() dto: ResetStudentsDto, @Request() req: any) {
+    return this.studentsService.resetPasswords(dto, req.user);
   }
 
   @Post('import/cancel')

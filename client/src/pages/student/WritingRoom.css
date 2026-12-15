@@ -1,0 +1,210 @@
+.writing-room .exam-room-content {
+  padding-top: var(--space-md);
+  padding-inline: max(var(--space-md), env(safe-area-inset-left, 0px)) max(var(--space-md), env(safe-area-inset-right, 0px));
+}
+
+.writing-room .exam-room-bar,
+.writing-room .exam-writing-toolbar {
+  overflow-wrap: anywhere;
+}
+
+.writing-room .exam-writing-shell {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.writing-room .exam-writing-meta {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+}
+
+.writing-room .exam-type-badge {
+  padding: 0;
+  border: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+}
+
+.writing-room .exam-writing-meta .exam-group-badge {
+  display: none;
+}
+
+.writing-room .exam-panel :is(input, textarea, button) {
+  scroll-margin-block-end: var(--space-md);
+}
+
+.writing-room .exam-zone-header {
+  min-height: 3.75rem;
+  align-items: center;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--color-bg-card);
+  box-shadow: none;
+}
+
+.writing-room .exam-structured-block {
+  border: 0;
+  padding: 0;
+}
+
+.writing-room .exam-structured-block + .exam-structured-block {
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+}
+
+.writing-room :is(.exam-writing-paper, .exam-email-compose) {
+  margin-top: 0;
+  border-color: var(--color-border-control);
+}
+
+.writing-room .exam-email-compose__input {
+  font-size: var(--font-size-base);
+}
+
+.writing-room .exam-email-compose__input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.writing-room .exam-focus-btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.writing-room .exam-writing-toolbar button:focus-visible {
+  outline-color: var(--color-focus);
+}
+
+.writing-room .exam-writing-toolbar {
+  position: relative;
+}
+
+.writing-room .exam-control-tooltip-wrap {
+  position: static;
+}
+
+.writing-room .exam-control-tooltip-wrap .exam-control-tooltip {
+  max-width: min(18rem, 100%);
+}
+
+.writing-room .exam-writing-zone:has(.exam-assistance-panel) .exam-control-tooltip {
+  top: auto;
+  bottom: calc(100% + var(--space-sm));
+}
+
+.writing-room .exam-hint-btn[aria-expanded="true"] + .exam-control-tooltip {
+  display: none;
+}
+
+/* Keep navigation below the answer and any expanded help, even on short screens. */
+.writing-room .exam-actions-bar {
+  position: static;
+  z-index: auto;
+  margin-bottom: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+.writing-room .exam-panel--writing .exam-actions-bar {
+  margin-inline: 0;
+}
+
+.writing-room__save {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+@media (min-width: 68rem) {
+  .writing-room .exam-writing-shell:is(
+    [data-question-type='essay_writing'],
+    [data-question-type='general_paragraph_writing'],
+    [data-question-type='email_writing']
+  ):not(.exam-writing-shell--focus, :has(img, table, .exam-writing-workbench--with-assist)) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .writing-room .exam-writing-paper {
+    font-size: var(--font-size-lg);
+    line-height: 1.75;
+  }
+}
+
+@media (max-width: 48rem) {
+  .writing-room.practice-room .exam-room-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .writing-room.practice-room .exam-room-bar > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .writing-room.practice-room .exam-room-bar > .flex-col {
+    grid-column: 1 / -1;
+  }
+
+  .writing-room .exam-zone-header--writing {
+    flex-direction: row;
+  }
+
+  .writing-room .exam-control-tooltip-wrap .exam-control-tooltip {
+    left: 0;
+    right: auto;
+    width: 100%;
+  }
+
+  .writing-room .exam-actions-bar {
+    gap: var(--space-xs);
+    padding-inline: var(--space-sm);
+  }
+
+  .writing-room .exam-nav-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: var(--space-sm);
+    white-space: normal;
+  }
+}
+
+.writing-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  overflow-wrap: anywhere;
+}
+
+.writing-review__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.writing-review__missing {
+  flex-basis: 100%;
+  color: var(--color-warning-ink);
+}
+
+.writing-review__answers {
+  min-height: 6rem;
+  max-height: min(52dvh, 32rem);
+  overflow-y: auto;
+  border-block: 1px solid var(--color-border);
+  line-height: 1.65;
+}
+
+.writing-review__answers > div {
+  padding-block: var(--space-md);
+}
+
+.writing-review__answers > div + div {
+  border-top: 1px solid var(--color-border);
+}

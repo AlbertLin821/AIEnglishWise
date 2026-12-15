@@ -127,11 +127,11 @@ async function main() {
   async function openDeletion() {
     await row.getByRole('button', { name: '操作', exact: true }).click();
     await teacherPage.getByRole('menu').getByRole('button', { name: '移出班級' }).click();
-    await teacherPage.getByRole('dialog').getByRole('button', { name: '確認刪除', exact: true }).click();
+    await teacherPage.getByRole('dialog').getByRole('button', { name: '移出班級', exact: true }).click();
   }
   await openDeletion();
-  await expect(teacherPage.getByRole('dialog')).toContainText('是否真的要刪除');
-  const confirmButton = teacherPage.getByRole('dialog').getByRole('button', { name: '確認刪除', exact: true });
+  await expect(teacherPage.getByRole('dialog')).toContainText('確定將');
+  const confirmButton = teacherPage.getByRole('dialog').getByRole('button', { name: '移出班級', exact: true });
   const cancelButton = teacherPage.getByRole('dialog').getByRole('button', { name: '取消', exact: true });
   assert.ok((await confirmButton.boundingBox()).x < (await cancelButton.boundingBox()).x);
   await expect(cancelButton).toBeFocused();
@@ -139,17 +139,18 @@ async function main() {
   await expect(confirmButton).toBeFocused();
   await confirmButton.press('Shift+Tab');
   await expect(cancelButton).toBeFocused();
-  await capture(teacherPage, '114-student-delete-confirmation', '學生刪除第二次確認', '班級管理', '確認在左、取消在右，預設焦點為取消；學習歷程保留。');
+  await capture(teacherPage, '114-student-delete-confirmation', '學生移出班級第二次確認', '班級管理', '確認在左、取消在右，預設焦點為取消；學習歷程保留。');
   await cancelButton.click();
   assert.equal((await db.student.findUniqueOrThrow({ where: { id: studentId } })).deletedAt, null);
   await openDeletion();
   await confirmButton.click();
   await expect(row).toHaveCount(0);
-  assert.ok((await db.student.findUniqueOrThrow({ where: { id: studentId } })).deletedAt);
-  checks.push('Teacher created a student, cancelled deletion, then confirmed permanent account retirement with preserved history');
+  assert.equal((await db.student.findUniqueOrThrow({ where: { id: studentId } })).deletedAt, null);
+  assert.ok((await db.studentClass.findUniqueOrThrow({where:{studentId_classId:{studentId,classId}}})).removedAt);
+  checks.push('Teacher created a student, cancelled deletion, then confirmed class removal with preserved history');
   await teacherPage.goto(`${base}/teacher/results?classId=${classId}&examId=${examId}`);
-  await expect(teacherPage.getByRole('row').filter({ hasText: number })).toContainText('已刪帳號');
-  await capture(teacherPage, '115-deleted-student-results', '刪除學生後仍可查看成績', '學習歷程', '測試分數為固定驗收資料，並非本次執行 AI 評分。');
+  await expect(teacherPage.getByRole('row').filter({ hasText: number })).toContainText(number);
+  await capture(teacherPage, '115-removed-student-results', '移出班級後仍可查看成績', '學習歷程', '測試分數為固定驗收資料，並非本次執行 AI 評分。');
   await teacherPage.goto(`${base}/teacher/classes`);
   const classRow = teacherPage.getByRole('row').filter({ hasText: tag });
   await classRow.getByRole('button', { name: '操作', exact: true }).click();

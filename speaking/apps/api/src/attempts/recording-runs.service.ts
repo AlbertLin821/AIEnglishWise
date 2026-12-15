@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type RecordingRun } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
@@ -57,13 +58,13 @@ export class RecordingRunsService {
     const actor = await tx.user.findUnique({ where: { id: actorId }, select: { role: true } });
     if (actor?.role === 'ADMIN') return;
     if (actor?.role !== 'TEACHER') throw new ForbiddenException();
-    if (studentId && !await tx.classMember.findFirst({ where: { userId: studentId, removedAt: null, classroom: { teacherId: actorId, deletedAt: null } } })) throw new ForbiddenException();
+    if (studentId && !await tx.classMember.findFirst({ where: { userId: studentId, removedAt: null, classroom: { ...assignedClass(actorId), deletedAt: null } } })) throw new ForbiddenException();
   }
   async reviews(actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       await this.assertReviewer(tx, actorId);
       const actor = await tx.user.findUniqueOrThrow({ where: { id: actorId } });
-      const members = actor.role === 'ADMIN' ? null : await tx.classMember.findMany({ where: { removedAt: null, classroom: { teacherId: actorId, deletedAt: null } }, select: { userId: true } });
+      const members = actor.role === 'ADMIN' ? null : await tx.classMember.findMany({ where: { removedAt: null, classroom: { ...assignedClass(actorId), deletedAt: null } }, select: { userId: true } });
       const runs = await tx.recordingRun.findMany({ where: { status: 'REVIEW_REQUIRED', ...(members ? { userId: { in: members.map(m => m.userId) } } : {}) }, orderBy: { createdAt: 'desc' }, take: 50 });
       const users = await tx.user.findMany({ where: { id: { in: runs.map(r => r.userId) } }, select: { id: true, name: true, email: true } });
       return runs.map(r => ({ id: r.id, createdAt: r.createdAt, reason: r.reason, events: r.events, student: users.find(u => u.id === r.userId) }));

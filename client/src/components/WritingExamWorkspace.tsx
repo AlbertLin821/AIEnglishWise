@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Expand, Eye, Lightbulb, Minimize2, ClipboardCheck, Sparkles, X } from 'lucide-react';
 import QuestionRichContent from './QuestionRichContent';
 import { getStudentString, type StudentLocale } from '../i18n/studentMessages';
@@ -125,6 +125,7 @@ export default function WritingExamWorkspace({
   const [focusWriting, setFocusWriting] = useState(false);
   const [openHintLevel, setOpenHintLevel] = useState<number | null>(null);
   const [aiPanel, setAiPanel] = useState<AiPanelState | null>(null);
+  const assistanceRef = useRef<HTMLElement>(null);
   const [usedHintsByQuestion, setUsedHintsByQuestion] = useState<Record<number, number[]>>({});
   const tr = (key: string, vars?: Record<string, string | number>) => getStudentString(locale, key, vars);
   const type = isWritingQuestionType(question.type) ? question.type : 'essay';
@@ -132,7 +133,9 @@ export default function WritingExamWorkspace({
   const contentMeta = parseQuestionContentMeta(question.contentJson);
   const hints = contentMeta.hints ?? [];
   const suggestedWords =
-    contentMeta.suggestedWordCount ?? getSuggestedWordCount(type, question.content, question.contentHtml);
+    type === 'essay_writing' && contentMeta.suggestedWordCount === '500'
+      ? getSuggestedWordCount(type, question.content, question.contentHtml)
+      : contentMeta.suggestedWordCount ?? getSuggestedWordCount(type, question.content, question.contentHtml);
   const resolvedPlaceholder =
     type === 'chinese_writing' ? '請在此撰寫中文文章…' : type === 'paragraph_writing' && suggestedWords
       ? tr('exam.chartPlaceholderWithCount', { count: suggestedWords })
@@ -166,9 +169,17 @@ export default function WritingExamWorkspace({
   const viewScoreLabel = isEssayWriting ? tr('practice.viewEssayAiReview') : tr('practice.viewScore');
 
   useEffect(() => {
+    setFocusWriting(false);
     setOpenHintLevel(null);
     setAiPanel(null);
   }, [question.id]);
+
+  useEffect(() => {
+    const panel = assistanceRef.current;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [openHintLevel, aiPanel]);
 
   const emitAnswer = (next: string) => {
     onChange({
@@ -625,6 +636,7 @@ export default function WritingExamWorkspace({
 
           {isPractice && (activeHint || aiPanel) ? (
             <aside
+              ref={assistanceRef}
               className="exam-assistance-panel"
               aria-live="polite"
               aria-label={activeHint ? getWritingHintGuidance(activeHint.level, locale).label : aiPanel?.title}

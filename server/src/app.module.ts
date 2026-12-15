@@ -14,6 +14,7 @@ import { ScoringModule } from './scoring/scoring.module';
 import { CheatModule } from './cheat/cheat.module';
 import { WritingModule } from './writing/writing.module';
 
+import { AdaptiveController } from './adaptive.controller';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -28,7 +29,7 @@ import { WritingModule } from './writing/writing.module';
     CheatModule,
     WritingModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, AdaptiveController],
   providers: [AppService, RolesGuard],
 })
 export class AppModule {}

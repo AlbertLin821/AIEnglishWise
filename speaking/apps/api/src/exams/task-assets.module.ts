@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, Controller, Delete, ForbiddenException, Get, Header, Module, NotFoundException, Param, ParseUUIDPipe, Post, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -55,11 +56,11 @@ class TaskAssetsController {
       const bank = await this.prisma.exam.findFirst({ where: { id: asset.examId, archivedAt: null, AND: [readableBanks(user)] }, select: { id: true } });
       let allowed = Boolean(bank) && current.some(task => taskAssetUrls(task.content).includes(url));
       if (!allowed) {
-        const attempts = await this.prisma.attempt.findMany({ where: { task: { examId: asset.examId }, ...(user.role === 'TEACHER' ? { classId: { in: (await this.prisma.speakingClass.findMany({ where: { teacherId: user.id }, select: { id: true } })).map(row => row.id) } } : { userId: user.id }) }, select: { assessmentSnapshot: true } });
+        const attempts = await this.prisma.attempt.findMany({ where: { task: { examId: asset.examId }, ...(user.role === 'TEACHER' ? { classId: { in: (await this.prisma.speakingClass.findMany({ where: { ...assignedClass(user.id) }, select: { id: true } })).map(row => row.id) } } : { userId: user.id }) }, select: { assessmentSnapshot: true } });
         allowed = attempts.some(attempt => taskAssetUrls((attempt.assessmentSnapshot as { content?: unknown } | null)?.content).includes(url));
       }
       if (!allowed) {
-        const sessions = await this.prisma.examSession.findMany({ where: { examId: asset.examId, ...(user.role === 'TEACHER' ? { classId: { in: (await this.prisma.speakingClass.findMany({ where: { teacherId: user.id }, select: { id: true } })).map(row => row.id) } } : { userId: user.id }) }, select: { items: { select: { state: true } } } });
+        const sessions = await this.prisma.examSession.findMany({ where: { examId: asset.examId, ...(user.role === 'TEACHER' ? { classId: { in: (await this.prisma.speakingClass.findMany({ where: { ...assignedClass(user.id) }, select: { id: true } })).map(row => row.id) } } : { userId: user.id }) }, select: { items: { select: { state: true } } } });
         allowed = sessions.some(session => session.items.some(item => taskAssetUrls((item.state as { task?: { content?: unknown } } | null)?.task?.content).includes(url)));
       }
       if (!allowed) throw new NotFoundException();

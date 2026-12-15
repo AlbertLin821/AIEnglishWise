@@ -1,6 +1,6 @@
-name: outwise-local
+name: aienglishwise-local
 x-runtime: &runtime
-  image: outwise-local-runtime:dev
+  image: aienglishwise-local-runtime:dev
   pull_policy: never
   restart: unless-stopped
 services:

@@ -344,8 +344,27 @@ function SpeakingTask() {
   const answered = recorder.status === 'recorded';
   const showPrepare = phase === 'preparing' && prepareTotal > 0;
   const submitted = recording !== null;
+  const recorderStatus = (
+    <p role="status" className="text-sm font-medium text-ink">
+      {recorder.status === 'recording' ? t('speak.recording')
+        : recorder.status === 'paused' ? t('recording.paused')
+        : recorder.status === 'requesting' ? t('recording.requesting')
+        : submitted || recorder.uploaded ? t('speak.submitted')
+        : answered ? t(recorder.syncing ? 'speak.recorded' : 'recording.unsent')
+        : showPrepare || questionPending || recorder.status !== 'idle' ? null
+        : t(recorder.quota?.remaining === 0 ? 'recording.exhausted' : 'speak.micReady')}
+    </p>
+  );
   const creditMessage = speakingCreditMessage(recording?.error);
   const scored = recording?.score !== null && recording?.score !== undefined;
+  const pendingScoreLabel = recording?.scoreRequested ? 'speak.scoring'
+    : recording?.status === 'TRANSCRIBED' ? 'history.ready' : 'history.transcribing';
+  const feedbackStatus = recording?.status === 'FAILED'
+    ? creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable')
+    : scored ? 'speak.scored'
+    : submitted ? pendingScoreLabel
+    : answered ? (recorder.syncing ? 'recording.saving' : 'recording.unsent')
+    : 'speak.aiLocked';
   const isSynthetic =
     recording?.transcript?.provider === 'synthetic' || recording?.score?.provider === 'synthetic';
 
@@ -385,19 +404,24 @@ function SpeakingTask() {
             <span role="alert" className="mr-auto text-sm text-danger">{t(creditMessage ?? (recording.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed'))}</span>
           )}
           {submitted && !scored && recording?.status !== 'FAILED' && (
-            <span className="mr-auto text-sm text-ink-soft">
-              {t(recording?.scoreRequested ? 'speak.scoring' : recording?.status === 'TRANSCRIBED' ? 'history.ready' : 'history.transcribing')}
+            <span role="status" className="mr-auto text-sm text-ink-soft">
+              {t(pendingScoreLabel)}
             </span>
           )}
-          {scored && <span className="mr-auto text-sm text-brand">{t('speak.scored')}</span>}
+          {scored && <span role="status" className="mr-auto text-sm text-brand">{t('speak.scored')}</span>}
           {!submitted && <Button
-            variant="outline"
+            className="max-sm:w-full"
+            variant={answered && !recorder.syncing ? 'primary' : 'outline'}
             onClick={handleSubmit}
             disabled={!answered || submitting || recorder.syncing || submitted}
           >
             {submitting ? t('speak.submitting') : submitError || recorder.error ? t('recording.retryUpload') : t('speak.submit')}
           </Button>}
-          {submitted && !recording.score && ((recording.status === 'TRANSCRIBED' && !recording.scoreRequested) || (recording.status === 'FAILED' && !['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? ''))) && <Button disabled={submitting || recorder.syncing} onClick={() => void requestScore()}>{recording.status === 'FAILED' ? t('credit.retryScore') : t('assessment.submit')}</Button>}
+          {submitted && !recording.score && ((recording.status === 'TRANSCRIBED' && !recording.scoreRequested) || (recording.status === 'FAILED' && !['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? ''))) && (
+            <Button className="max-sm:w-full" disabled={submitting || recorder.syncing} onClick={() => void requestScore()}>
+              {recording.status === 'FAILED' ? t('credit.retryScore') : t('history.requestScore')}
+            </Button>
+          )}
         </div>
   );
 
@@ -460,14 +484,7 @@ function SpeakingTask() {
                   showPrepare || questionPending || submitting || recorder.syncing || ['requesting','blocked'].includes(recorder.status) || recorder.status === 'recorded' || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))
                 }
               />
-              <p className="text-sm text-ink-soft">
-                {recorder.status === 'recording'
-                  ? t('speak.recording')
-                  : recorder.status === 'paused' ? t('recording.paused')
-                  : answered
-                    ? t('speak.recorded')
-                    : t('speak.micReady')}
-              </p>
+              {recorderStatus}
             </>
           )}
         </div>
@@ -505,7 +522,8 @@ function SpeakingTask() {
         {(data.content.audio?.find((item) => item.index === activeIndex)?.segments?.length ?? 0) > 1 && <details><summary className="cursor-pointer py-2 text-sm text-brand">{t('speak.segments')}</summary><div className="mt-2 flex flex-col gap-2">{data.content.audio?.find((item) => item.index === activeIndex)?.segments?.map((segment) => <QuestionAudioBar key={segment.url} text={segment.text} audioUrl={segment.url} playCount={null} />)}</div></details>}
 
         <div className="rounded-lg border border-line p-4">
-          <div className="text-center">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {recorderStatus}
             {questionAnswerSec > 0 && (
               <TimerDisplay
                 elapsed={questionAnswerSec - answerLeft}
@@ -524,9 +542,10 @@ function SpeakingTask() {
           />
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {showPrepare && <p role="status" className="w-full text-sm text-ink-soft">{t('speak.prepareTime')}: {prepareLeft}s · {locale === 'en' ? 'Read the task while preparing. Recording unlocks when preparation ends.' : locale === 'vi' ? 'Đọc đề trong lúc chuẩn bị. Có thể ghi âm khi hết thời gian chuẩn bị.' : '請先閱讀題目。準備時間結束後即可錄音。'}</p>}
+            {showPrepare && <p className="w-full text-sm text-ink-soft"><span role="timer" aria-live="off" className="tabular">{t('speak.prepareTime')}: {prepareLeft}s</span> · {locale === 'en' ? 'Read the task while preparing. Recording unlocks when preparation ends.' : locale === 'vi' ? 'Đọc đề trong lúc chuẩn bị. Có thể ghi âm khi hết thời gian chuẩn bị.' : '請先閱讀題目。準備時間結束後即可錄音。'}</p>}
             <RecordButton
               variant="pill"
+              className="justify-center max-sm:w-full"
               label={t(recorder.status === 'recording' || recorder.status === 'paused' ? 'speak.stop' : 'speak.record')}
               state={recorder.status === 'recording' ? 'recording' : answered ? 'recorded' : 'idle'}
               onClick={handleRecord}
@@ -537,10 +556,11 @@ function SpeakingTask() {
             {answered && (
               <>
                 {recorder.url && (
-                  <audio controls src={recorder.url} className="h-11 min-w-32 flex-1" />
+                  <audio controls src={recorder.url} className="h-11 w-full min-w-0 sm:min-w-48 sm:flex-1" />
                 )}
                 <Button
                   variant="outline"
+                  className="max-sm:w-full"
                   disabled={submitting || recorder.syncing || recorder.quota?.remaining === 0 || (!submitted && recorder.run?.status !== 'INTERRUPTED')}
                   onClick={() => {
                     recorder.reset();
@@ -629,7 +649,7 @@ function SpeakingTask() {
               </ul>
             ) : (
               <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {recording?.status === 'FAILED' ? t(creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable')) : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
+                {t(feedbackStatus)}
               </p>
             ))}
 
@@ -648,7 +668,7 @@ function SpeakingTask() {
               </div>
             ) : (
               <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {recording?.status === 'FAILED' ? t(creditMessage ?? (['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '') ? 'cafp.invalid' : 'cafp.unavailable')) : answered ? t(recording?.scoreRequested ? 'speak.scoring' : submitted ? 'history.ready' : 'speak.submitForFeedback') : t('speak.aiLocked')}
+                {t(feedbackStatus)}
               </p>
             ))}
         </SupportPanel>

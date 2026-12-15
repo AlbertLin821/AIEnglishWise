@@ -59,6 +59,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('pdfjs-dist')) return 'pdf-reader';
             if (/node_modules[/\\](react|react-dom|scheduler)[/\\]/.test(id)) return 'react';
             if (id.includes('react-router')) return 'router';
             if (id.includes('@astryxdesign') || id.includes('@stylexjs')) return 'design-system';

@@ -1,3 +1,4 @@
+import {useSession} from '../../lib/session';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -8,6 +9,7 @@ import { useHistory } from './history';
 import { LearningInsights } from './LearningInsights';
 
 export function ProgressPage() {
+  const account = useSession(state=>state.user?.email);
   const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
   const skip = Math.max(0, Math.floor(Number(params.get('skip')) || 0));
@@ -22,7 +24,7 @@ export function ProgressPage() {
       </div>
 
       {Boolean(data?.total) && <LearningInsights />}
-      {Boolean(data?.total) && <PortfolioExport locale={i18n.resolvedLanguage === 'vi' ? 'vi' : i18n.resolvedLanguage === 'en' ? 'en' : 'zh-TW'} load={query => loadPortfolio(`/attempts/portfolio?${query}`)} />}
+      {Boolean(data?.total) && <PortfolioExport identifier={account} locale={i18n.resolvedLanguage === 'vi' ? 'vi' : i18n.resolvedLanguage === 'en' ? 'en' : 'zh-TW'} load={query => loadPortfolio(`/attempts/portfolio?${query}`)} />}
       {isPending && <LoadingState label={t('common.loading')} />}
       {isError && (
         <ErrorState

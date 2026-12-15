@@ -1,3 +1,4 @@
+import { workspaceVi } from './teacher/workspaceVi';
 import { classesMessages } from './teacher/classes';
 import { examMessages } from './teacher/exams';
 import { questionMessages } from './teacher/questions';
@@ -20,7 +21,7 @@ const coreMessages = {
       logout: '登出',
     },
     nav: {
-      overview: '儀表板',
+      overview: '主頁',
       cheat: '考場異常監控',
       menu: '功能選單',
     },
@@ -278,12 +279,14 @@ function getByPath(obj: MessageTree, path: string): string {
 }
 
 export function getTeacherString(
-  locale: TeacherLocale,
+  locale: TeacherLocale | 'vi',
   path: string,
   vars?: Record<string, string | number>,
 ) {
-  const tree = teacherMessages[locale] as MessageTree;
-  let result = getByPath(tree, path);
+  const split = path.lastIndexOf('.');
+  let result = locale === 'vi'
+    ? workspaceVi[path.slice(0, split)]?.[path.slice(split + 1)] ?? getByPath(teacherMessages.en, path)
+    : getByPath(teacherMessages[locale], path);
   if (vars) {
     result = result.replace(/\{\{(\w+)\}\}/g, (_, key) => {
       const value = vars[key];

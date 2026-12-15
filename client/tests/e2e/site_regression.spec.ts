@@ -68,9 +68,9 @@ test('全站：練習恢復、既有 AI 建議、完成練習與 CEFR 成績', a
   await expect(page.getByText(/B2/).first()).toBeVisible({ timeout: 15000 });
 });
 
-test('全站：OutWise AI 介紹首頁可前往獨立 Writing 入口', async ({ page }) => {
+test('全站：AIEnglishWise 介紹首頁可前往獨立 Writing 入口', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'OutWise AI 首頁', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'AIEnglishWise 首頁', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: /讓英文/ })).toBeVisible();
   await page.getByRole('link', { name: '進入寫作區', exact: true }).click();
   await expect(page).toHaveURL(/\/speaking\/writing\/login$/);

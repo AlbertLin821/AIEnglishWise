@@ -42,7 +42,7 @@ interface ScoringJob {
 }
 
 @Injectable()
-@Processor(SPEAKING_SCORING_QUEUE)
+@Processor(SPEAKING_SCORING_QUEUE, {concurrency:12})
 export class ScoringProcessor extends WorkerHost {
   private readonly logger = new Logger(ScoringProcessor.name);
 
@@ -68,7 +68,7 @@ export class ScoringProcessor extends WorkerHost {
             score: { select: { id: true } },
             status: true,
             mode: true,
-            sessionId: true,
+            sessionId: true, classId:true,
             practiceActivityId: true,
             userId: true,
             taskId: true,
@@ -170,6 +170,7 @@ export class ScoringProcessor extends WorkerHost {
       const discussion = await this.prisma.discussionRound.findMany({ where: { run: { attempt: { id: recording.attempt.id } } }, orderBy: { index: 'asc' }, select: { question: true, studentText: true } });
       hold = await this.prisma.$transaction(tx => prepareSpeakingCharge(tx, recording.attempt.id));
       const score = await this.ai.score({
+        batchKey: recording.attempt.mode==='EXAM' && recording.attempt.classId ? [recording.attempt.classId,recording.attempt.taskId,recording.attempt.questionIndex,locale].join(':') : undefined,
         transcript: transcript.text,
         taskType: (recording.attempt.assessmentSnapshot as { taskType?: string } | null)?.taskType ?? task?.taskType ?? 'UNKNOWN',
         prompt: recording.attempt.promptSnapshot ? [recording.attempt.promptSnapshot, JSON.stringify({ material: (recording.attempt.assessmentSnapshot as { content?: unknown } | null)?.content ?? {}, teacherGradingReference: (recording.attempt.assessmentSnapshot as { teacherReference?: unknown } | null)?.teacherReference ?? null, teacherFeedbackFocus: settings.scorePrompt, discussionTurns: discussion })].join('\nTask material:\n') : (task ? [task.prompt, JSON.stringify(task.content), 'Current question:', taskUnits(task).find((unit) => unit.index === recording.attempt.questionIndex)?.prompt ?? task.prompt].join('\n') : ''),

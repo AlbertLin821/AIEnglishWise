@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { teacherSessionWhere } from '../auth/session-access';
 import { selectWritingRuns, type RunSelection } from './run-selection';
 import { applyRunDefinition, runQuestions, createRunDefinition } from './run-definition';
@@ -230,9 +231,9 @@ export class ExamsService {
           typeInstructions: data.typeInstructions ?? undefined,
           difficulty: data.difficulty,
           kind,
-          timeLimit: data.timeLimit,
-          startTime: parseTeacherExamDate(data.startTime),
-          endTime: parseTeacherExamDate(data.endTime),
+          timeLimit: kind === 'practice' ? 0 : data.timeLimit,
+          startTime: kind === 'practice' ? new Date(0) : parseTeacherExamDate(data.startTime),
+          endTime: kind === 'practice' ? new Date(0) : parseTeacherExamDate(data.endTime),
           createdBy: data.createdBy,
           examClasses: {
             create: uniqueClassIds.map((classId) => ({ classId })),
@@ -398,7 +399,7 @@ export class ExamsService {
     const exam = await tx.exam.findFirst({ where: { id, deletedAt: null }, include: { questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } } } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
     if (!exam.questions.length) throw new BadRequestException('考卷尚未建立題目，無法發放');
-    if (exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
+    if (exam.kind !== 'practice' && exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
     if (exam.kind !== 'practice' && (exam.questions.some(question => !question.timeLimit) || exam.questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit)) throw new BadRequestException('請設定每題時間，各題總和須等於考卷總時間');
     const version = exam.publishedVersion + 1;
     await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
@@ -871,7 +872,20 @@ export class ExamsService {
     });
   }
 
-  async submitExam(
+  private submissions = 0;
+  private readonly waiting: Array<()=>void> = [];
+  async submitExam(...args: Parameters<ExamsService['commitSubmission']>) {
+    if (this.submissions >= 6) {
+      if(this.waiting.length>=600) throw new ServiceUnavailableException();
+      await new Promise<void>(resolve=>this.waiting.push(resolve));
+    } else this.submissions++;
+    try { return await this.commitSubmission(...args); }
+    finally {
+      const next=this.waiting.shift();
+      if(next) next(); else this.submissions--;
+    }
+  }
+  private async commitSubmission(
     sessionId: number,
     studentId: number,
     answers?: Array<{
@@ -891,7 +905,7 @@ export class ExamsService {
       throw new ForbiddenException('無權存取此考試工作階段');
     }
     if (existing.status === 'submitted' || existing.status === 'graded' || existing.submittedAt) {
-      throw new BadRequestException('已交卷');
+      return this.prisma.examSession.findUniqueOrThrow({where:{id:sessionId}});
     }
     if (existing.status !== 'in_progress') {
       throw new BadRequestException('目前狀態無法交卷');
@@ -918,7 +932,7 @@ export class ExamsService {
       await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
       await tx.examSession.updateMany({ where: { id: sessionId, answeredQuestionCount: 0, resultFlag: null }, data: { resultFlag: 'blank' } });
       return true;
-    });
+    }, {maxWait:20000,timeout:10000});
     if (!submitted) {
       throw new BadRequestException('已交卷');
     }

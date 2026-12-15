@@ -1,0 +1,51 @@
+import type { Difficulty } from './adaptive-routing';
+
+export const scaffolds = ['understanding', 'content', 'organization'] as const;
+export type Scaffold = (typeof scaffolds)[number];
+
+export type Diagnosis = {
+  priority: Scaffold[];
+  reasonZh: string;
+  reasonEn: string;
+};
+
+export type WritingContext = {
+  difficulty?: Difficulty;
+  used: Scaffold[];
+  available: number;
+  adviceCount: number;
+  baseline?: { level: string; overall: number | null };
+};
+
+export const diagnosisInstructions = `
+Score only the current written answer against the assigned prompt. Estimate CEFR independently on this answer.
+For the diagnosis only, consider context.baseline (pre-test), difficulty, scaffolds opened (used), available count and adviceCount when present. Never deduct points for support use or assume that opening a hint proves a weakness.
+Include a top-level object "diagnosis" with "priority" (an array of the three lowercase English keys below, each exactly once), "reasonZh" (Traditional Chinese string) and "reasonEn" (equivalent English string).
+Rank by usefulness for this learner's next writing practice, most useful first.
+- understanding (理解題目) targets a misread prompt, purpose, audience or missing task requirement.
+- content (內容整理) targets choosing relevant ideas, developing reasons and selecting concrete supporting details when the task is understood.
+- organization (組織寫作) targets ordering and linking ideas, paragraph structure and cohesion when the ideas are present.
+In each reason, identify specific evidence in this answer and explain why the first scaffold fits in one or two concise sentences. Do not assume all three are weaknesses. If no gap is apparent, recommend a concrete extension. If evidence is uncertain, say so. Align "next" with that priority without inventing a new question or guaranteeing future hints.`;
+
+export function validateDiagnosis(value: unknown): Diagnosis {
+  if (!value || typeof value !== 'object') throw Error('Missing writing diagnosis');
+  const { priority, reasonZh, reasonEn } = value as Partial<Diagnosis>;
+  if (
+    !Array.isArray(priority) ||
+    priority.length !== scaffolds.length ||
+    !scaffolds.every((key) => priority.includes(key))
+  ) {
+    throw Error('Expected a ranking of all three writing scaffolds');
+  }
+  if (
+    typeof reasonZh !== 'string' ||
+    typeof reasonEn !== 'string' ||
+    reasonZh.length > 500 ||
+    reasonEn.length > 1000 ||
+    !/[\u3400-\u9fff]/.test(reasonZh) ||
+    !/[a-zA-Z]/.test(reasonEn)
+  ) {
+    throw Error('Expected bilingual evidence for the writing diagnosis');
+  }
+  return { priority, reasonZh: reasonZh.trim(), reasonEn: reasonEn.trim() };
+}

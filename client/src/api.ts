@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
 import { clearRejectedSession } from './utils/rejectedSession';
+import type { WritingQuestionType } from './utils/writingQuestionMeta';
 
 /**
  * REST 使用 `${origin}/api`，Socket.IO 使用 `${origin}/cheat`。
@@ -124,12 +125,6 @@ function cachedGet(url: string, config?: AxiosRequestConfig, ttlMs = GET_CACHE_T
   return request;
 }
 
-function prefetchGet(url: string, config?: AxiosRequestConfig) {
-  void cachedGet(url, config).catch(() => {
-    /* Prefetch is best-effort; page-level requests still handle errors. */
-  });
-}
-
 function invalidateGetCache(pathIncludes: string[]) {
   for (const key of getCache.keys()) {
     if (pathIncludes.some((path) => key.includes(path))) {
@@ -233,7 +228,7 @@ export const classesApi = {
   })),
   getById: (id: number) => cachedGet(`/classes/${id}`),
   getStats: (id: number) => cachedGet(`/classes/${id}/stats`),
-  create: (data: { name: string; description?: string }) => api.post('/classes', data).then((res) => {
+  create: (data: { name: string; description?: string; teacherEmail?:string; assistantEmails?:string[]; students?:string[] }) => api.post('/classes', data).then((res) => {
     invalidateGetCache(['/classes', '/students', '/exams', '/dashboard']);
     return res;
   }),
@@ -269,6 +264,7 @@ export const classesApi = {
 
 // Students
 export const studentsApi = {
+  directory: (q:string,page:number) => api.get('/students/directory',{params:{q,page}}),
   /** 管理員：未帶 classId 時為全校列表（分頁） */
   getAll: (page?: number, limit?: number) =>
     cachedGet('/students', { params: { page, limit } }),
@@ -285,11 +281,14 @@ export const studentsApi = {
     classId: number,
     importSessionId?: string,
     config?: AxiosRequestConfig,
+    initialPassword?: string,
   ) =>
-    api.post('/students/import', { students, classId, importSessionId }, config).then((res) => {
+    api.post('/students/import', { students, classId, importSessionId, initialPassword }, config).then((res) => {
       invalidateGetCache(['/students', '/classes', '/dashboard']);
       return res;
     }),
+  resetPasswords: (classId: number, studentIds: number[], password: string) =>
+    api.post('/students/reset-passwords', { classId, studentIds, password }),
   cancelBulkImport: (importSessionId: string) => api.post('/students/import/cancel', { importSessionId }),
   create: (data: any) => api.post('/students', data).then((res) => {
     invalidateGetCache(['/students', '/classes', '/dashboard']);
@@ -404,18 +403,50 @@ export const examsApi = {
 };
 
 // Questions
+export type PracticeQuestionDraft = {
+  content: string;
+  directions?: string;
+  writingPoints?: string;
+  suggestedWordCount?: string;
+  word1?: string;
+  word2?: string;
+  emailTo?: string;
+  emailSubject?: string;
+  student1Name?: string;
+  student1Response?: string;
+  student2Name?: string;
+  student2Response?: string;
+  hints: string[];
+};
+
+type PracticeQuestionRequest = {
+  type: WritingQuestionType;
+  level: string;
+  keywords?: string;
+  documentText?: string;
+  images?: string[];
+  attachImage?: boolean;
+};
+
+function uploadQuestionImage(fileName: string, mimeType: string, data: string, examId?: number, signal?: AbortSignal) {
+  return api.post<{ imageUrl: string }>('/questions/image', {
+    fileName, mimeType, data, ...(examId ? { examId } : {}),
+  }, { signal });
+}
+
 export const questionsApi = {
   getByExam: (examId: number) => cachedGet(`/questions/exam/${examId}`),
+  generatePractice: (examId: number, data: PracticeQuestionRequest, signal: AbortSignal) =>
+    api.post<{ draft: PracticeQuestionDraft; model: string; promptVersion: string }>(
+      `/questions/exam/${examId}/generate`, data, { signal, timeout: 120_000 },
+    ),
+  attachPracticeImage: (examId: number, jpeg: string, signal: AbortSignal) =>
+    uploadQuestionImage('practice.jpg', 'image/jpeg', jpeg, examId, signal),
   uploadImage: (file: File, examId?: number) =>
     new Promise<{ data: { imageUrl: string } }>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
-        api.post('/questions/image', {
-          fileName: file.name,
-          mimeType: file.type,
-          data: String(reader.result ?? ''),
-          ...(examId ? { examId } : {}),
-        }).then(resolve).catch(reject);
+        uploadQuestionImage(file.name, file.type, String(reader.result ?? ''), examId).then(resolve).catch(reject);
       };
       reader.onerror = () => reject(new Error('圖片讀取失敗'));
       reader.readAsDataURL(file);
@@ -539,31 +570,12 @@ export const cheatApi = {
 // Dashboard
 export const dashboardApi = {
   getStats: () => cachedGet('/dashboard/stats', undefined, 15_000),
+  getOverview: () => cachedGet('/adaptive/overview', undefined, 15_000),
+  cachedOverview: () => {
+    const entry = getCache.get(getCacheKey('/adaptive/overview'));
+    return entry && Date.now() - entry.timestamp < 60_000 ? entry.response?.data : undefined;
+  },
+  refresh: () => invalidateGetCache(['/dashboard/stats', '/adaptive/overview']),
 };
-
-export function warmTeacherData(role: string | null) {
-  const run = () => {
-    prefetchGet('/dashboard/stats', undefined);
-    if (role === 'admin') {
-      prefetchGet('/cheat/alerts', undefined);
-    }
-    if (role === 'admin') {
-      prefetchGet('/exams', { params: {} });
-    }
-    if (role === 'admin') {
-      prefetchGet('/classes', undefined);
-    }
-    if (role === 'admin') {
-      prefetchGet('/teachers', undefined);
-      prefetchGet('/teachers/me', undefined);
-    }
-  };
-
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(run, { timeout: 1500 });
-  } else {
-    globalThis.setTimeout(run, 250);
-  }
-}
 
 export default api;

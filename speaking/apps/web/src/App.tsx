@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect } from 'react';
 
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
-import { EmptyState } from '@speakingwise/ui';
+import { DelayedStatus, EmptyState } from '@speakingwise/ui';
 import { PublicAuthLayout } from './features/auth/PublicAuthLayout';
 
 import { AppLayout } from './app/AppLayout';
@@ -24,7 +24,7 @@ const SpeakingPage = lazy(() => import('./features/speaking/SpeakingPage').then(
 import { useSession } from './lib/session';
 import { queryClient } from './lib/queryClient';
 
-export function App() {
+export function App({ Teaching = TeachingPage }: { Teaching?: React.ComponentType }) {
   const bootstrap = useSession((state) => state.bootstrap);
 
   useEffect(() => {
@@ -35,7 +35,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <ScrollToTop />
-        <Suspense fallback={<div role="status" className="p-6 text-center text-sm">載入中…</div>}>
+        <Suspense fallback={<DelayedStatus><div role="status" className="p-6 text-center text-sm">載入中…</div></DelayedStatus>}>
         <Routes>
           <Route path="/switch/speaking" element={<AdminSwitchPage writing={false} />} />
           <Route path="/switch/writing" element={<AdminSwitchPage writing />} />
@@ -58,7 +58,7 @@ export function App() {
             <Route path="/materials" element={<MaterialsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/account-security" element={<AccountSecurityPage />} />
-            <Route path="/teaching" element={<TeachingPage />} />
+            <Route path="/teaching" element={<Teaching />} />
           </Route>
           <Route path="*" element={<PublicAuthLayout><h1 className="text-2xl font-semibold">404</h1><EmptyState title="找不到頁面 / Page not found / Không tìm thấy trang" description="請返回口說首頁。Return to Speaking home. Trở về trang chủ Speaking." /><Link className="inline-flex min-h-11 items-center text-brand underline" to="/">口說首頁 / Speaking home / Trang chủ</Link></PublicAuthLayout>} />
         </Routes>

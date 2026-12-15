@@ -1,5 +1,5 @@
 ---
-name: OutWise AI
+name: AIEnglishWise
 description: 首頁白底、深藍操作與灰藍細框，適用於寫作和口說工作區。
 colors:
   writing-primary: "#1e3a8a"
@@ -112,13 +112,25 @@ components:
     padding: "0px 16px"
 ---
 
-# OutWise AI 現有介面設計
+# AIEnglishWise 現有介面設計
 
 ## Overview
 
 首頁、登入與兩個工作區共用白色導覽、灰白工作底、深藍操作及灰藍分隔線。寫作優先呈現題目、草稿與修改紀錄；口說優先呈現素材、錄音控制和時間。帳號、權限、計時與評分規則依各平台現有流程。
 
-2026-12-05 白底版。原首頁以 `client/public/home/index.html`、`home.css` 為準。寫作工作區讀取 `client/src/index.css` 與 `styles/astryx.css`；口說和共用登入讀取 `speaking/packages/ui/src/styles.css`、`apps/web/src/styles/index.css`。歷史截圖用於辨識題型和流程，設計預覽位於 `.impeccable/design.json`。
+2026-12-15。首頁從 `preview/home/` 經 `scripts/publish-approved-home.cjs` 產生到 `client/public/home/`，入口樣式維護在 `preview.css`。寫作基礎樣式在 `client/src/index.css` 與 `styles/astryx.css`，作答頁的局部規則在 `pages/student/WritingRoom.css`。口說和共用登入讀取 `speaking/packages/ui/src/styles.css`、`apps/web/src/styles/index.css`。
+
+### 操作層級與元件選擇
+
+本次調整登入、作答和交卷檢查。公開首頁保留原版。色彩、字體與元件沿用上方設定，避免更動全站預設值影響教學管理。風格設定為 ENERGY 1 / RHYTHM 2 / MOTION 1。用深藍突出當下可執行的操作，留白分開不同任務，錄音和計時只呈現真實進度。
+
+| 情境 | 元件與排列 | 驗收重點 |
+| --- | --- | --- |
+| 首頁選區 | 沿用原版並排文字入口與箭頭 | 繁中畫面與原版對照，另記錄 320px 英文及越南文入口文字相碰的既有問題 |
+| 登入 | 用連結切換平台，以底線、淺藍底及 `aria-current` 標示所在區。帳號格式提示放在 Field，驗證失敗時由錯誤取代 | 角色由伺服器辨識。忘記密碼區仍能分別前往學生及教職員協助頁 |
+| 寫作 | 題目與編輯器各有標題，以間距和分隔線整理子區。68rem 起，無圖片、表格或輔助面板的英文作文、段落與 Email 可採 2:3 欄 | 專注時收起題目，切換題號後顯示新題目。開啟提示或 AI 建議時顯示面板起點，換題列隨頁面捲動，排在作答區、字數及面板之後 |
+| 儲存與交卷 | 就地顯示同步狀態，交卷對話框先顯示已答數、剩餘時間及未答題號，再顯示可捲動的答案 | 焦點先到取消，Tab 留在對話框內。已答只代表有內容，並不判定內容是否有效或可得分 |
+| 錄音與交卷 | 按錄音階段強調錄音、送出或下一步。略過與一般操作分組，錄完未送出時顯示後果 | 窄螢幕的寬表格可在表格內橫捲，錄音及提示按鈕留在畫面寬度內。區分本機錄音、伺服器收件、整卷交卷及索取 AI 評分。上傳失敗可找到補傳入口，倒數不逐秒報讀 |
 
 ## Colors
 
@@ -153,7 +165,10 @@ components:
 
 - 題目、素材、寫作區、提示／AI 回饋及底部題目導覽具有明確分區；Email 保留收件人、主旨與正文，不改成一般作文輸入框。
 - 有輔助面板的寫作工作台在 960px 起可採 2:1 欄，窄螢幕堆疊。版本比較使用兩欄，在 640px 以下變單欄。
-- 教職員選單目前是遮罩加固定抽屜，含 Escape、焦點管理與關閉後還原焦點；不是桌機永久佔位側欄。
+- 管理端共用 `speaking/packages/ui/src/staff-navigation.ts`。桌面保留側欄，窄螢幕使用可按 Escape 關閉的抽屜。右上角帳戶選單管理介面語言、個人密碼、登出與各平台支援的偏好。
+- 老師有工作台、班級與學生、考卷與題庫、成績與覆核四個入口。管理員另有平台管理、監控與處理。口說的教材資源在題庫旁，錄音審查在學生成績旁。
+- 名單支援授權範圍內跨班搜尋與依班級管理。學生列直接顯示重設密碼，批次操作只在有勾選時顯示，改搜尋會清除勾選。密碼重設申請可套用預設值或帶入該學生指定新密碼。
+- 考卷與題庫並列。編題顯示目標卷，返回時保留篩選和原列。發布紀錄與適性練習各自獨立。兩平台的帳號、額度和發布規則各自管理。
 - 管理頁保留標題、篩選／搜尋、建立／匯入等動作、表格或列表及結果訊息。多選篩選三欄在 700px 以下單欄。
 - Modal 留 16px 外距、最大高度 `calc(100dvh - 32px)` 並允許內捲；不能令長表單超出可視區。
 
@@ -161,7 +176,7 @@ components:
 
 - `ModeSplit` 仍支援 lg（1024px）起雙欄；但目前 `SpeakingPage` 明確傳入 `singlePanel`，桌機與手機均使用「模擬作答／練習」分段切換。錄音、提交或同步時停用切換。
 - 正式測驗位於 `/speaking/mock?session=…`，由場次進度控制題目，與自主練習的模式切換分開。不能因共用素材元件就開放測驗重錄、重播或跳題。
-- 教學管理為 `/speaking/teaching` 的班級、題庫／任務、學生帳號、管理員角色分區；班級內再分學生、發布及成果，不另造不存在的路由。
+- 口說管理頁使用 `/speaking/teaching?section=…`，同一任務在兩端採用相同名稱。選取班級直接開啟學生名單，另可前往該班發布紀錄或成績。
 
 ### 介面清單與覆蓋範圍
 
@@ -171,10 +186,10 @@ components:
 
 | 介面／入口 | 類型與使用者 | 必須呈現的內容及狀態 | 主要來源 |
 | --- | --- | --- | --- |
-| `/` 平台首頁 | 公開頁 | OutWise AI、語言、Speaking／Writing 介紹、真實產品預覽、兩區入口、獨立帳號說明 | `PlatformEntry`、`HomeProductPreview` |
+| `/` 平台首頁 | 公開頁 | AIEnglishWise、語言、題型示範、報告範例、兩區入口 | `client/public/home/index.html` |
 | `/writing` | 轉址入口 | 轉到 `/speaking/writing/login`；不是另一個寫作首頁 | `main.tsx` |
-| `/speaking/writing/login` | 公開登入選擇頁，Speaking 殼 | Speaking／Writing 切換、學生與老師／管理員兩種 Writing 登入連結；不在此合併帳號 | Speaking `LoginPage writing` |
-| `/student/login` | Writing 學生登入 | 身分輸入、密碼、登入中、錯誤及密碼協助 | `StudentLogin` |
+| `/speaking/writing/login` | 公開登入頁，Speaking 殼 | Speaking／Writing 切換，Writing 學生用學號，老師與管理員用電子郵件 | Speaking `LoginPage writing` |
+| `/student/login`、`/writing/login`、`/login` | Writing 舊入口 | 導向共用的 Writing 登入頁 | `WritingLoginRedirect` |
 | `/student/forgot-password` | 學生密碼協助 | 依現有表單提交申請、結果與失敗訊息 | `StudentPassword` |
 | `/student/change-password` | 登入學生 | 修改密碼與成功／錯誤狀態 | `StudentPassword change` |
 | `/student/preferences` | 學生偏好 | 回饋語言、儲存狀態；與介面語言分開 | `StudentPreferences` |
@@ -191,7 +206,7 @@ components:
 
 | 介面／入口 | 使用者與層級 | 必須保留的操作或資訊 |
 | --- | --- | --- |
-| `/teacher/login` | 公開登入頁 | 教師／管理員登入及錯誤狀態。 |
+| `/teacher/login` | Writing 舊入口 | 導向共用的 Writing 登入頁。 |
 | `/teacher/forgot-password`、`/teacher/reset-password` | 公開密碼流程 | 申請、驗證或連結資訊、成功與失敗狀態，依既有表單處理。 |
 | `/teacher/`、`/teacher/overview`、`/teacher/dashboard` | 教職員總覽，同一介面 | 作答人數、交卷／待處理資訊、日誌及相關成果入口。 |
 | `/teacher/classes`；`/teacher/students` 為同元件入口 | 教師／管理員 | 班級清單、選定班級的學生管理、新增／編輯、匯入預覽及停用確認；教師管理／指派依權限。 |
@@ -199,12 +214,14 @@ components:
 | `/teacher/password-requests` | 教師／管理員 | 學生密碼重設申請與處理狀態。 |
 | `/teacher/teachers` | 管理員 | 帳號管理與教師開通；`PlatformTeacherProvisioning` 是頁內流程，不是獨立頁。 |
 | `/teacher/exams` | 教師／管理員 | 考卷列表、學校／教師／班級篩選、建立／編輯、發布與封存、複製至指定目標。 |
-| `/teacher/questions` | 教師／管理員，考卷內入口 | 選定考卷的題目清單、題目編輯器、匯入、學生預覽、素材與教材。不是主選單另一個獨立題庫。 |
+| `/teacher/questions` | 教師／管理員 | 題庫分頁可直接選卷，也可從考卷列帶入指定卷，提供編題、匯入、預覽、素材與教材。 |
+| `/teacher/publications`、`/teacher/adaptive` | 教師／管理員 | 分別檢視發布紀錄、管理適性練習與歷程。 |
+| `/teacher/credits` | 管理員 | 班級與教職員的寫作額度分頁，加值前核對對象及餘額。 |
 | `/teacher/results` | 教師／管理員 | 學生成績篩選、結果列表及匯出。 |
 | `/teacher/result/:studentId` | 授權教職員 | 個別學生作答、歷程、回饋、版本比較及人工覆核。 |
 | `/teacher/cheat` | 管理員導覽 | 考場異常事件、狀態及詳情；目前教師走此路由會回總覽。 |
 | `/teacher/ai-queue` | 依現有條件顯示 | AI 批改進度與處理狀態；不可推定所有角色都有操作權。 |
-| `/teacher/system` | 管理員 | 公告編輯／啟用、公告清單、學生帳號資訊等現有系統管理區。 |
+| `/teacher/system` | 管理員 | 公告清單與新增、編輯、刪除。學生名錄集中在學生名單。 |
 
 #### Speaking 介面
 
@@ -224,20 +241,21 @@ components:
 | `/speaking/progress/:attemptId` | 作答明細 | 錄音、逐字稿、原評分與 AI 來源、額外回饋、教師覆核及討論紀錄（視題型）。 |
 | `/speaking/materials` | 教材資源 | 搜尋、題型與考試類別、分級提示摺疊及任務入口。 |
 | `/speaking/settings` | 個人設定 | 姓名、回饋語言與儲存結果。 |
-| `/speaking/account-security` | 帳號安全 | 修改密碼；教職員另依權限顯示重設申請處理及帳號建立。 |
-| `/speaking/teaching` | 教師／管理員 | 班級、任務、學生帳號分區；管理員另有角色分區，使用 `section` 查詢值切換。 |
+| `/speaking/account-security` | 個人帳號 | 修改自己的密碼。學生密碼重設與申請由「班級與學生」處理。 |
+| `/speaking/teaching` | 教師／管理員 | 用 `section` 切換工作台、班級與學生、考卷與題庫、成績與覆核，管理員另有平台管理、監控與處理。 |
 | 同頁班級詳情 | 教學管理子面板 | 班級學生、考卷發布、成果篩選與作答明細，使用 `classTab` 等查詢狀態。 |
 | 同頁任務／題庫編輯 | 教學管理子面板 | 十題型內容、時間、三語提示、素材、教師參考依據、教材、整理／複製流程。 |
 
 #### 題型介面變體
 
-Writing 的六種寫作呈現與選擇題相容分支是本區實作；Speaking 的十題型不是跨區總題型數。
+Writing 有七種寫作呈現及選擇題相容分支。Speaking 另有十種題型。
 
 | Writing 代碼 | 介面內容 |
 | --- | --- |
 | `essay` | 照片句子寫作題，圖片／目標字詞與句子輸入；不要依代碼誤稱英文作文。 |
 | `general_paragraph_writing` | 段落寫作，題目與段落輸入。 |
 | `essay_writing` | 英文作文，題目與長文編輯。 |
+| `chinese_writing` | 中文寫作，保留中文輸入與題目素材。 |
 | `paragraph_writing` | 圖表描述題，圖表素材與描述輸入。 |
 | `email_writing` | Email 撰寫，收件人、主旨、正文。 |
 | `academic_discussion` | 學術討論，題目／討論素材與回應區。 |

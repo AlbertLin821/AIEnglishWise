@@ -5,6 +5,7 @@ import { EmptyState, ErrorState, LoadingState, Panel } from '@speakingwise/ui';
 
 import { useSession } from '../../lib/session';
 import { HistoryList } from '../progress/HistoryList';
+import { Announcements } from '../settings/StaffDirectory';
 import { useHistory } from '../progress/history';
 
 export function HomePage() {
@@ -20,6 +21,7 @@ export function HomePage() {
         <p className="mt-1 text-sm text-ink-soft">{language === 'en' ? 'Practise speaking and review your recordings. Transcripts and feedback depend on valid audio and the task settings.' : language === 'vi' ? 'Luyện nói và xem lại bản ghi. Bản chép lời và phản hồi phụ thuộc vào âm thanh hợp lệ và cài đặt bài tập.' : '練習口說並回顧自己的錄音。逐字稿與回饋依有效錄音及任務設定提供。'}</p>
       </div>
 
+      <Announcements />
       <Panel
         headerVariant="band"
         title={language === 'en' ? 'Choose how to begin' : language === 'vi' ? 'Chọn cách bắt đầu' : '選擇開始方式'}

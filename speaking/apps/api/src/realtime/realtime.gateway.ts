@@ -45,7 +45,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     Promise.all([pubClient.connect(), subClient.connect()])
       .then(() => {
         root.adapter(createAdapter(pubClient, subClient));
-        this.logger.log(`Socket.IO adapter attached via ${redisUrl}`);
+        this.logger.log('Socket.IO Redis adapter attached');
       })
       .catch((error: Error) => {
         this.logger.warn(`Redis adapter 未啟用，Socket.IO 將以單機模式運作: ${error.message}`);

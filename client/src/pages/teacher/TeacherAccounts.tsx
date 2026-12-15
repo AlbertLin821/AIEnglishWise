@@ -118,20 +118,20 @@ function parseTeacherImportText(text: string): TeacherImportRow[] {
   return parseTeacherImportRows(rows);
 }
 
+import {StaffPoints,StaffGrant} from '../../../../speaking/packages/ui/src/components/StaffPoints';
 const TeacherAccounts: React.FC = () => {
-  const { locale, t } = useTeacherLocale();
+  const target=new URLSearchParams(window.location.search).get('teacher');
+  const [points,setPoints]=useState(!!target);
+  const { locale, interfaceLocale, t } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [teachers, setTeachers] = useState<any[]>([]);
+  const [search,setSearch]=useState('');
+  const visible=teachers.filter(row=>(row.name+' '+row.email).toLowerCase().includes(search.trim().toLowerCase()));
+  const [editing,setEditing]=useState<number>();
   const [myId, setMyId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [newTeacher, setNewTeacher] = useState({
-    email: '',
-    password: '',
-    name: '',
-    role: 'teacher',
-  });
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [provision, setProvision] = useState<'new' | { name: string; email: string; role: TeacherRole } | null>(null);
   const [resetId, setResetId] = useState<number | null>(null);
   const [resetPass, setResetPass] = useState('');
   const [showImportModal, setShowImportModal] = useState(false);
@@ -147,35 +147,38 @@ const TeacherAccounts: React.FC = () => {
   const [selectedExcelSheet, setSelectedExcelSheet] = useState('');
   const [updatingRoleId, setUpdatingRoleId] = useState<number | null>(null);
 
-  const [grant, setGrant] = useState<{ id: number; amount: string; key: string } | null>(null);
+  const [grant, setGrant] = useState<{ id: number; amount: string; key: string } | null>(()=>target?{id:Number(target),amount:'',key:crypto.randomUUID()}:null);
+  const [grantError,setGrantError]=useState('');
   const [savingGrant, setSavingGrant] = useState(false);
   const en = locale === 'en';
   const recipient = teachers.find(teacher => teacher.id === grant?.id);
   async function addCredits(event: React.FormEvent) {
     event.preventDefault();
-    if (!grant || savingGrant) return;
+    if (!grant || !recipient || recipient.role!=='teacher' || savingGrant || !window.confirm(['Writing',recipient.name,recipient.email,recipient.aiCredits+' + '+Number(grant.amount)+' → '+(Number(recipient.aiCredits)+Number(grant.amount))+' credits','NT$'+(Number(grant.amount)*10)].join('\n'))) return;
     setSavingGrant(true);
     try {
       await teachersApi.grantCredits(grant.id, Number(grant.amount), grant.key);
       setGrant(null);
+      setPoints(false);
       loadTeachers();
       notify(en ? 'Credits added' : '已加值', 'success');
     } catch (error: any) {
-      notify(error.response?.data?.message || (en ? 'Could not confirm top-up. Retry to check.' : '未能確認加值結果，請重試。'), 'error');
+      setGrantError(String(error.response?.data?.message || (en ? 'Could not confirm top-up. Retry to check.' : '未能確認加值結果，請重試。')));
     } finally {
       setSavingGrant(false);
     }
   }
 
+  const [loadFailed,setLoadFailed]=useState(false);
   const loadTeachers = () => {
-    setLoading(true);
+    setLoadFailed(false);setLoading(true);
     teachersApi
       .getAll()
       .then((res) => {
         setTeachers(res.data);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {setLoadFailed(true);setLoading(false)});
   };
 
   useEffect(() => {
@@ -189,15 +192,6 @@ const TeacherAccounts: React.FC = () => {
   if (getTeacherRole() !== 'admin') {
     return <Navigate to="/teacher/overview" replace />;
   }
-
-  const resetCreateForm = () => {
-    setNewTeacher({ email: '', password: '', name: '', role: 'teacher' });
-  };
-
-  const closeCreateModal = () => {
-    resetCreateForm();
-    setShowCreateModal(false);
-  };
 
   const resetImportState = () => {
     setImportMode(null);
@@ -264,23 +258,6 @@ const TeacherAccounts: React.FC = () => {
         setImportParsing(false);
       }
     }, 0);
-  };
-
-  const handleCreateTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTeacher.email || !newTeacher.password || !newTeacher.name) return;
-    const createdRoleName = roleLabel(newTeacher.role, t);
-    try {
-      await teachersApi.create(newTeacher);
-      closeCreateModal();
-      loadTeachers();
-      notify(t('accounts.successCreate', { role: createdRoleName }), 'success');
-    } catch (err: unknown) {
-      const ax = err as { response?: { data?: { message?: string | string[] } } };
-      const msg = ax.response?.data?.message;
-      const text = Array.isArray(msg) ? msg.join('；') : msg || t('accounts.errorCreate');
-      notify(text, 'error');
-    }
   };
 
   const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -386,12 +363,12 @@ const TeacherAccounts: React.FC = () => {
       notify(t('accounts.cannotChangeOwnRole'), 'error');
       return;
     }
-    if (!(await confirm(t('accounts.confirmRoleChange', { email: teacher.email, role: roleLabel(role, t) })))) {
+    if (!(await confirm(t('accounts.confirmRoleChange', { email: teacher.email, role: roleLabel(role, t) })+'\n'+roleLabel(teacher.role,t)+' → '+roleLabel(role,t)))) {
       return;
     }
     setUpdatingRoleId(teacher.id);
     try {
-      await teachersApi.updateRole(teacher.id, role);
+      await teachersApi.updateRole(teacher.id, role);setEditing(undefined);
       loadTeachers();
       notify(t('accounts.successRole'), 'success');
     } catch (err: unknown) {
@@ -423,18 +400,27 @@ const TeacherAccounts: React.FC = () => {
     }
   };
 
+  if(loadFailed)return <div role="alert">{en?'Could not load staff.':'教職員名單載入失敗。'} <button className="btn btn-secondary" onClick={loadTeachers}>{en?'Retry':'重試'}</button></div>;
+  const creditEditor=loading?<div className="spinner"/>:<>
+    <StaffGrant locale={interfaceLocale} price={10} busy={savingGrant}
+      rows={teachers.filter(r=>r.role==='teacher').map(r=>({...r,id:String(r.id),remaining:r.aiCredits}))}
+      id={String(grant?.id??'')} amount={grant?.amount??''} submit={addCredits}
+      select={id=>{setGrantError('');setGrant(id?{id:Number(id),amount:'',key:crypto.randomUUID()}:null)}}
+      change={amount=>{setGrantError('');if(grant)setGrant({...grant,amount,key:crypto.randomUUID()})}}/>
+    {grantError&&<p role="alert">{grantError}</p>}
+  </>;
   return (
     <div className="fade-in">
       <div className="page-header">
         <div>
-          <h1 className="mb-xs">{t('accounts.title')}</h1>
+          <h1 className="mb-xs">{en?'Staff and permissions':'教職員與權限'}</h1>
         </div>
+        <StaffPoints locale={interfaceLocale} open={points} busy={savingGrant} show={()=>{setGrant(null);setPoints(true)}} close={()=>{setGrantError('');setPoints(false)}}>{creditEditor}</StaffPoints>
       </div>
 
-      <PlatformTeacherProvisioning onCreated={() => void loadTeachers()} />
       <div className="card">
         <div className="flex justify-between items-center flex-wrap gap-md mb-md">
-          <h2>{t('accounts.currentList')}</h2>
+          <label className="staff-select">{en?'Search staff':'搜尋教職員'}<input className="form-input" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           <div className="action-group">
             <button
               type="button"
@@ -449,7 +435,7 @@ const TeacherAccounts: React.FC = () => {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => setProvision('new')}
             >
               {t('accounts.create')}
             </button>
@@ -458,25 +444,16 @@ const TeacherAccounts: React.FC = () => {
         {loading ? (
           <div className="spinner" />
         ) : (
-          <ResizableTableContainer className="scroll-region-y" storageKey="teacher-accounts-list">
-            <table className="table table--sticky-header">
-              <thead>
-                <tr>
-                  <th>{t('accounts.email')}</th>
-                  <th>{t('accounts.name')}</th>
-                  <th>{t('accounts.role')}</th>
-                  <th>{en ? 'AI credits' : '寫作活動餘額'}</th>
-                  <th>{t('accounts.createdAt')}</th>
-                  <th>{t('accounts.actions')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teachers.map((teacherRow) => (
-                  <tr key={teacherRow.id}>
-                    <td>{teacherRow.email}</td>
-                    <td>{teacherRow.name}</td>
-                    <td>
-                      <select
+          <ul className="staff-list">
+            {!visible.length&&<li>{t('accounts.empty')}</li>}
+            {visible.map(teacherRow=><li key={teacherRow.id}>
+              <div><strong>{teacherRow.name} · {roleLabel(teacherRow.role,t)}</strong>
+                <small>{teacherRow.email} {teacherRow.createdAt&&' · '+new Date(teacherRow.createdAt).toLocaleDateString()}</small>
+              </div>
+              <div className="staff-actions">
+                {teacherRow.role==='teacher'&&<button type="button" aria-haspopup="dialog" className="btn btn-secondary" onClick={()=>{setGrant({id:teacherRow.id,amount:'',key:crypto.randomUUID()});setPoints(true)}}>{en?'Credits':'點數'} · {teacherRow.aiCredits}</button>}
+                {teacherRow.id!==myId&&<button type="button" className="btn btn-secondary" aria-expanded={editing===teacherRow.id} onClick={()=>setEditing(editing===teacherRow.id?undefined:teacherRow.id)}>{en?'Edit role':'編輯權限'}</button>}
+                {editing===teacherRow.id&&<select
                         className="form-input field-min-sm"
                         aria-label={teacherRow.name + ' ' + t('accounts.role')}
                         value={teacherRow.role}
@@ -486,25 +463,8 @@ const TeacherAccounts: React.FC = () => {
                       >
                         <option value="teacher">{t('accounts.roles.teacher')}</option>
                         <option value="admin">{t('accounts.roles.admin')}</option>
-                      </select>
-                    </td>
-                    <td>
-                      {teacherRow.role === 'teacher' ? (
-                        <div className="action-group">
-                          <span>{teacherRow.aiCredits}</span>
-                          <button type="button" className="btn btn-xs btn-secondary"
-                            onClick={() => setGrant({ id: teacherRow.id, amount: '', key: crypto.randomUUID() })}>
-                            {en ? 'Add credits' : '加值'}
-                          </button>
-                        </div>
-                      ) : '—'}
-                    </td>
-                    <td className="text-sm text-secondary">
-                      {teacherRow.createdAt ? new Date(teacherRow.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW') : '—'}
-                    </td>
-                    <td className="action-cell">
-                      <div className="table-actions">
-                        {resetId === teacherRow.id ? (
+                      </select>}
+                                        {resetId === teacherRow.id ? (
                           <>
                             <PasswordInput
                               className="form-input field-min-sm"
@@ -521,7 +481,10 @@ const TeacherAccounts: React.FC = () => {
                           </>
                         ) : (
                           <ActionMenu>
-                            <button type="button" className="action-menu__item" onClick={() => setResetId(teacherRow.id)}>
+                            <button type="button" className="action-menu__item" onClick={() => setProvision(teacherRow)}>
+                              {en ? 'Enable' : '開通'}
+                            </button>
+                            <button type="button" className="action-menu__item" onClick={() => {setResetPass("");setResetId(teacherRow.id)}}>
                               {t('accounts.resetPassword')}
                             </button>
                             <button
@@ -535,105 +498,17 @@ const TeacherAccounts: React.FC = () => {
                             </button>
                           </ActionMenu>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {teachers.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="text-center text-secondary">
-                      {t('accounts.empty')}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </ResizableTableContainer>
+
+              </div></li>)}
+          </ul>
         )}
       </div>
 
-      {grant && recipient && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="credit-heading">
-          <form className="card modal-card modal-card--sm flex flex-col gap-md" onSubmit={addCredits}>
-            <h3 id="credit-heading">{en ? 'Add AI credits' : '教師寫作額度加值'}</h3>
-            <p>{recipient.name}（{recipient.email}）</p>
-            <p>{en ? 'NT$10 per writing activity. For a dedicated class balance, open Class management and select the class.' : '每份寫作活動 NT$10。要指定班級額度，請到「班級管理」選擇班級。'}</p>
-            <div className="form-group">
-              <label className="form-label" htmlFor="teacher-credit-amount">{en ? 'Credits to add' : '加值次數'}</label>
-              <input id="teacher-credit-amount" type="number" min="1" max="2147483647" required
-                className="form-input" value={grant.amount} disabled={savingGrant}
-                onChange={e => setGrant({ ...grant, amount: e.target.value, key: crypto.randomUUID() })} />
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary" disabled={savingGrant} onClick={() => setGrant(null)}>
-                {t('accounts.cancel')}
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={savingGrant}>{en ? 'Confirm top-up' : '確認加值'}</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {showCreateModal && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('accounts.create')!}>
-          <div className="card modal-card modal-card--sm">
-            <h3 className="mb-lg">{t('accounts.create')}</h3>
-            <form onSubmit={handleCreateTeacher} className="flex flex-col gap-md">
-              <div>
-                <label className="form-label" htmlFor="new-teacher-email">{t('accounts.email')}</label>
-                <input
-                  id="new-teacher-email"
-                  className="form-input w-full"
-                  type="email"
-                  value={newTeacher.email}
-                  onChange={(e) => setNewTeacher({ ...newTeacher, email: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="new-teacher-name">{t('accounts.name')}</label>
-                <input
-                  id="new-teacher-name"
-                  className="form-input w-full"
-                  value={newTeacher.name}
-                  onChange={(e) => setNewTeacher({ ...newTeacher, name: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="new-teacher-password">{t('accounts.password')}</label>
-                <PasswordInput
-                  id="new-teacher-password"
-                  className="form-input w-full"
-                  value={newTeacher.password}
-                  onChange={(e) => setNewTeacher({ ...newTeacher, password: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <label className="form-label" htmlFor="new-teacher-role">{t('accounts.role')}</label>
-                <select
-                  id="new-teacher-role"
-                  className="form-input w-full"
-                  value={newTeacher.role}
-                  onChange={(e) => setNewTeacher({ ...newTeacher, role: e.target.value })}
-                >
-                  <option value="teacher">{t('accounts.roles.teacher')}</option>
-                  <option value="admin">{t('accounts.roles.admin')}</option>
-                </select>
-              </div>
-              <div className="modal-actions">
-                <button type="button" className="btn btn-secondary" onClick={closeCreateModal}>
-                  {t('accounts.cancel')}
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {t('accounts.createAccount')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {provision && <PlatformTeacherProvisioning
+        existing={provision === 'new' ? undefined : provision}
+        onClose={() => setProvision(null)}
+        onCreated={loadTeachers}
+      />}
 
       {showImportModal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('accounts.importAccounts')!}>

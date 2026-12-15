@@ -29,10 +29,11 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
       credits: ['班級點數', 'Class credits'], teachers: ['帳號管理', 'Accounts'], 'password-requests': ['密碼重設申請', 'Password requests'],
       cheat: ['考場異常', 'Exam incidents'], 'ai-queue': ['AI 批改進度', 'Grading progress'], system: ['系統管理', 'System settings'],
       exam: ['測驗作答', 'Assessment'], practice: ['寫作練習', 'Writing practice'],
+      adaptive: ['適性練習', 'Adaptive practice'],
     };
     const key = pathname.split('/')[2] ?? 'overview';
     const name = names[key] ?? ['找不到頁面', 'Page not found'];
-    document.title = `${name[locale === 'en' ? 1 : 0]} | Writing | OutWise AI`;
+    document.title = `${name[locale === 'en' ? 1 : 0]} | Writing | AIEnglishWise`;
   }, [pathname, locale]);
   return (
     <div className={`page${fluid ? " admin-workspace" : ""}`}>

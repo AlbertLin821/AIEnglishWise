@@ -1,6 +1,6 @@
 import { PasswordField } from './PasswordField';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Field } from '@speakingwise/ui';
 import { api, ApiError } from '../../lib/api';
@@ -8,7 +8,8 @@ import { PublicAuthLayout } from './PublicAuthLayout';
 
 export function PasswordRecoveryPage() {
   const { t } = useTranslation();
-  const [kind, setKind] = useState('student');
+  const [params]=useSearchParams();
+  const [kind, setKind] = useState(()=>params.get('kind')==='staff'?'staff':'student');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');

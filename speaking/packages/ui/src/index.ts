@@ -1,3 +1,6 @@
+export { StaffOverview } from './components/StaffOverview.js';
+export { PlatformButton, DelayedStatus } from './components/PlatformNavigation.js';
+export { AdaptivePractice } from './components/AdaptivePractice.js';
 export { AppShell } from './components/AppShell.js';
 export type { AppShellProps } from './components/AppShell.js';
 export { AudioPlayer } from './components/AudioPlayer.js';
@@ -64,6 +67,16 @@ export {
   SpeakerIcon,
   UserIcon,
 } from './components/icons.js';
+export { StaffWorkspace, StaffAccount, StaffLookup } from './components/StaffWorkspace.js';
+export { staffNavigation } from './staff-navigation.js';
+export { PasswordRequests } from './components/PasswordRequests.js';
+export { StudentDirectory,type DirectoryStudent,type DirectoryPage } from './components/StudentDirectory.js';
+export { StudentManager } from './components/StudentManager.js';
 export { cn } from './lib/cn.js';
 export { useMenuPosition } from './lib/use-menu-position.js';
 export { useDismiss } from './lib/use-dismiss.js';
+
+export {StaffNotices} from './components/StaffNotices.js';
+
+export {ClassTools, ClassViews, type ClassLayout} from './components/ClassTools.js';
+export {StaffPoints,StaffGrant} from './components/StaffPoints.js';
