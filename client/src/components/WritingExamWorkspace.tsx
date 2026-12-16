@@ -13,6 +13,7 @@ import { sanitizeQuestionHtml, structuredPlainTextToHtml } from '../utils/questi
 import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentResponses';
 import { parseEmailAnswer, serializeEmailAnswer } from '../utils/emailAnswerFormat';
 import { renderAiFeedbackMarkup } from '../utils/aiFeedbackMarkup';
+import AdviceFeedback from './AdviceFeedback';
 import { getWritingHintGuidance } from '../utils/writingHintGuidance';
 
 type WritingQuestion = {
@@ -691,9 +692,11 @@ export default function WritingExamWorkspace({
                       {tr('practice.feedbackOutdated')}
                     </div>
                   ) : null}
-                  <div className="exam-ai-feedback-panel__body text-pre-wrap">
+                  {aiPanel.kind === 'revision' ? <div className="exam-ai-feedback-panel__body">
+                    <AdviceFeedback feedback={aiPanel.body} en={locale === 'en'} />
+                  </div> : <div className="exam-ai-feedback-panel__body text-pre-wrap">
                     {renderAiFeedbackMarkup(aiPanel.body)}
-                  </div>
+                  </div>}
                   {aiPanel.kind === 'revision' && aiPanel.aiUsageLogId && onAdoptRevision && <div className="p-md">
                     <p className="text-sm">{tr('practice.adoptionHelp')}</p>
                     <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy || !hasDraft || revisionHistory.some(entry => entry.aiUsageLogId === aiPanel.aiUsageLogId && entry.adopted)}
