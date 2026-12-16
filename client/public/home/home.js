@@ -124,11 +124,10 @@ document.addEventListener('DOMContentLoaded', () => {
     pendingIndicator = requestAnimationFrame(() => {
       const active = pageButtons.find(button => button.dataset.page === state.currentPage);
       if (!active) return;
-      const box = active.getBoundingClientRect();
-      const parent = nav.getBoundingClientRect();
-      indicator.style.width = `${box.width}px`;
-      indicator.style.height = `${box.height}px`;
-      indicator.style.transform = `translate(${box.left - parent.left - nav.clientLeft}px, ${box.top - parent.top - nav.clientTop}px)`;
+      // Offsets are in layout pixels, so the pill stays aligned when the page is scaled with CSS zoom.
+      indicator.style.width = `${active.offsetWidth}px`;
+      indicator.style.height = `${active.offsetHeight}px`;
+      indicator.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop}px)`;
       pageButtons.forEach(button => {
         if (button === active) button.setAttribute('aria-current', 'page');
         else button.removeAttribute('aria-current');
