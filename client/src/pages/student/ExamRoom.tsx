@@ -2010,14 +2010,27 @@ const ExamRoom: React.FC = () => {
                 submitting ? <div className="spinner" /> : undefined
               }
               middle={
-                <button
-                  type="button"
-                  className="btn btn-secondary exam-nav-btn"
-                  onClick={handleSaveCurrent}
-                  disabled={submitting || questionChanging}
-                >
-                  {submitting ? <div className="spinner" /> : t('exam.saveAnswer')}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary exam-nav-btn"
+                    onClick={handleSaveCurrent}
+                    disabled={submitting || questionChanging}
+                  >
+                    {submitting ? <div className="spinner" /> : t('exam.saveAnswer')}
+                  </button>
+                  {/* Pre/post tests can be handed in before the last question; the confirm dialog lists unanswered ones. */}
+                  {session?.exam?.kind !== 'practice' && currentIdx < questions.length - 1 ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary exam-nav-btn"
+                      onClick={() => void handleSubmitExam()}
+                      disabled={submitting || questionChanging}
+                    >
+                      {t('exam.submitEarly')}
+                    </button>
+                  ) : null}
+                </>
               }
             />
           </div>
