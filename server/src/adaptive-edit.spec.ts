@@ -7,7 +7,15 @@ const admin = { user: { id: 12, role: 'admin' } };
 const student = { user: { id: 13, role: 'student' } };
 const steps = [
   { prompt: 'Describe your school.' },
-  { prompt: 'Describe your classroom.', hints: ['Read the task.', 'List details.', 'Order ideas.'] },
+  {
+    prompt: 'Describe your classroom.',
+    hints: [
+      'Mention what you see in the classroom.',
+      'Describe the room from left to right.',
+      'Use precise words for the furniture.',
+      'Check singular and plural forms after there is or there are.',
+    ],
+  },
   { prompt: 'Describe your town.' },
 ];
 type Input = Parameters<AdaptiveController['update']>[1];
@@ -63,7 +71,7 @@ async function setup() {
 afterEach(() => jest.restoreAllMocks());
 
 describe('editing a writing assessment', () => {
-  it('shares only the revision with learners, detects title and question changes, and returns saved IDs', async () => {
+  it('hides future tasks from learners, detects title and question changes, and returns saved IDs', async () => {
     const { controller, db, read, edit } = await setup();
     const before = await read(student);
     expect(before).toMatchObject({ revision: edit.revision, prompt: steps[0].prompt });
@@ -94,6 +102,43 @@ describe('editing a writing assessment', () => {
       },
     });
     expect(db.adaptivePlan.create.mock.calls[0][0].data.id).toBe((copy as { id: string }).id);
+  });
+
+  it('defaults to four and invalidates the previous revision when only the threshold changes', async () => {
+    const { controller, db, read, edit, submit } = await setup();
+    const before = await read();
+    expect(before.threshold).toBe(4);
+    expect(before).toHaveProperty('steps.0.threshold', 4);
+    const change = { ...edit, title: before.title, threshold: 3 };
+    await controller.update(teacher, change);
+    expect(db.adaptivePlan.update).toHaveBeenCalledWith({
+      where: { id: edit.id },
+      data: { title: before.title, steps: adaptive.planSteps(steps, 3) },
+    });
+    const after = await read();
+    expect(after.threshold).toBe(3);
+    expect(after.revision).not.toBe(before.revision);
+    expect(await read(student)).toMatchObject({ threshold: 3, revision: after.revision });
+    await expect(controller.update(teacher, change)).rejects.toThrow(ConflictException);
+    await expect(controller.update(student, submit)).rejects.toThrow(ConflictException);
+    expect(db.adaptiveRecord.upsert).not.toHaveBeenCalled();
+  });
+
+  it.each([1, 5])('accepts a threshold of %i when publishing a copy', async (threshold) => {
+    const { controller, db, edit } = await setup();
+    await controller.update(teacher, { ...edit, action: 'create', threshold });
+    expect(db.adaptivePlan.create.mock.calls[0][0].data.steps[0].threshold).toBe(threshold);
+  });
+
+  it.each([0, 2.5, 6])('rejects a threshold of %s on create and edit', async (threshold) => {
+    const { controller, db, edit } = await setup();
+    for (const action of ['create', 'edit']) {
+      await expect(controller.update(teacher, { ...edit, action, threshold })).rejects.toThrow(
+        BadRequestException,
+      );
+    }
+    expect(db.adaptivePlan.create).not.toHaveBeenCalled();
+    expect(db.adaptivePlan.update).not.toHaveBeenCalled();
   });
 
   it('rejects student edits, class transfers, inaccessible plans and invalid edits without writing', async () => {
@@ -133,7 +178,7 @@ describe('editing a writing assessment', () => {
       await expect(controller.update(student, submit)).rejects.toThrow('AI unavailable');
       return [];
     });
-    await expect(controller.update(teacher, edit)).rejects.toThrow(ConflictException);
+    await expect(controller.update(teacher, { ...edit, threshold: 5 })).rejects.toThrow(ConflictException);
     expect(assess).toHaveBeenCalledWith(
       steps[0].prompt,
       submit.answer,
@@ -141,6 +186,7 @@ describe('editing a writing assessment', () => {
       false,
       null,
       expect.any(Object),
+      4,
     );
     expect(db.adaptiveRecord.count).toHaveBeenCalledWith({ where: { plan: edit.id } });
     expect(db.adaptivePlan.update).not.toHaveBeenCalled();

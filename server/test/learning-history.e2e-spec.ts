@@ -1,3 +1,4 @@
+import { randomBytes as newPasswordBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import type { INestApplication } from '@nestjs/common';
@@ -56,12 +57,13 @@ describe('Student retirement and preserved learning history', () => {
   });
 
   async function fixture(classId = classroom.id) {
-    const student = await students.create({ studentId: `${tag}-${studentIds.length}`, name: 'History student', schoolName: 'QA school', classId }, classId === otherClass.id ? outsider : teacher);
+    const initialPassword = newPasswordBytes(18).toString('base64url');
+    const student = await students.create({ initialPassword, studentId: `${tag}-${studentIds.length}`, name: 'History student', schoolName: 'QA school', classId }, classId === otherClass.id ? outsider : teacher);
     studentIds.push(student.id);
     const exam = await db.exam.create({ data: { title: tag, timeLimit: 10, startTime: new Date(), endTime: new Date(Date.now() + 60_000), createdBy: teacher.id, examClasses: { create: { classId } }, questions: { create: { content: 'Write a sentence.', type: 'essay', orderNum: 1 } } }, include: { questions: true } });
     examIds.push(exam.id);
     const session = await db.examSession.create({ data: { studentId: student.id, examId: exam.id, status: 'graded', answers: { create: { questionId: exam.questions[0].id, content: 'A preserved answer.', aiScore: 85 } }, writingSnapshots: { create: { questionId: exam.questions[0].id, content: 'A preserved draft.' } } } });
-    return { student, exam, session };
+    return { student, exam, session, initialPassword };
   }
 
   afterAll(async () => {
@@ -77,10 +79,11 @@ describe('Student retirement and preserved learning history', () => {
 
   it('allows teacher student creation only in their own class', async () => {
     await request(app.getHttpServer()).post('/api/students').set('Authorization', `Bearer ${teacherToken}`).send({ studentId: `${tag}-forbidden`, name: 'No', schoolName: 'QA', classId: otherClass.id }).expect(403);
-    const result = await request(app.getHttpServer()).post('/api/students').set('Authorization', `Bearer ${teacherToken}`).send({ studentId: `${tag}-http`, name: 'Yes', schoolName: 'QA', classId: classroom.id }).expect(201);
+    const initialPassword = newPasswordBytes(18).toString('base64url');
+    const result = await request(app.getHttpServer()).post('/api/students').set('Authorization', `Bearer ${teacherToken}`).send({ initialPassword, studentId: `${tag}-http`, name: 'Yes', schoolName: 'QA', classId: classroom.id }).expect(201);
     studentIds.push(result.body.id);
     expect(result.body.passwordHash).toBeUndefined();
-    await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: `${tag}-http`, password: 'Aa12345!' }).expect(201);
+    await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: `${tag}-http`, password: initialPassword }).expect(201);
   });
   it('prevents other teachers from deleting a known student or changing its profile', async () => {
     const { student } = await fixture();
@@ -88,10 +91,10 @@ describe('Student retirement and preserved learning history', () => {
     await request(app.getHttpServer()).put(`/api/students/${student.id}`).set('Authorization', `Bearer ${outsiderToken}`).send({ name: 'Changed' }).expect(403);
   });
   it('purges login credentials while retaining grades, answers, versions, and teacher history access', async () => {
-    const { student, exam, session } = await fixture();
+    const { student, exam, session, initialPassword } = await fixture();
     const versionsBefore = await db.writingSnapshot.findMany({ where: { sessionId: session.id }, orderBy: { id: 'asc' } });
     expect(versionsBefore.some(row => row.serverRecorded && row.content === 'A preserved answer.')).toBe(true);
-    const token = (await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: 'Aa12345!' }).expect(201)).body.accessToken;
+    const token = (await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: initialPassword }).expect(201)).body.accessToken;
     await request(app.getHttpServer()).post('/api/auth/student/request-reset').send({ studentId: student.studentId }).expect(201);
     const deleted = await request(app.getHttpServer()).delete(`/api/students/${student.id}?classId=${classroom.id}`).set('Authorization', `Bearer ${teacherToken}`).expect(200);
     expect(deleted.body.historyRetained).toBe(true);
@@ -103,27 +106,27 @@ describe('Student retirement and preserved learning history', () => {
     const history = await request(app.getHttpServer()).get(`/api/students/${student.id}/exams/${exam.id}/history`).set('Authorization', `Bearer ${teacherToken}`).expect(200);
     expect(history.body.answers[0].content).toBe('A preserved answer.');
     await request(app.getHttpServer()).get(`/api/students/${student.id}/exams`).set('Authorization', `Bearer ${token}`).expect(401);
-    await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: 'Aa12345!' }).expect(401);
+    await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: initialPassword }).expect(401);
     expect((await students.findByClass(classroom.id, teacher)).some((row: any) => row.id === student.id)).toBe(false);
   });
   it('reuses a deleted student number for a new identity without inheriting old history', async () => {
     const { student } = await fixture();
     await students.delete(student.id, teacher, classroom.id);
-    const replacement = await students.create({ studentId: student.studentId, name: 'New identity', schoolName: 'QA', classId: classroom.id }, teacher);
+    const replacement = await students.create({ initialPassword: newPasswordBytes(18).toString('base64url'), studentId: student.studentId, name: 'New identity', schoolName: 'QA', classId: classroom.id }, teacher);
     studentIds.push(replacement.id);
     expect(replacement.id).not.toBe(student.id);
     expect(await db.examSession.count({ where: { studentId: replacement.id } })).toBe(0);
   });
   it('keeps a multi-class account active when only one class membership is removed', async () => {
-    const { student } = await fixture();
+    const { student, initialPassword } = await fixture();
     await db.studentClass.create({ data: { studentId: student.id, classId: otherClass.id } });
     const result = await students.delete(student.id, teacher, classroom.id);
     expect(result.deletedStudent).toBe(false);
-    const response = await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: 'Aa12345!' }).expect(201);
+    const response = await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: initialPassword }).expect(201);
     expect(response.body.student.classIds).toEqual([otherClass.id]);
     await request(app.getHttpServer()).post('/api/auth/student/request-reset').send({ studentId: student.studentId }).expect(201);
     const pending = await db.studentPasswordResetRequest.findFirstOrThrow({ where: { studentId: student.id, status: 'pending' } });
-    await request(app.getHttpServer()).post(`/api/auth/student/reset-requests/${pending.id}/resolve`).set('Authorization', `Bearer ${teacherToken}`).send({}).expect(403);
+    await request(app.getHttpServer()).post(`/api/auth/student/reset-requests/${pending.id}/resolve`).set('Authorization', `Bearer ${teacherToken}`).send({newPassword: newPasswordBytes(18).toString('base64url')}).expect(403);
   });
   it('enforces a database restriction against accidentally cascading student histories', async () => {
     const { student } = await fixture();

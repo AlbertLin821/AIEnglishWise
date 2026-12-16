@@ -3,7 +3,8 @@ import { NKUST_BASE_URL, writingAiFetch } from './nkust-fetch';
 import {
   validateDiagnosis,
   diagnosisInstructions,
-  scaffolds,
+  writingScaffolds,
+  writingDiagnosis,
   type Scaffold,
   type Diagnosis,
   type WritingContext,
@@ -12,8 +13,14 @@ import { difficulties, nextSupport, type Difficulty } from './adaptive-routing';
 
 type Question = { prompt: string; hints: string[] };
 type Variant = Question & { focus: Scaffold; difficulty: Difficulty };
-export type Step = Question & { variants?: Variant[] };
-export type Advice = { category?: string; original: string; fix: string; reason: string; examples: string[] };
+export type Step = Question & { variants?: Variant[]; threshold?: number };
+export type Advice = {
+  category?: string;
+  original: string;
+  fix: string;
+  reason: string;
+  examples: string[];
+};
 export type Row = {
   key: string;
   score: number | 'NA' | 'REVIEW';
@@ -42,6 +49,7 @@ export type Entry = Grade & {
   hintKinds?: Scaffold[];
 };
 export const version = 'adaptive-writing-3';
+export const rubricVersion = 'adaptive-writing-4';
 export const keys = ['complexity', 'accuracy', 'fluency', 'task', 'pragmatics'];
 const levels = ['Below A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 export function allowance(level: string) {
@@ -64,6 +72,19 @@ export function stage(steps: Step[], history: Entry[]): Stage {
   const start = previous?.level ?? '';
   if (!practice || !previous) return { index, practice, start, available: 0 };
   const initial = allowance(start);
+  const threshold = steps[0]?.threshold;
+  if (threshold !== undefined) {
+    const { priority } = writingDiagnosis(previous.rows, threshold);
+    return {
+      index,
+      practice,
+      start,
+      difficulty: nextSupport(previous, initial).difficulty,
+      focus: priority[0],
+      hintKinds: priority,
+      available: priority.length,
+    };
+  }
   // A student already working on a pre-upgrade question must keep that question and hint order.
   if (!previous.diagnosis) return { index, practice, start, available: initial };
   const support = nextSupport(previous, initial);
@@ -84,31 +105,52 @@ function clean(value: unknown, limit = 3000) {
 }
 function practiceQuestion(value: unknown): Question {
   const question = value as Partial<Question> | null;
-  if (!Array.isArray(question?.hints) || question.hints.length !== scaffolds.length)
-    throw new BadRequestException('Three hints required');
-  return { prompt: clean(question.prompt), hints: question.hints.map((v) => clean(v, 1000)) };
+  if (!Array.isArray(question?.hints) || question.hints.length !== writingScaffolds.length)
+    throw new BadRequestException('請填寫四項寫作鷹架。 / Provide a hint for each of the four criteria.');
+  return {
+    prompt: clean(question.prompt),
+    hints: question.hints.map((v) => clean(v, 1000)),
+  };
 }
-export function planSteps(input: unknown): Step[] {
+export function planSteps(input: unknown, threshold: unknown = 4): Step[] {
+  if (typeof threshold !== 'number' || !Number.isInteger(threshold) || threshold < 1 || threshold > 5)
+    throw new BadRequestException('Invalid writing threshold');
   if (!Array.isArray(input) || input.length < 3 || input.length > 52)
     throw new BadRequestException('Expected pre-test, practice and post-test');
   return input.map((s, i) => {
-    if (i === 0 || i === input.length - 1) return { prompt: clean(s?.prompt), hints: [] };
+    // The first step stores the shared threshold in the versioned plan JSON.
+    // Its absence identifies existing plans that must keep their original grading and hint order.
+    if (i === 0) return { prompt: clean(s?.prompt), hints: [], threshold };
+    if (i === input.length - 1) return { prompt: clean(s?.prompt), hints: [] };
     const base = practiceQuestion(s);
     if (s.variants === undefined) return { ...base, variants: [] };
-    if (!Array.isArray(s.variants) || s.variants.length > scaffolds.length * difficulties.length)
+    if (!Array.isArray(s.variants) || s.variants.length > writingScaffolds.length * difficulties.length)
       throw new BadRequestException('Invalid variants');
     const pairs = new Set<string>();
     const variants = s.variants.map((v: Variant) => {
-      if (!scaffolds.includes(v?.focus) || !difficulties.includes(v?.difficulty))
+      if (!writingScaffolds.some((key) => key === v?.focus) || !difficulties.includes(v?.difficulty))
         throw new BadRequestException('Invalid scaffold or difficulty');
       const key = v.focus + '/' + v.difficulty;
       if (pairs.has(key)) throw new BadRequestException('Duplicate scaffold and difficulty');
       pairs.add(key);
-      return { ...practiceQuestion(v), focus: v.focus, difficulty: v.difficulty };
+      return {
+        ...practiceQuestion(v),
+        focus: v.focus,
+        difficulty: v.difficulty,
+      };
     });
     return { ...base, variants };
   });
 }
+const criteriaRubric = `Score each criterion independently using only the current response and assigned prompt. Never deduct points for opening hints or using coaching. Judge length, structure, register and detail relative to the requested genre. Short responses do not need multiple paragraphs.
+Score | taskCompletion (purpose, genre, reader, required content) | coherenceCohesion (organization and links) | lexicalResource (word choice and range) | grammaticalRangeAccuracy (sentence variety and accuracy)
+5 | Fulfills every requirement with precise, relevant detail. | Ideas progress naturally with clear references. | Varied, precise wording and natural collocations. | Flexible sentence structures with only rare slips.
+4 | Achieves the goal, with one detail that could be clearer. | A minor jump leaves the main thread clear. | Generally apt, with a few imprecise words. | Good control of varied structures with minor errors.
+3 | Meets the core goal but misses a detail or gives thin support. | Recognizable order with basic links. | Familiar vocabulary conveys meaning despite repetition. | Simple forms generally work, with errors in complex structures.
+2 | Misses a key requirement or addresses the wrong audience. | Abrupt shifts make connections difficult. | Limited or incorrect word choices obscure some meaning. | Repeated errors obscure parts of the message.
+1 | Barely addresses the task. | Isolated fragments with little connection. | Isolated words express very little. | Frequent errors obscure most meaning.
+0 | No relevant content. | No discernible connection where needed. | No usable independent words. | No usable control of required forms.
+Use a half point when evidence falls between two adjacent bands. Give each row concrete evidence from the answer and an actionable improvement for that criterion. In next, suggest practice on the lowest scoring criterion without predicting which hints will be available.`;
 const writingRubric = `Score | Complexity | Accuracy | Fluency (cohesion and organization) | Task completion | Pragmatics (audience and genre)
 5 | Uses varied, precise vocabulary and flexible structures. | Rare slips leave meaning clear. | Ideas progress logically with natural connections. | Meets all requirements with precise relevant support where needed. | Tone, format and register consistently fit the reader and purpose.
 4 | Uses a good range with some elaboration. | Occasional errors have little effect. | A minor jump or awkward link leaves the main thread clear. | Achieves the goal, though a detail could be sharper. | Fits the reader with only a minor lapse.
@@ -139,6 +181,7 @@ export function validateGrade(
   advice: boolean,
   review: boolean,
   requireDiagnosis = false,
+  threshold?: number,
 ): Grade {
   if (!Array.isArray(data.corrections) || data.corrections.length > 4 || (advice && !data.corrections.length))
     throw Error();
@@ -173,10 +216,20 @@ export function validateGrade(
   });
   if (advice) return { corrections: edits, rows: [], overall: null, level: '', next: '' };
   allowance(data.level);
-  if (!Array.isArray(data.rows) || data.rows.length !== 5) throw Error();
-  const rows = keys.map((key) => {
+  const rubric = threshold !== undefined ? writingScaffolds : keys;
+  if (!Array.isArray(data.rows) || data.rows.length !== rubric.length) throw Error();
+  const rows = rubric.map((key) => {
     const r = data.rows.find((v) => v.key === key);
-    if (!r || !['NA', 'REVIEW', 0, 1, 2, 3, 4, 5].includes(r.score)) throw Error();
+    if (
+      !r ||
+      (r.score !== 'NA' &&
+        r.score !== 'REVIEW' &&
+        (typeof r.score !== 'number' ||
+          r.score < 0 ||
+          r.score > 5 ||
+          !Number.isInteger(r.score * (threshold !== undefined ? 2 : 1))))
+    )
+      throw Error();
     return {
       key,
       score: review && key === 'fluency' ? ('REVIEW' as const) : r.score,
@@ -191,9 +244,11 @@ export function validateGrade(
   return {
     rows,
     corrections: edits,
-    ...(requireDiagnosis || data.diagnosis !== undefined
-      ? { diagnosis: validateDiagnosis(data.diagnosis) }
-      : {}),
+    ...(threshold !== undefined
+      ? { diagnosis: writingDiagnosis(rows, threshold) }
+      : requireDiagnosis || data.diagnosis !== undefined
+        ? { diagnosis: validateDiagnosis(data.diagnosis) }
+        : {}),
     next: clean(data.next),
     level: data.level,
     overall: rows.some((r) => r.score === 'REVIEW')
@@ -208,6 +263,7 @@ export async function assess(
   speaking: boolean,
   timing: unknown,
   context?: WritingContext,
+  threshold?: number,
 ) {
   const env = process.env;
   const providers = [];
@@ -226,21 +282,29 @@ export async function assess(
       openai: true,
     });
   const review = speaking && !timing;
-  const diagnose = !speaking && !advice;
+  const writing = !speaking && !advice;
+  const useCriteria = !speaking && threshold !== undefined;
+  const diagnose = writing && !useCriteria;
+  const scoreValues = useCriteria ? '0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5' : '0,1,2,3,4,5';
   const instructions = advice
     ? 'Coach without a score. Return JSON with one field: ' + corrections
-    : 'Evaluate English. Use this rubric, scores are integers 0 through 5.\n' +
+    : 'Evaluate English. Use this rubric.\n' +
       (speaking
         ? speakingRubric +
           ' Use recording-derived timing and transcript together. Do not infer pronunciation. Without reliable timing mark fluency REVIEW and explain why.'
-        : writingRubric) +
+        : useCriteria
+          ? criteriaRubric
+          : writingRubric) +
       ' Short factual answers may earn 5. NA if task gives no opportunity. REVIEW if evidence is ambiguous or technical failure. Estimate an independent CEFR learning level from observable language, not an official certificate. Output JSON with fields level (one of ' +
       levels.join(', ') +
       '), rows:[{key,score,zh,en,focusZh,focusEn}], next:string, and ' +
       corrections +
-      ' Exactly five rows keyed ' +
-      keys.join(', ') +
-      '. score must be 0,1,2,3,4,5,"NA" or "REVIEW". For EVERY row, write zh as TWO full sentences totalling 45-55 Traditional Chinese characters: one short sentence identifying concrete evidence and one short sentence explaining how to improve. Do not include English quotes in zh. Put examples only in corrections. 每個 zh 約五十個中文字，先說明具體表現，再給下一步修正方法。 Write an equivalent English translation (en), plus a short specific priority action (focusZh and focusEn). next: bilingual next exercise. For NA or REVIEW explain the reason in both languages.';
+      (useCriteria
+        ? ' Exactly four rows keyed ' + writingScaffolds.join(', ')
+        : ' Exactly five rows keyed ' + keys.join(', ')) +
+      '. score must be ' +
+      scoreValues +
+      ',"NA" or "REVIEW". For EVERY row, write zh as TWO full sentences totalling 45-55 Traditional Chinese characters: one short sentence identifying concrete evidence and one short sentence explaining how to improve. Do not include English quotes in zh. Put examples only in corrections. 每個 zh 約五十個中文字，先說明具體表現，再給下一步修正方法。 Write an equivalent English translation (en), plus a short specific priority action (focusZh and focusEn). next: bilingual next exercise. For NA or REVIEW explain the reason in both languages.';
   const signal = AbortSignal.timeout(85000);
   for (const { key, model, base, openai } of providers) {
     const attempts = !openai && providers.length > 1 ? 1 : 2;
@@ -250,7 +314,10 @@ export async function assess(
           method: 'POST',
           signal:
             !openai && providers.length > 1 ? AbortSignal.any([signal, AbortSignal.timeout(35000)]) : signal,
-          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: 'Bearer ' + key,
+            'Content-Type': 'application/json',
+          },
           body: JSON.stringify({
             model,
             ...(openai ? { response_format: { type: 'json_object' } } : { temperature: 0.1 }),
@@ -271,15 +338,29 @@ export async function assess(
               },
               {
                 role: 'user',
-                content: JSON.stringify({ prompt, answer, timing, context: diagnose ? context : undefined }),
+                content: JSON.stringify({
+                  prompt,
+                  answer,
+                  timing,
+                  context: writing ? context : undefined,
+                }),
               },
             ],
           }),
         });
         if (!res.ok) break;
-        const body = (await res.json()) as { choices: { message: { content: string } }[] };
+        const body = (await res.json()) as {
+          choices: { message: { content: string } }[];
+        };
         const raw = body.choices[0]!.message.content.trim().replace(/^\x60{3}(json)?\s*|\x60{3}$/gi, '');
-        const result = validateGrade(JSON.parse(raw), answer, advice, review, diagnose);
+        const result = validateGrade(
+          JSON.parse(raw),
+          answer,
+          advice,
+          review,
+          diagnose,
+          useCriteria ? threshold : undefined,
+        );
         if (
           result.rows.some(
             (r) =>
@@ -296,7 +377,11 @@ export async function assess(
           result.rows.some((r) => typeof r.score === 'number' && (r.zh.length < 35 || r.zh.length > 75))
         )
           continue;
-        return { ...result, model, promptVersion: speaking ? 'adaptive-five-2' : version };
+        return {
+          ...result,
+          model,
+          promptVersion: speaking ? 'adaptive-five-2' : useCriteria ? rubricVersion : version,
+        };
       } catch (e) {
         if (
           signal.aborted ||

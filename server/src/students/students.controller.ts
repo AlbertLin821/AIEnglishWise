@@ -26,6 +26,7 @@ import { IsNotEmpty, IsString, IsInt, IsArray, ArrayUnique, ArrayMinSize, ArrayM
 import { Type } from 'class-transformer';
 
 class StudentImportItem {
+  @IsOptional() @IsString() @MaxLength(72) initialPassword?: string;
   @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
   @IsNotEmpty() @IsString() @MaxLength(128) name: string;
   @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
@@ -65,7 +66,9 @@ export class ResetStudentsDto {
   @IsInt() @Min(1) classId: number;
   @IsArray() @ArrayUnique() @ArrayMinSize(1) @ArrayMaxSize(50) @IsInt({ each: true }) @Min(1, { each: true })
   studentIds: number[];
-  @IsString() @IsNotEmpty() @MaxLength(72) password: string;
+  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(72) password?: string;
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(72, { each: true })
+  passwords?: string[];
 }
 
 export class UpdateStudentDto {

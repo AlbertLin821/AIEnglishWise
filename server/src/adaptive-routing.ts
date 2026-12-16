@@ -1,5 +1,5 @@
 import type { Entry, Stage, Step } from './adaptive';
-import { scaffolds, type Scaffold } from './adaptive-diagnosis';
+import { scaffolds, writingScaffolds, type Scaffold } from './adaptive-diagnosis';
 
 export const difficulties = ['guided', 'standard', 'challenge'] as const;
 export type Difficulty = (typeof difficulties)[number];
@@ -29,6 +29,29 @@ export function nextSupport(previous: Entry, cefrHints: number) {
 }
 
 const tasks: Record<Scaffold, Record<Difficulty, string>> = {
+  taskCompletion: {
+    guided: 'State your purpose and answer the main request directly.',
+    standard: 'Address each request and include a specific detail that matters to your reader.',
+    challenge: 'Address every requirement in a suitable tone and anticipate a question your reader may have.',
+  },
+  coherenceCohesion: {
+    guided: 'Put your main idea first. Link it to a supporting detail with a connecting word.',
+    standard: 'Group related details and show how each idea leads to the next.',
+    challenge:
+      'Build a clear progression of ideas. Vary the transitions and connect the ending to the opening.',
+  },
+  lexicalResource: {
+    guided: 'Choose a specific noun and a verb that describe the situation.',
+    standard: 'Use precise topic vocabulary and rephrase repeated words where it sounds natural.',
+    challenge: 'Use natural word combinations and precise language to express a subtle distinction.',
+  },
+  grammaticalRangeAccuracy: {
+    guided: 'Write complete sentences. Check the subject and verb in each one.',
+    standard:
+      'Combine two related ideas in a complex sentence and check that your verb tenses fit the timeline.',
+    challenge:
+      'Vary sentence patterns and use subordinate clauses to show the relationships between ideas accurately.',
+  },
   understanding: {
     guided: 'Start with a direct answer to the main request. Use simple words that fit the intended reader.',
     standard:
@@ -59,8 +82,10 @@ export function assignedQuestion(step: Step, state: Stage) {
   const prompt =
     focus && difficulty && !match ? question.prompt + '\n\n' + tasks[focus][difficulty] : question.prompt;
   // Older plans contain numbered hints with no category. Preserve their authored order.
+  const order: readonly Scaffold[] =
+    question.hints.length === writingScaffolds.length ? writingScaffolds : scaffolds;
   const hints = hintKinds
-    ? hintKinds.map((kind) => question.hints[scaffolds.indexOf(kind)])
+    ? hintKinds.map((kind) => question.hints[order.indexOf(kind)])
     : question.hints.slice(0, available);
   return { prompt, hints, matchedVariant: Boolean(match) };
 }

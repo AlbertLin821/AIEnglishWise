@@ -2,7 +2,7 @@ import { allowance, stage, planSteps, validateGrade, keys, type Grade, type Entr
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { AdaptiveController } from './adaptive.controller';
 import { assignedQuestion, nextSupport } from './adaptive-routing';
-import { scaffolds } from './adaptive-diagnosis';
+import { scaffolds, writingScaffolds } from './adaptive-diagnosis';
 
 it('exposes adaptive practice under the writing API prefix', () => {
   expect(Reflect.getMetadata(PATH_METADATA, AdaptiveController)).toBe('api/adaptive');
@@ -21,14 +21,22 @@ const grade: Grade = {
     focusZh: '動詞',
     focusEn: 'Verb',
   })),
-  corrections: [{ original: 'I goes', fix: 'I go', examples: ['I go home.'], reason: 'Agreement' }],
+  corrections: [
+    {
+      original: 'I goes',
+      fix: 'I go',
+      examples: ['I go home.'],
+      reason: 'Agreement',
+    },
+  ],
 };
 describe('adaptive practice', () => {
   it('preserves the previous CEFR allowance for work without a recorded diagnosis', () => {
     expect(['Below A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(allowance)).toEqual([3, 3, 2, 1, 0, 0, 0]);
-    const steps = planSteps(
-      Array.from({ length: 7 }, () => ({ prompt: 'Describe the park.', hints: ['a', 'b', 'c'] })),
-    );
+    const steps = Array.from({ length: 7 }, (_, i) => ({
+      prompt: 'Describe the park.',
+      hints: i > 0 && i < 6 ? ['a', 'b', 'c'] : [],
+    }));
     expect(steps[0]?.hints).toEqual([]);
     expect(steps.at(-1)?.hints).toEqual([]);
     const history: Entry[] = [];
@@ -60,7 +68,7 @@ describe('adaptive practice', () => {
     copy.corrections[0]!.examples = [];
     expect(() => validateGrade(copy, answer, true, false)).toThrow();
   });
-  it('requires three distinct positions in the hint sequence', () => {
+  it('rejects missing hints on newly published tasks', () => {
     expect(() =>
       planSteps([{ prompt: 'A' }, { prompt: 'B', hints: ['only one'] }, { prompt: 'C' }]),
     ).toThrow();
@@ -68,15 +76,21 @@ describe('adaptive practice', () => {
 });
 
 describe('adaptive writing question selection', () => {
-  const base = { prompt: 'Write about your city.', hints: ['read', 'develop', 'connect'] };
+  const base = {
+    prompt: 'Write about your city.',
+    hints: ['read', 'develop', 'connect'],
+  };
   const variant = {
     ...base,
     focus: 'content',
     difficulty: 'guided',
     prompt: 'Describe your favorite place.',
-  };
-  const makePlan = (variants: unknown) =>
-    planSteps([{ prompt: 'Pre' }, { ...base, variants }, { prompt: 'Post' }]);
+  } as const;
+  const makePlan = (variants: (typeof variant)[]) => [
+    { prompt: 'Pre', hints: [] },
+    { ...base, variants },
+    { prompt: 'Post', hints: [] },
+  ];
   const entry: Entry = {
     ...grade,
     level: 'B1',
@@ -115,13 +129,21 @@ describe('adaptive writing question selection', () => {
   );
 
   it('changes at most one tier at a time, stays within limits and holds pending a review', () => {
-    const previous = { ...entry, opened: 7, available: 3, difficulty: 'guided' as const };
+    const previous = {
+      ...entry,
+      opened: 7,
+      available: 3,
+      difficulty: 'guided' as const,
+    };
     const improved = nextSupport({ ...previous, overall: 80 }, 3);
     expect(improved).toEqual({ difficulty: 'standard', available: 2 });
     for (const overall of [60, 79, null]) {
       expect(nextSupport({ ...previous, ...improved, overall }, 0)).toEqual(improved);
     }
-    expect(nextSupport({ ...previous, overall: 0 }, 3)).toEqual({ difficulty: 'guided', available: 3 });
+    expect(nextSupport({ ...previous, overall: 0 }, 3)).toEqual({
+      difficulty: 'guided',
+      available: 3,
+    });
     expect(nextSupport({ ...previous, overall: 100, available: 0, difficulty: 'challenge' }, 0)).toEqual({
       difficulty: 'challenge',
       available: 0,
@@ -147,8 +169,133 @@ describe('adaptive writing question selection', () => {
     expect(state.hintKinds).toBeUndefined();
     expect(assignedQuestion(plan[1], state).hints).toEqual(['read', 'develop']);
   });
+});
 
-  it('rejects ambiguous, unsupported or incomplete alternatives and keeps tests independent', () => {
+describe('four writing criteria', () => {
+  const base = {
+    prompt: 'Write about your city.',
+    hints: ['purpose', 'links', 'words', 'syntax'],
+  };
+  const variant = {
+    prompt: 'Ask the mayor for a quiet study room.',
+    hints: ['request', 'reason', 'precise word', 'modal verb'],
+    focus: 'grammaticalRangeAccuracy',
+    difficulty: 'standard',
+  };
+  const plan = planSteps([base, { ...base, variants: [variant] }, base, base, base]);
+  function scored(scores: Grade['rows'][number]['score'][], threshold = 4): Entry {
+    const rows = writingScaffolds.map((key, i) => ({
+      ...grade.rows[i],
+      key,
+      score: scores[i],
+    }));
+    const result = validateGrade(
+      {
+        ...grade,
+        level: 'B1',
+        rows: rows.reverse(),
+        diagnosis: {
+          priority: ['lexicalResource'],
+          reasonEn: '',
+          reasonZh: '',
+        },
+      },
+      answer,
+      false,
+      false,
+      false,
+      threshold,
+    );
+    return {
+      ...result,
+      answer,
+      opened: 0,
+      available: 0,
+      start: '',
+      prompt: 'Pre',
+      date: '',
+    };
+  }
+
+  it('uses the last four scores and the hints of the actual question, including after a regression', () => {
+    const pre = scored([5, 3, 4, 2]);
+    expect(pre.overall).toBe(70);
+    const current = stage(plan, [pre]);
+    expect(current.hintKinds).toEqual(['grammaticalRangeAccuracy', 'coherenceCohesion']);
+    expect(assignedQuestion(plan[1], current)).toEqual({
+      prompt: variant.prompt,
+      matchedVariant: true,
+      hints: ['modal verb', 'reason'],
+    });
+    const passed = {
+      ...scored([4, 4, 4, 4]),
+      opened: 3,
+      difficulty: current.difficulty,
+    };
+    const next = stage(plan, [pre, passed]);
+    expect(next).toMatchObject({
+      difficulty: 'challenge',
+      available: 0,
+      hintKinds: [],
+    });
+    expect(next.focus).toBeUndefined();
+    expect(assignedQuestion(plan[2], next)).toEqual({
+      prompt: base.prompt,
+      hints: [],
+      matchedVariant: false,
+    });
+    const lower = { ...scored([5, 5, 3.5, 5]), difficulty: next.difficulty };
+    const lastPractice = stage(plan, [pre, passed, lower]);
+    expect(lastPractice).toMatchObject({
+      difficulty: 'challenge',
+      available: 1,
+      hintKinds: ['lexicalResource'],
+    });
+    expect(assignedQuestion(plan[3], lastPractice).hints).toEqual(['words']);
+    expect(stage(plan, [pre, passed, lower, pre])).toMatchObject({
+      practice: false,
+      available: 0,
+    });
+  });
+
+  it('compares each half score independently and does not turn missing evidence into a pass or failure', () => {
+    expect(scored([4, 'NA', 'REVIEW', 5]).diagnosis).toMatchObject({
+      priority: [],
+      unscored: true,
+    });
+    expect(scored([2, 2, 0, 'NA'], 3).diagnosis?.priority).toEqual([
+      'lexicalResource',
+      'taskCompletion',
+      'coherenceCohesion',
+    ]);
+    expect(scored([4, 3.5, 3, 5], 3).diagnosis?.priority).toEqual([]);
+    expect(() => scored([4, 2.75, 3, 5])).toThrow();
+    expect(() => scored(['NA', 'REVIEW', 'NA', 'REVIEW'])).toThrow();
+  });
+
+  it('matches every alternative by criterion and difficulty and rejects unsupported pairs', () => {
+    const choices = writingScaffolds.flatMap((focus) =>
+      ['guided', 'standard', 'challenge'].map((difficulty) => ({
+        ...variant,
+        focus,
+        difficulty,
+        prompt: focus + difficulty,
+      })),
+    );
+    const makePlan = (variants: unknown) => planSteps([base, { ...base, variants }, base]);
+    expect(makePlan(choices)[1].variants).toHaveLength(12);
+    const prompts = writingScaffolds.flatMap((focus, i) =>
+      [1, 4, 5].map((score) => {
+        const scores = [score, score, score, score];
+        scores[i] = score - (score === 5 ? 2 : 1);
+        const state = stage(plan, [scored(scores)]);
+        expect(state.focus).toBe(focus);
+        const choice = assignedQuestion(makePlan(choices)[1], state);
+        expect(choice.prompt).toBe(focus + state.difficulty);
+        return assignedQuestion(plan[2], state).prompt;
+      }),
+    );
+    expect(new Set(prompts).size).toBe(12);
     for (const variants of [
       [variant, variant],
       [{ ...variant, focus: 'grammar' }],
@@ -157,11 +304,13 @@ describe('adaptive writing question selection', () => {
       [{ ...variant, hints: ['a'] }],
       [null],
       'invalid',
-      Array(10).fill(variant),
+      [...choices, variant],
     ])
       expect(() => makePlan(variants)).toThrow();
     const question = { ...base, variants: [variant] };
-    const plan = planSteps([question, question, question]);
-    for (const step of [plan[0], plan[2]]) expect(step).toEqual({ prompt: base.prompt, hints: [] });
+    const tests = planSteps([question, question, question]);
+    expect(tests[0]).toEqual({ prompt: base.prompt, hints: [], threshold: 4 });
+    expect(tests[2]).toEqual({ prompt: base.prompt, hints: [] });
+    expect(() => planSteps([base, { ...base, hints: ['a', 'b', 'c'] }, base])).toThrow();
   });
 });

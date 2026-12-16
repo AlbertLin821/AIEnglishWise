@@ -1,8 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { scaffolds, type Scaffold } from './adaptive-diagnosis';
+import { writingScaffolds, type WritingScaffold } from './adaptive-diagnosis';
 import { difficulties, type Difficulty } from './adaptive-routing';
 import {
-  draftHintInstructions,
   parseDraftFields,
   PracticeDraftGenerator,
   type DraftSource,
@@ -22,10 +21,17 @@ const genres = {
     'Give a professor’s question and two short contrasting student opinions. Ask the learner to respond with their own view and reasons.',
 };
 
-const focusTasks: Record<Scaffold, string> = {
-  understanding: 'Make interpreting the purpose, audience and requested actions central to the task.',
-  content: 'Ask the learner to select relevant details and develop an idea with specific evidence.',
-  organization: 'Make ordering and connecting ideas central to the task.',
+const focusTasks: Record<WritingScaffold, string> = {
+  taskCompletion: 'Ask the learner to address distinct requirements for a specific purpose and reader.',
+  coherenceCohesion: 'Make ordering and connecting ideas central to the task.',
+  lexicalResource: 'Ask the learner to describe or distinguish details that call for precise topic vocabulary.',
+  grammaticalRangeAccuracy: 'Create a situation that calls for a specific level-appropriate grammar pattern, such as a time shift or comparison.',
+};
+const hintTasks: Record<WritingScaffold, string> = {
+  taskCompletion: 'Help the writer identify the reader, purpose and points to cover with relevant details.',
+  coherenceCohesion: 'Suggest how to order and link the ideas in this task.',
+  lexicalResource: 'Suggest a precise word or collocation for this topic and explain when it fits.',
+  grammaticalRangeAccuracy: 'Point out a useful sentence pattern or grammar check for this task.',
 };
 const difficultyTasks: Record<Difficulty, string> = {
   guided: 'Narrow the choices and break the request into concrete, manageable steps.',
@@ -41,13 +47,13 @@ export type AdaptiveDraftInput = DraftSource & {
   room: string;
   stage: 'pre' | 'practice' | 'post';
   type?: keyof typeof genres;
-  focus?: Scaffold;
+  focus?: WritingScaffold;
   difficulty?: Difficulty;
 };
 
 function adaptiveFormat({ stage, type, focus, difficulty }: AdaptiveDraftInput) {
   const practice = stage === 'practice';
-  const hintCount = practice ? 3 : 0;
+  const hintCount = practice ? writingScaffolds.length : 0;
   const instructions = [
     practice
       ? 'Create an adaptive writing practice task.'
@@ -61,18 +67,21 @@ function adaptiveFormat({ stage, type, focus, difficulty }: AdaptiveDraftInput) 
       : 'Choose an English writing genre suited to the material, CEFR level and learning goal: a paragraph, essay, data description, email or discussion response. State the required form clearly.',
     focus && 'Practice focus: ' + focus + '. ' + focusTasks[focus],
     difficulty && 'Difficulty: ' + difficulty + '. ' + difficultyTasks[difficulty],
-    practice && draftHintInstructions + ' Do not write the answer.',
     practice &&
-      'Each hint may be shown alone or in any order. Make each independently useful and under 1000 characters.',
+      'Also include "hints", an array of exactly four distinct, brief English strings in this order. Each may be shown alone. Make each specific to this task, under 1000 characters, without labels or numbering. Do not write the answer.',
+    practice && writingScaffolds.map((key, i) => `${i + 1}. ${key}: ${hintTasks[key]}`).join('\n'),
   ]
     .filter(Boolean)
     .join('\n');
   return {
-    promptVersion: 'adaptive-question-draft-v1',
+    promptVersion: 'adaptive-question-draft-v3',
     hintCount,
     instructions,
     parse(raw: string) {
-      const { draft } = parseDraftFields(raw, { maxContent: 3000, hintCount });
+      const { draft } = parseDraftFields(raw, {
+        maxContent: 3000,
+        hintCount,
+      });
       if (singleSentence.test(draft.content)) throw Error('Expected connected writing');
       if (
         [draft.content, ...draft.hints].some(
@@ -100,7 +109,7 @@ export class AdaptiveDraftGenerator {
       (variant &&
         (stage !== 'practice' ||
           !focus ||
-          !scaffolds.includes(focus) ||
+          !writingScaffolds.includes(focus) ||
           !difficulty ||
           !difficulties.includes(difficulty))) ||
       Object.hasOwn(source, 'attachImage')

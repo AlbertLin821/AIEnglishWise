@@ -14,7 +14,8 @@ import {
 } from '../auth/access';
 import { ScoringService } from '../scoring/scoring.service';
 import * as bcrypt from 'bcryptjs';
-import { AuthService, DEFAULT_STUDENT_PASSWORD } from '../auth/auth.service';
+import { individualPasswords, resetPasswords, studentPassword } from '../auth/student-password';
+import { AuthService } from '../auth/auth.service';
 import { retireStudentAccounts, withStudentTransaction } from './student-retirement';
 
 const SERVER_VERSION_LABELS: Record<string, string> = {
@@ -225,24 +226,16 @@ export class StudentsService {
     });
   }
 
-  private initialPassword(value?: string) {
-    if (value == null || value === '') return DEFAULT_STUDENT_PASSWORD;
-    if (typeof value !== 'string' || value !== value.trim() || value.length < 6 || Buffer.byteLength(value, 'utf8') > 72) {
-      throw new BadRequestException('初始密碼至少 6 個字元，最多 72 位元組，前後不可有空白');
-    }
-    return value;
-  }
-
   async bulkImport(
-    students: { studentId: string; name: string; schoolName: string }[],
+    students: { studentId: string; name: string; schoolName: string; initialPassword?: string }[],
     classId: number,
     actor: TeacherActor,
     importSessionId?: string,
     initialPassword?: string,
   ) {
-    const password = this.initialPassword(initialPassword);
+    const credentials = new Map(students.map(row => [row.studentId.trim(), row.initialPassword]));
     await ensureClassManageAccess(this.prisma, actor, classId);
-    const results = { created: 0, updated: 0, errors: [] as string[] };
+    const results = { created: 0, createdAccounts: [] as string[], updated: 0, errors: [] as string[] };
     const normalizedImportSessionId = String(importSessionId || '').trim();
     const isCancelled = () =>
       normalizedImportSessionId.length > 0 && this.cancelledImportSessions.has(normalizedImportSessionId);
@@ -294,9 +287,11 @@ export class StudentsService {
         where: { accountKey: { in: studentIds }, deletedAt: null }, select: { studentId: true },
       });
       const knownIds = new Set(known.map(row => row.studentId));
-      const hashes = new Map(await Promise.all(studentIds.filter(id => !knownIds.has(id))
-        .map(async id => [id, await bcrypt.hash(password, 12)] as const)));
-      await this.prisma.$transaction(async (tx) => {
+      const fresh = studentIds.filter(id => !knownIds.has(id));
+      const passwords = individualPasswords(fresh.map(id => credentials.get(id)), initialPassword);
+      const hashes = new Map(await Promise.all(fresh.map(async (id, i) =>
+        [id, await bcrypt.hash(passwords[i], 12)] as const)));
+      results.createdAccounts = await this.prisma.$transaction(async (tx) => {
         throwIfCancelled();
         await ensureClassManageAccess(tx, actor, classId);
         const existingStudents = await tx.student.findMany({
@@ -354,13 +349,15 @@ export class StudentsService {
 
         results.created += rowsToCreate.length;
         results.updated += rowsToUpdate.length;
+        return rowsToCreate.map(row => row.studentId);
       });
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'IMPORT_CANCELLED') {
         return { ...results, cancelled: true };
       }
-      const message = err instanceof Error ? err.message : String(err);
-      results.errors.push(`批次匯入失敗: ${message}`);
+      if (err instanceof BadRequestException) throw err;
+      results.created = results.updated = 0;
+      results.errors.push('批次匯入失敗，請確認名單後重試');
     }
 
     return isCancelled() ? { ...results, cancelled: true } : results;
@@ -387,7 +384,7 @@ export class StudentsService {
           accountKey: data.studentId.trim(),
           name: data.name.trim(),
           schoolName: data.schoolName.trim(),
-          passwordHash: await bcrypt.hash(this.initialPassword(data.initialPassword), 12),
+          passwordHash: await bcrypt.hash(studentPassword(data.initialPassword), 12),
         },
       });
       await tx.studentClass.upsert({
@@ -434,13 +431,12 @@ export class StudentsService {
     });
   }
 
-  async resetPasswords(input: { classId: number; studentIds: number[]; password: string }, actor: TeacherActor) {
+  async resetPasswords(input: { classId: number; studentIds: number[]; password?: string; passwords?: string[] }, actor: TeacherActor) {
     const { classId, studentIds } = input;
     const where = { id: { in: studentIds }, deletedAt: null, classes: { some: { classId, removedAt: null } } };
     await ensureClassManageAccess(this.prisma, actor, classId);
     if (await this.prisma.student.count({ where }) !== studentIds.length) throw new ForbiddenException('請確認學生仍屬於此班級');
-    const password = this.initialPassword(input.password);
-    const hashes = await Promise.all(studentIds.map(() => bcrypt.hash(password, 12)));
+    const hashes = await Promise.all(resetPasswords(input).map(password => bcrypt.hash(password, 12)));
     const accounts = await withStudentTransaction(this.prisma, async tx => {
       await ensureClassManageAccess(tx, actor, classId);
       const current = await tx.student.findMany({where,select:{studentId:true}});

@@ -1,3 +1,4 @@
+import { randomBytes as newPasswordBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import type { INestApplication } from '@nestjs/common';
@@ -18,7 +19,8 @@ describe('Writing account security (isolated PostgreSQL)', () => {
   let adminToken: string;
   let teacherToken: string;
   let outsiderToken: string;
-  let currentPassword = 'Aa12345!';
+  let currentPassword = newPasswordBytes(18).toString('base64url');
+  const resetPassword = newPasswordBytes(18).toString('base64url');
   let sentCode: string;
   const tag = `auth-qa-${Date.now()}`;
   const teacherIds: number[] = [];
@@ -103,16 +105,17 @@ describe('Writing account security (isolated PostgreSQL)', () => {
   });
   it('denies a cross-class reset even if the request ID is known', async () => {
     const row = await db.studentPasswordResetRequest.findFirstOrThrow({ where: { studentId: student.id, status: 'pending' } });
-    await post(`student/reset-requests/${row.id}/resolve`, outsiderToken).send({}).expect(403);
+    await post(`student/reset-requests/${row.id}/resolve`, outsiderToken).send({newPassword: newPasswordBytes(18).toString('base64url')}).expect(403);
   });
   it('allows only one concurrent handler and revokes the old student token', async () => {
     const oldToken = await login();
     const row = await db.studentPasswordResetRequest.findFirstOrThrow({ where: { studentId: student.id, status: 'pending' } });
-    const results = await Promise.all([teacherToken, adminToken].map(token => post(`student/reset-requests/${row.id}/resolve`, token).send({})));
+    const results = await Promise.all([teacherToken, adminToken].map(token => post(`student/reset-requests/${row.id}/resolve`, token).send({ newPassword: resetPassword })));
     expect(results.map(row => row.status).sort()).toEqual([201, 409]);
     await post('student/change-password', oldToken).send({ currentPassword, newPassword: 'ShouldNotWork1!' }).expect(401);
     const stored = await db.student.findUniqueOrThrow({ where: { id: student.id }, omit: { passwordHash: false } });
-    expect(await bcrypt.compare('Aa12345!', stored.passwordHash!)).toBe(true);
+    expect(await bcrypt.compare(resetPassword, stored.passwordHash!)).toBe(true);
+    currentPassword = resetPassword;
     expect((await db.studentPasswordResetRequest.findUniqueOrThrow({ where: { id: row.id } })).handledBy).toBeTruthy();
   });
   it('rejects a wrong current password without ending a valid student session', async () => {

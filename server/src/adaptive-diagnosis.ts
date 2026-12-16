@@ -1,13 +1,49 @@
 import type { Difficulty } from './adaptive-routing';
+import type { Row } from './adaptive';
 
+// Keep the original order for already published three-hint activities.
 export const scaffolds = ['understanding', 'content', 'organization'] as const;
-export type Scaffold = (typeof scaffolds)[number];
+export const writingScaffolds = [
+  'taskCompletion',
+  'coherenceCohesion',
+  'lexicalResource',
+  'grammaticalRangeAccuracy',
+] as const;
+export type WritingScaffold = (typeof writingScaffolds)[number];
+export type Scaffold = (typeof scaffolds)[number] | WritingScaffold;
 
 export type Diagnosis = {
   priority: Scaffold[];
   reasonZh: string;
   reasonEn: string;
+  threshold?: number;
+  unscored?: boolean;
 };
+
+// Only validated scores determine eligibility. Stable sorting keeps rubric order for ties.
+export function writingDiagnosis(rows: Row[], threshold: number): Diagnosis {
+  const needs = writingScaffolds
+    .flatMap((key) => {
+      const row = rows.find((item) => item.key === key);
+      return row && typeof row.score === 'number' && row.score < threshold
+        ? [{ key, score: row.score, row }]
+        : [];
+    })
+    .sort((a, b) => a.score - b.score);
+  const first = needs[0]?.row;
+  const pending = rows.some((row) => typeof row.score !== 'number');
+  return {
+    threshold,
+    ...(pending && { unscored: true }),
+    priority: needs.map(({ key }) => key),
+    reasonZh: first?.zh ?? (pending ? '已有分數的向度都已達標。其餘向度尚無分數。' : '四項都已達標。'),
+    reasonEn:
+      first?.en ??
+      (pending
+        ? 'All scored criteria met the target. Other criteria are unscored.'
+        : 'All four criteria met the target.'),
+  };
+}
 
 export type WritingContext = {
   difficulty?: Difficulty;

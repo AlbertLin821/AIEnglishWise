@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ensureStudentManageAccess, type TeacherActor } from './access';
 
-export const DEFAULT_STUDENT_PASSWORD = 'Aa12345!';
+import { studentPassword } from './student-password';
 
 @Injectable()
 export class AuthService {
@@ -231,12 +231,12 @@ export class AuthService {
     this.studentResetRequests.delete(studentId);
   }
 
-  async resolveStudentPasswordReset(requestId: number, actor: TeacherActor) {
+  async resolveStudentPasswordReset(requestId: number, actor: TeacherActor, newPassword: string) {
     const request = await this.prisma.studentPasswordResetRequest.findUnique({ where: { id: requestId }, include: { student: { select: { deletedAt: true, studentId: true } } } });
     if (!request) throw new NotFoundException('申請不存在');
     if (request.student.deletedAt) throw new NotFoundException('學生帳號已刪除');
     await ensureStudentManageAccess(this.prisma, actor, request.studentId);
-    const passwordHash = await this.hashPassword(DEFAULT_STUDENT_PASSWORD);
+    const passwordHash = await this.hashPassword(studentPassword(newPassword), 6);
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.studentPasswordResetRequest.updateMany({
         where: { id: requestId, status: 'pending' },
@@ -248,7 +248,7 @@ export class AuthService {
       } });
     });
     this.clearStudentLoginFailures(request.student.studentId);
-    return { message: '已重設為預設密碼，學生可重新登入並修改密碼。' };
+    return { message: '已重設學生密碼，請私下交給學生。' };
   }
 
   async changeStudentPassword(id: number, currentPassword: string, newPassword: string) {
@@ -259,7 +259,7 @@ export class AuthService {
       this.recordFailure(key, this.studentLoginFailures);
       throw new ForbiddenException('目前密碼錯誤');
     }
-    const passwordHash = await this.hashPassword(newPassword, 6);
+    const passwordHash = await this.hashPassword(studentPassword(newPassword), 6);
     const changed = await this.prisma.student.updateMany({
       where: { id, authVersion: student.authVersion, passwordHash: student.passwordHash },
       data: { passwordHash, passwordChangedAt: new Date(), authVersion: { increment: 1 } },

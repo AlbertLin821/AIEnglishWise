@@ -27,6 +27,7 @@ type Input = {
   room: string;
   title: string;
   steps: unknown;
+  threshold?: number;
   action: string;
   index: number;
   answer: string;
@@ -35,7 +36,9 @@ type Input = {
 };
 
 function revision(plan: { title: string; steps: unknown }) {
-  return createHash('sha256').update(JSON.stringify([plan.title, plan.steps])).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify([plan.title, plan.steps]))
+    .digest('hex');
 }
 
 // Both editing and creating a learner's first record take this lock. Read the
@@ -60,11 +63,17 @@ export class AdaptiveController {
           ? {}
           : role === 'student'
             ? { students: { some: { studentId: u.id, removedAt: null } } }
-            : { OR: [{ createdBy: u.id }, { teachers: { some: { teacherId: u.id } } }] }),
+            : {
+                OR: [{ createdBy: u.id }, { teachers: { some: { teacherId: u.id } } }],
+              }),
       },
       select: { id: true, name: true, createdBy: true },
     });
-    return rooms.map((c) => ({ id: String(c.id), name: c.name, owner: c.createdBy }));
+    return rooms.map((c) => ({
+      id: String(c.id),
+      name: c.name,
+      owner: c.createdBy,
+    }));
   }
   @Post('generate')
   @UseGuards(RolesGuard)
@@ -96,7 +105,9 @@ export class AdaptiveController {
   @Get('count')
   async count(@Request() req: { user: Actor }) {
     const rooms = await this.rooms(req.user);
-    const count = await this.db.adaptivePlan.count({ where: { room: { in: rooms.map((room) => room.id) } } });
+    const count = await this.db.adaptivePlan.count({
+      where: { room: { in: rooms.map((room) => room.id) } },
+    });
     return { count };
   }
   @Get()
@@ -107,12 +118,16 @@ export class AdaptiveController {
     const data = await this.db.adaptivePlan.findMany({
       where: { room: { in: rooms.map((c) => c.id) } },
       orderBy: { created: 'desc' },
-      include: { records: { where: student ? { learner: String(req.user.id) } : {} } },
+      include: {
+        records: { where: student ? { learner: String(req.user.id) } : {} },
+      },
     });
     const learnerIds = [...new Set(data.flatMap((plan) => plan.records.map((record) => record.learner)))];
     const learners = learnerIds.length
       ? await this.db.student.findMany({
-          where: { id: { in: learnerIds.map(Number).filter(Number.isSafeInteger) } },
+          where: {
+            id: { in: learnerIds.map(Number).filter(Number.isSafeInteger) },
+          },
           select: { id: true, studentId: true },
         })
       : [];
@@ -128,13 +143,17 @@ export class AdaptiveController {
           revision: revision(p),
           room: p.room,
           count: steps.length,
+          threshold: steps[0]?.threshold,
           records: p.records.map((row) => {
             const result = { ...row, identifier: identifiers.get(row.learner) };
             if (student) return result;
             const current = stage(steps, row.history as unknown as Entry[]);
             if (!current.practice) return result;
             const { prompt, matchedVariant } = assignedQuestion(steps[current.index], current);
-            return { ...result, currentPractice: { ...current, prompt, matchedVariant } };
+            return {
+              ...result,
+              currentPractice: { ...current, prompt, matchedVariant },
+            };
           }),
         };
         if (!student) return { ...plan, steps };
@@ -158,10 +177,15 @@ export class AdaptiveController {
         throw new ForbiddenException();
       if (typeof b.title !== 'string' || !b.title.trim() || b.title.length > 120)
         throw new BadRequestException();
-      const data = { title: b.title.trim(), steps: planSteps(b.steps) };
+      const data = {
+        title: b.title.trim(),
+        steps: planSteps(b.steps, b.threshold),
+      };
       if (b.action === 'create') {
         const id = randomUUID();
-        await this.db.adaptivePlan.create({ data: { id, room: b.room, ...data } });
+        await this.db.adaptivePlan.create({
+          data: { id, room: b.room, ...data },
+        });
         return { ok: true, id };
       }
       if (typeof b.id !== 'string' || !b.id || typeof b.revision !== 'string' || !b.revision)
@@ -178,34 +202,52 @@ export class AdaptiveController {
     }
     if (!['hint', 'advice', 'submit'].includes(b.action)) throw new ForbiddenException();
     if (typeof b.id !== 'string') throw new BadRequestException();
-    const person = await this.db.student.findUniqueOrThrow({ where: { id: u.id }, select: { name: true } });
+    const person = await this.db.student.findUniqueOrThrow({
+      where: { id: u.id },
+      select: { name: true },
+    });
     const answer = typeof b.answer === 'string' ? b.answer.trim() : '';
     const coach = b.action === 'advice';
-    const { room, key, record, history, advice, state, question } = await this.db.$transaction(async (tx) => {
-      const plan = await lockedPlan(tx, b.id);
-      const room = rooms.find((r) => r.id === plan?.room);
-      if (!plan || !room) throw new ForbiddenException();
-      if (b.revision !== undefined && b.revision !== revision(plan))
-        throw new ConflictException('Plan changed');
-      const key = { plan: plan.id, learner: String(u.id) };
-      const record = await tx.adaptiveRecord.upsert({
-        where: { plan_learner: key },
-        create: { ...key, name: person.name },
-        update: {},
-      });
-      const history = record.history as unknown as Entry[];
-      const advice = record.advice as unknown[];
-      const steps = plan.steps as unknown as Step[];
-      const state = stage(steps, history);
-      const step = steps[state.index];
-      if (!step || Number(b.index) !== state.index || record.version !== Number(b.version))
-        throw new ConflictException();
-      if (b.action === 'hint' && !state.available) throw new ForbiddenException();
-      if (coach && (!state.practice || advice.length >= 3)) throw new ForbiddenException();
-      if (b.action !== 'hint' && (!answer || answer.length > 12000)) throw new BadRequestException();
-      return { room, key, record, history, advice, state, question: assignedQuestion(step, state) };
-    });
-    const where = { ...key, version: record.version, OR: [{ lease: null }, { lease: { lt: new Date() } }] };
+    const { room, key, record, history, advice, state, question, threshold } = await this.db.$transaction(
+      async (tx) => {
+        const plan = await lockedPlan(tx, b.id);
+        const room = rooms.find((r) => r.id === plan?.room);
+        if (!plan || !room) throw new ForbiddenException();
+        if (b.revision !== undefined && b.revision !== revision(plan))
+          throw new ConflictException('Plan changed');
+        const key = { plan: plan.id, learner: String(u.id) };
+        const record = await tx.adaptiveRecord.upsert({
+          where: { plan_learner: key },
+          create: { ...key, name: person.name },
+          update: {},
+        });
+        const history = record.history as unknown as Entry[];
+        const advice = record.advice as unknown[];
+        const steps = plan.steps as unknown as Step[];
+        const state = stage(steps, history);
+        const step = steps[state.index];
+        if (!step || Number(b.index) !== state.index || record.version !== Number(b.version))
+          throw new ConflictException();
+        if (b.action === 'hint' && !state.available) throw new ForbiddenException();
+        if (coach && (!state.practice || advice.length >= 3)) throw new ForbiddenException();
+        if (b.action !== 'hint' && (!answer || answer.length > 12000)) throw new BadRequestException();
+        return {
+          room,
+          key,
+          record,
+          history,
+          advice,
+          state,
+          question: assignedQuestion(step, state),
+          threshold: steps[0]?.threshold,
+        };
+      },
+    );
+    const where = {
+      ...key,
+      version: record.version,
+      OR: [{ lease: null }, { lease: { lt: new Date() } }],
+    };
     if (b.action === 'hint') {
       const n = Number(b.answer);
       if (!Number.isInteger(n) || n < 0 || n >= state.available) throw new ForbiddenException();
@@ -217,13 +259,19 @@ export class AdaptiveController {
       return { hint: question.hints[n] };
     }
     const lease = new Date(Date.now() + 210000);
-    const claim = await this.db.adaptiveRecord.updateMany({ where, data: { lease } });
+    const claim = await this.db.adaptiveRecord.updateMany({
+      where,
+      data: { lease },
+    });
     if (!claim.count) throw new ConflictException();
     try {
       if (!advice.length) {
         const balance = await this.db.class.findUniqueOrThrow({
           where: { id: Number(room.id) },
-          select: { activityCredits: true, creator: { select: { aiCredits: true, role: true } } },
+          select: {
+            activityCredits: true,
+            creator: { select: { aiCredits: true, role: true } },
+          },
         });
         if (
           (balance.activityCredits ?? (balance.creator.role === 'admin' ? 1 : balance.creator.aiCredits)) <= 0
@@ -233,13 +281,24 @@ export class AdaptiveController {
 
       const timing = null;
       const baseline = history[0];
-      const grade = await assess(question.prompt, answer, coach, false, timing, {
-        difficulty: state.difficulty,
-        used: state.hintKinds?.filter((_, i) => record.opened & (1 << i)) ?? [],
-        available: state.available,
-        adviceCount: advice.length,
-        baseline: baseline && { level: baseline.level, overall: baseline.overall },
-      });
+      const grade = await assess(
+        question.prompt,
+        answer,
+        coach,
+        false,
+        timing,
+        {
+          difficulty: state.difficulty,
+          used: state.hintKinds?.filter((_, i) => record.opened & (1 << i)) ?? [],
+          available: state.available,
+          adviceCount: advice.length,
+          baseline: baseline && {
+            level: baseline.level,
+            overall: baseline.overall,
+          },
+        },
+        threshold,
+      );
       return await this.db.$transaction(async (tx) => {
         const lock = await tx.adaptiveRecord.updateMany({
           where: { ...key, version: record.version, lease },
@@ -278,12 +337,22 @@ export class AdaptiveController {
         };
         const data = coach
           ? { advice: [...advice, entry] }
-          : { history: [...history, { ...entry, advice }], advice: [], opened: 0 };
-        await tx.adaptiveRecord.updateMany({ where: key, data: JSON.parse(JSON.stringify(data)) });
+          : {
+              history: [...history, { ...entry, advice }],
+              advice: [],
+              opened: 0,
+            };
+        await tx.adaptiveRecord.updateMany({
+          where: key,
+          data: JSON.parse(JSON.stringify(data)),
+        });
         return { ok: true };
       });
     } catch (error) {
-      await this.db.adaptiveRecord.updateMany({ where: { ...key, lease }, data: { lease: null } });
+      await this.db.adaptiveRecord.updateMany({
+        where: { ...key, lease },
+        data: { lease: null },
+      });
       throw error;
     }
   }

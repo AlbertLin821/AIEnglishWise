@@ -1,4 +1,6 @@
+import { randomBytes as newPasswordBytes } from 'node:crypto';
 import 'dotenv/config';
+import { individualPasswords } from '../src/auth/student-password';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as pg from 'pg';
@@ -18,10 +20,10 @@ async function main() {
 
   const system = await prisma.teacher.upsert({
     where: { email: 'system@writewise.example' },
-    update: { passwordHash: await hash('SystemDemo123!'), name: 'WriteWise AI 系統管理' },
+    update: { passwordHash: await hash('SystemDemo123!'), name: 'AIEnglishWise 系統管理' },
     create: {
       email: 'system@writewise.example',
-      name: 'WriteWise AI 系統管理',
+      name: 'AIEnglishWise 系統管理',
       passwordHash: await hash('SystemDemo123!'),
       role: 'admin',
     },
@@ -47,7 +49,7 @@ async function main() {
     (await prisma.class.create({
       data: {
         name: '113-1 英文示範班',
-        description: 'WriteWise AI 示範班級',
+        description: 'AIEnglishWise 示範班級',
         createdBy: system.id,
         teachers: {
           createMany: {
@@ -66,11 +68,15 @@ async function main() {
     { studentId: '411200002', name: '李小華', schoolName: '示範學校' },
     { studentId: '411200003', name: '張測試', schoolName: '示範學校' },
   ];
-  for (const row of demoStudents) {
+  const passwords = individualPasswords(demoStudents.map((_, i) =>
+    process.env[i === 0 ? 'E2E_STUDENT_PASSWORD' : 'E2E_STUDENT_PASSWORD_' + (i + 1)] ||
+    newPasswordBytes(18).toString('base64url'),
+  ));
+  for (const [i, row] of demoStudents.entries()) {
     const student = await prisma.student.upsert({
       where: { accountKey: row.studentId },
       update: { name: row.name, schoolName: row.schoolName },
-      create: { ...row, accountKey: row.studentId, passwordHash: await bcrypt.hash('Aa12345!', 12) },
+      create: { ...row, accountKey: row.studentId, passwordHash: await hash(passwords[i]) },
     });
     await prisma.studentClass.upsert({
       where: {

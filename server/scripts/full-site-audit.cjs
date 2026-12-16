@@ -64,8 +64,10 @@ async function main(){
   const classA=(await post('/classes',token,{name:'Audit school '+Date.now()})).data;
   const classB=(await post('/classes',token,{name:'Audit graduate '+Date.now()})).data;
   await post(`/classes/${classA.id}/teachers`,token,{teacherId:teacher.teacher.id});
-  const student=(await post('/students',token,{studentId:'AUDIT'+Date.now(),name:'Audit Student',schoolName:'Synthetic school',classId:classA.id})).data;
-  const login=(await post('/auth/student/verify',null,{studentId:student.studentId,password:'Aa12345!'})).data;
+  const initialPassword = process.env.E2E_AUDIT_PASSWORD;
+  if (!initialPassword) throw Error('Set E2E_AUDIT_PASSWORD to a unique test password');
+  const student=(await post('/students',token,{initialPassword,studentId:'AUDIT'+Date.now(),name:'Audit Student',schoolName:'Synthetic school',classId:classA.id})).data;
+  const login=(await post('/auth/student/verify',null,{studentId:student.studentId,password:initialPassword})).data;
   const st=login.accessToken;assert(st);
   await get('/exams',st,403);
   await get(`/students/${student.id+100000}/exams`,st,403);

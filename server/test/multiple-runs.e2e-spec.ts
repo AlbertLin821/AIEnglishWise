@@ -1,3 +1,4 @@
+import { randomBytes as newPasswordBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import type { INestApplication } from '@nestjs/common';
@@ -44,8 +45,9 @@ describe('Independent writing runs', () => {
     teacher = await db.teacher.create({ data: { name: tag, email: `${tag}@example.com`, role: 'teacher', passwordHash: 'unused' } });
     classroom = await db.class.create({ data: { name: tag, createdBy: teacher.id, teachers: { create: { teacherId: teacher.id } } } });
     for (let index = 0; index < 2; index++) {
-      const student = await db.student.create({ data: { studentId: `${tag}-${index}`, accountKey: `${tag}-${index}`, name: 'Run student', passwordHash: await bcrypt.hash('Aa12345!', 4), classes: { create: { classId: classroom.id } } } });
-      students.push(student); tokens.push((await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password: 'Aa12345!' }).expect(201)).body.accessToken);
+      const password = newPasswordBytes(18).toString('base64url');
+      const student = await db.student.create({ data: { studentId: `${tag}-${index}`, accountKey: `${tag}-${index}`, name: 'Run student', passwordHash: await bcrypt.hash(password, 4), classes: { create: { classId: classroom.id } } } });
+      students.push(student); tokens.push((await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password }).expect(201)).body.accessToken);
     }
     exam = await db.exam.create({ data: { title: tag, createdBy: teacher.id, kind: 'practice', maxRuns: 2, status: 'published', timeLimit: 30, startTime: new Date(Date.now() - 1000), endTime: new Date(Date.now() + 86400000), aiSettings: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['private-teacher-prompt'], revisionTopics: ['both'], scorePrompt: 'private-teacher-score-prompt', feedbackLanguage: 'en-zh' }, examClasses: { create: { classId: classroom.id } }, questions: { create: { type: 'essay_writing', content: 'Describe a place.', answer: 'private-reference-answer', orderNum: 1 } } }, include: { questions: true } });
   });

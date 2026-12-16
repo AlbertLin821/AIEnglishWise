@@ -52,6 +52,11 @@ export class StudentResetRequestDto {
   studentId: string;
 }
 
+export class ResolveStudentResetDto {
+  @IsString() @MinLength(6) @MaxLength(72)
+  newPassword: string;
+}
+
 export class ChangeStudentPasswordDto {
   @IsString()
   @IsNotEmpty()
@@ -169,8 +174,8 @@ export class AuthController {
   @Post('student/reset-requests/:id/resolve')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'teacher')
-  resolveStudentReset(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
-    return this.authService.resolveStudentPasswordReset(id, req.user);
+  resolveStudentReset(@Param('id', ParseIntPipe) id: number, @Request() req: any, @Body() dto: ResolveStudentResetDto) {
+    return this.authService.resolveStudentPasswordReset(id, req.user, dto.newPassword);
   }
 
   @Post('request-reset')
