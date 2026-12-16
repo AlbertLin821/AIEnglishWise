@@ -1,0 +1,101 @@
+/*
+ * Home layout layer (2026-12-16), loaded last.
+ * 1. The title bar (brand, tagline, language) and the section tabs are two separate rows.
+ * 2. Type and content width scale up on wide screens so the page no longer looks small.
+ */
+
+
+
+/* ---------- Row 1: title bar ---------- */
+header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 24px;
+  padding-inline: max(24px, calc((100% - var(--aew-page-raw, 84rem)) / 2));
+  background: #fff !important;
+}
+@media (min-width: 1600px) { header { --aew-page-raw: 92rem; } }
+header > div.max-w-6xl {
+  grid-column: 1; grid-row: 1;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 14px 0 !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  text-align: left;
+}
+header > div.max-w-6xl > * + * { margin-top: 0 !important; }
+header > div > button[data-page="home"] { display: flex; gap: 16px; align-items: baseline; min-height: 48px; }
+header > div > button[data-page="home"] > div:first-child { font-size: clamp(26px, 1.2vw + 14px, 34px) !important; }
+header > div > button[data-page="home"] > div:nth-child(2) { margin-top: 0 !important; font-size: clamp(14px, .3vw + 11px, 17px) !important; color: #475569; }
+header > .preview-account {
+  grid-column: 2; grid-row: 1; align-self: center !important;
+  position: static !important; inset: auto !important;
+  margin: 0 !important; padding: 0 !important;
+}
+header > .preview-account select { font-size: 15px; min-height: 44px; padding-inline: 12px 8px; }
+
+/* ---------- Row 2: section tabs in their own band ---------- */
+.aew-navbar {
+  grid-column: 1 / -1; grid-row: 2;
+  /* Bleed the band to the viewport edges while the tabs stay on the page grid. */
+  margin-inline: calc(-1 * max(24px, calc((100vw - var(--aew-page-raw, 84rem)) / 2)));
+  padding: 10px max(24px, calc((100vw - var(--aew-page-raw, 84rem)) / 2));
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  position: static !important;
+}
+.aew-navbar-inner { max-width: var(--aew-page-raw, 84rem); margin-inline: auto; }
+#desktopNavTabs {
+  margin: 0 !important;
+  width: 100%;
+  background: transparent !important;
+  padding: 0 !important;
+  gap: 6px !important;
+  display: flex !important;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+#desktopNavTabs .preview-nav-side, #desktopNavTabs .preview-nav-home { display: contents; }
+#desktopNavTabs button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 44px;
+  padding-inline: 14px !important;
+  font-size: clamp(14px, .25vw + 11px, 16px) !important;
+  white-space: nowrap;
+}
+#desktopNavTabs button:hover { color: #1e3a8a; }
+#desktopNavTabs #openReportBtnTop { background: #fff !important; border: 1px solid #e2e8f0 !important; color: #1e3a8a !important; }
+@media (max-width: 1099px) {
+  #desktopNavTabs { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  #desktopNavTabs::-webkit-scrollbar { display: none; }
+  #desktopNavTabs button { flex: none; }
+  #desktopNavTabs button[data-page="home"] { order: -1; }
+}
+
+/* ---------- Phones: keep both rows compact ---------- */
+@media (max-width: 640px) {
+  header { column-gap: 12px; padding-inline: 16px; }
+  header > div.max-w-6xl { padding: 10px 0 !important; }
+  header > div > button[data-page="home"] > div:first-child { font-size: 24px !important; }
+  header > div > button[data-page="home"] > div:nth-child(2) { display: none; }
+  header > .preview-account select { max-width: 120px; font-size: 14px; }
+  .aew-navbar { margin-inline: -16px; padding: 8px 12px; }
+  #desktopNavTabs button { padding-inline: 12px !important; font-size: 14px !important; }
+}
+
+/* ---------- Wider, larger content on big screens ---------- */
+main > section > :is(.max-w-6xl, .max-w-7xl) { max-width: var(--aew-page-raw, 84rem); }
+@media (min-width: 1600px) { main > section > :is(.max-w-6xl, .max-w-7xl) { max-width: 92rem; } }
+@media (min-width: 1280px) {
+  #heroSection > div > p:first-child { font-size: 18px; max-width: 48rem; }
+  .preview-hero-entry h1 { font-size: clamp(48px, 2.2vw + 16px, 64px) !important; }
+  .preview-entry-actions { max-width: 56rem; margin-inline: auto; }
+  .preview-entry-actions strong { font-size: clamp(30px, 1vw + 18px, 38px) !important; }
+  #heroSection button[data-page].rounded-2xl { min-height: 210px; padding: 32px; }
+  #heroSection button[data-page].rounded-2xl .text-2xl { font-size: 28px; }
+  #heroSection button[data-page].rounded-2xl p { font-size: 16px; line-height: 1.7; }
+}
