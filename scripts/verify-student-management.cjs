@@ -129,13 +129,12 @@ async function check(browser, speaking) {
           .fill(speaking ? "new@example.org" : "00002");
         await dialog.getByLabel("姓名").fill("新同學");
         await dialog.getByLabel("校名").fill("測試高中");
-        await dialog.getByLabel("初始密碼").fill("sample123");
+        const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    await dialog.getByLabel("初始密碼").fill(initialPassword);
+    await dialog.getByLabel("確認密碼").fill(initialPassword);
         await button("儲存", dialog).click();
         await dialog.waitFor({ state: "hidden" });
-        assert.equal(
-          posts.at(-1)[1][speaking ? "password" : "initialPassword"],
-          "sample123",
-        );
+        assert.ok(posts.at(-1)[1][speaking ? "password" : "initialPassword"] === initialPassword);
         await button("重設密碼").click();
         await dialog.locator("input").first().fill("sample123");
         assert.ok(await button("儲存", dialog).isDisabled());
@@ -221,11 +220,12 @@ async function check(browser, speaking) {
         await page
           .getByRole("listitem")
           .filter({ hasText: "測試學生" })
-          .getByRole("button", { name: "重設為預設密碼" })
-          .click();
-        await page
-          .getByRole("dialog")
           .getByRole("button", { name: "重設密碼" })
+          .click();
+        const resetPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    await page.getByRole("dialog").getByLabel("新密碼", { exact: true }).fill(resetPassword);
+    await page.getByRole("dialog").getByLabel("確認密碼", { exact: true }).fill(resetPassword);
+    await page.getByRole("dialog").getByRole("button", { name: "重設密碼" })
           .click();
         await page.getByText(/已重設密碼/).waitFor();
         assert.equal(

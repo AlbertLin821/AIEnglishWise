@@ -57,6 +57,7 @@ services:
       TSC_WATCHFILE: DynamicPriorityPolling
     volumes:
       - ../../server/src:/app/server/src
+      - ../../server/scripts:/app/server/scripts:ro
       - ../../server/prisma:/app/server/prisma
       - writing-uploads:/app/server/uploads
       - ../hpserver/bootstrap.cjs:/app/bootstrap.cjs:ro
@@ -120,8 +121,8 @@ services:
     depends_on: [speaking-api]
   writing-web:
     <<: *runtime
-    working_dir: /app/client
-    command: [npm, run, dev, --, --host, 0.0.0.0, --port, '5196', --strictPort]
+    working_dir: /app/speaking
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && exec npm --prefix /app/client run dev -- --host 0.0.0.0 --port 5196 --strictPort']
     ports: [127.0.0.1:5196:5196]
     environment:
       NODE_ENV: development
@@ -135,6 +136,8 @@ services:
       - ../../client/public:/app/client/public
       - ../../client/index.html:/app/client/index.html
       - ../../client/vite.config.ts:/app/client/vite.config.ts
+      - ../../speaking/packages/shared/src:/app/speaking/packages/shared/src:ro
+      - ../../speaking/packages/ui/src:/app/speaking/packages/ui/src:ro
     depends_on: [writing-api, speaking-web]
 volumes:
   postgres-data:

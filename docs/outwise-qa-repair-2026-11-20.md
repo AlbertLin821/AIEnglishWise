@@ -4,7 +4,7 @@
 
 ## 已確認規則
 
-- [x] W-07：2026-11-20 使用者確認維持學生重設密碼 `Aa12345!`，由老師／管理員處理，學生登入後可自行修改。
+- [x] W-07：2026-11-20 使用者確認維持學生重設密碼 （舊版共用密碼，已停用於新建和重設），由老師／管理員處理，學生登入後可自行修改。
 - [ ] 實體 iOS／Android 與實體麥克風需分開驗收，不將 Chrome 視窗模擬視為真機測試。
 
 ## 修復項目
@@ -51,7 +51,7 @@
 - `writing-fullscreen-recovery-final/report.json`：退出全螢幕、拒絕恢復、存檔返回、續作原場次再提交。拒絕／不支援全螢幕不開新場次另已驗證。
 - `writing-ai-verified/report.json`：真實建議、即時評分、背景批改，均由 gpt-6-luna 備援成功；草稿恢復及向老師反映取消／成功。已將語言與結構檢查納入模型備援，失敗退款預扣額度，不造零分。
 - `staff-flows/report.json`、`staff-import-delete/report.json`：班級隔離、教師新增學生、管理員匯入／新增班級、教師二次確認刪班、XLSX 待評分欄位留白、管理員人工校訂 82 分。批次匯入及人工改分維持原管理員權限，未擴大教師權限。
-- `reset-final-live/report.json`、`reset-publish/report.json`：學生申請 → 教師重設 Aa12345! → 預設密碼登入 → 自行改密碼 → 新密碼再登入。另驗中英編輯器、雙身份及 Writing 發布／回收。
+- `reset-final-live/report.json`、`reset-publish/report.json`：學生申請 → 教師重設 （舊流程） → 預設密碼登入 → 自行改密碼 → 新密碼再登入。另驗中英編輯器、雙身份及 Writing 發布／回收。
 - `speaking-flows/short-verified.json`、`speaking-verified/report.json`、`speaking-real-ai-evidence/report.json`：有效與短錄音、失敗後同筆補傳不重扣、真實轉寫／AI 評分、正式模考整卷提交。原完整流程已驗拒絕麥克風不扣次；未重置已用完的 QA 練習額度。
 - `speaking-management/report.json`、`speaking-class-isolation/report.json`：分頁、發布／停止新場次／恢復、實際 CSV 下載（UTF-8 BOM、Asia/Taipei、+08:00 與相同篩選）、跨班讀取／發布／刪除被拒。
 - `speaking-deletion-final/report.json`：學生與班級二次確認刪除、學生登入失效、既有學習歷程仍由授權教師查閱。

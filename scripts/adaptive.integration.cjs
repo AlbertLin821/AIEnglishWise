@@ -9,6 +9,7 @@ if (
   throw Error('Use a disposable local *_adaptive_test database.');
 process.env.DB_URL = url.href;
 process.env.NKUST_AI_API_KEY = 'fixture';
+process.env.NKUST_AI_BASE_URL = 'https://campus.example/v1';
 const root =
   path.resolve(
     __dirname,
@@ -23,19 +24,25 @@ const ctl = new AdaptiveController(db, {
   transcribe: async () => ({ text: answer, provider: 'fixture', words: [] }),
 });
 let level = 'A1';
-let writingBand;
+const writingKeys = ['taskCompletion', 'coherenceCohesion', 'lexicalResource', 'grammaticalRangeAccuracy'];
+const [task, cohesion, vocabulary, grammar] = writingKeys;
+// A teacher-set threshold of 3 makes a score of 3 sufficient. Each row lists
+// the hints available now (from the previous submission) and this answer's scores.
+const writingRounds = [
+  { kinds: [], scores: [2, 0, 2, 2] },
+  { kinds: [cohesion, task, vocabulary, grammar], scores: [3, 5, 4, 2] },
+  { kinds: [grammar], scores: [3, 3, 3, 3] },
+  { kinds: [], scores: [4, 2, 1, 4] },
+  { kinds: [vocabulary, cohesion], scores: [2, 4, 4, 4] },
+  { kinds: [task], scores: [1, 1, 1, 1] },
+  { kinds: [], scores: [5, 5, 5, 5] },
+];
+let writingScores = writingRounds[0].scores;
 const grade = () => ({
   level,
-  ...(!sp && {
-    diagnosis: {
-      priority: ['organization', 'understanding', 'content'],
-      reasonZh: '句子之間缺少銜接，試著把時間和動作連在一起。',
-      reasonEn: 'Link the time and the activity to improve the sequence.',
-    },
-  }),
-  rows: keys.map((key, i) => ({
+  rows: (sp ? keys : writingKeys).map((key, i) => ({
     key,
-    score: writingBand ?? i,
+    score: sp ? i : writingScores[i],
     zh: '這段回答的詞彙範圍過於狹窄，建議用具體的例子支撐自己的論點，並在修改後進一步檢查主詞和動詞是否一致。',
     en: 'Review your example and revise the verb to agree with its subject.',
     focusZh: '檢查動詞',
@@ -62,11 +69,22 @@ async function run() {
     ['Below A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(allowance),
     [3, 3, 2, 1, 0, 0, 0],
   );
-  assert.equal(validateGrade(grade(), answer, false, true).overall, null);
-  const na = grade();
-  na.rows[4].score = 'NA';
-  assert.equal(validateGrade(na, answer, false, false).overall, 30);
-  assert.throws(() => validateGrade(grade(), 'unrelated', false, false));
+  if (sp) {
+    assert.equal(validateGrade(grade(), answer, false, true).overall, null);
+    const na = grade();
+    na.rows[4].score = 'NA';
+    assert.equal(validateGrade(na, answer, false, false).overall, 30);
+    assert.throws(() => validateGrade(grade(), 'unrelated', false, false));
+  } else {
+    const validate = (value, text = answer) => validateGrade(value, text, false, false, false, 3);
+    const partial = grade();
+    partial.rows[3].score = 'NA';
+    assert.equal(validate(partial).overall, 27);
+    assert.deepEqual(validate(partial).diagnosis.priority, [cohesion, task, vocabulary]);
+    partial.rows[3].score = 'REVIEW';
+    assert.equal(validate(partial).overall, null);
+    assert.throws(() => validate(grade(), 'unrelated'));
+  }
   const email = () => crypto.randomUUID() + '@example.invalid';
   const teacher = await (sp ? db.user : db.teacher).create({
     data: {
@@ -102,13 +120,14 @@ async function run() {
     action: 'create',
     room: String(room.id),
     title: 'Test',
+    ...(!sp && { threshold: 3 }),
     steps: Array.from({ length: 7 }, (_, i) => ({
       prompt: 'Question ' + i,
-      hints: ['one', 'two', 'three'],
+      hints: sp ? ['one', 'two', 'three'] : ['one', 'two', 'three', 'four'],
       ...(!sp && i > 0 && i < 6 && {
         variants: i === 1 ? [{
-          focus: 'organization', difficulty: 'guided',
-          prompt: 'Describe your afternoon in order.', hints: ['a', 'b', 'c'],
+          focus: cohesion, difficulty: 'guided',
+          prompt: 'Describe your afternoon in order.', hints: ['a', 'b', 'c', 'd'],
         }] : [],
       }),
     })),
@@ -124,6 +143,7 @@ async function run() {
       {
         action,
         id: p.id,
+        ...(!sp && { revision: p.revision }),
         index: p.index,
         version: p.records[0]?.version || 0,
         answer,
@@ -132,22 +152,49 @@ async function run() {
       { buffer: Buffer.from('fixture'), mimetype: 'audio/wav' },
     );
   };
-  const expected = sp ? [0, 3, 2, 2, 3, 0, 0] : [0, 3, 2, 1, 2, 1, 0];
+  const expected = sp ? [0, 3, 2, 2, 3, 0, 0] : writingRounds.map((round) => round.kinds.length);
   for (const [index, v] of expected.entries()) {
     level = ['A1', 'A2', 'A2', 'A1', 'B2', 'B1', 'C1'][index];
-    if (!sp) writingBand = [2, 4, 4, 2, 4, 3, 5][index];
-    assert.equal((await get()).available, v);
-    if (!sp && index === 1) assert.equal((await get()).prompt, 'Describe your afternoon in order.');
+    const current = await get();
+    assert.equal(current.available, v);
+    if (!sp) {
+      writingScores = writingRounds[index].scores;
+      assert.equal(current.threshold, 3);
+      assert.deepEqual(current.hintKinds ?? [], writingRounds[index].kinds);
+      assert.equal(current.focus, writingRounds[index].kinds[0]);
+      if (index === 1) assert.equal(current.prompt, 'Describe your afternoon in order.');
+    }
     await assert.rejects(() => act('hint', { answer: String(v) }));
-    if (v) assert.equal((await act('hint', { answer: '0' })).hint, sp ? 'one' : index === 1 ? 'c' : 'three');
+    if (sp && v) assert.equal((await act('hint', { answer: '0' })).hint, 'one');
+    if (!sp && v) {
+      const step = create.steps[index];
+      const hints = index === 1 ? step.variants[0].hints : step.hints;
+      for (const [i, kind] of writingRounds[index].kinds.entries()) {
+        const opened = await act('hint', { answer: String(i) });
+        assert.equal(opened.hint, hints[writingKeys.indexOf(kind)]);
+      }
+    }
     if (index === 0 || index === 6) await assert.rejects(() => act('advice'));
-    else await act('advice');
+    else {
+      await act('advice');
+      if (!sp) assert.deepEqual((await get()).hintKinds, current.hintKinds);
+    }
     await act('submit');
     await assert.rejects(() => act('submit', { index }));
   }
   const p = (await ctl.list(tr)).plans[0];
   assert.equal(p.records[0].history.length, 7);
   assert.equal(p.records[0].history[5].advice.length, 1);
+  if (!sp) {
+    const history = p.records[0].history;
+    assert.equal(p.threshold, 3);
+    assert.equal(history[0].overall, 30);
+    assert.equal(history[1].opened, 15);
+    assert.deepEqual(history[1].hints, ['b', 'a', 'c', 'd']);
+    assert.deepEqual(history[2].diagnosis.priority, []);
+    assert.deepEqual(history[3].hints, []);
+    assert.deepEqual(history[5].diagnosis.priority, writingKeys);
+  }
   assert.equal(
     (
       await (sp ? db.speakingClass : db.class).findUnique({

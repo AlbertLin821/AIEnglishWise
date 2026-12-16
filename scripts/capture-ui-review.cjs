@@ -75,10 +75,10 @@ async function teacherLogin(page, email = 'system@writewise.example', password =
   await page.locator('button[type=submit]').click();
   await page.waitForURL('**/teacher/overview');
 }
-async function studentLogin(page, studentId) {
+async function studentLogin(page, studentId, password = process.env.E2E_AUDIT_PASSWORD) {
   await page.goto(`${base}/student/login`);
   await page.locator('input').first().fill(studentId);
-  await page.locator('#student-password').fill('Aa12345!');
+  await page.locator('#student-password').fill(password);
   await page.locator('button[type=submit]').click();
   await page.getByRole('button', { name: '確認進入考試', exact: true }).click();
   await page.waitForURL('**/student/exams');
@@ -172,9 +172,10 @@ async function main() {
     await snap(viewer, '32-viewer-overview', '舊 viewer 登入已停用，目前僅 admin／teacher／student', '帳號安全', '本輪實際嘗試已停用舊角色登入，展示目前拒絕登入提示，不再保留已移除的角色首頁。');
 
     const adminSession = await api('/auth/login', null, { email: 'system@writewise.example', password: 'SystemDemo123!' });
-    const uiStudent = await api('/students', adminSession.accessToken, { studentId: `UI${Date.now()}`, name: 'UI Review Student', schoolName: 'UI Review Test School', classId: fixture.classId });
+    const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    const uiStudent = await api('/students', adminSession.accessToken, { initialPassword, studentId: `UI${Date.now()}`, name: 'UI Review Student', schoolName: 'UI Review Test School', classId: fixture.classId });
     const student = await newPage();
-    await student.goto(`${base}/student/login`); await student.locator('input').first().fill(uiStudent.studentId); await student.locator('input[type=password]').fill('Aa12345!');
+    await student.goto(`${base}/student/login`); await student.locator('input').first().fill(uiStudent.studentId); await student.locator('input[type=password]').fill(initialPassword);
     await student.locator('button[type=submit]').click(); await student.getByRole('button', { name: '確認進入考試', exact: true }).waitFor();
     await snap(student, '40-student-confirm', '學生資料確認', '寫作學生端');
     await student.getByRole('button', { name: '確認進入考試', exact: true }).click();
@@ -192,7 +193,7 @@ async function main() {
       await student.getByRole('dialog').waitFor(); await snap(student, '44-submit-confirm', '交卷前答案確認', '寫作學生端');
       await student.getByRole('dialog').getByRole('button', { name: /返回|取消|繼續/ }).first().click();
     });
-    const practiceStudent = await newPage(); await studentLogin(practiceStudent, uiStudent.studentId);
+    const practiceStudent = await newPage(); await studentLogin(practiceStudent, uiStudent.studentId, initialPassword);
     await practiceStudent.goto(`${base}/student/practice/${fixture.practiceId}/intro`); await settle(practiceStudent);
     await snap(practiceStudent, '45-practice-intro', '寫作練習說明', '寫作學生端');
     await practiceStudent.goto(`${base}/student/practice/${fixture.practiceId}`); await settle(practiceStudent);

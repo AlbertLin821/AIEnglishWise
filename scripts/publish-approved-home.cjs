@@ -5,12 +5,19 @@ const root = path.resolve(__dirname, '..');
 const source = path.join(root, 'preview/home');
 const destination = path.join(root, 'client/public/home');
 fs.mkdirSync(path.join(destination, 'assets'), { recursive: true });
-let html = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
-let script = fs.readFileSync(path.join(source, 'preview.js'), 'utf8');
-const css = fs.readFileSync(path.join(source, 'preview.css'), 'utf8') + `
-@media(max-width:640px){.preview-entry-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.preview-entry-actions button{min-width:0;min-height:112px;padding:24px 6px;gap:8px}.preview-entry-actions strong{font-size:clamp(18px,5vw,23px);white-space:nowrap}.preview-entry-actions .preview-entry-arrow{width:24px;height:20px}}
-`;
-html = html.replaceAll('進入口說平台', '口說平台').replaceAll('進入寫作平台', '寫作平台');
+const readSource = name => fs.readFileSync(path.join(source, name), 'utf8').replace(/\r\n/g, '\n');
+let html = readSource('index.html');
+let script = readSource('preview.js');
+const css = readSource('preview.css');
+const theme = fs.readFileSync(path.join(destination, 'home-theme.css'), 'utf8').replace(/\r\n/g, '\n');
+const translations = ['i18n-site.js', 'i18n-lab.js', 'i18n.js'].map(name => [name, readSource(name)]);
+html = html.replace('<span class="text-blue-800">AI</span>EnglishWise',
+  '<span class="aew-mark" aria-hidden="true"></span><span class="aew-word">$&</span>')
+  .replace(/<div class="preview-hero-entry">.*<\/div>/, `$&
+      <div class="aew-intro-row">
+        <a class="aew-intro-link" href="/home/redesign/index.html"><span>新版介紹</span><span aria-hidden="true">→</span></a>
+      </div>`);
+html = html.replace('進入口說平台</strong>', '口說平台</strong>').replace('進入寫作平台</strong>', '寫作平台</strong>');
 script = script.replace("speakEntry: '進入口說平台'", "speakEntry: '口說平台'")
   .replace("writeEntry: '進入寫作平台'", "writeEntry: '寫作平台'");
 html = html.replace(/(data-page="writing"[^>]*>)英文寫作(<\/button>)/g, '$1七大寫作$2')
@@ -36,9 +43,9 @@ html = html.replace(/data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)/g, (_u
   return '/home/assets/' + name;
 }).replace(/<img\b(?![^>]*\bloading=)/g, '<img loading="lazy"');
 const productionNotes = {
-  zh: '請在所選平台輸入帳號密碼；系統會自動辨識學生、老師或管理員。口說與寫作帳號維持分開。',
-  en: 'Sign in on your selected platform. Your student, teacher or administrator role is detected automatically. Speaking and Writing accounts remain separate.',
-  vi: 'Đăng nhập trên nền tảng đã chọn. Hệ thống tự nhận diện học viên, giáo viên hoặc quản trị viên. Tài khoản Nói và Viết vẫn tách biệt.',
+  zh: '口說和寫作分別使用不同帳號。',
+  en: 'Speaking and Writing use separate accounts.',
+  vi: 'Phần Nói và phần Viết dùng tài khoản riêng.',
 };
 let noteIndex = 0;
 const entryHandler = "    if (open) {\n";
@@ -71,10 +78,14 @@ script = script.replace("    document.documentElement.lang = { zh: 'zh-Hant', en
       }
     } catch { /* The selected language still works without persistence. */ }`);
 script = script.replaceAll('本測試頁不會送出批改', '此示範不會送出批改');
-const version = crypto.createHash('sha256').update(html + script + css).digest('hex').slice(0, 12);
-html = html.replace('href="/preview.css"', `href="/home/home.css?v=${version}"`)
+const version = crypto.createHash('sha256').update(html + script + css + theme + JSON.stringify(translations)).digest('hex').slice(0, 12);
+html = html.replace('href="/preview.css" />', `href="/home/home.css?v=${version}" /><link rel="stylesheet" href="/home/home-theme.css?v=${version}" />`)
   .replace('src="/preview.js"', `src="/home/home.js?v=${version}"`)
   .replaceAll('"/assets/', '"/home/assets/');
+for (const [name, content] of translations) {
+  html = html.replace(`src="./${name}"`, `src="/home/${name}?v=${version}"`);
+  fs.writeFileSync(path.join(destination, name), content);
+}
 fs.writeFileSync(path.join(destination, 'index.html'), html);
 fs.writeFileSync(path.join(destination, 'home.js'), script);
 fs.writeFileSync(path.join(destination, 'home.css'), css);

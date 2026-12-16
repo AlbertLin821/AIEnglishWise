@@ -49,34 +49,38 @@ async function writing() {
     const other = await db.class.create({
       data: { createdBy: admin.id, name: "Class B" },
     });
+    const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    const importedPassword = require('node:crypto').randomBytes(18).toString('base64url');
     const rows = [1, 2].map((n) => ({
       studentId: "00" + run + n,
       schoolName: "School",
       name: "Test " + n,
     }));
     const first = await service.create(
-      { ...rows[0], initialPassword: "custom1", classId: room.id },
+      { ...rows[0], initialPassword: initialPassword, classId: room.id },
       teacher,
     );
     assert.ok(!("passwordHash" in first));
     const result = await service.bulkImport(
-      rows,
+      rows.map(row => ({ ...row, initialPassword: row === rows[1] ? importedPassword : require('node:crypto').randomBytes(18).toString('base64url') })),
       room.id,
       admin,
       undefined,
-      "custom2",
+
     );
     assert.equal(result.errors.length, 0);
     assert.equal(result.created, 1);
     const login = (i, password) =>
       auth.verifyStudent(rows[i].studentId, password);
-    await login(0, "custom1");
-    await login(1, "custom2");
+    await login(0, initialPassword);
+    await login(1, importedPassword);
     const studentIds = (await service.findByClass(room.id, teacher)).map(
       (row) => row.id,
     );
     assert.equal(studentIds.length, 2);
-    const data = { classId: room.id, studentIds, password: "changed" };
+    const passwords = studentIds.map(() => require('node:crypto').randomBytes(18).toString('base64url'));
+    const changed = (index) => passwords[studentIds.findIndex(id => (id === first.id) === (index === 0))];
+    const data = { classId: room.id, studentIds, passwords };
     await assert.rejects(
       service.resetPasswords({ ...data, classId: other.id }, teacher),
     );
@@ -86,12 +90,12 @@ async function writing() {
         teacher,
       ),
     );
-    await login(0, "custom1");
+    await login(0, initialPassword);
     await auth.requestStudentPasswordReset(rows[0].studentId);
     await service.resetPasswords(data, teacher);
-    await assert.rejects(login(0, "custom1"));
-    await login(0, "changed");
-    await login(1, "changed");
+    await assert.rejects(login(0, initialPassword));
+    await login(0, changed(0));
+    await login(1, changed(1));
     assert.equal(
       await db.studentPasswordResetRequest.count({
         where: { studentId: first.id, status: "pending" },
@@ -99,13 +103,13 @@ async function writing() {
       0,
     );
     await service.delete(first.id, teacher, room.id);
-    await login(0, "changed");
+    await login(0, changed(0));
     await assert.rejects(service.resetPasswords(data, teacher));
     await assert.rejects(classes.clearStudents(room.id, teacher, true));
     await classes.clearStudents(room.id, teacher);
     await login(1, 'changed');
     await service.delete(first.id, admin);
-    await assert.rejects(login(0, "changed"));
+    await assert.rejects(login(0, changed(0)));
     console.log("Writing PostgreSQL OK");
   } finally {
     await db.$disconnect();
@@ -152,6 +156,8 @@ async function speaking() {
       (await teach.importClasses(admin, ["C" + run, "C" + run])).created,
       1,
     );
+    const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    const importedPassword = require('node:crypto').randomBytes(18).toString('base64url');
     const students = [1, 2].map((n) => ({
       email: "s" + run + n + "@example.org",
       schoolName: "School",
@@ -161,20 +167,22 @@ async function speaking() {
       ...students[0],
       role: "STUDENT",
       classId: room.id,
-      password: "custom1",
+      password: initialPassword,
     });
-    const input = { students, initialPassword: "custom2", classId: room.id };
+    const input = { students: students.map(row => ({ ...row, initialPassword: row === students[1] ? importedPassword : require('node:crypto').randomBytes(18).toString('base64url') })), classId: room.id };
     await assert.rejects(service.importStudents(teacher, input));
     assert.equal((await service.importStudents(admin, input)).created, 1);
     const login = (i, password) =>
       auth.login({ email: students[i].email, password });
-    await login(0, "custom1");
-    await login(1, "custom2");
+    await login(0, initialPassword);
+    await login(1, importedPassword);
     const studentIds = (await teach.owned(teacher, room.id)).members.map(
       (row) => row.userId,
     );
     assert.equal(studentIds.length, 2);
-    const data = { classId: room.id, studentIds, password: "changed" };
+    const passwords = studentIds.map(() => require('node:crypto').randomBytes(18).toString('base64url'));
+    const changed = (index) => passwords[studentIds.findIndex(id => (id === first.id) === (index === 0))];
+    const data = { classId: room.id, studentIds, passwords };
     await assert.rejects(
       service.resetStudents(teacher, { ...data, classId: other.id }),
     );
@@ -184,7 +192,7 @@ async function speaking() {
         studentIds: [first.id, teacher.id],
       }),
     );
-    await login(0, "custom1");
+    await login(0, initialPassword);
     await service.requestStudentReset(students[0].email);
     await service.resetStudents(teacher, data);
     assert.equal(
@@ -199,17 +207,17 @@ async function speaking() {
       }),
       0,
     );
-    await assert.rejects(login(0, "custom1"));
-    await login(0, "changed");
-    await login(1, "changed");
+    await assert.rejects(login(0, initialPassword));
+    await login(0, changed(0));
+    await login(1, changed(1));
     await assert.rejects(teach.removeStudent(teacher, room.id, first.id, true));
     await teach.removeStudent(teacher, room.id, first.id, false);
-    await login(0, "changed");
+    await login(0, changed(0));
     await assert.rejects(service.resetStudents(teacher, data));
     await teach.removeStudent(admin, room.id, first.id, true);
-    await assert.rejects(login(0, "changed"));
+    await assert.rejects(login(0, changed(0)));
     await teach.clearRoster(teacher, room.id);
-    await login(1, "changed");
+    await login(1, changed(1));
     const notice = await teach.saveAnnouncement(admin, {
       title: "Test",
       content: "Example",

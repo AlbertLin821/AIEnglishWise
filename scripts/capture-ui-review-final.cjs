@@ -21,8 +21,9 @@ async function main() {
     if (process.env.UI_REVIEW_TAIL !== '1') {
     const adminSession = await api('/auth/login', null, { email: 'system@writewise.example', password: 'SystemDemo123!' });
     const token = adminSession.accessToken;
-    const user = await api('/students', token, { studentId: `UIfinal${Date.now()}`, name: 'UI Review Student', schoolName: 'Test School', classId: fixture.classId });
-    const studentSession = await api('/auth/student/verify', null, { studentId: user.studentId, password: 'Aa12345!' });
+    const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    const user = await api('/students', token, { initialPassword, studentId: `UIfinal${Date.now()}`, name: 'UI Review Student', schoolName: 'Test School', classId: fixture.classId });
+    const studentSession = await api('/auth/student/verify', null, { studentId: user.studentId, password: initialPassword });
     const parallel = await Promise.all(Array.from({ length: 4 }, () => fetch(`http://127.0.0.1:3107/api/exams/${fixture.practiceId}/practice/start`, { method: 'POST', headers: { Authorization: `Bearer ${studentSession.accessToken}`, 'Content-Type': 'application/json' }, body: '{}' }).then(async (response) => ({ status: response.status, body: response.ok ? undefined : await response.json() }))));
     fs.writeFileSync(path.join(output, 'practice-start-concurrency.json'), JSON.stringify(parallel, null, 2));
     if (parallel.some((response) => response.status >= 500)) r.findings.push({ type: 'function', severity: 'high', id: 'practice-start-concurrency', detail: '新學生同時首次開啟練習時有請求回傳 500，examSession.upsert 觸發 student_id/exam_id 唯一鍵衝突。', statuses: parallel.map((x) => x.status) });

@@ -33,19 +33,21 @@ async function main() {
         }
         const response = await context.request.post(origin + '/speaking/api/sessions', { headers, data: { examId: randomUUID() } });
         assert.equal(response.status(), 403);
+        await page.goto(origin + '/speaking/teaching?section=exams');
+        await page.getByRole('button', { name: '新增考卷', exact: true }).click();
+        await page.getByLabel(/所屬班級/).first().waitFor();
+        assert.equal(await page.getByLabel(/測驗類型/).count(), 0);
+        assert.doesNotMatch(await page.locator('form').last().innerText(), /TOEIC|TOEFL|IELTS|多益|托福|雅思/i);
         await page.goto(origin + '/speaking/teaching?section=tasks');
-        const type = page.getByLabel(/測驗類型/).first();
-        await type.selectOption('IELTS');
-        assert.equal(await type.inputValue(), 'IELTS');
-        await type.selectOption('TOEFL');
-        assert.equal(await type.inputValue(), 'TOEFL');
-        await page.getByRole('button', { name: '新增考卷', exact: true }).waitFor();
         const addQuestion = page.getByRole('button', { name: '新增題目', exact: true });
         const banks = await context.request.get(origin + '/speaking/api/teaching/exams', { headers });
         assert.ok(banks.ok());
-        if ((await banks.json()).length) {
+        const available = await banks.json();
+        if (available.length) {
+          await page.getByLabel('選擇考卷', { exact: true }).selectOption(available[0].id);
           await addQuestion.click();
           await page.getByRole('textbox', { name: '英文題目', exact: true }).first().waitFor();
+          assert.doesNotMatch(await page.locator('select[aria-describedby="task-type-drafts"]').innerText(), /TOEIC|TOEFL|IELTS|多益|托福|雅思/i);
         } else {
           assert.equal(role, 'teacher', 'An administrator should have seeded shared banks');
         }

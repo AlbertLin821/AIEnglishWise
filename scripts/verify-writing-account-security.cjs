@@ -46,7 +46,8 @@ async function main() {
   const classroom = await db.class.create({ data: { name: tag, createdBy: teacherId, teachers: { create: { teacherId, role: 'owner' } } } });
   classId = classroom.id;
   const number = `UI-AUTH-${Date.now()}`;
-  const student = await db.student.create({ data: { studentId: number, accountKey: number, name: '介面驗收學生', schoolName: '介面驗收學校', passwordHash: await bcrypt.hash('Aa12345!', 4), classes: { create: { classId } } } });
+  const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+  const student = await db.student.create({ data: { studentId: number, accountKey: number, name: '介面驗收學生', schoolName: '介面驗收學校', passwordHash: await bcrypt.hash(initialPassword, 4), classes: { create: { classId } } } });
   studentId = student.id;
   const exam = await db.exam.create({ data: { title: '歷程保留驗收', createdBy: teacherId, timeLimit: 10, status: 'published', startTime: new Date(), endTime: new Date(Date.now() + 86400000), examClasses: { create: { classId } }, questions: { create: { type: 'essay', content: 'Describe a place you enjoy.', orderNum: 1 } } }, include: { questions: true } });
   examId = exam.id;
@@ -62,7 +63,7 @@ async function main() {
   await page.locator('#student-password').fill('wrong');
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByRole('alert')).toContainText('學號或密碼錯誤');
-  await page.locator('#student-password').fill('Aa12345!');
+  await page.locator('#student-password').fill(initialPassword);
   await page.locator('form button[type="submit"]').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   assert.equal(await page.evaluate(() => localStorage.getItem('studentToken')), null);
@@ -76,7 +77,7 @@ async function main() {
   await expect(page.locator('#current-password')).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Hide password', exact: true }).click();
   await page.getByRole('button', { name: '繁中', exact: true }).click();
-  await page.locator('#current-password').fill('Aa12345!');
+  await page.locator('#current-password').fill(initialPassword);
   await page.locator('#new-password').fill('ChangedStudent123!');
   await page.locator('#confirm-password').fill('DoesNotMatch123!');
   await page.getByRole('button', { name: '儲存新密碼' }).click();
@@ -101,8 +102,11 @@ async function main() {
   await teacherPage.waitForURL(/\/teacher\/(overview|dashboard)$/);
   await teacherPage.goto(`${base}/teacher/password-requests`);
   await expect(teacherPage.getByRole('listitem').filter({ hasText: number })).toBeVisible();
-  await capture(teacherPage, '113-teacher-password-requests', '教師處理學生密碼重設', '帳號安全', '只顯示授權班級；重設為 Aa12345!，並撤銷學生舊登入。');
+  await capture(teacherPage, '113-teacher-password-requests', '教師處理學生密碼重設', '帳號安全', '只顯示授權班級；設定個別新密碼，並撤銷學生舊登入。');
   await teacherPage.getByRole('button', { name: '重設密碼', exact: true }).click();
+  const newPassword = require('node:crypto').randomBytes(18).toString('base64url');
+  await teacherPage.getByRole('dialog').getByLabel('新密碼', { exact: true }).fill(newPassword);
+  await teacherPage.getByRole('dialog').getByLabel('確認密碼', { exact: true }).fill(newPassword);
   await teacherPage.getByRole('dialog').getByRole('button', { name: '重設密碼', exact: true }).click();
   await expect(teacherPage.getByRole('status')).toContainText('已重設密碼');
   checks.push('Teacher resolved the real student reset request through UI');
