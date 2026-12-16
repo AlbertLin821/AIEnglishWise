@@ -6,6 +6,14 @@ const questionId = 701;
 const practicePath = `/student/practice/${practiceId}`;
 const exitButton = (page: Page) => page.getByRole('button', { name: '儲存並離開', exact: true });
 
+const progress = (current: number) => ({
+  threshold: 3,
+  current,
+  items: [questionId, 702].map((id, index) => ({
+    questionId: id, preTest: index === 0, grade: index < current ? { rows: [], level: 'A1' } : null, scaffolds: [],
+  })),
+});
+
 async function openPractice(
   page: Page,
   onAnswer: (route: Route) => Promise<void>,
@@ -27,6 +35,8 @@ async function openPractice(
           { id: 702, type: 'multiple_choice', content: 'Next question', options: ['Yes', 'No'], orderNum: 2 },
         ],
       } });
+    } else if (url.pathname.endsWith('/activities')) {
+      await route.fulfill({ json: progress(0) });
     } else if (url.pathname.endsWith(`/exams/sessions/${sessionId}/answer`)) {
       await onAnswer(route);
     } else {
@@ -35,6 +45,50 @@ async function openPractice(
   });
   await page.goto(practicePath);
 }
+
+test('進度載入和評分均可重試，舊題號不能跳過前測，完成最後一題才送出', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('practice-last-q-721-700', '1'));
+  let available = false;
+  let current = 0;
+  let grades = 0;
+  let submitted = 0;
+  await page.route('**/activities', route => route.fulfill({ status: available ? 200 : 503, json: progress(current) }));
+  await page.route('**/activity', route => {
+    grades++;
+    if (grades === 1) return route.fulfill({ status: 503, json: {} });
+    current++;
+    // Simulate a duplicate after the server has already committed the grade.
+    if (grades === 2) return route.fulfill({ status: 409, json: {} });
+    return route.fulfill({ json: progress(current) });
+  });
+  await page.route('**/submit', route => {
+    submitted++;
+    return route.fulfill({ status: submitted === 1 ? 503 : 200, json: {} });
+  });
+  await openPractice(page, route => route.fulfill({ json: {} }), () => '');
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('無法載入練習卷');
+  available = true;
+  await click('重新載入');
+  await page.getByText('First option', { exact: true }).click();
+  await click('下一題');
+  await expect(page.getByRole('alert')).toContainText('評分暫時無法完成');
+  expect(current).toBe(0);
+  await click('下一題');
+  await expect(page.getByText('Next question', { exact: true })).toBeVisible();
+  await click('上一題');
+  await click('下一題');
+  await page.getByText('Yes', { exact: true }).click();
+  expect(grades).toBe(2);
+  await click('完成練習');
+  await click('確認送出');
+  await expect.poll(() => submitted).toBe(1);
+  expect(current).toBe(2);
+  await click('完成練習');
+  await click('確認送出');
+  await expect(page).toHaveURL(/\/student\/result\/700$/);
+  expect(grades).toBe(3);
+});
 
 test('儲存失敗後關閉分頁，在新分頁恢復同場文字草稿，重試成功才清除', async ({ context, page }, testInfo) => {
   const draft = 'I used to write my first draft in one sitting. Now I take a short break before I revise it. When I come back, I can see which examples actually support my main idea.';

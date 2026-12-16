@@ -73,6 +73,7 @@ export { PasswordRequests } from './components/PasswordRequests.js';
 export { StudentDirectory,type DirectoryStudent,type DirectoryPage } from './components/StudentDirectory.js';
 export { StudentManager } from './components/StudentManager.js';
 export { cn } from './lib/cn.js';
+export { emptyScaffoldStatus } from './lib/scaffold-status.js';
 export { useMenuPosition } from './lib/use-menu-position.js';
 export { useDismiss } from './lib/use-dismiss.js';
 

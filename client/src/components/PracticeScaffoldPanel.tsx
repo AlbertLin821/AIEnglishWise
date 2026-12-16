@@ -1,4 +1,5 @@
 import { scaffoldLabel, type ScaffoldCriterion } from '../utils/practiceScaffolds';
+import { emptyScaffoldStatus } from '../../../speaking/packages/ui/src/lib/scaffold-status';
 
 export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string };
 export type ActivityItem = {
@@ -10,6 +11,19 @@ export type ActivityItem = {
 export type ActivityState = { threshold: number; current: number; items: ActivityItem[] };
 
 const scoreText = (score: ActivityRow['score'] | null) => (typeof score === 'number' ? String(score) : '-');
+
+function supportNote(previous: ActivityItem | undefined, threshold: number, en: boolean) {
+  switch (emptyScaffoldStatus(previous?.grade?.rows, threshold)) {
+    case 'waiting':
+      return en ? 'Complete the previous activity to check for hints.' : '請先完成上一題，評分後再查看輔助。';
+    case 'incomplete':
+      return en ? 'Some scores are unavailable for the previous activity. There are no hints for this one.' : '上一題的評分不完整，這一題暫無輔助。';
+    case 'unavailable':
+      return en ? 'Some scores were below the pass mark. This activity has no matching hints.' : '上一題有項目未達及格線，這一題未提供對應的輔助。';
+    case 'passed':
+      return en ? `You scored at least ${threshold} on all four criteria in the previous activity.` : `上一題四項分數都達到 ${threshold} 分，這一題不需要輔助。`;
+  }
+}
 
 /** Shows the pre-test note, the scaffolds this student earned and why, and this activity's scores once graded. */
 export default function PracticeScaffoldPanel({ item, previous, threshold, en }: {
@@ -43,9 +57,7 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
         </>
       ) : (
         <p className="practice-scaffolds__note">
-          {previous?.grade
-            ? en ? `Every criterion reached ${threshold} last time, so this activity needs no support.` : `上一題每一項都達到 ${threshold} 分，這一題不需要輔助。`
-            : en ? 'No support for this activity.' : '這一題沒有輔助。'}
+          {supportNote(previous, threshold, en)}
         </p>
       )}
       {item.grade ? (

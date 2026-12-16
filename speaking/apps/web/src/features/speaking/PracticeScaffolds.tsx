@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ScaffoldCriterion } from '@speakingwise/shared';
+import { emptyScaffoldStatus } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 
@@ -22,8 +23,10 @@ export function PracticeScaffolds({ taskId, refreshKey }: { taskId: string; refr
   if (isPending) return <p role="status" className="text-sm text-ink-soft">{t('common.loading')}</p>;
   if (isError || !data) return <p role="alert" className="text-sm text-danger">{t('scaffold.error')}</p>;
   if (data.preTest) return <p className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink">{t('scaffold.preTest')}</p>;
-  if (!data.previous) return <p className="text-sm text-ink-soft">{t('scaffold.waiting')}</p>;
-  if (!data.scaffolds.length) return <p className="text-sm text-ink-soft">{t('scaffold.none', { threshold: data.threshold })}</p>;
+  if (!data.scaffolds.length) {
+    const status = emptyScaffoldStatus(data.previous?.rows, data.threshold);
+    return <p className="text-sm text-ink-soft">{t(`scaffold.${status}`, { threshold: data.threshold })}</p>;
+  }
   return (
     <div className="flex flex-col gap-2">
       <h3 className="font-medium">{t('scaffold.title')}</h3>

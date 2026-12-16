@@ -45,6 +45,20 @@ interface Question {
   word2?: string;
 }
 
+// Only navigate with a complete, ordered activity state for this session.
+function checkedActivities(state: ActivityState, questions: Question[]): ActivityState {
+  if (!Array.isArray(state?.items) || state.items.length !== questions.length ||
+      !Number.isInteger(state.current) || state.current < 0 || state.current > questions.length ||
+      state.items.some((item, i) => item.questionId !== questions[i].id || Boolean(item.grade) !== (i < state.current))) {
+    throw new Error('Invalid practice progress');
+  }
+  return state;
+}
+
+async function loadActivities(sessionId: number, questions: Question[]) {
+  return checkedActivities((await writingApi.activities(sessionId)).data, questions);
+}
+
 /** Practice sets replace numbered hints with criterion scaffolds sent by the activity state. */
 function withoutHints(contentJson: unknown): unknown {
   if (!contentJson || typeof contentJson !== 'object' || Array.isArray(contentJson) || !('hints' in contentJson)) return contentJson;
@@ -95,6 +109,7 @@ const WritingPracticeRoom: React.FC = () => {
   const [revisionAiUsageLogId, setRevisionAiUsageLogId] = useState<number | undefined>();
   const [activities, setActivities] = useState<ActivityState | null>(null);
   const [activityError, setActivityError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const promptZoneRef = useRef<HTMLElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -175,18 +190,18 @@ const WritingPracticeRoom: React.FC = () => {
 
     let cancelled = false;
     const boot = async () => {
+      setLoading(true);
+      setError('');
+      setActivityError('');
       try {
         const res = await examsApi.startPractice(Number(examId));
         if (cancelled) return;
         const loadedQuestions: Question[] = res.data.questions ?? [];
+        const progress = await loadActivities(res.data.session.id, loadedQuestions);
+        if (cancelled) return;
+        setActivities(progress);
         setSession(res.data.session);
         setQuestions(loadedQuestions);
-        try {
-          const state = await writingApi.activities(res.data.session.id);
-          if (!cancelled) setActivities(state.data);
-        } catch {
-          if (!cancelled) setActivityError(locale === 'en' ? 'Could not load the support for this practice set. Refresh to try again.' : '無法載入這份練習卷的輔助，請重新整理再試一次。');
-        }
         const initial: Record<number, string> = {};
         for (const answer of res.data.session?.answers ?? []) {
           if (answer.questionId) {
@@ -209,10 +224,9 @@ const WritingPracticeRoom: React.FC = () => {
         setDraftNotice(newest ? 'practice.draftRestored' : '');
         setAnswersByQuestionId(initial);
         const storageKey = practiceLastQuestionStorageKey(student.id, Number(examId));
-        const savedIdx = newest ? loadedQuestions.findIndex(item => item.id === newest.questionId) : Number(localStorage.getItem(storageKey));
-        if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < loadedQuestions.length) {
-          setCurrentIdx(savedIdx);
-        }
+        const savedIdx = newest ? loadedQuestions.findIndex(item => item.id === newest.questionId) : Number(localStorage.getItem(storageKey) ?? NaN);
+        const lastOpen = Math.max(0, Math.min(progress.current, loadedQuestions.length - 1));
+        setCurrentIdx(Number.isInteger(savedIdx) && savedIdx >= 0 ? Math.min(savedIdx, lastOpen) : lastOpen);
       } catch (err: unknown) {
         if (cancelled) return;
         const ax = err as { response?: { data?: { message?: unknown } } };
@@ -229,12 +243,12 @@ const WritingPracticeRoom: React.FC = () => {
     };
     void boot();
     return () => { cancelled = true; };
-  }, [examId, navigate, student?.id]);
+  }, [examId, navigate, student?.id, loadAttempt]);
 
   useEffect(() => {
-    if (!student?.id || !examId || questions.length === 0) return;
+    if (loading || !student?.id || !examId || questions.length === 0) return;
     localStorage.setItem(practiceLastQuestionStorageKey(student.id, Number(examId)), String(currentIdx));
-  }, [currentIdx, examId, questions.length, student?.id]);
+  }, [currentIdx, examId, loading, questions.length, student?.id]);
 
   useEffect(() => {
     const questionId = q?.id;
@@ -406,34 +420,51 @@ const WritingPracticeRoom: React.FC = () => {
   /** Scores the current activity once, so the next one gets the scaffolds the student needs. Returns false to stay. */
   const gradeActivity = async () => {
     const item = activities?.items[currentIdx];
-    if (!session?.id || !item || item.grade || activities.current !== currentIdx) return true;
+    if (!session?.id || !activities || !item || item.questionId !== q.id) return false;
     setActivityError('');
+    if (item.grade) return true;
+    if (activities.current !== currentIdx) {
+      setCurrentIdx(activities.current);
+      return false;
+    }
     setSaveStatus(locale === 'en' ? 'AI is scoring this activity...' : 'AI 正在評分這一題，約需 10 到 30 秒…');
     try {
       const res = await writingApi.completeActivity(session.id, item.questionId, userAnswer);
-      setActivities(res.data);
-      setSaveStatus('');
+      const progress = checkedActivities(res.data, questions);
+      if (progress.current <= currentIdx) throw new Error('Missing grade');
+      setActivities(progress);
       return true;
     } catch (error: unknown) {
       const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
-      setSaveStatus('');
+      // A lost response or duplicate request may follow a successful, one-time grade.
+      if (!response || response.status === 409 || (response.status ?? 0) >= 500) {
+        const progress = await loadActivities(session.id, questions).catch(() => null);
+        if (progress) {
+          setActivities(progress);
+          if (progress.current > currentIdx) return true;
+          if (progress.current < currentIdx) setCurrentIdx(progress.current);
+        }
+      }
       setActivityError(response?.status === 503 || !response
         ? (locale === 'en' ? 'Scoring is unavailable right now. Try again.' : 'AI 評分暫時無法完成，請再按一次。')
         : response.data?.message || (locale === 'en' ? 'Scoring failed.' : '評分失敗。'));
       return false;
+    } finally {
+      setSaveStatus('');
     }
   };
 
   const goToQuestion = (nextIdx: number, reason: 'next_question' | 'prev_question') =>
     afterSaving(async () => {
       if (reason === 'next_question' && !await gradeActivity()) return;
+      setActivityError('');
       if (isWritingQuestionType(q.type)) await telemetry.endTask(reason);
       setCurrentIdx(nextIdx);
       window.scrollTo(0, 0);
     });
 
   const handleFinishPractice = async () => {
-    if (!session?.id || actionInFlight.current) return;
+    if (!session?.id || actionInFlight.current || currentIdx !== questions.length - 1) return;
     const ok = await confirm({
       title: t('practice.confirmFinishTitle'),
       message: t('practice.confirmFinishMessage'),
@@ -485,6 +516,9 @@ const WritingPracticeRoom: React.FC = () => {
     return (
       <main className="container content py-xl">
         <h1>{t('practice.modeLabel')}</h1><div role="alert" className="alert alert-danger">{t(error || 'practice.loadError')}</div>
+        <button type="button" className="btn btn-secondary mt-md" onClick={() => setLoadAttempt(value => value + 1)}>
+          {locale === 'en' ? 'Retry' : '重新載入'}
+        </button>
         <button type="button" className="btn btn-primary mt-md" onClick={() => navigate('/student/exams')}>
           {t('practice.backList')}
         </button>
@@ -553,7 +587,7 @@ const WritingPracticeRoom: React.FC = () => {
               placeholder={t(
                 isWritingQuestionType(q.type) ? writingPlaceholderI18nKey(q.type) : 'exam.writingPlaceholder',
               )}
-              revisionLimit={revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
+              revisionLimit={activities?.items[currentIdx]?.preTest ? 0 : revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
               revisionUsed={revisionState?.used ?? 0}
               scoreLimit={revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
               scoreUsed={revisionState?.scoreUsed ?? 0}

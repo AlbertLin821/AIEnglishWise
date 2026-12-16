@@ -18,7 +18,23 @@ export const gradeWithAi: Grader = async (prompt, answer) => {
   return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion };
 };
 
-type ActivityQuestion = { id: number; type: string; content: string | null; contentHtml: string | null; contentJson: unknown };
+type ActivityQuestion = {
+  id: number; type: string; content: string | null; contentHtml: string | null; contentJson: unknown;
+  word1?: string | null; word2?: string | null; imageAlt?: string | null;
+};
+
+// Include the task requirements students see, never answers or the teacher's private scaffolds.
+function activityPrompt(question: ActivityQuestion) {
+  const { word1, word2, imageAlt } = question;
+  const words = [word1, word2].map(word => word?.trim()).filter(Boolean);
+  const directions = (question.contentJson as { directionsHtml?: unknown } | null)?.directionsHtml;
+  return [
+    plain(question.content) || plain(question.contentHtml),
+    typeof directions === 'string' ? plain(directions) : '',
+    words.length ? 'Required words: ' + words.join(', ') : '',
+    imageAlt?.trim() ? 'Image description: ' + imageAlt.trim() : '',
+  ].filter(Boolean).join('\n');
+}
 
 /**
  * A practice set is a pre-test followed by activities. Each activity is scored on four criteria;
@@ -54,7 +70,7 @@ export class PracticeActivitiesService {
         // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
         scaffolds: open.flatMap((key) => texts[key] ? [{ key, text: texts[key]!, score: previous?.find((row) => row.key === key)?.score ?? null }] : []),
       };
-      if (grade) previous = grade.rows as unknown as ActivityRow[];
+      previous = grade?.rows as unknown as ActivityRow[] | undefined;
       return item;
     });
   }
@@ -78,7 +94,7 @@ export class PracticeActivitiesService {
     if (index !== firstOpen) throw new BadRequestException('請依序完成活動。');
     const question = questions[index]!;
     const graded = WRITING_TYPES.has(question.type)
-      ? await this.grade(plain(question.content) || plain(question.contentHtml), answer)
+      ? await this.grade(activityPrompt(question), answer)
       : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
     try {
       await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });

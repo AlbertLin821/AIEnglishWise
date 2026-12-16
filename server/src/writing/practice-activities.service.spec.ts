@@ -35,9 +35,25 @@ describe('PracticeActivitiesService', () => {
     expect(state.current).toBe(1);
     expect(state.items[1]!.scaffolds.map((s) => s.key)).toEqual(['accuracy', 'complexity', 'task']);
     expect(state.items[1]!.scaffolds[0]).toEqual({ key: 'accuracy', text: 'A hint', score: 2 });
+    expect(state.items[2]!.scaffolds).toEqual([]);
+    expect((await service.activities(9, 5)).items[2]!.scaffolds).toEqual([]);
     state = await service.complete(9, 5, 2, 'Second answer.');
     // Accuracy and complexity reached 3, so only task stays open.
     expect(state.items[2]!.scaffolds).toEqual([{ key: 'task', text: 'T3', score: 2 }]);
+  });
+
+  it('grades against the required words and directions without sending hidden scaffolds', async () => {
+    const { service, db } = setup();
+    db.question.findMany.mockResolvedValue([{
+      id: 1, type: 'essay', content: 'Describe the scene.', word1: 'push', word2: 'wheelchair',
+      imageAlt: 'A hospital corridor', answer: 'PRIVATE',
+      contentJson: { directionsHtml: '<p>Write one sentence.</p>', scaffolds: { task: 'PRIVATE' } },
+    }]);
+    await service.complete(9, 5, 1, 'My answer');
+    expect(service.grade).toHaveBeenCalledWith(
+      'Describe the scene.\nWrite one sentence.\nRequired words: push, wheelchair\nImage description: A hospital corridor',
+      'My answer',
+    );
   });
 
   it('uses the teacher threshold', async () => {
