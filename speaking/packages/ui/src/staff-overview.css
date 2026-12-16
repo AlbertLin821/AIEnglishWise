@@ -267,7 +267,7 @@
     gap: 8px;
   }
   .ops .ops-plot small {
-    font-size: 11px;
+    font-size: 0.8125rem;
   }
 }
 @media (max-width: 480px) {

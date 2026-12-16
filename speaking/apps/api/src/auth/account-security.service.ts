@@ -8,7 +8,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthUser } from '@speakingwise/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-export const DEFAULT_STUDENT_PASSWORD = 'Aa12345!';
+import { individualPasswords, resetPasswords, studentPassword } from './student-password.js';
 
 @Injectable()
 export class AccountSecurityService {
@@ -106,9 +106,9 @@ export class AccountSecurityService {
     });
   }
 
-  async resolve(actor: AuthUser, id: string) {
+  async resolve(actor: AuthUser, id: string, newPassword: string) {
     this.requireStaff(actor);
-    const passwordHash = await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, 12);
+    const passwordHash = await bcrypt.hash(studentPassword(newPassword), 12);
     await this.prisma.$transaction(async tx => {
       const request = await tx.studentPasswordRequest.findUnique({ where: { id }, include: { student: { select: { role: true, memberships: { where: { removedAt: null, classroom: { deletedAt: null } }, select: { classroom: { select: { teacherId: true, assistants: {select:{teacherId:true}} } } } } } } } });
       if (!request || request.student.role !== 'STUDENT') throw new NotFoundException('Request not found');
@@ -123,6 +123,7 @@ export class AccountSecurityService {
   async changePassword(userId: string, currentPassword: string, nextPassword: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) throw new ForbiddenException('Current password is incorrect');
+    if (user.role === 'STUDENT') studentPassword(nextPassword);
     const minimumLength = user.role === 'STUDENT' ? 6 : 8;
     if (nextPassword.length < minimumLength || Buffer.byteLength(nextPassword, 'utf8') > 72) {
       throw new BadRequestException(`Password must contain at least ${minimumLength} characters and at most 72 UTF-8 bytes`);
@@ -205,10 +206,10 @@ export class AccountSecurityService {
     }, { isolationLevel: 'Serializable' });
   }
 
-  async resetStudents(actor: AuthUser, input: { classId: string; studentIds: string[]; password: string }) {
+  async resetStudents(actor: AuthUser, input: { classId: string; studentIds: string[]; password?: string; passwords?: string[] }) {
     const { studentIds, classId } = input;
     await this.checkRoster(this.prisma, actor, classId, studentIds);
-    const hashes = await Promise.all(studentIds.map(() => bcrypt.hash(input.password, 12)));
+    const hashes = await Promise.all(resetPasswords(input).map(value => bcrypt.hash(value, 12)));
     return this.prisma.$transaction(async tx => {
       await this.checkRoster(tx, actor, classId, studentIds);
       for (const [i, id] of studentIds.entries()) await this.changeCredentials(tx, id, hashes[i]!);
@@ -219,7 +220,7 @@ export class AccountSecurityService {
   }
 
   async importStudents(actor: AuthUser, input: {
-    classId: string; initialPassword?: string; students: { email: string; name: string; schoolName: string }[];
+    classId: string; initialPassword?: string; students: { email: string; name: string; schoolName: string; initialPassword?: string }[];
   }) {
     if (actor.role !== 'ADMIN') throw new ForbiddenException('Administrator access required');
     const { students, classId } = input;
@@ -229,9 +230,12 @@ export class AccountSecurityService {
     const existing = await this.prisma.user.findMany({ where: { email: { in: emails } }, select: { email: true, role: true, deletedAt: true } });
     if (existing.some(user => user.role !== 'STUDENT' || user.deletedAt)) throw new ConflictException('Unavailable email');
     const known = new Set(existing.map(user => user.email));
-    const fresh = await Promise.all(students.filter(row => !known.has(row.email)).map(async row => ({
-      ...row, role: 'STUDENT' as const, accountEmail: row.email, passwordChangedAt: new Date(),
-      passwordHash: await bcrypt.hash(input.initialPassword ?? DEFAULT_STUDENT_PASSWORD, 12),
+    const incoming = students.filter(row => !known.has(row.email));
+    const passwords = individualPasswords(incoming.map(row => row.initialPassword), input.initialPassword);
+    const fresh = await Promise.all(incoming.map(async (row, i) => ({
+      email: row.email, name: row.name, schoolName: row.schoolName, role: 'STUDENT' as const,
+      accountEmail: row.email, passwordChangedAt: new Date(),
+      passwordHash: await bcrypt.hash(passwords[i]!, 12),
     })));
     return this.prisma.$transaction(async tx => {
       await this.checkRoster(tx, actor, classId, []);
@@ -240,7 +244,7 @@ export class AccountSecurityService {
       if (users.length !== students.length) throw new ConflictException('Accounts changed');
       await tx.classMember.createMany({ data: users.map(user => ({ userId: user.id, classId })), skipDuplicates: true });
       await tx.classMember.updateMany({ where: { classId, userId: { in: users.map(user => user.id) }, removedAt: { not: null } }, data: { removedAt: null } });
-      return { created: fresh.length, existing: existing.length };
+      return { created: fresh.length, createdAccounts: fresh.map(row => row.email), existing: existing.length };
     }, { isolationLevel: 'Serializable' });
   }
 
@@ -257,7 +261,7 @@ export class AccountSecurityService {
         return { id: previous.id, email: previous.email, name: previous.name, role: previous.role };
       }
     }
-    const passwordHash = await bcrypt.hash(input.password ?? DEFAULT_STUDENT_PASSWORD, 12);
+    const passwordHash = await bcrypt.hash(input.role === 'STUDENT' ? studentPassword(input.password) : input.password!, 12);
     try {
       return await this.prisma.$transaction(async tx => {
         const currentActor = await tx.user.findUnique({ where: { id: actor.id }, select: { role: true } });

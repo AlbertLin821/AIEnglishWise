@@ -4,14 +4,14 @@ import {
   scaffoldLabel,
   scaffolds,
   taskDescription,
-  type Assignment,
+  validPracticeHints,
   type GeneratePrompt,
   type Translate,
   type WritingStage,
 } from './adaptiveWriting.js';
 
 type Draft = { content: string; hints?: string[]; source: string };
-export type PromptImport = Pick<Assignment, 'focus' | 'difficulty'> & {
+export type PromptImport = Pick<Parameters<GeneratePrompt>[0], 'focus' | 'difficulty'> & {
   mode: 'text' | 'ai';
   title: string;
   stage: WritingStage;
@@ -88,6 +88,12 @@ function message(code: string, ai: boolean, t: Translate) {
         '請檢查程度與參考素材，再試一次。',
         'Check the level and reference material, then try again.',
         'Kiểm tra trình độ và tài liệu, rồi thử lại.',
+      );
+    case 'DRAFT_HINTS':
+      return t(
+        '草稿需要四種提示，每則最多 1,000 字元。請重新生成或自行填寫。',
+        'A practice draft needs four hints of up to 1,000 characters each. Regenerate or enter them manually.',
+        'Bản nháp cần bốn gợi ý, mỗi gợi ý tối đa 1.000 ký tự. Hãy tạo lại hoặc tự nhập.',
       );
     case 'DRAFT_BUSY':
     case 'DRAFT_RATE_LIMIT':
@@ -183,8 +189,7 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
         if (!content) throw new Error('DRAFT_UNAVAILABLE');
         if (content.length > 3000) throw new Error('promptLength');
         const hints = practice ? draft.hints : undefined;
-        if (hints && (hints.length !== 3 || hints.some((h) => !h.trim() || h.length > 1000)))
-          throw new Error('DRAFT_UNAVAILABLE');
+        if (practice && !validPracticeHints(hints)) throw new Error('DRAFT_HINTS');
         setPreview({
           content,
           hints,
@@ -346,6 +351,13 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
           )}
         </div>
         <p className="aw-caption">
+          {ai &&
+            practice &&
+            t(
+              'AI 會草擬題目和四種提示，套用後可逐項修改。',
+              'AI drafts the prompt and four hints. You can edit each one after applying the draft.',
+              'AI sẽ soạn đề và bốn gợi ý. Bạn có thể sửa từng mục sau khi áp dụng.',
+            )}{' '}
           {ai
             ? t(
                 '支援 JPG、PNG、WebP 或 PDF，最多 10 MB，PDF 限 6 頁。生成時會將素材送交 AI，請先移除個人資料。學生只會看到文字題目。',
@@ -392,7 +404,12 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
               <strong>{scaffoldLabel(scaffolds[i]!, t)}</strong> · {hint}
             </p>
           ))}
-          <small>{preview.source}</small>
+          {ai ? (
+            <details>
+              <summary>{t('AI 生成資訊', 'AI generation details', 'Thông tin tạo bằng AI')}</summary>
+              <small>{preview.source}</small>
+            </details>
+          ) : <small>{preview.source}</small>}
           <p className="aw-caption">
             {replace
               ? t(

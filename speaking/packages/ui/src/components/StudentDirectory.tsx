@@ -85,18 +85,19 @@ export function StudentDirectory({
           <ul className="staff-list">
             {rows.items.map((s) => (
               <li key={s.id}>
-                <div>
+                <div id={'directory-student-' + s.id} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                   <strong>{s.name}</strong>
                   <small>
                     {s.account} · {s.schoolName}
                   </small>
+                  {s.classes.length === 1 && <small>{t('班級', 'Class', 'Lớp')} · {s.classes[0]!.name}</small>}
                 </div>
                 <div className="sm-tools">
                   {s.classes.length === 0 ? (
                     t('尚未分班', 'Unassigned', 'Chưa có lớp')
                   ) : s.classes.length === 1 ? (
-                    <button onClick={() => choose(s.classes[0]!.id, s.id)}>
-                      {s.classes[0]!.name} · {t('查看學生', 'View student', 'Xem học sinh')}
+                    <button aria-describedby={'directory-student-' + s.id} onClick={() => choose(s.classes[0]!.id, s.id)}>
+                      {t('查看學生', 'View student', 'Xem học sinh')}
                     </button>
                   ) : (
                     <details className="staff-fold">
@@ -105,9 +106,13 @@ export function StudentDirectory({
                       </summary>
                       <div className="staff-memberships">
                         {s.classes.map((c) => (
-                          <button key={c.id} onClick={() => choose(c.id, s.id)}>
-                            {c.name} · {t('查看學生', 'View student', 'Xem học sinh')}
-                          </button>
+                          <div key={c.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span id={'directory-class-' + s.id + '-' + c.id} style={{ overflowWrap: 'anywhere' }}>{c.name}</span>
+                            <button aria-describedby={'directory-student-' + s.id + ' directory-class-' + s.id + '-' + c.id}
+                              onClick={() => choose(c.id, s.id)}>
+                              {t('查看學生', 'View student', 'Xem học sinh')}
+                            </button>
+                          </div>
                         ))}
                       </div>
                     </details>

@@ -86,9 +86,6 @@ export const en: Dictionary = {
 
   'practice.title': 'Speaking practice',
   'practice.subtitle': 'Choose an exam, then choose a task.',
-  'practice.exam.toeic': 'TOEIC Speaking',
-  'practice.exam.toefl': 'TOEFL iBT Speaking',
-  'practice.exam.ielts': 'IELTS Speaking',
   'practice.taskCount': '{count} task types',
 
   'mock.title': 'Mock exam',

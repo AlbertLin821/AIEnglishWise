@@ -49,7 +49,7 @@ export class AttemptsController {
   statistics(@CurrentUser() user: { id: string }, @Query(new ZodValidationPipe(z.object({ rubric: z.enum(['auto', 'cafp', 'legacy']).default('auto') }))) query: { rubric: 'auto' | 'cafp' | 'legacy' }) { return this.attempts.statistics(user.id, query.rubric); }
 
   @Get('portfolio')
-  portfolio(@CurrentUser() user: { id: string; role: string }, @Query(new ZodValidationPipe(portfolioSchema)) query: z.infer<typeof portfolioSchema>) { return this.attempts.portfolio(user, query); }
+  portfolio(@CurrentUser() user: { id: string; role: string; locale?: string }, @Query(new ZodValidationPipe(portfolioSchema)) query: z.infer<typeof portfolioSchema>) { return this.attempts.portfolio(user, query); }
 
   @Get(':id')
   findOne(@CurrentUser() user: { id: string }, @Param('id') id: string) {

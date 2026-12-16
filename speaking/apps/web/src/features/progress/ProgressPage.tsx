@@ -1,3 +1,4 @@
+import '../student-pages.css';
 import {useSession} from '../../lib/session';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -17,7 +18,7 @@ export function ProgressPage() {
   const { data, isPending, isError, refetch } = useHistory(20, skip);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="student-progress flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold text-ink">{t('progress.title')}</h1>
         <p className="mt-1 text-sm text-ink-soft">{t('progress.subtitle')}</p>

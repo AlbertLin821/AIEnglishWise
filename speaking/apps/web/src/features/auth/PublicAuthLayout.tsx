@@ -16,6 +16,6 @@ export function PublicAuthLayout({ children, section = 'Speaking' }: { children:
         {LOCALES.map(value => <option key={value} value={value}>{LOCALE_LABELS[value]}</option>)}
       </select></label>
     </div></header>
-    <main className="mx-auto flex w-full max-w-[30.625rem] min-w-0 flex-1 flex-col justify-center px-[min(4vw,1rem)] py-6 sm:py-10"><Panel className="rounded-xl" bodyClassName="p-[clamp(16px,5vw,2.25rem)]">{children}</Panel></main>
+    <main className="mx-auto flex w-full max-w-[30.625rem] min-w-0 flex-1 flex-col sm:justify-center px-[min(4vw,1rem)] py-5 sm:py-10"><Panel className="rounded-xl" bodyClassName="p-[clamp(16px,5vw,2.25rem)]">{children}</Panel></main>
   </div>;
 }

@@ -13,7 +13,7 @@ interface Review {
   events: Array<{ kind: string; at: string; evidence?: string }>;
 }
 export function RecordingReviewPanel() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useSession((state) => state.user);
   const query = useQuery({
     queryKey: ['recording-reviews', user?.id, user?.role],
@@ -71,7 +71,10 @@ export function RecordingReviewPanel() {
       {query.isError && (
         <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />
       )}
-      {query.data?.length === 0 && <EmptyState title={t('common.empty')} />}
+      {query.data?.length === 0 && <EmptyState title={t('common.empty')} description={i18n.language === 'vi'
+        ? 'Bản ghi bị gián đoạn sẽ xuất hiện ở đây khi cần giáo viên xem xét.'
+        : i18n.language === 'en' ? 'Interrupted recordings appear here when they require a teacher’s review.'
+        : '錄音中斷且需要老師判定時，這裡會列出待審查的作答。'} />}
       {error && (
         <p role="alert" className="mt-3 text-sm text-danger">
           {error}

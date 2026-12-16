@@ -2,7 +2,8 @@ import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { TASK_TYPES, taskUnits, scoreLabel, type AuthUser } from '@speakingwise/shared';
+import { EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
+import { resolveLocale } from '../common/locale.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
@@ -20,7 +21,13 @@ const announcementInput = z.object({
   content:z.string().trim().min(1).max(5000), isActive:z.boolean(),
 }).strict();
 const roleInput = z.object({ email: z.string().trim().toLowerCase().email(), role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']) });
-const examInput = z.object({ name: z.string().trim().min(1).max(120), type: z.enum(['TOEIC', 'TOEFL', 'IELTS']), classId: z.string().uuid().nullable().optional(), schoolName: z.string().trim().max(120).default(''), folderName: z.string().trim().max(120).default('') }).strict();
+export const examInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  type: z.enum(EXAM_TYPES, { error: 'Invalid assessment type' }).default('TOEIC'),
+  classId: z.string().uuid().nullable().optional(),
+  schoolName: z.string().trim().max(120).default(''),
+  folderName: z.string().trim().max(120).default(''),
+}).strict();
 const publicationInput = z.object({ adviceLimit: z.number().int().min(1).max(3).default(3), examId: z.string().uuid(), maxRuns: z.number().int().min(1).max(100), feedbackLocale: z.enum(['ZH_TW', 'EN', 'VI']).nullable(), active: z.boolean() }).strict();
 const timingInput = z.object({ recordingLimit: z.number().int().min(1).max(20).optional(), partTotalSec: z.number().int().min(1).max(3600).optional(), prepareSec: z.number().int().min(0).max(600).default(0), answerSec: z.number().int().min(1).max(600), materialReadSec: z.number().int().min(0).max(600).default(0), bufferSec: z.number().int().min(0).max(60).default(0), questionPlayCount: z.number().int().min(1).max(5).default(1) });
 const imageUrl = z.string().max(1000).refine((value) => !value || value.startsWith('/speaking/assets/') || /^\/speaking\/api\/task-assets\/[0-9a-f-]{36}$/.test(value) || /^https:\/\//.test(value), 'Use a speaking asset or HTTPS URL');
@@ -35,7 +42,7 @@ const contentInput = z.object({
   completeness: z.enum(['complete', 'partial', 'pending']).optional(), pendingReason: z.string().max(1000).optional(),
   map: z.object({ type: z.string(), landmarks: z.array(z.string()) }).optional(), chunks: z.array(z.string()).optional(), notesEnabled: z.boolean().optional(),
 });
-const taskInput = z.object({ examId: z.string().uuid(), title: z.string().trim().min(1).max(200), prompt: z.string().trim().min(1).max(10000), taskType: z.enum(TASK_TYPES), content: contentInput, timing: timingInput,
+const taskInput = z.object({ examId: z.string().uuid(), title: z.string().trim().min(1).max(200), prompt: z.string().trim().min(1).max(10000), taskType: z.enum(TASK_TYPES, { error: 'Invalid speaking task type' }), content: contentInput, timing: timingInput,
   aiSettings: teachingAiSettings.optional(),
   teacherReference: z.object({ groundTruth: z.string().max(20000).default(''), factSheet: z.string().max(20000).default(''), referencePoints: z.array(z.string().max(2000)).max(100).default([]), checkpoints: z.array(z.string().max(2000)).max(100).default([]), discussionStrategy: z.string().max(20000).default('') }).strict().nullable().optional(),
   hints: z.array(z.object({ level: z.number().int().min(1).max(3), locale: z.enum(['ZH_TW', 'EN', 'VI']), text: z.string().trim().min(1).max(4000) })).max(9).default([]),
@@ -214,10 +221,11 @@ export class TeachingService {
     const classroom = await this.owned(user, id, true);
     const scope = await this.classAttemptWhere(user, id, classroom.members.map(member => member.userId));
     const where = await this.selectResults(classResultsWhere(scope, query), query);
-    if (query.view === 'runs') return exportResultRuns(this.prisma, { classId: id, scope, where });
+    const locale = resolveLocale(user.locale);
+    if (query.view === 'runs') return exportResultRuns(this.prisma, { classId: id, scope, where }, locale);
     const rows = await this.prisma.attempt.findMany({ where, orderBy: { startedAt: 'desc' }, select: { id: true, sessionId: true, mode: true, startedAt: true, status: true, questionIndex: true, user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } }, task: { select: { title: true, exam: { select: { name: true } } } }, score: { select: { overall: true, details: true } } } });
     const cell = (value: unknown) => '"' + String(value ?? '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"';
-    return '\uFEFF' + [['Name', 'Email', 'Task', 'Question', 'Date (Asia/Taipei)', 'Status', 'Score', 'Rubric', 'Account deleted', 'Assessment', 'Mode', 'Run ID'], ...rows.map((row) => [row.user.name, row.user.archivedEmail ?? row.user.email, row.task.title, row.questionIndex + 1, row.startedAt.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false }).replace(' ', 'T') + '+08:00', row.status, row.score ? scoreLabel(row.score) : '', (row.score?.details as { cafp?: { rubricVersion?: string } } | null)?.cafp?.rubricVersion ?? 'legacy', row.user.deletedAt ? 'yes' : 'no', row.task.exam.name, row.mode, row.sessionId ?? row.id])].map((row) => row.map(cell).join(',')).join('\r\n');
+    return '\uFEFF' + [['Name', 'Email', 'Task', 'Question', 'Date (Asia/Taipei)', 'Status', 'Score', 'Rubric', 'Account deleted', 'Assessment', 'Mode', 'Run ID'], ...rows.map((row) => [row.user.name, row.user.archivedEmail ?? row.user.email, speakingTaskTitle(row.task.title, locale), row.questionIndex + 1, row.startedAt.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false }).replace(' ', 'T') + '+08:00', row.status, row.score ? scoreLabel(row.score) : '', (row.score?.details as { cafp?: { rubricVersion?: string } } | null)?.cafp?.rubricVersion ?? 'legacy', row.user.deletedAt ? 'yes' : 'no', speakingExamName(row.task.exam.name, locale), row.mode, row.sessionId ?? row.id])].map((row) => row.map(cell).join(',')).join('\r\n');
   }
   async resultOptions(user: AuthUser, id: string, query: ClassResultsQuery) {
     const classroom = await this.owned(user, id, true);
@@ -294,7 +302,7 @@ export class TeachingService {
       if (exam.archivedAt || (exam.classId && exam.classId !== classId)) throw new ForbiddenException('Assessment belongs to another class');
       if (input.active) for (const task of exam.tasks) {
         const units = taskUnits(task), content = task.content as { sentences?: unknown[]; audio?: Array<{ index:number; url:string }> };
-        if (!units.length || (task.taskType === 'LISTEN_AND_REPEAT' && (!content.sentences?.length || units.some(unit => !content.audio?.some(audio=>audio.index===unit.index&&audio.url))))) throw new BadRequestException(`Complete question materials before publishing: ${task.title}`);
+        if (!units.length || (task.taskType === 'LISTEN_AND_REPEAT' && (!content.sentences?.length || units.some(unit => !content.audio?.some(audio=>audio.index===unit.index&&audio.url))))) throw new BadRequestException(`Complete question materials before publishing: ${speakingTaskTitle(task.title, resolveLocale(user.locale))}`);
       }
       const { examId, adviceLimit, ...settings } = input;
       const snapshot = { adviceLimit, tasks: exam.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType, prompt: task.prompt, content: task.content, teacherReference: task.teacherReference, aiSettings: { ...(task.aiSettings as object ?? {}), adviceLimit, scoreLimit: 1 }, learningMaterial: task.learningMaterial, timing: task.timing })), publishedAt: new Date().toISOString(), publishedBy: user.id, rubricVersion: 'cafp-v1' } as Prisma.InputJsonValue;

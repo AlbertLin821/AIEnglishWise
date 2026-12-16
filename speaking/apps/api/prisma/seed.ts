@@ -1,7 +1,7 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { taskUnits } from '@speakingwise/shared';
+import { speakingExamName, TASK_TYPE_LABEL_ZH, taskUnits, type ExamType } from '@speakingwise/shared';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -15,8 +15,10 @@ const DEMO_USER = {
   locale: 'ZH_TW' as const,
 };
 
-async function upsertExam(type: 'TOEIC' | 'TOEFL' | 'IELTS', name: string, subtitle: string) {
-  const existing = await prisma.exam.findFirst({ where: { type, name } });
+async function upsertExam(type: ExamType, previousName: string) {
+  const name = speakingExamName(type, 'en');
+  const subtitle = speakingExamName(type, 'zh-TW');
+  const existing = await prisma.exam.findFirst({ where: { type, name: { in: [name, previousName] }, classId: null } });
   if (existing) return existing;
   return prisma.exam.create({ data: { type, name, subtitle } });
 }
@@ -116,7 +118,7 @@ async function main() {
   }
 
   // ── TOEIC ────────────────────────────────────────────
-  const toeic = await upsertExam('TOEIC', 'TOEIC Speaking', '多益口說');
+  const toeic = await upsertExam('TOEIC', 'TOEIC Speaking');
 
   const toeicRead = await upsertSection(toeic.id, 1, 'Read a Text Aloud');
   const toeicPhoto = await upsertSection(toeic.id, 2, 'Describe a Picture');
@@ -130,7 +132,7 @@ async function main() {
     taskType: 'READ_ALOUD',
     order: 1,
     questionNo: 'Q1–Q2',
-    title: '多益口說 朗讀',
+    title: TASK_TYPE_LABEL_ZH.READ_ALOUD,
     prompt: 'Welcome to Harbor Conference Center.',
     subtitle: 'Read a Text Aloud',
     content: {
@@ -155,7 +157,7 @@ async function main() {
     taskType: 'DESCRIBE_PICTURE',
     order: 1,
     questionNo: 'Q3–Q4',
-    title: '多益口說 照片描述',
+    title: TASK_TYPE_LABEL_ZH.DESCRIBE_PICTURE,
     prompt: 'Describe the picture in as much detail as possible.',
     subtitle: 'Describe a Picture',
     content: { completeness: 'complete', imageUrl: '/speaking/assets/community-workshop.svg', imageAlt: 'An illustrated community workshop' },
@@ -176,7 +178,7 @@ async function main() {
     taskType: 'RESPOND_QUESTIONS',
     order: 1,
     questionNo: 'Q5–Q7',
-    title: '多益口說 回答問題',
+    title: TASK_TYPE_LABEL_ZH.RESPOND_QUESTIONS,
     prompt: 'How often do you shop online?',
     subtitle: 'Respond to Questions',
     content: {
@@ -205,7 +207,7 @@ async function main() {
     taskType: 'RESPOND_USING_INFORMATION',
     order: 1,
     questionNo: 'Q8–Q10',
-    title: '多益口說 依據資料回答',
+    title: TASK_TYPE_LABEL_ZH.RESPOND_USING_INFORMATION,
     prompt: 'What time does the opening talk begin?',
     subtitle: 'Respond Using Information',
     content: {
@@ -243,7 +245,7 @@ async function main() {
     taskType: 'EXPRESS_OPINION',
     order: 1,
     questionNo: 'Q11',
-    title: '多益口說 表達意見',
+    title: TASK_TYPE_LABEL_ZH.EXPRESS_OPINION,
     prompt: 'Do you prefer working alone or in a team? Explain why.',
     subtitle: 'Express an Opinion',
     content: { completeness: 'complete' },
@@ -259,7 +261,7 @@ async function main() {
   );
 
   // ── TOEFL ────────────────────────────────────────────
-  const toefl = await upsertExam('TOEFL', 'TOEFL iBT Speaking', '新托福口說');
+  const toefl = await upsertExam('TOEFL', 'TOEFL iBT Speaking');
 
   const toeflRepeat = await upsertSection(toefl.id, 1, 'Listen and Repeat');
   const toeflInterview = await upsertSection(toefl.id, 2, 'Take an Interview');
@@ -269,7 +271,7 @@ async function main() {
     sectionId: toeflRepeat.id,
     taskType: 'LISTEN_AND_REPEAT',
     order: 1,
-    title: '新托福口說 聽後複誦',
+    title: TASK_TYPE_LABEL_ZH.LISTEN_AND_REPEAT,
     prompt: 'Campus tour',
     subtitle: 'Listen and Repeat',
     content: {
@@ -308,7 +310,7 @@ async function main() {
     sectionId: toeflInterview.id,
     taskType: 'TAKE_INTERVIEW',
     order: 1,
-    title: '新托福口說 訪談回答',
+    title: TASK_TYPE_LABEL_ZH.TAKE_INTERVIEW,
     prompt: 'What skill would you like to improve, and why?',
     subtitle: 'Take an Interview',
     content: {
@@ -333,7 +335,7 @@ async function main() {
   );
 
   // ── IELTS ────────────────────────────────────────────
-  const ielts = await upsertExam('IELTS', 'IELTS Speaking', '雅思口說');
+  const ielts = await upsertExam('IELTS', 'IELTS Speaking');
 
   const ieltsPart1 = await upsertSection(ielts.id, 1, 'Part 1 · Introduction and Interview');
   const ieltsPart2 = await upsertSection(ielts.id, 2, 'Part 2 · Long Turn');
@@ -344,7 +346,7 @@ async function main() {
     sectionId: ieltsPart1.id,
     taskType: 'IELTS_PART_1',
     order: 1,
-    title: '雅思口說 日常訪談',
+    title: TASK_TYPE_LABEL_ZH.IELTS_PART_1,
     prompt: 'Do you work or are you a student?',
     subtitle: 'Part 1 · Introduction and Interview',
     content: {
@@ -373,7 +375,7 @@ async function main() {
     sectionId: ieltsPart2.id,
     taskType: 'IELTS_PART_2',
     order: 1,
-    title: '雅思口說 長篇口說',
+    title: TASK_TYPE_LABEL_ZH.IELTS_PART_2,
     prompt: 'Describe a skill you would like to learn.',
     subtitle: 'Part 2 · Long Turn',
     content: {
@@ -400,7 +402,7 @@ async function main() {
     sectionId: ieltsPart3.id,
     taskType: 'IELTS_PART_3',
     order: 1,
-    title: '雅思口說 深入討論',
+    title: TASK_TYPE_LABEL_ZH.IELTS_PART_3,
     prompt: 'Should schools teach more practical skills? Why?',
     subtitle: 'Part 3 · Discussion',
     content: {

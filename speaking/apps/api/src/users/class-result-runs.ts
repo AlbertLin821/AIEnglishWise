@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { cafpFromDetails } from '@speakingwise/shared';
+import { cafpFromDetails, speakingExamName, type Locale } from '@speakingwise/shared';
 import { publicCafp } from '../common/public-score.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
@@ -145,14 +145,14 @@ export async function classResultRuns(db: PrismaService, filter: RunFilter, page
   return { items, total: runs.length };
 }
 
-export async function exportResultRuns(db: PrismaService, filter: RunFilter) {
+export async function exportResultRuns(db: PrismaService, filter: RunFilter, locale: Locale) {
   const runs = await indexRuns(db, filter.where);
   const csv = [['Name', 'Email', 'Assessment', 'Mode', 'Run ID', 'Started (Asia/Taipei)', 'Submitted (Asia/Taipei)', 'Status', 'Questions', 'Scored', 'Average', 'Scale', 'Account deleted']];
   const date = (value: Date) => value.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false }).replace(' ', 'T') + '+08:00';
   for (let offset = 0; offset < runs.length; offset += pageSize) {
     const items = await loadRuns(db, filter, runs.slice(offset, offset + pageSize));
     for (const row of items) {
-      csv.push([row.user.name, row.user.email, row.assessment, row.mode, row.id, date(row.startedAt),
+      csv.push([row.user.name, row.user.email, speakingExamName(row.assessment, locale), row.mode, row.id, date(row.startedAt),
         row.submittedAt ? date(row.submittedAt) : '', row.status, String(row.questionCount), String(row.scoredCount),
         row.average?.toFixed(1) ?? '', row.scale ? String(row.scale) : row.scoredCount ? 'mixed' : '', row.user.deletedAt ? 'yes' : 'no']);
     }

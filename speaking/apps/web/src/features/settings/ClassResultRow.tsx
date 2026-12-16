@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { scoreLabel, type Locale } from '@speakingwise/shared';
+import { scoreLabel, speakingExamName, speakingTaskTitle, type Locale } from '@speakingwise/shared';
 import { Button } from '@speakingwise/ui';
 
 interface ResponseResult {
@@ -93,6 +93,11 @@ export function ClassResultRow({
       : run.scoredCount
         ? copy.mixed
         : copy.pending;
+  const scoringLabel = (
+    <span className="inline-block rounded-md bg-brand-light px-2 py-1 text-sm font-medium text-brand">
+      {locale === 'en' ? 'Scoring' : locale === 'vi' ? 'Đang chấm' : '評分中'}
+    </span>
+  );
   const response = (question: ResponseResult) => (
     <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end">
       <span className="text-sm tabular-nums">
@@ -100,7 +105,9 @@ export function ClassResultRow({
           ? t('assessment.skipped')
           : question.score
             ? scoreLabel(question.score)
-            : statusText(question.status)}
+            : <span className="inline-block rounded-md bg-brand-light px-2 py-1 text-sm font-medium text-brand">
+                {statusText(question.status)}
+              </span>}
       </span>
       {!question.skipped && (
         <Button id={'attempt-' + question.id} variant="outline" onClick={() => onView(question.id)}>
@@ -116,8 +123,8 @@ export function ClassResultRow({
           <p className="font-semibold">
             {run.user.name} ·{' '}
             {practice
-              ? `${copy.practice} · ${practice.task.title} · ${practice.questionIndex + 1}`
-              : run.assessment}
+              ? `${copy.practice} · ${speakingTaskTitle(practice.task.title, locale)} · ${practice.questionIndex + 1}`
+              : speakingExamName(run.assessment, locale)}
           </p>
           <p className="mt-1 text-sm text-ink-soft">
             {run.submittedAt ? copy.submitted : copy.started}{' '}
@@ -136,7 +143,7 @@ export function ClassResultRow({
             <div className="text-sm tabular-nums">
               <p>
                 {copy.graded} {run.scoredCount} / {run.questionCount}
-                {scoring && ' · ' + t('speak.scoring')}
+                {scoring && <> {scoringLabel}</>}
                 {skipped > 0 && ' · ' + t('assessment.skipped') + ' ' + skipped}
               </p>
               <p className="font-medium">
@@ -159,7 +166,7 @@ export function ClassResultRow({
         <ol
           hidden={!open}
           id={'questions-' + run.id}
-          aria-label={run.assessment}
+          aria-label={speakingExamName(run.assessment, locale)}
           className="mt-3 divide-y divide-line border-l-2 border-line pl-3 sm:pl-5"
         >
           {open &&
@@ -169,7 +176,7 @@ export function ClassResultRow({
                 className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"
               >
                 <p className="min-w-0 text-sm">
-                  {index + 1}. {question.task.title}
+                  {index + 1}. {speakingTaskTitle(question.task.title, locale)}
                 </p>
                 {response(question)}
               </li>

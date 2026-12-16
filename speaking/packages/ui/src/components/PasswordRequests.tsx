@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { StudentPasswordFields, validPassword } from './StudentPasswords.js';
+
 type ResetRow = {
   id: string;
   name: string;
@@ -12,7 +14,7 @@ type ResetRow = {
 type Props = {
   locale: string;
   load: () => Promise<ResetRow[]>;
-  resolve: (id: string) => Promise<unknown>;
+  resolve: (id: string, newPassword: string) => Promise<unknown>;
   manage: (room?: string, student?: string) => void;
 };
 
@@ -20,6 +22,9 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
   const t = (zh: string, en: string, vi: string) => (locale === 'vi' ? vi : locale === 'en' ? en : zh);
   const [rows, setRows] = useState<ResetRow[]>([]);
   const [target, setTarget] = useState<ResetRow>();
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const valid = validPassword(password, confirm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -48,15 +53,19 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
   }, [load, version]);
   useEffect(() => {
     if (target) dialog.current?.showModal();
-    else dialog.current?.close();
+    else {
+      dialog.current?.close();
+      setPassword('');
+      setConfirm('');
+    }
   }, [target]);
   async function submit() {
-    if (!target || saving) return;
+    if (!target || saving || !valid) return;
     setSaving(true);
     setError(false);
     setDone(false);
     try {
-      await resolve(target.id);
+      await resolve(target.id, password);
       setRows((old) => old.filter((r) => r.id !== target.id));
       setDone(true);
     } catch {
@@ -84,9 +93,9 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
       </div>
       <p>
         {t(
-          '接受申請會將密碼改為 Aa12345!。如需自訂，請選「指定新密碼」。',
-          'Approving sets the password to Aa12345! Use Set a new password to choose your own.',
-          'Phê duyệt sẽ đặt mật khẩu thành Aa12345! Chọn Đặt mật khẩu mới để tùy chỉnh.',
+          '確認申請人身分後，設定個別新密碼並私下交給本人。',
+          'Verify the student’s identity, set an individual password and give it to them privately.',
+          'Xác minh danh tính học sinh, đặt mật khẩu riêng và gửi trực tiếp cho học sinh.',
         )}
       </p>
       {error && (
@@ -123,13 +132,8 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
                 <time dateTime={row.requestedAt}>{new Date(row.requestedAt).toLocaleString(locale)}</time>
               </div>
               <div className="sm-tools">
-                {row.classId && row.studentId && (
-                  <button disabled={saving} onClick={() => manage(row.classId, row.studentId)}>
-                    {t('指定新密碼', 'Set a new password', 'Đặt mật khẩu mới')}
-                  </button>
-                )}
                 <button disabled={saving} onClick={() => setTarget(row)}>
-                  {t('重設為預設密碼', 'Use default password', 'Dùng mật khẩu mặc định')}
+                  {reset}
                 </button>
               </div>
             </li>
@@ -151,16 +155,20 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
             </h2>
             <p>
               {t(
-                '確定要將密碼重設為 Aa12345! 嗎？舊登入將立即失效。',
-                'Reset to Aa12345! and end all previous sessions?',
-                'Đặt lại thành Aa12345! và kết thúc các phiên đăng nhập cũ?',
+                '重設後，此學生的舊登入將立即失效。',
+                'Resetting the password ends the student’s current sessions.',
+                'Đặt lại mật khẩu sẽ kết thúc các phiên đăng nhập của học sinh.',
               )}
             </p>
+            <fieldset disabled={saving}>
+              <StudentPasswordFields locale={locale} password={password} confirm={confirm}
+                setPassword={setPassword} setConfirm={setConfirm} />
+            </fieldset>
             <div className="sm-tools">
               <button disabled={saving} onClick={() => setTarget(undefined)}>
                 {t('取消', 'Cancel', 'Hủy')}
               </button>
-              <button disabled={saving} className="sm-primary" onClick={() => void submit()}>
+              <button disabled={saving || !valid} className="sm-primary" onClick={() => void submit()}>
                 {reset}
               </button>
             </div>

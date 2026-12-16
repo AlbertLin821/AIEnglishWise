@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { speakingExamName } from '@speakingwise/shared';
 import { Button, ErrorState, LoadingState } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -145,7 +146,7 @@ export function ClassResultFilters({ classId }: { classId: string }) {
         )}
         {options.map((option) => (
           <option key={option.id} value={option.id}>
-            {option.name}
+            {key === 'examId' ? speakingExamName(option.name, i18n.resolvedLanguage) : option.name}
           </option>
         ))}
       </select>
@@ -240,7 +241,7 @@ export function ClassResultFilters({ classId }: { classId: string }) {
             copy.run,
             query.data?.runs.map((run) => ({
               id: run.id,
-              name: `${new Date(run.startedAt).toLocaleString(i18n.resolvedLanguage, { timeZone: 'Asia/Taipei' })} · ${run.student} · ${run.assessment} · ${run.mode === 'EXAM' ? copy.examMode : copy.practice}`,
+              name: `${new Date(run.startedAt).toLocaleString(i18n.resolvedLanguage, { timeZone: 'Asia/Taipei' })} · ${run.student} · ${speakingExamName(run.assessment, i18n.resolvedLanguage)} · ${run.mode === 'EXAM' ? copy.examMode : copy.practice}`,
             })) ?? [],
           )}
         </div>

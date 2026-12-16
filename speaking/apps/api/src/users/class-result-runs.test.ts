@@ -31,6 +31,22 @@ function setup(index: ReturnType<typeof attempt>[], answers = index) {
 }
 
 describe('class result runs', () => {
+  it('uses neutral assessment and task titles in CSV without renaming the original records', async () => {
+    const row = attempt('a', 'run');
+    row.task.title = '多益口說 朗讀';
+    row.task.exam.name = 'TOEIC Speaking';
+    const { service } = setup([row]);
+    const user = { ...actor, locale: 'EN' };
+    const answers = await service.export(user, 'class', { page: 0, history: 'all' });
+    const runs = await service.export(user, 'class', query);
+    for (const csv of [answers, runs]) {
+      expect(csv).not.toMatch(/TOEIC|多益/);
+      expect(csv).toContain('"Reading, description and questions"');
+    }
+    expect(answers).toContain('"Read a Text Aloud"');
+    expect(row.task).toMatchObject({ title: '多益口說 朗讀', exam: { name: 'TOEIC Speaking' } });
+  });
+
   it('keeps the original response and CSV by default and rejects unknown views', async () => {
     expect(classResultsQuery.parse({ view: 'runs' })).toEqual({ view: 'runs', page: 0 });
     expect(classResultsQuery.safeParse({ view: 'x' }).success).toBe(false);

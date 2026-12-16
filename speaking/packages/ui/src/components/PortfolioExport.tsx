@@ -33,6 +33,8 @@ export function PortfolioExport({ locale, load, assetBase, identifier }: { ident
       .outwise-portfolio iframe { width: 100%; height: 600px; border: 1px solid var(--color-border); margin-top: 16px; background: white; }
       .outwise-portfolio .portfolio-help { clear: both; font-size: 14px; margin: 12px 0; line-height: 1.6; }
       .outwise-portfolio [role=alert] { overflow-wrap: anywhere; }
+      .outwise-portfolio [role=status] { display: inline-block; margin: 0 16px 12px 0; font-weight: 600; }
+      .outwise-portfolio button[type=button] { margin-block: 8px; }
     `}</style>
     <summary>{t.title}</summary>
     <form onSubmit={event => { event.preventDefault(); void preview(); }}>

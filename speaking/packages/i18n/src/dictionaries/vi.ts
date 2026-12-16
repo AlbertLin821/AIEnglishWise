@@ -85,9 +85,6 @@ export const vi: Dictionary = {
 
   'practice.title': 'Luyện nói',
   'practice.subtitle': 'Chọn kỳ thi, rồi chọn dạng bài.',
-  'practice.exam.toeic': 'TOEIC Speaking',
-  'practice.exam.toefl': 'TOEFL iBT Speaking',
-  'practice.exam.ielts': 'IELTS Speaking',
   'practice.taskCount': '{count} dạng bài',
 
   'mock.title': 'Thi thử',

@@ -2,7 +2,7 @@ import { AdminSwitchPage } from './features/auth/AdminSwitchPage';
 import { lazy, Suspense, useEffect } from 'react';
 
 import { QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes, useMatch } from 'react-router-dom';
 import { DelayedStatus, EmptyState } from '@speakingwise/ui';
 import { PublicAuthLayout } from './features/auth/PublicAuthLayout';
 
@@ -24,16 +24,20 @@ const SpeakingPage = lazy(() => import('./features/speaking/SpeakingPage').then(
 import { useSession } from './lib/session';
 import { queryClient } from './lib/queryClient';
 
-export function App({ Teaching = TeachingPage }: { Teaching?: React.ComponentType }) {
+function SpeakingSession() {
   const bootstrap = useSession((state) => state.bootstrap);
-
+  const writingLogin = !!useMatch('/writing/login');
   useEffect(() => {
-    void bootstrap();
-  }, [bootstrap]);
+    if (!writingLogin) void bootstrap();
+  }, [bootstrap, writingLogin]);
+  return null;
+}
 
+export function App({ Teaching = TeachingPage }: { Teaching?: React.ComponentType }) {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <SpeakingSession />
         <ScrollToTop />
         <Suspense fallback={<DelayedStatus><div role="status" className="p-6 text-center text-sm">載入中…</div></DelayedStatus>}>
         <Routes>

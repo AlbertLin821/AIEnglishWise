@@ -1,6 +1,7 @@
 import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { taskUnits, scoreLabel, cafpFromDetails, TASK_TYPE_LABEL } from '@speakingwise/shared';
+import { taskUnits, scoreLabel, cafpFromDetails, TASK_LABELS, speakingExamName, speakingTaskTitle } from '@speakingwise/shared';
+import { resolveLocale } from '../common/locale.js';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,8 +20,9 @@ export interface CreateAttemptInput {
 export class AttemptsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async portfolio(actor: { id: string; role: string }, query: { from?: string; to?: string; mode?: string; examId?: string; classId?: string; userId?: string }) {
+  async portfolio(actor: { id: string; role: string; locale?: string }, query: { from?: string; to?: string; mode?: string; examId?: string; classId?: string; userId?: string }) {
     const userId = query.userId ?? actor.id;
+    const locale = resolveLocale(actor.locale);
     if (actor.role === 'STUDENT' && userId !== actor.id) throw new ForbiddenException('Only your own portfolio is available');
     for (const value of [query.from, query.to]) if (value && (Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) throw new BadRequestException('Invalid date');
     if (query.from && query.to && query.from > query.to) throw new BadRequestException('From date must not follow to date');
@@ -57,7 +59,7 @@ export class AttemptsService {
       const safeScore = (row.score?.details as { provider?: string } | null)?.provider === 'synthetic' ? null : row.score;
       const cafp = cafpFromDetails(safeScore?.details);
       const feedback = cafp ? [cafp.overallEvaluation, 'Audio features were not measured; feedback uses the transcript.', ...cafp.dimensions.map(dimension => `${dimension.dimension}: ${dimension.score} / 5\n${dimension.comment}\n${dimension.evidence}`), ...cafp.revisions.map(revision => `${revision.original}\n→ ${revision.revised}\n${revision.explanation}`), `Model: ${row.score?.model}; Prompt: ${row.score?.promptVersion}`].join('\n\n') : safeScore ? JSON.stringify(publicScoreDetails(safeScore.details), null, 2) : row.recordings.map(recording => recording.error ?? recording.status).join('\n');
-      return { id: row.id, assessmentId: row.task.examId, assessmentTitle: row.task.exam.name, title: row.task.title, mode: row.mode, startedAt: row.startedAt.toISOString(), submittedAt: row.submittedAt?.toISOString() ?? null, deleted: Boolean(user.deletedAt || deletedClass || (row.classId && deletedClasses.has(row.classId))), sections: [{ title: `${TASK_TYPE_LABEL[row.task.taskType]} · Q${row.questionIndex + 1}`, prompt: row.task.taskType === 'LISTEN_AND_REPEAT' ? studentTask({ ...row.task, content: {} }).prompt : row.promptSnapshot ?? row.task.prompt, ...((row.assessmentSnapshot as { content?: { imageUrl?: string; imageAlt?: string } } | null)?.content?.imageUrl ? { image: { url: (row.assessmentSnapshot as { content: { imageUrl: string } }).content.imageUrl, alt: (row.assessmentSnapshot as { content: { imageAlt?: string } }).content.imageAlt ?? '' } } : {}), dimensions: cafp?.dimensions.map(dimension => ({ label: dimension.dimension.replace(/([A-Z])/g, ' $1'), score: dimension.score, max: 5 })) ?? [], response: row.recordings.map(recording => recording.transcript?.provider === 'synthetic' ? '' : recording.transcript?.text ?? '').join('\n'), score: safeScore ? scoreLabel(safeScore) : 'Not scored', feedback, versions: [] }] };
+      return { id: row.id, assessmentId: row.task.examId, assessmentTitle: speakingExamName(row.task.exam.name, locale), title: speakingTaskTitle(row.task.title, locale), mode: row.mode, startedAt: row.startedAt.toISOString(), submittedAt: row.submittedAt?.toISOString() ?? null, deleted: Boolean(user.deletedAt || deletedClass || (row.classId && deletedClasses.has(row.classId))), sections: [{ title: `${TASK_LABELS[locale][row.task.taskType]} · Q${row.questionIndex + 1}`, prompt: row.task.taskType === 'LISTEN_AND_REPEAT' ? studentTask({ ...row.task, content: {} }).prompt : row.promptSnapshot ?? row.task.prompt, ...((row.assessmentSnapshot as { content?: { imageUrl?: string; imageAlt?: string } } | null)?.content?.imageUrl ? { image: { url: (row.assessmentSnapshot as { content: { imageUrl: string } }).content.imageUrl, alt: (row.assessmentSnapshot as { content: { imageAlt?: string } }).content.imageAlt ?? '' } } : {}), dimensions: cafp?.dimensions.map(dimension => ({ label: dimension.dimension.replace(/([A-Z])/g, ' $1'), score: dimension.score, max: 5 })) ?? [], response: row.recordings.map(recording => recording.transcript?.provider === 'synthetic' ? '' : recording.transcript?.text ?? '').join('\n'), score: safeScore ? scoreLabel(safeScore) : 'Not scored', feedback, versions: [] }] };
     }) };
   }
 

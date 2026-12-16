@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
-import type { Locale, TaskType } from '@speakingwise/shared';
+import { speakingExamName, speakingTaskTitle, type Locale, type TaskType } from '@speakingwise/shared';
 
 import { fromPrismaLocale, toPrismaLocale } from '../common/locale.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -51,7 +51,7 @@ export class ExamsService {
         id: true,
         title: true,
         taskType: true,
-        exam: { select: { type: true } },
+        exam: { select: { name: true } },
         hints: { where: { locale: { in: [wanted, 'EN'] } }, orderBy: { level: 'asc' } },
       },
     });
@@ -64,9 +64,9 @@ export class ExamsService {
       });
       return {
         id: task.id,
-        title: task.title,
+        title: speakingTaskTitle(task.title, locale),
         taskType: task.taskType,
-        exam: task.exam.type,
+        exam: speakingExamName(task.exam.name, locale),
         hints,
       };
     });

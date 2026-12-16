@@ -70,6 +70,29 @@
 .sw-astryx-field label { font-size: .875rem; font-weight: 600; }
 .sw-astryx-field input { font-size: 1rem; }
 .sw-astryx-button { min-height: 44px; font-family: var(--font-family-body); }
+#speaking-main :is(.text-xs, small) { font-size: 0.875rem; line-height: 1.55; }
+#speaking-main :is(a, button, input, select, textarea, summary) { scroll-margin-block: 5rem; }
+#speaking-main :is(input, textarea)::placeholder, .sw-astryx-field input::placeholder {
+  color: var(--ww-ink-300);
+  opacity: 1;
+}
+#speaking-main input[type=file] { width: 100%; max-width: 100%; min-width: 0; color: var(--ww-ink-600); }
+#speaking-main input[type=file]::file-selector-button {
+  min-height: 44px;
+  padding-inline: 0.875rem;
+  margin-inline-end: 0.75rem;
+  border-radius: 6px;
+  border: 1px solid var(--ww-slate-200);
+  background: var(--ww-slate-050);
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+#speaking-main input[type=file]:enabled::file-selector-button:hover { border-color: var(--color-primary); }
+@media (max-width: 640px) {
+  #speaking-main :is(input, textarea, select) { font-size: 1rem; }
+  #speaking-main summary { min-height: 44px; }
+}
 .sw-astryx-panel {
   box-sizing: border-box;
   min-width: 0;

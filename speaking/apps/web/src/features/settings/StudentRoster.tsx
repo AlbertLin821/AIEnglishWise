@@ -83,28 +83,29 @@ export function StudentRoster({
                     password,
                   })
             }
-            reset={(studentIds, password) =>
+            reset={(studentIds, passwords) =>
               api.post('/account-security/students/reset-passwords', {
                 studentIds,
                 classId,
-                password,
+                passwords,
               })
             }
             remove={(id, permanent) =>
               api.delete('/teaching/classes/' + classId + '/students/' + id + '?permanent=' + permanent)
             }
             clear={() => api.post('/teaching/classes/' + classId + '/clear-roster')}
-            importBatch={(rows, initialPassword) =>
-              api.post('/account-security/students/import', {
+            importBatch={async (rows) => {
+              const result = await api.post<{ createdAccounts: string[] }>('/account-security/students/import', {
                 classId,
-                initialPassword,
-                students: rows.map(({ account, name, schoolName }) => ({
+                students: rows.map(({ account, name, schoolName, initialPassword }) => ({
                   email: account,
                   name,
                   schoolName,
+                  initialPassword,
                 })),
-              })
-            }
+              });
+              return result.createdAccounts;
+            }}
             readExcel={async (file) => {
               const x = await import('xlsx');
               const book = x.read(await file.arrayBuffer());

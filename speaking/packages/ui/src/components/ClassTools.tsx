@@ -42,7 +42,7 @@ export function ClassTools({
       {create && (
         <button
           type="button"
-          className="ct-add class-icon" title={start} aria-label={start}
+          className="ct-add class-icon" style={speaking ? { background: 'var(--color-brand)', borderColor: 'var(--color-brand)' } : undefined} title={start} aria-label={start}
           aria-haspopup="dialog"
           onClick={() => {
             setError('');
@@ -119,6 +119,9 @@ export function ClassTools({
                 ) : (
                   <p>{t('尚無班級', 'No classes yet', 'Chưa có lớp')}</p>
                 ))}
+              {speaking && !room && !!rooms.length && (
+                <p>{t('選擇班級後可查看點數餘額。', 'Select a class to view its credit balance.', 'Chọn lớp để xem số dư điểm.')}</p>
+              )}
               {room && credits(room)}
             </>
           ) : (
@@ -161,7 +164,7 @@ export function ClassTools({
             >
               <fieldset disabled={busy}>
                 <label>
-                  {t('班級名稱', 'Class name', 'Tên lớp')}
+                  {t('班級名稱（必填）', 'Class name (required)', 'Tên lớp (bắt buộc)')}
                   <input
                     id="new-class-name"
                     name="name"
@@ -178,7 +181,7 @@ export function ClassTools({
                   </label>
                 )}
                 <label>
-                  {t('授課老師 Email', 'Teacher email', 'Email giáo viên')}
+                  {t('授課老師 Email（選填）', 'Teacher email (optional)', 'Email giáo viên (tùy chọn)')}
                   <input
                     name="teacher"
                     type="email"
@@ -197,7 +200,7 @@ export function ClassTools({
                   {speaking
                     ? t('學生 Email', 'Student emails', 'Email học sinh')
                     : t('學生學號', 'Student IDs', 'Mã học sinh')}
-                  <textarea name="students" rows={3} />
+                  <textarea name="students" rows={3} placeholder={t('選填，每行一位', 'Optional, one per line', 'Tùy chọn, mỗi dòng một người')} />
                 </label>
                 <small>
                   {t(
@@ -211,7 +214,7 @@ export function ClassTools({
                   <button type="button" onClick={() => ref.current?.close()}>
                     {t('取消', 'Cancel', 'Hủy')}
                   </button>
-                  <button className="ct-add" type="submit">
+                  <button className="ct-add" style={speaking ? { background: 'var(--color-brand)', borderColor: 'var(--color-brand)' } : undefined} type="submit">
                     {start}
                   </button>
                 </footer>

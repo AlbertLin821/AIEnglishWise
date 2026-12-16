@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { speakingExamName } from '@speakingwise/shared';
 import { Button, EmptyState, ErrorState, Field, LoadingState } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -102,7 +103,7 @@ export function ClassPublications({
       !window.confirm(
         [
           className,
-          selected.name,
+          speakingExamName(selected.name, i18n.resolvedLanguage),
           scope,
           t(active ? 'publication.active' : 'publication.closed'),
           t('publication.maxRuns') + ' ' + maxRuns,
@@ -164,13 +165,16 @@ export function ClassPublications({
           {publications.data?.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
-                <p>{item.exam.name}</p>
+                <h3 className="text-base font-semibold text-ink">{speakingExamName(item.exam.name, i18n.resolvedLanguage)}</h3>
                 {version(item) && (
                   <small>{[version(item), item.snapshot?.rubricVersion].filter(Boolean).join(' · ')}</small>
                 )}
                 <p className="text-sm text-ink-soft">
                   {t('publication.maxRuns')}: {item.maxRuns} ·{' '}
-                  {t(item.active ? 'publication.active' : 'publication.closed')}
+                  <span className={'inline-block rounded-md px-2 py-1 text-sm font-medium ' +
+                      (item.active ? 'bg-brand-light text-brand' : 'bg-slate-050 text-ink-soft')}>
+                      {t(item.active ? 'publication.active' : 'publication.closed')}
+                    </span>
                 </p>
               </div>
               {!disabled && (
@@ -185,7 +189,7 @@ export function ClassPublications({
       {editing && !disabled && (
         <form onSubmit={save} className="flex flex-col gap-4">
           <h3 className="mt-4 font-semibold">
-            {className} · {selected?.name || t('publication.choose')}
+            {className} · {selected ? speakingExamName(selected.name, i18n.resolvedLanguage) : t('publication.choose')}
           </h3>
           {scope && <p>{scope}</p>}
           <label className="flex flex-col gap-2 text-sm">
@@ -201,7 +205,7 @@ export function ClassPublications({
               <option value="">{t('publication.choose')}</option>
               {available?.map((exam) => (
                 <option key={exam.id} value={exam.id}>
-                  {exam.name}
+                  {speakingExamName(exam.name, i18n.resolvedLanguage)}
                 </option>
               ))}
             </select>

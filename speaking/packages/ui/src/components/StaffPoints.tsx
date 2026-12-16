@@ -110,13 +110,14 @@ export function StaffGrant({
             <p>{row.email}</p>
             <p>
               {t('目前點數', 'Current credits', 'Số lượt hiện tại')} ·{' '}
-              <strong>{row.remaining}</strong>
+              <strong className="text-xl tabular">{row.remaining}</strong>
             </p>
             <label>
               {t('加值次數', 'Credits to add', 'Số lượt cần nạp')}
               <input
                 required
                 type="number"
+                placeholder={t('輸入加值次數', 'Enter credits', 'Nhập số lượt')}
                 min={1}
                 step={1}
                 max={2147483647}
@@ -131,12 +132,12 @@ export function StaffGrant({
                   count +
                   ' → ' +
                   (row.remaining + count) +
-                  ' · NT$' +
+                  ' · ' + t('合計', 'Total', 'Tổng') + ' NT$' +
                   (count * price).toLocaleString()
                 : t('每次', 'Per credit', 'Mỗi lượt') + ' NT$' + price}
             </p>
             <footer>
-              <button className="ct-add" type="submit" disabled={!amount || busy}>
+              <button className="ct-add" type="submit" disabled={!Number.isSafeInteger(count) || count < 1 || count > 2147483647 || busy}>
                 {t('確認加值', 'Confirm top-up', 'Xác nhận nạp')}
               </button>
             </footer>

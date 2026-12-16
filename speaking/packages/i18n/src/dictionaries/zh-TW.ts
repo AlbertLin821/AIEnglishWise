@@ -83,9 +83,6 @@ export const zhTW = {
 
   'practice.title': '口說練習',
   'practice.subtitle': '挑一個考試，再挑題型。',
-  'practice.exam.toeic': '多益口說',
-  'practice.exam.toefl': '新托福口說',
-  'practice.exam.ielts': '雅思口說',
   'practice.taskCount': '{count} 種題型',
 
   'mock.title': '模擬測驗',

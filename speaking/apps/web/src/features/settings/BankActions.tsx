@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { speakingExamName } from '@speakingwise/shared';
 import { Button, ConfirmDialog, Field } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -15,7 +16,7 @@ export interface ManagedBank {
   scopeClass?: { name: string } | null;
 }
 export function BankActions({ banks, initial }: { banks: ManagedBank[]; initial?: ManagedBank }) {
-  const { t } = useTranslation(),
+  const { t, i18n } = useTranslation(),
     actor = useSession((state) => state.user),
     client = useQueryClient();
   const classes = useQuery({
@@ -83,7 +84,7 @@ export function BankActions({ banks, initial }: { banks: ManagedBank[]; initial?
             <option value="">{t('publication.choose')}</option>
             {banks.map((item) => (
               <option key={item.id} value={item.id}>
-                {[item.schoolName, item.folderName, item.scopeClass?.name, item.name].filter(Boolean).join(' / ')}
+                {[item.schoolName, item.folderName, item.scopeClass?.name, speakingExamName(item.name, i18n.resolvedLanguage)].filter(Boolean).join(' / ')}
               </option>
             ))}
           </select>
@@ -93,7 +94,7 @@ export function BankActions({ banks, initial }: { banks: ManagedBank[]; initial?
         <>
           <Field
             label={t('manage.name')}
-            value={name}
+            value={name === bank.name ? speakingExamName(name, i18n.resolvedLanguage) : name}
             maxLength={120}
             required
             disabled={busy}
@@ -114,7 +115,7 @@ export function BankActions({ banks, initial }: { banks: ManagedBank[]; initial?
             onChange={(event) => setFolder(event.target.value)}
           />
           <p className="text-sm text-ink-soft">{t('bank.aclHelp')}</p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap justify-between gap-6">
             <Button disabled={busy || !name.trim()} onClick={() => void execute('save')}>
               {t('manage.save')}
             </Button>
@@ -160,7 +161,7 @@ export function BankActions({ banks, initial }: { banks: ManagedBank[]; initial?
         onConfirm={() => void execute('archive')}
         onCancel={() => setRemove(false)}
       >
-        <p>{t('bank.archiveHelp', { name: bank?.name ?? '' })}</p>
+        <p>{t('bank.archiveHelp', { name: speakingExamName(bank?.name ?? '', i18n.resolvedLanguage) })}</p>
         {failed && <p role="alert">{message}</p>}
       </ConfirmDialog>
     </section>

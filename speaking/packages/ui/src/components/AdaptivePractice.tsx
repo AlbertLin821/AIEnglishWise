@@ -3,8 +3,19 @@ import { DelayedStatus } from './PlatformNavigation.js';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AdaptiveWritingEditor } from './AdaptiveWritingEditor.js';
 import {
+  count,
+  CurrentStage,
+  HistorySummary,
+  label,
+  PreviousResult,
+  progressStyles,
+  score,
+  targetStatus,
+  usageLabel,
+} from './AdaptiveProgress.js';
+import {
   diagnosisText,
-  difficultyLabel,
+  legacyScaffolds,
   scaffoldLabel,
   scaffolds,
   taskDescription,
@@ -13,6 +24,7 @@ import {
   type Diagnosis,
   type GeneratePrompt,
   type Scaffold,
+  type Translate as T,
   type WritingSequence,
   type WritingStep,
 } from './adaptiveWriting.js';
@@ -68,6 +80,7 @@ type RecordData = {
 };
 type Plan = Assignment & {
   title: string;
+  threshold?: number;
   revision?: string;
   room: string;
   count: number;
@@ -90,7 +103,6 @@ type Props = {
   send: (body: object) => Promise<{ hint?: string; id?: string }>;
   generatePrompt?: GeneratePrompt;
 };
-type T = (zh: string, en: string, vi: string) => string;
 const pad: CSSProperties = {
   padding: '1rem',
   border: '1px solid var(--color-border, currentColor)',
@@ -120,28 +132,20 @@ const btn: CSSProperties = {
   cursor: 'pointer',
 };
 const blue = { color: 'var(--ww-blue-600, #1e3a8a)' };
-const count = (n: number) => [1, 2, 4].filter((bit) => n & bit).length;
-const usageLabel = (t: T) =>
-  t('輔助使用 / 可用', 'Support used / available', 'Hỗ trợ đã dùng / có sẵn');
-const sourceLabel = (variant: boolean | undefined, t: T) =>
+const sourceLabel = (variant: boolean | undefined, t: T, focus?: Scaffold) =>
   variant
     ? t('教師替代題', 'Teacher alternative', 'Đề thay thế của giáo viên')
-    : t('原題加寫作要求', 'Main prompt with writing instructions', 'Đề chính kèm yêu cầu viết');
-const label = (i: number, total: number, t: T) =>
-  i === 0
-    ? t('前測', 'Pre-test', 'Kiểm tra đầu vào')
-    : i === total - 1
-      ? t('後測', 'Post-test', 'Kiểm tra cuối kỳ')
-      : t('練習', 'Practice', 'Luyện tập') + ' ' + i;
-const names: Record<string, string> = {
-  complexity: '複雜度 / Complexity',
-  accuracy: '準確度 / Accuracy',
-  fluency: '流暢度 / Fluency',
-  task: '任務完成度 / Task completion',
-  pragmatics: '語用適切性 / Pragmatic appropriateness',
-};
-const score = (n: Row['score'] | null) =>
-  n === 'REVIEW' || n === null ? '需複核 / Needs review' : n === 'NA' ? 'N/A' : String(n);
+    : focus
+      ? t('原題加寫作要求', 'Main prompt with writing instructions', 'Đề chính kèm yêu cầu viết')
+      : t('主要題目', 'Main prompt', 'Đề chính');
+const dimensionNames = (t: T): Record<string, string> => ({
+  ...Object.fromEntries(scaffolds.map((key) => [key, scaffoldLabel(key, t)])),
+  complexity: t('複雜度', 'Complexity', 'Độ phức tạp'),
+  accuracy: t('準確度', 'Accuracy', 'Độ chính xác'),
+  fluency: t('流暢度', 'Fluency', 'Độ trôi chảy'),
+  task: t('任務完成度', 'Task completion', 'Hoàn thành yêu cầu'),
+  pragmatics: t('語用適切性', 'Pragmatic appropriateness', 'Mức độ phù hợp ngữ cảnh'),
+});
 function TeacherQuestion({
   question,
   name,
@@ -153,6 +157,7 @@ function TeacherQuestion({
   typed: boolean;
   t: T;
 }) {
+  const kinds = question.hints.length === scaffolds.length ? scaffolds : legacyScaffolds;
   return (
     <div style={{ marginBlock: '0.75rem' }}>
       <strong>{name}</strong>
@@ -161,35 +166,34 @@ function TeacherQuestion({
       </p>
       {question.hints.map((hint, i) => (
         <p key={i} style={{ whiteSpace: 'pre-wrap' }}>
-          {typed && scaffolds[i] ? scaffoldLabel(scaffolds[i], t) + ' · ' : '💡 '}
+          {typed && kinds[i] ? scaffoldLabel(kinds[i], t) + ' · ' : '💡 '}
           {hint}
         </p>
       ))}
     </div>
   );
 }
-const categories: Record<string, string> = {
-  agreement: '主詞動詞一致',
-  tense: '時態',
-  article: '冠詞',
-  preposition: '介系詞',
-  vocabulary: '用詞',
-  syntax: '句型',
-  organization: '組織',
-  register: '語氣',
-  task: '任務完成',
-  optional: '延伸建議',
-};
-function Edits({ note }: { note: Note }) {
+function categoryLabel(key: string, t: T) {
+  const categories: Record<string, string> = {
+    agreement: t('主詞動詞一致', 'Subject-verb agreement', 'Sự hòa hợp giữa chủ ngữ và động từ'),
+    tense: t('時態', 'Tense', 'Thì'),
+    article: t('冠詞', 'Articles', 'Mạo từ'),
+    preposition: t('介系詞', 'Prepositions', 'Giới từ'),
+    vocabulary: t('用詞', 'Word choice', 'Cách dùng từ'),
+    syntax: t('句型', 'Sentence structure', 'Cấu trúc câu'),
+    organization: t('組織', 'Organization', 'Bố cục'),
+    register: t('語氣', 'Tone', 'Giọng điệu'),
+    task: t('任務完成', 'Task completion', 'Hoàn thành yêu cầu'),
+    optional: t('延伸建議', 'Further suggestions', 'Gợi ý thêm'),
+  };
+  return categories[key] ?? key;
+}
+function Edits({ note, t }: { note: Note; t: T }) {
   return (
     <ul style={{ paddingInlineStart: 22, listStyle: 'disc' }}>
       {note.corrections.map((c, i) => (
         <li key={i} style={{ marginBlock: 12 }}>
-          {c.category && (
-            <small>
-              {categories[c.category]} / {c.category} ·{' '}
-            </small>
-          )}
+          {c.category && <small>{categoryLabel(c.category, t)} · </small>}
           <strong
             style={
               c.category === 'optional' ? blue : { color: 'var(--color-danger-strong, #b42318)' }
@@ -209,14 +213,14 @@ function Edits({ note }: { note: Note }) {
     </ul>
   );
 }
-function Advice({ notes }: { notes: Note[] }) {
+function Advice({ notes, t }: { notes: Note[]; t: T }) {
   return (
     <>
       {notes.map((a, i) => (
         <details key={i} open={i === notes.length - 1}>
-          <summary>AI 建議 / Suggestions {i + 1}</summary>
+          <summary>{t('AI 建議', 'AI suggestions', 'Gợi ý AI')} {i + 1}</summary>
           <p style={{ whiteSpace: 'pre-wrap' }}>{a.answer}</p>
-          <Edits note={a} />
+          <Edits note={a} t={t} />
         </details>
       ))}
     </>
@@ -228,9 +232,11 @@ function Report({
   t,
   speaking,
   locale,
+  answering,
 }: {
   speaking?: boolean;
   locale: string;
+  answering: boolean;
   r: RecordData;
   p: Plan;
   t: T;
@@ -241,6 +247,8 @@ function Report({
   const current = r.currentPractice;
   const last = rows.at(-1);
   if (!last) return null;
+  const target = p.threshold ?? 3;
+  const names = dimensionNames(t);
   const trends = Object.keys(names).flatMap((key) => {
     const values = rows.map((e) => e.rows.find((x) => x.key === key)?.score);
     const first = values[0],
@@ -251,7 +259,7 @@ function Report({
             key,
             end,
             gain: end - first,
-            low: values.filter((n) => typeof n === 'number' && n <= 2).length,
+            low: values.filter((n) => typeof n === 'number' && n < target).length,
           },
         ]
       : [];
@@ -264,7 +272,7 @@ function Report({
     e.corrections.forEach((c) => {
       if (c.category === 'optional') return;
       const k = c.category
-        ? categories[c.category] + ' / ' + c.category
+        ? categoryLabel(c.category, t)
         : c.original.toLowerCase().trim() + ' → ' + c.fix.trim().toLowerCase();
       if (!mistakes.has(k)) mistakes.set(k, new Set());
       mistakes.get(k)!.add(i);
@@ -278,7 +286,7 @@ function Report({
       .map((c) => [c.original + ' → ' + c.fix, c.reason, ...(c.examples ?? [])].join('\n'))
       .join('\n\n');
   const task =
-    last.rows.find((d) => d.key === 'task' && typeof d.score === 'number') ??
+    last.rows.find((d) => (d.key === 'task' || d.key === 'taskCompletion') && typeof d.score === 'number') ??
     last.rows.find((d) => typeof d.score === 'number');
   const focus = last.rows.find((d) => d.key === weak?.key);
   const makeReport = () =>
@@ -295,7 +303,7 @@ function Report({
           ' → ' +
           last.level +
           ' · ' +
-          ((locale === 'zh-TW' ? task?.zh : task?.en) || score(last.overall))
+          ((lang === 'zh-TW' ? task?.zh : task?.en) || score(last.overall, t))
             .split(/(?<=[。！？.!?])\s*/u)
             .slice(0, 2)
             .join(' '),
@@ -336,7 +344,7 @@ function Report({
               feedback: [
                 e.diagnosis && diagnosisText(e.diagnosis, t),
                 ...e.rows.map((d) =>
-                  [names[d.key] || d.key, score(d.score), d.focusZh, d.zh, d.focusEn, d.en]
+                  [names[d.key] || d.key, score(d.score, t), d.focusZh, d.zh, d.focusEn, d.en]
                     .filter(Boolean)
                     .join(' · '),
                 ),
@@ -358,7 +366,7 @@ function Report({
       lang,
     );
   return (
-    <section style={pad}>
+    <section className="ap-report">
       <div>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
           <h3 style={{ minWidth: 0, margin: 0, paddingTop: 8 }}>{title}</h3>
@@ -385,52 +393,8 @@ function Report({
             />
           </div>
         )}
-        <p>
-          {t('學習歷程', 'Learning history', 'Quá trình học')} · {rows.length}/{p.count}
-        </p>
-        <p>
-          {t(
-            'CEFR 為 AI 學習估計。各適用向度等權換算百分制，需複核時暫不計總分。',
-            'AI-estimated CEFR. Applicable dimensions carry equal weight. Scores pending review have no total.',
-            'CEFR do AI ước tính. Các tiêu chí áp dụng có trọng số bằng nhau. Chưa tính tổng khi cần kiểm tra.',
-          )}
-        </p>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', textAlign: 'left', borderSpacing: '0 0.5rem' }}>
-            <thead>
-              <tr>
-                {[
-                  t('階段', 'Stage', 'Giai đoạn'),
-                  t('分數', 'Score', 'Điểm') + ' / 100',
-                  'CEFR · ' + t('起始 → 結果', 'Start → Result', 'Đầu → Cuối'),
-                  usageLabel(t),
-                ].map((h) => (
-                  <th scope="col" key={h}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((e, i) => (
-                <tr key={i}>
-                  <th scope="row">
-                    {label(i, p.count, t)}
-                    {e.focus && <div style={{ fontWeight: 400 }}>{taskDescription(e, t)}</div>}
-                  </th>
-                  <td>{score(e.overall)}</td>
-                  <td>
-                    {e.start || '·'} → {e.level}
-                  </td>
-                  <td>
-                    {count(e.opened)} / {e.available}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {current && current.focus && (
+        <HistorySummary rows={rows} total={p.count} threshold={p.threshold} t={t} />
+        {current && current.difficulty && (
           <details style={{ marginBlock: '0.75rem' }}>
             <summary style={{ cursor: 'pointer', ...blue }}>
               {t('目前配題', 'Current assignment', 'Bài hiện tại')} ·{' '}
@@ -439,13 +403,13 @@ function Report({
               {taskDescription(current, t)}
             </summary>
             <p>
-              {sourceLabel(current.matchedVariant, t)} · {usageLabel(t)} · {count(r.opened)} /{' '}
+              {sourceLabel(current.matchedVariant, t, current.focus)} · {usageLabel(t)} · {count(r.opened)} /{' '}
               {current.available}
             </p>
             {!!current.hintKinds?.length && (
               <p>
                 {t('提示順序', 'Hint order', 'Thứ tự gợi ý')} ·{' '}
-                {current.hintKinds.map((k) => scaffoldLabel(k, t)).join('、')}
+                {current.hintKinds.map((k) => scaffoldLabel(k, t)).join(t('、', ', ', ', '))}
               </p>
             )}
             <p lang="en" style={{ whiteSpace: 'pre-wrap', marginBlock: '0.5rem' }}>
@@ -454,56 +418,65 @@ function Report({
           </details>
         )}
         {rows.length > 1 && (
-          <div style={pad}>
-            <p>
-              進步最多 / Largest gain ·{' '}
-              {best && best.gain > 0
-                ? names[best.key] + ' +' + best.gain + '/5'
-                : '尚無可比較的正向變化 / No measurable gain yet'}
-            </p>
-            <p>
-              重複修正 / Repeated corrections ·{' '}
-              {repeated.map(([k, s]) => k + ' ×' + s.size).join('；') ||
-                '未見重複類型 / No recurring issues'}
-            </p>
-            <p>
-              多次低於 3 分 / Repeatedly below 3 ·{' '}
-              {frequent.map((v) => names[v.key]).join(', ') || '無 / None'}
-            </p>
-            {weak && !last.diagnosis && (
-              <p>
-                優先練習 / Priority · {names[weak.key]} ·{' '}
-                {last.rows.find((d) => d.key === weak.key)?.focusZh}
-              </p>
-            )}
-            <strong style={blue}>{last.next}</strong>
+          <div className="ap-trends">
+            <dl>
+              <dt>{t('進步最多', 'Largest gain', 'Tiến bộ nhiều nhất')}</dt>
+              <dd>
+                {best && best.gain > 0
+                  ? names[best.key] + ' +' + best.gain + '/5'
+                  : t('尚無可比較的正向變化', 'No measurable gain yet', 'Chưa ghi nhận tiến bộ')}
+              </dd>
+              <dt>{t('重複修正', 'Repeated corrections', 'Lỗi lặp lại')}</dt>
+              <dd>
+                {repeated.map(([k, s]) => k + ' ×' + s.size).join(t('；', ', ', ', ')) ||
+                  t('未見重複類型', 'No recurring issues', 'Không có lỗi lặp lại')}
+              </dd>
+              <dt>
+                {t(`多次低於 ${target} 分`, `Repeatedly below ${target}`, `Nhiều lần dưới ${target} điểm`)}
+              </dt>
+              <dd>
+                {frequent.map((v) => names[v.key]).join(t('、', ', ', ', ')) ||
+                  t('無', 'None', 'Không có')}
+              </dd>
+              {weak && !last.diagnosis && (
+                <>
+                  <dt>{t('優先練習', 'Priority', 'Ưu tiên luyện tập')}</dt>
+                  <dd>
+                    {[names[weak.key], lang === 'zh-TW' ? focus?.focusZh : focus?.focusEn]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </dd>
+                </>
+              )}
+            </dl>
+            {last.next && <p className="ap-next">{last.next}</p>}
           </div>
         )}
         {rows.map((e, i) => (
-          <details key={i} open={i === rows.length - 1} style={pad}>
+          <details key={i} open={!answering && i === rows.length - 1} className="ap-answer">
             <summary>
-              {label(i, p.count, t)} · {new Date(e.date).toLocaleString()} · {e.level} ·{' '}
-              {score(e.overall)}
+              {label(i, p.count, t)} · {new Date(e.date).toLocaleString(lang)} · {e.level} ·{' '}
+              {score(e.overall, t)}
               {e.overall != null ? ' / 100' : ''}
             </summary>
-            {e.focus && (
+            {e.difficulty && (
               <p style={blue}>
-                {taskDescription(e, t)} · {sourceLabel(e.matchedVariant, t)}
+                {taskDescription(e, t)} · {sourceLabel(e.matchedVariant, t, e.focus)}
               </p>
             )}
-            <h4 lang="en" style={{ whiteSpace: 'pre-wrap' }}>
+            <h4 lang="en" style={{ whiteSpace: 'pre-wrap', fontWeight: 400 }}>
               {e.prompt}
             </h4>
             {!!e.hintKinds?.length && (
               <p>
                 {t('可用輔助', 'Available support', 'Hỗ trợ có sẵn')} ·{' '}
-                {e.hintKinds.map((k) => scaffoldLabel(k, t)).join('、')}
+                {e.hintKinds.map((k) => scaffoldLabel(k, t)).join(t('、', ', ', ', '))}
               </p>
             )}
             {e.available > 0 && !e.hintKinds && (
               <p>
-                已開啟 / Hints opened ·{' '}
-                {[1, 2, 3].filter((i) => e.opened & (1 << (i - 1))).join(', ') || '0'}
+                {t('已開啟的提示', 'Hints opened', 'Gợi ý đã mở')} ·{' '}
+                {[1, 2, 3, 4].filter((i) => e.opened & (1 << (i - 1))).join(', ') || '0'}
               </p>
             )}
             {usedHintLabels(e, t).map((h, j) => (
@@ -515,35 +488,40 @@ function Report({
                 {diagnosisText(e.diagnosis, t)}
               </p>
             )}
-            <table style={{ width: '100%', textAlign: 'left', tableLayout: 'fixed' }}>
+            <table className="ap-table ap-feedback">
               <thead>
                 <tr>
-                  <th style={{ width: '28%' }}>向度 / Dimension</th>
-                  <th style={{ width: '17%' }}>分數 / 5</th>
-                  <th>改善建議 / Feedback</th>
+                  <th scope="col">{t('向度', 'Dimension', 'Tiêu chí')}</th>
+                  <th scope="col" className="ap-number">{t('分數', 'Score', 'Điểm')} / 5</th>
+                  <th scope="col">{t('改善建議', 'Feedback', 'Nhận xét')}</th>
                 </tr>
               </thead>
               <tbody>
                 {e.rows.map((d) => (
-                  <tr
-                    key={d.key}
-                    style={{ verticalAlign: 'top', borderBottom: '1px solid currentColor' }}
-                  >
-                    <th scope="row">{names[d.key]}</th>
-                    <td>{score(d.score)}</td>
-                    <td style={{ paddingBlock: 10 }}>
-                      <strong style={blue}>{d.focusZh}</strong>
-                      <p>{d.zh}</p>
-                      <strong style={blue}>{d.focusEn}</strong>
-                      <p lang="en">{d.en}</p>
+                  <tr key={d.key}>
+                    <th scope="row">{names[d.key] ?? d.key}</th>
+                    <td className="ap-number">
+                      {score(d.score, t)}
+                      {p.threshold !== undefined && <div>{targetStatus(d.score, p.threshold, t)}</div>}
+                    </td>
+                    <td>
+                      {lang === 'zh-TW' ? <>
+                        <strong style={blue}>{d.focusZh}</strong>
+                        <p>{d.zh}</p>
+                        <details><summary>English</summary><strong lang="en" style={blue}>{d.focusEn}</strong><p lang="en">{d.en}</p></details>
+                      </> : <>
+                        <strong lang="en" style={blue}>{d.focusEn}</strong>
+                        <p lang="en">{d.en}</p>
+                        <details><summary>繁體中文</summary><strong lang="zh-TW" style={blue}>{d.focusZh}</strong><p lang="zh-TW">{d.zh}</p></details>
+                      </>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <Edits note={e} />
+            <Edits note={e} t={t} />
             <p style={blue}>{e.next}</p>
-            <Advice notes={e.advice} />
+            <Advice notes={e.advice} t={t} />
           </details>
         ))}
       </div>
@@ -610,10 +588,13 @@ function Recorder({ set, t }: { set: (b: Blob | null) => void; t: T }) {
     <div>
       <button
         type="button"
-        style={btn}
+        style={{ ...btn, display: 'inline-flex', alignItems: 'center', gap: 8, background: recording ? 'var(--sw-red-600)' : 'var(--ww-blue-600)', color: 'white' }}
         disabled={waiting}
         onClick={() => (recording ? rec.current?.stop() : void start())}
       >
+        <svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
+          {recording ? <rect x="2" y="2" width="12" height="12" rx="2" /> : <circle cx="8" cy="8" r="6" />}
+        </svg>
         {recording ? t('停止錄音', 'Stop', 'Dừng') : t('開始錄音', 'Record', 'Ghi âm')}
       </button>
       {url && !recording && <audio controls src={url} style={{ maxWidth: '100%' }} />}
@@ -679,6 +660,7 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
       ...(edit ? { id: p.id, revision: p.revision } : {}),
       initial: {
         room: p.room,
+        threshold: p.threshold,
         title: edit ? p.title : p.title.slice(0, 120 - suffix.length) + suffix,
         steps: p.steps,
       },
@@ -776,7 +758,11 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
     });
   }
   return (
-    <section style={{ ...pad, textAlign: 'start' }}>
+    <section
+      className="ap-root"
+      style={{ ...pad, textAlign: 'start', padding: staff ? '1rem' : 'clamp(0.5rem, 2.5vw, 1rem)' }}
+    >
+      <style>{progressStyles}</style>
       {(!staff || speaking) && (
         <h2 style={{ fontSize: '1.2rem', fontWeight: 700 }}>
           {speaking
@@ -883,13 +869,13 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                       i <= n &&
                       [1, 2, 3].map((j) => (
                         <label key={j}>
-                          💡 {j}
+                          {t('提示', 'Hint', 'Gợi ý')} {j}
                           <input required maxLength={1000} style={field} name={i + 'h' + j} />
                         </label>
                       ))}
                   </div>
                 ))}
-                <button type="submit" style={btn}>
+                <button type="submit" style={{ ...btn, background: 'var(--color-brand)', color: 'white' }}>
                   {t('發布給全班', 'Publish to class', 'Giao cho cả lớp')}
                 </button>
               </form>
@@ -900,6 +886,7 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
           ) : (
             <>
               {notice && <p role="status">{notice}</p>}
+              {staff && !speaking && <h2>{t('已發布的適性練習', 'Published sequences', 'Bài luyện tập đã giao')}</h2>}
               <select
                 ref={activity}
                 disabled={!!authoring?.id}
@@ -931,13 +918,16 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                 ))}
               </select>
               {staff && !speaking && p.steps && (
-                <div>
+                <div className="staff-actions">
+                  {p.threshold !== undefined && (
+                    <p>{t('達標門檻', 'Target', 'Ngưỡng đạt')} · {p.threshold}/5</p>
+                  )}
                   {!p.records.length && p.revision && (
-                    <button type="button" style={btn} onClick={() => startDraft(true)}>
+                    <button type="button" className="btn btn-secondary" onClick={() => startDraft(true)}>
                       {t('編輯題目', 'Edit tasks', 'Chỉnh sửa đề')}
                     </button>
                   )}
-                  <button type="button" style={btn} onClick={() => startDraft(false)}>
+                  <button type="button" className="btn btn-secondary" onClick={() => startDraft(false)}>
                     {t('複製並修改', 'Copy and edit', 'Sao chép và chỉnh sửa')}
                   </button>
                   {!!p.records.length && (
@@ -982,64 +972,33 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                 </details>
               )}
               {!staff && p.prompt && (
-                <div key={p.id + p.index}>
+                <div className="ap-task" key={p.id + p.index}>
                   <h3
                     ref={currentTask}
                     tabIndex={-1}
-                    style={{ fontWeight: 600, marginBlock: '1rem 0.5rem', scrollMarginTop: '6rem' }}
+                    className="ap-heading"
                   >
-                    {label(p.index, p.count, t)} · {p.index + 1}/{p.count}
-                    {p.start && !p.focus && ' · ' + p.start}
-                    {p.focus && (
-                      <span style={{ display: 'inline-block' }}> · {taskDescription(p, t)}</span>
-                    )}
+                    <CurrentStage plan={p} t={t} />
                   </h3>
-                  {p.practice && previous?.diagnosis && (
-                    <div role="status" style={{ marginBlock: '0.5rem' }}>
-                      <p>
-                        {label(p.index - 1, p.count, t)} · {score(previous.overall)}
-                        {previous.overall != null && ' / 100'} · {previous.level}
-                      </p>
-                      <p style={{ whiteSpace: 'pre-line', ...blue }}>
-                        {diagnosisText(previous.diagnosis, t)}
-                      </p>
-                      {previous.difficulty && p.difficulty && (
-                        <p>
-                          {t('難度', 'Difficulty', 'Độ khó')} ·{' '}
-                          {difficultyLabel(previous.difficulty, t)} →{' '}
-                          {difficultyLabel(p.difficulty, t)}
-                          {' · '}
-                          {t('可用提示', 'Available hints', 'Gợi ý có sẵn')} · {previous.available}{' '}
-                          → {p.available}
-                        </p>
+                  {!p.practice && (
+                    <p className="ap-note">
+                      {t(
+                        '獨立作答，交卷後顯示批改。',
+                        'Work independently. Feedback follows submission.',
+                        'Tự làm bài. Xem nhận xét sau khi nộp.',
                       )}
-                    </div>
+                    </p>
                   )}
+                  <p className="ap-prompt" lang="en">{p.prompt}</p>
                   {p.practice && (
-                    <p>
-                      {p.openedHints
-                        ? usageLabel(t) + ' · ' + p.openedHints.length + ' / ' + p.available
+                    <p className="ap-note">
+                      {p.openedHints && p.available > 0
+                        ? t('已開啟提示', 'Hints opened', 'Gợi ý đã mở') + ' · ' + p.openedHints.length + ' / ' + p.available
                         : t('本次可用提示', 'Available hints', 'Gợi ý có sẵn') +
                           ' · ' +
                           p.available}
                     </p>
                   )}
-                  <p>
-                    {p.practice
-                      ? t(
-                          '可使用 AI 建議，交卷後批改。',
-                          'AI suggestions available before submission.',
-                          'Có gợi ý AI trước khi nộp.',
-                        )
-                      : t(
-                          '獨立作答，交卷後顯示批改。',
-                          'Work independently. Feedback follows submission.',
-                          'Tự làm bài. Xem nhận xét sau khi nộp.',
-                        )}
-                  </p>
-                  <p style={{ whiteSpace: 'pre-wrap', fontWeight: 600, marginBlock: 12 }} lang="en">
-                    {p.prompt}
-                  </p>
                   {Array.from({ length: p.available }, (_, i) => {
                     const kind = p.hintKinds?.[i];
                     const opened = p.openedHints?.some((h) => h.index === i);
@@ -1047,7 +1006,8 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                       <button
                         type="button"
                         key={i}
-                        style={btn}
+                        className="ap-hint-button"
+                        style={{ ...btn, padding: undefined }}
                         disabled={opened}
                         onClick={() => act('hint', i)}
                       >
@@ -1057,7 +1017,7 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                     );
                   })}
                   {!!p.openedHints?.length && (
-                    <div role="status" style={pad}>
+                    <div role="status" className="ap-hints">
                       {p.openedHints.map((h) => (
                         <p key={h.index} style={{ whiteSpace: 'pre-wrap' }}>
                           <strong>{h.kind ? scaffoldLabel(h.kind, t) : h.index + 1}</strong> ·{' '}
@@ -1067,7 +1027,7 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                     </div>
                   )}
                   {hint && (
-                    <p role="status" style={pad}>
+                    <p role="status" className="ap-hints">
                       {hint}
                     </p>
                   )}
@@ -1083,7 +1043,19 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                       onChange={(e) => write(e.target.value)}
                     />
                   )}
-                  <Advice notes={r?.advice ?? []} />
+                  {speaking && !audio && <p className="ap-note">
+                    {t('完成錄音後即可交卷。', 'Finish recording to submit your answer.', 'Ghi âm xong để nộp bài.')}
+                  </p>}
+                  <Advice notes={r?.advice ?? []} t={t} />
+                  {p.practice && (
+                    <p className="ap-note">
+                      {t(
+                        '可使用 AI 建議，交卷後批改。',
+                        'AI suggestions available before submission.',
+                        'Có gợi ý AI trước khi nộp.',
+                      )}
+                    </p>
+                  )}
                   {p.practice && (
                     <button
                       style={btn}
@@ -1096,12 +1068,13 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                     </button>
                   )}
                   <button
-                    style={{ ...btn, ...blue }}
+                    style={speaking && audio ? { ...btn, background: 'var(--ww-blue-600)', color: 'white' } : { ...btn, ...blue }}
                     disabled={speaking ? !audio : !answer.trim()}
                     onClick={() => act('submit')}
                   >
                     {t('交卷並批改', 'Submit for feedback', 'Nộp bài để chấm')}
                   </button>
+                  {p.practice && previous && <PreviousResult plan={p} previous={previous} t={t} />}
                 </div>
               )}
               {!staff && !speaking && p.index >= p.count && (
@@ -1114,7 +1087,15 @@ export function AdaptivePractice({ staff, speaking, locale, load, send, generate
                 </h3>
               )}
               {p.records.map((v) => (
-                <Report speaking={speaking} locale={locale} key={v.learner} p={p} r={v} t={t} />
+                <Report
+                  speaking={speaking}
+                  locale={locale}
+                  key={v.learner}
+                  p={p}
+                  r={v}
+                  t={t}
+                  answering={!staff && !!p.prompt}
+                />
               ))}
             </>
           )}

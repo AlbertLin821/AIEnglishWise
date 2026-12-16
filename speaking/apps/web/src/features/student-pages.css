@@ -1,0 +1,33 @@
+.student-session-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.student-response textarea:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.student-response tbody tr:nth-child(even) { background: var(--color-slate-050, #f5f7fa); }
+.student-response :is(td, th) { padding: .75rem; line-height: 1.6; }
+.student-response p { line-height: 1.7; }
+.student-response .student-submit:has(button) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-block: .75rem;
+  background: white;
+}
+.student-response .student-preparation { position: sticky; top: 0; z-index: 2; }
+.student-attempt :is(blockquote, del, ins, td, th, .text-xs, .text-sm),
+.student-progress :is(small, .text-xs) { font-size: 1rem; line-height: 1.65; }
+.student-attempt :is(h3, h4, th, .font-medium) { font-weight: 650; }
+.student-progress [role="img"], .student-progress dl { max-width: 44rem; }
+.student-progress [role="img"] > div > div { width: min(60%, 3rem); }
+.student-progress a { min-height: 44px; padding-block: .8rem; }
+.student-progress a[href^="/progress/"] { font-size: 1rem; font-weight: 550; }
+.student-progress li:has(a[href^="/practice/"]) { padding-block: 1.25rem; }
+.student-response button:has(svg), .student-attempt button:has(svg) { min-height: 44px; }
+.student-examples button:not(:disabled),
+.student-feedback .flex-wrap:has(> .flex-col + .flex-col) > .flex-col:first-child > button:not(:disabled) {
+  min-height: 44px;
+  background: var(--color-brand, #14458a);
+  color: white;
+  font-weight: 600;
+}

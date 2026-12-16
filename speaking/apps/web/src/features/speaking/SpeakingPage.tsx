@@ -1,4 +1,5 @@
 import { AttemptFeedback } from '../progress/AttemptFeedback';
+import '../student-pages.css';
 import { speakingCreditMessage } from '../../lib/speakingCreditError';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScoreSummary } from '../progress/ScoreSummary';
@@ -23,7 +24,7 @@ import {
   TranscriptPanel,
   Waveform,
 } from '@speakingwise/ui';
-import { TASK_TYPE_LABEL, taskUnits } from '@speakingwise/shared';
+import { TASK_TYPE_LABEL, TASK_LABELS, speakingTaskTitle, taskUnits } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
@@ -86,6 +87,7 @@ function SpeakingTask() {
   }, [activeHint, supportTab]);
   const [phase, setPhase] = useState<Phase>('preparing');
   const [prepareLeft, setPrepareLeft] = useState(0);
+  const supportStart = useRef<HTMLDivElement>(null);
   const [partLeft, setPartLeft] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
@@ -344,6 +346,12 @@ function SpeakingTask() {
   const answered = recorder.status === 'recorded';
   const showPrepare = phase === 'preparing' && prepareTotal > 0;
   const submitted = recording !== null;
+  const phases = [
+    { key: 'prepare', label: locale === 'en' ? 'Prepare' : locale === 'vi' ? 'Chuẩn bị' : '準備' },
+    { key: 'record', label: locale === 'en' ? 'Record' : locale === 'vi' ? 'Ghi âm' : '錄音' },
+    { key: 'submit', label: locale === 'en' ? 'Submit' : locale === 'vi' ? 'Nộp bài' : '送出' },
+  ];
+  const currentPhase = submitted || recorder.uploaded ? 3 : answered ? 2 : showPrepare || questionPending ? 0 : 1;
   const recorderStatus = (
     <p role="status" className="text-sm font-medium text-ink">
       {recorder.status === 'recording' ? t('speak.recording')
@@ -368,10 +376,16 @@ function SpeakingTask() {
   const isSynthetic =
     recording?.transcript?.provider === 'synthetic' || recording?.score?.provider === 'synthetic';
 
-  const examBadge = `${TASK_TYPE_LABEL[data.taskType]}${data.questionNo ? ` · ${data.questionNo}` : ''}`;
+  const title = speakingTaskTitle(data.title, locale);
+  const typeLabel = TASK_LABELS[locale][data.taskType];
+  const examBadge = data.questionNo && <span className="text-sm text-ink-soft">{t('task.questionNo')} {data.questionNo}</span>;
+  const canReview = answered && !['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recorder.run?.reason ?? recording?.error ?? '');
+  const activeTab = canReview ? supportTab : 'hints';
+  const preparationNote = locale === 'en' ? 'Read the task now. You can record when the countdown ends.'
+    : locale === 'vi' ? 'Đọc đề trong lúc chuẩn bị. Có thể ghi âm khi hết thời gian chuẩn bị.'
+    : '請先閱讀題目。倒數結束後即可錄音。';
 
   const timerChips = [
-    { key: 'speak.prepareTime', seconds: prepareLeft, show: showPrepare },
     {
       key: 'speak.answerTime',
       elapsed: questionAnswerSec - answerLeft,
@@ -392,8 +406,10 @@ function SpeakingTask() {
     playbackActive={discussion && recorder.run?.role === 'EXAMINER'}
     onPlaybackEnd={discussion && recorder.run?.role === 'EXAMINER' ? () => { void recorder.setTurn('WAITING'); } : undefined} />;
 
-  const submissionActions = (
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
+  const submissionActions = !answered && !submitted && !submitError ? (
+    <p className="text-sm text-ink-soft">{t('history.autoSave')}</p>
+  ) : (
+        <div className="student-submit flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
           {submitError && (
             <p role="alert" className="mr-auto text-sm text-danger">
               {submitError}
@@ -409,11 +425,10 @@ function SpeakingTask() {
             </span>
           )}
           {scored && <span role="status" className="mr-auto text-sm text-brand">{t('speak.scored')}</span>}
-          {!submitted && <Button
+          {!submitted && answered && !recorder.syncing && <Button
             className="max-sm:w-full"
-            variant={answered && !recorder.syncing ? 'primary' : 'outline'}
             onClick={handleSubmit}
-            disabled={!answered || submitting || recorder.syncing || submitted}
+            disabled={submitting}
           >
             {submitting ? t('speak.submitting') : submitError || recorder.error ? t('recording.retryUpload') : t('speak.submit')}
           </Button>}
@@ -425,11 +440,32 @@ function SpeakingTask() {
         </div>
   );
 
+  const promptBody = (
+    <TaskContent
+      taskType={data.taskType}
+      content={data.content}
+      prompt={data.prompt}
+      activeIndex={activeIndex}
+      notes={notes}
+      onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Keep the current notes available when storage is full. */ } }}
+      onSelectIndex={handleSelectIndex}
+      selectionDisabled={submitting || recorder.status === 'recording' || recorder.status === 'paused' || ['requesting', 'blocked'].includes(recorder.status)}
+    />
+  );
+  const promptContent = discussion && recorder.run ? (
+    <details>
+      <summary className="min-h-11 cursor-pointer py-2 font-medium text-brand">
+        {locale === 'en' ? 'Review the original question' : locale === 'vi' ? 'Xem lại câu hỏi ban đầu' : '查看原始題目'}
+      </summary>
+      {promptBody}
+    </details>
+  ) : promptBody;
+
   const examSide = (
     <Panel
       title={locale === 'en' ? 'Timed response' : locale === 'vi' ? 'Trả lời có thời gian' : '模擬作答'}
       headerVariant="band"
-      aside={<span className="text-sm text-ink-soft">{examBadge}</span>}
+      aside={examBadge}
     >
       <div className="flex flex-col gap-4">
         {timerChips.length > 0 && (
@@ -448,42 +484,22 @@ function SpeakingTask() {
           </div>
         )}
 
-        <TaskContent
-          taskType={data.taskType}
-          content={data.content}
-          prompt={data.prompt}
-          activeIndex={activeIndex}
-          notes={notes}
-          onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Recording remains available when local storage is full. */ } }}
-          onSelectIndex={handleSelectIndex}
-          selectionDisabled={
-            submitting || recorder.status === 'recording' || recorder.status === 'paused' || ['requesting','blocked'].includes(recorder.status)
-          }
-        />
+        {promptContent}
 
-        <div className="flex flex-col items-center gap-4 rounded-lg border border-line px-4 py-6">
-          {showPrepare ? (
+        <div className="flex flex-col items-center gap-4 rounded-lg border border-line px-4 py-6 empty:hidden">
+          {!showPrepare && (
             <>
-              <TimerDisplay elapsed={prepareTotal - prepareLeft} total={prepareTotal} />
-              <p className="text-sm text-ink-soft">{t('speak.prepareTime')}</p>
-            </>
-          ) : (
-            <>
-              {questionAnswerSec > 0 && (
-                <TimerDisplay elapsed={questionAnswerSec - answerLeft} total={questionAnswerSec} />
-              )}
-              <div aria-hidden="true" className="h-px w-full bg-brand/40" />
-              <RecordButton
+              {!answered && <RecordButton
                 variant="pill"
                 label={t(recorder.status === 'recording' || recorder.status === 'paused' ? 'speak.stop' : 'speak.record')}
                 state={
-                  recorder.status === 'recording' ? 'recording' : answered ? 'recorded' : 'idle'
+                  recorder.status === 'recording' ? 'recording' : 'idle'
                 }
                 onClick={handleRecord}
                 disabled={
-                  showPrepare || questionPending || submitting || recorder.syncing || ['requesting','blocked'].includes(recorder.status) || recorder.status === 'recorded' || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))
+                  showPrepare || questionPending || submitting || recorder.syncing || ['requesting','blocked'].includes(recorder.status) || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))
                 }
-              />
+              />}
               {recorderStatus}
             </>
           )}
@@ -501,178 +517,185 @@ function SpeakingTask() {
     </Panel>
   );
 
+  const supportPanel = (
+    <details className="aew-aids" open={answered}>
+      <summary>{locale === 'en' ? 'Hints and AI feedback' : locale === 'vi' ? 'Gợi ý và phản hồi của AI' : '提示與 AI 回饋'}</summary>
+      <SupportPanel
+        title={t('speak.supportTitle')}
+        tabs={canReview ? [
+          { key: 'hints', label: t('speak.tabHints') },
+          { key: 'advice', label: t('speak.tabAdvice') },
+          { key: 'score', label: t('speak.tabScore') },
+        ] : [{ key: 'hints', label: t('speak.tabHints') }]}
+        activeTab={activeTab}
+        onTabChange={(next) => {
+          setSupportTab(next);
+          requestAnimationFrame(() => supportStart.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        }}
+        footer={
+          answered ? undefined : (
+            <span className="inline-flex items-center gap-1.5">{t('speak.aiLocked')}</span>
+          )
+        }
+      >
+        {activeTab === 'hints' && <div className="mb-3 flex flex-col gap-3">
+          <span className="text-sm text-ink-soft">{t('speak.answerHint')}</span>
+          <HintStack
+            hintLabels={hintLabels}
+            activeHint={activeHint}
+            onSelectHint={(index) => setActiveHint(activeHint === index ? -1 : index)}
+            className="grid! grid-cols-3 sm:flex! sm:self-start"
+          />
+        </div>}
+        {activeTab === 'hints' && activeHint >= 0 &&
+          (visibleHints.some(hint => hint.level === activeHint + 1) ? (
+            <ul ref={selectedHintRef} aria-live="polite" className="flex scroll-mb-4 flex-col gap-2">
+              {visibleHints.filter(hint => hint.level === activeHint + 1).map((hint) => (
+                <li
+                  key={`${hint.level}-${hint.locale}`}
+                  className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"
+                >
+                  <span className="font-medium text-brand">
+                    {t('task.hintLevel', { level: hint.level })}
+                  </span>{' '}
+                  {hint.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState title={t('common.empty')} />
+          ))}
+
+        {activeTab === 'advice' && Boolean(recording?.score?.feedback.length) && recording?.score && (
+            <ul className="flex flex-col gap-2">
+              {recording.score.feedback.map((item, index) => (
+                <li
+                  key={index}
+                  className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"
+                >
+                  <p className="font-medium">{item.title}</p>
+                  <p className="mt-1">{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        {canReview && submitted && recorder.run?.attemptId ? (
+          <div hidden={activeTab !== 'advice'}>
+            <AttemptFeedback key={recorder.run.attemptId} attemptId={recorder.run.attemptId} practice={false} adviceOnly />
+          </div>
+        ) : activeTab === 'advice' && !recording?.score && <p role="status">{t(feedbackStatus)}</p>}
+        {activeTab === 'score' &&
+          (recording?.score ? (
+            <div className="flex flex-col gap-3">
+              <ScoreSummary score={recording.score} />
+              {isSynthetic && (
+                <p className="rounded-md bg-slate-050 px-3 py-2 text-xs text-ink-soft">
+                  {t('speak.syntheticNotice')}
+                </p>
+              )}
+              <details className="break-words text-sm text-ink-soft">
+                <summary className="min-h-11 cursor-pointer py-3">{locale === 'en' ? 'Scoring model and version' : locale === 'vi' ? 'Mô hình và phiên bản chấm điểm' : '評分模型與版本'}</summary>
+                {recording.score.model} · {recording.score.promptVersion}
+              </details>
+            </div>
+          ) : (
+            <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
+              {t(feedbackStatus)}
+            </p>
+          ))}
+      </SupportPanel>
+    </details>
+  );
+
   const practiceSide = (
     <Panel
       title={t('speak.practice')}
       headerVariant="band"
-      aside={<span className="text-sm text-ink-soft">{examBadge}</span>}
+      aside={examBadge}
     >
       <div className="flex flex-col gap-4">
-        <TaskContent
-          taskType={data.taskType}
-          content={data.content}
-          prompt={data.prompt}
-          activeIndex={activeIndex}
-          notes={notes}
-          onNotesChange={(value) => { setNotes(value); try { localStorage.setItem(notesKey, value); } catch { /* Keep the current notes available when storage is full. */ } }}
-          onSelectIndex={handleSelectIndex}
-          selectionDisabled={submitting || recorder.status === 'recording' || recorder.status === 'paused' || ['requesting', 'blocked'].includes(recorder.status)}
-        />
+        {promptContent}
         {!discussion && questionAudioBar}
         {(data.content.audio?.find((item) => item.index === activeIndex)?.segments?.length ?? 0) > 1 && <details><summary className="cursor-pointer py-2 text-sm text-brand">{t('speak.segments')}</summary><div className="mt-2 flex flex-col gap-2">{data.content.audio?.find((item) => item.index === activeIndex)?.segments?.map((segment) => <QuestionAudioBar key={segment.url} text={segment.text} audioUrl={segment.url} playCount={null} />)}</div></details>}
 
-        <div className="rounded-lg border border-line p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {recorderStatus}
-            {questionAnswerSec > 0 && (
-              <TimerDisplay
-                elapsed={questionAnswerSec - answerLeft}
-                total={questionAnswerSec}
-                className="text-xl"
-              />
+        <div className={discussion ? 'order-first' : undefined}>
+          <ol className="aew-phases" aria-label={locale === 'en' ? 'Progress' : locale === 'vi' ? 'Tiến độ' : '作答進度'}>
+            {phases.map(({ key, label }, index) => (
+              <li key={key} aria-current={index === currentPhase ? 'step' : undefined}
+                data-state={index < currentPhase ? 'done' : index === currentPhase ? 'current' : 'todo'}>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <div className="aew-recorder rounded-lg border border-line p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {recorderStatus}
+              {!showPrepare && !answered && questionAnswerSec > 0 && (
+                <TimerDisplay
+                  elapsed={questionAnswerSec - answerLeft}
+                  total={questionAnswerSec}
+                  className="text-xl"
+                />
+              )}
+            </div>
+
+            {!showPrepare && recorder.status !== 'paused' && <Waveform
+              analyser={recorder.analyser}
+              audioBuffer={recorder.audioBuffer}
+              height={96}
+              idle={recorder.status === 'idle'}
+              className="mt-2"
+            />}
+
+            <div className={showPrepare ? 'flex flex-wrap items-center gap-2' : 'mt-4 flex flex-wrap items-center gap-2'}>
+              {!answered && <RecordButton
+                variant="pill"
+                className="justify-center max-sm:w-full"
+                label={t(recorder.status === 'recording' || recorder.status === 'paused' ? 'speak.stop' : 'speak.record')}
+                state={recorder.status === 'recording' ? 'recording' : 'idle'}
+                onClick={handleRecord}
+                disabled={
+                  showPrepare || questionPending || submitting || recorder.syncing || ['requesting','blocked'].includes(recorder.status) || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))
+                }
+              />}
+              {answered && (
+                <>
+                  {recorder.url && (
+                    <audio controls src={recorder.url} className="h-11 w-full min-w-0 sm:min-w-48 sm:flex-1" />
+                  )}
+                  <Button
+                    className="max-sm:w-full"
+                    disabled={submitting || recorder.syncing || recorder.quota?.remaining === 0 || (!submitted && recorder.run?.status !== 'INTERRUPTED')}
+                    onClick={() => {
+                      if (!window.confirm(locale === 'en' ? 'Start a new recording for this question?' : locale === 'vi' ? 'Ghi âm lại câu này?' : '要重新錄製這一題嗎？')) return;
+                      setSupportTab('hints');
+                      recorder.reset();
+                      setRecording(null);
+                      setSubmitError(null);
+                      setPhase('answering');
+                    }}
+                  >
+                    {t('speak.rerecord')}
+                  </Button>
+                  {recorder.quota?.remaining === 0
+                    ? <p className="w-full text-sm text-ink">{t('recording.exhausted')}</p>
+                    : !submitted && recorder.run?.status !== 'INTERRUPTED' && <p className="w-full text-sm text-ink">{t(recorder.syncing ? 'recording.saving' : 'history.autoSave')}</p>}
+                </>
+              )}
+            </div>
+
+            {recorder.restored && (
+              <p className="mt-3 rounded-md bg-brand-lighter px-3 py-2 text-xs text-brand">
+                {t('speak.draftRestored')}
+              </p>
             )}
           </div>
-
-          <Waveform
-            analyser={recorder.analyser}
-            audioBuffer={recorder.audioBuffer}
-            height={64}
-            idle={recorder.status === 'idle'}
-            className="mt-2"
-          />
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            {showPrepare && <p className="w-full text-sm text-ink-soft"><span role="timer" aria-live="off" className="tabular">{t('speak.prepareTime')}: {prepareLeft}s</span> · {locale === 'en' ? 'Read the task while preparing. Recording unlocks when preparation ends.' : locale === 'vi' ? 'Đọc đề trong lúc chuẩn bị. Có thể ghi âm khi hết thời gian chuẩn bị.' : '請先閱讀題目。準備時間結束後即可錄音。'}</p>}
-            <RecordButton
-              variant="pill"
-              className="justify-center max-sm:w-full"
-              label={t(recorder.status === 'recording' || recorder.status === 'paused' ? 'speak.stop' : 'speak.record')}
-              state={recorder.status === 'recording' ? 'recording' : answered ? 'recorded' : 'idle'}
-              onClick={handleRecord}
-              disabled={
-                showPrepare || questionPending || submitting || recorder.syncing || ['requesting','blocked'].includes(recorder.status) || recorder.status === 'recorded' || Boolean(recorder.quota?.remaining === 0 && !['recording', 'paused', 'suspended'].includes(recorder.status))
-              }
-            />
-            {answered && (
-              <>
-                {recorder.url && (
-                  <audio controls src={recorder.url} className="h-11 w-full min-w-0 sm:min-w-48 sm:flex-1" />
-                )}
-                <Button
-                  variant="outline"
-                  className="max-sm:w-full"
-                  disabled={submitting || recorder.syncing || recorder.quota?.remaining === 0 || (!submitted && recorder.run?.status !== 'INTERRUPTED')}
-                  onClick={() => {
-                    recorder.reset();
-                    setRecording(null);
-                    setSubmitError(null);
-                    setPhase('answering');
-                  }}
-                >
-                  {t('speak.rerecord')}
-                </Button>
-              </>
-            )}
-          </div>
-
-          {recorder.restored && (
-            <p className="mt-3 rounded-md bg-brand-lighter px-3 py-2 text-xs text-brand">
-              {t('speak.draftRestored')}
-            </p>
-          )}
         </div>
 
         <RecordingControls recorder={recorder} discussion={discussion} />
         {recorder.error && <p role="alert" className="text-sm text-danger">{recorder.error}</p>}
         {submissionActions}
-        <SupportPanel
-          title={t('speak.supportTitle')}
-          tabs={answered ? [
-            { key: 'hints', label: t('speak.tabHints') },
-            { key: 'advice', label: t('speak.tabAdvice') },
-            { key: 'score', label: t('speak.tabScore') },
-          ] : [{ key: 'hints', label: t('speak.tabHints') }]}
-          activeTab={supportTab}
-          onTabChange={setSupportTab}
-          footer={
-            answered ? undefined : (
-              <span className="inline-flex items-center gap-1.5">{t('speak.aiLocked')}</span>
-            )
-          }
-        >
-          <div className="mb-3 flex flex-col gap-3">
-            <span className="text-sm text-ink-soft">{t('speak.answerHint')}</span>
-            <HintStack
-              adviceLabel={t('speak.tabAdvice')}
-              scoreLabel={t('speak.tabScore')}
-              hintLabels={hintLabels}
-              activeHint={supportTab === 'hints' ? activeHint : -1}
-              onSelectHint={(index) => { setActiveHint(supportTab === 'hints' && activeHint === index ? -1 : index); setSupportTab('hints'); }}
-              adviceEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
-              scoreEnabled={answered && !['BLANK', 'TOO_SHORT'].includes(recorder.run?.reason ?? '')}
-              onAdvice={() => setSupportTab('advice')}
-              onScore={() => setSupportTab('score')}
-              className="self-start"
-            />
-          </div>
-          {supportTab === 'hints' && activeHint >= 0 &&
-            (visibleHints.some(hint => hint.level === activeHint + 1) ? (
-              <ul ref={selectedHintRef} aria-live="polite" className="flex scroll-mb-4 flex-col gap-2">
-                {visibleHints.filter(hint => hint.level === activeHint + 1).map((hint) => (
-                  <li
-                    key={`${hint.level}-${hint.locale}`}
-                    className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"
-                  >
-                    <span className="font-medium text-brand">
-                      {t('task.hintLevel', { level: hint.level })}
-                    </span>{' '}
-                    {hint.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title={t('common.empty')} />
-            ))}
-
-          {supportTab === 'advice' &&
-            (recording?.score?.feedback.length ? (
-              <ul className="flex flex-col gap-2">
-                {recording.score.feedback.map((item, index) => (
-                  <li
-                    key={index}
-                    className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"
-                  >
-                    <p className="font-medium">{item.title}</p>
-                    <p className="mt-1">{item.body}</p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {t(feedbackStatus)}
-              </p>
-            ))}
-
-          {supportTab === 'score' &&
-            (recording?.score ? (
-              <div className="flex flex-col gap-3">
-                <ScoreSummary score={recording.score} />
-                {isSynthetic && (
-                  <p className="rounded-md bg-slate-050 px-3 py-2 text-xs text-ink-soft">
-                    {t('speak.syntheticNotice')}
-                  </p>
-                )}
-                <p className="break-words text-xs text-ink-soft">
-                  {recording.score.model} · {recording.score.promptVersion}
-                </p>
-              </div>
-            ) : (
-              <p className="rounded-md bg-slate-050 px-3 py-3 text-sm text-ink-soft">
-                {t(feedbackStatus)}
-              </p>
-            ))}
-        </SupportPanel>
-
+        {!answered && <div ref={supportStart} className="scroll-mt-20">{supportPanel}</div>}
         {answered && <TranscriptPanel title={t('speak.transcriptTitle')}>
           {recording?.transcript ? (
             <p className="whitespace-pre-wrap rounded-md bg-slate-050 px-3 py-3 text-sm text-ink">
@@ -689,14 +712,20 @@ function SpeakingTask() {
   );
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="student-response flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold text-ink">{data.title}</h1>
-        <span className="rounded-full bg-brand-light px-3 py-1 text-sm text-brand">
-          {TASK_TYPE_LABEL[data.taskType]}
-        </span>
+        <h1 className="text-2xl font-semibold text-ink">{title}</h1>
+        {!title.toLocaleLowerCase().includes(typeLabel.toLocaleLowerCase()) && (
+          <span className="rounded-full bg-brand-light px-3 py-1 text-sm text-brand">
+            {typeLabel}
+          </span>
+        )}
       </div>
 
+      {showPrepare && <div className="student-preparation flex flex-wrap items-center gap-3 rounded-md bg-brand-lighter px-4 py-3">
+        <strong role="timer" aria-live="off" className="tabular text-lg text-brand">{t('speak.prepareTime')} {prepareLeft}s</strong>
+        <span>{preparationNote}</span>
+      </div>}
       <ModeSplit
         beforePanel={discussion ? <DynamicDiscussion recorder={recorder} /> : undefined}
         singlePanel
@@ -707,8 +736,8 @@ function SpeakingTask() {
         exam={examSide}
         practice={practiceSide}
       />
-      {submitted && recorder.run?.attemptId && <AttemptFeedback attemptId={recorder.run.attemptId} practice={false} adviceOnly />}
-      {submitted && recorder.run?.attemptId && <LearningMaterialsView taskId={data.id} attemptId={recorder.run.attemptId} />}
+      {answered && <div ref={supportStart} className="scroll-mt-20">{supportPanel}</div>}
+      {submitted && recorder.run?.attemptId && <div className="student-examples"><LearningMaterialsView taskId={data.id} attemptId={recorder.run.attemptId} /></div>}
       {role === 'ADMIN' && <Panel title={t('recording.limit')} headerVariant="band">
         <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); setLimitBusy(true); setLimitMessage(''); void api.patch(`/recording-runs/tasks/${data.id}/limit`, { recordingLimit: configuredLimit }).then(async () => { await refetch(); setLimitMessage(t('recording.limitSaved')); }).catch(() => setLimitMessage(t('common.error'))).finally(() => setLimitBusy(false)); }}>
           <label className="flex flex-col gap-2 text-sm" htmlFor="practice-recording-limit">{t('recording.limit')}<input id="practice-recording-limit" type="number" min={1} max={20} required className="min-h-11 w-28 rounded-md border border-line px-3" value={configuredLimit} onChange={event => setConfiguredLimit(Number(event.target.value))} /></label>
@@ -719,9 +748,9 @@ function SpeakingTask() {
 
       <Link
         to="/practice"
-        className="text-sm text-brand underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="inline-flex min-h-11 items-center self-start gap-2 rounded-md border border-line px-4 font-medium text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
-        {t('common.back')}
+        <span aria-hidden="true">←</span>{t('common.back')}
       </Link>
     </div>
   );

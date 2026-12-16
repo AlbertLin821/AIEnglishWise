@@ -48,7 +48,7 @@ export function HintStack({
           onClick={() => onSelectHint(index)}
           aria-pressed={activeHint === index}
           className={cn(
-            'inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors',
+            'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border px-2 text-sm font-medium transition-colors sm:px-3',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
             activeHint === index
               ? 'border-brand bg-brand-light text-brand'
@@ -60,9 +60,9 @@ export function HintStack({
         </button>
       ))}
 
-      <span aria-hidden="true" className="mx-1 h-6 w-px bg-line" />
+      {(onAdvice || onScore) && <span aria-hidden="true" className="mx-1 h-6 w-px bg-line" />}
 
-      <button
+      {onAdvice && <button
         type="button"
         onClick={onAdvice}
         disabled={!adviceEnabled}
@@ -75,9 +75,9 @@ export function HintStack({
       >
         <SparkleIcon size={16} />
         {adviceLabel}
-      </button>
+      </button>}
 
-      <button
+      {onScore && <button
         type="button"
         onClick={onScore}
         disabled={!scoreEnabled}
@@ -90,7 +90,7 @@ export function HintStack({
       >
         <ChartIcon size={16} />
         {scoreLabel}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function SupportPanel({
               }}
               onClick={() => onTabChange(tab.key)}
               className={cn(
-                'rounded px-3 py-1.5 text-sm font-medium transition-colors',
+                'min-h-11 rounded px-2 py-1.5 text-sm font-medium transition-colors sm:px-3',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
                 activeTab === tab.key
                   ? 'border-b-2 border-brand text-brand'

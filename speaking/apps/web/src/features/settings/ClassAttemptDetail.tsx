@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { speakingTaskTitle } from '@speakingwise/shared';
 import { Button, ErrorState, LoadingState } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
@@ -21,7 +22,7 @@ function ClassAudio({ path }: { path: string }) {
   return <div className="flex flex-col gap-2">{url ? <audio controls className="h-11 w-full" src={url} onError={() => setError(true)} /> : <div><Button variant="outline" disabled={busy} onClick={() => void load()}>{t('speak.playback')}</Button></div>}{error && <p role="alert" className="text-sm">{t('progress.audioError')} <Button variant="outline" disabled={busy} onClick={() => void load()}>{t('common.retry')}</Button></p>}</div>;
 }
 export function ClassAttemptDetail({ classId, attemptId, onClose }: { classId: string; attemptId: string; onClose: () => void }) {
-  const { t } = useTranslation(); const userId = useSession(state => state.user?.id); const heading = useRef<HTMLHeadingElement>(null);
+  const { t, i18n } = useTranslation(); const userId = useSession(state => state.user?.id); const heading = useRef<HTMLHeadingElement>(null);
   const query = useQuery({ queryKey: ['class-attempt', userId, classId, attemptId], queryFn: () => api.get<Detail>(`/teaching/classes/${classId}/attempts/${attemptId}`) });
   useEffect(() => { heading.current?.focus(); }, [attemptId, query.data]);
   return <section className="border-t border-line pt-5"><h3 className="mb-4 text-lg font-semibold">{t('progress.view')}</h3><div className="flex flex-col gap-5">
@@ -29,7 +30,7 @@ export function ClassAttemptDetail({ classId, attemptId, onClose }: { classId: s
     {query.isPending && <LoadingState label={t('common.loading')} />}
     {query.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />}
     {query.data && <>
-      <h3 ref={heading} tabIndex={-1} className="break-words text-xl font-semibold">{query.data.user.name} · {query.data.task.title} · {query.data.questionIndex + 1}</h3>
+      <h3 ref={heading} tabIndex={-1} className="break-words text-xl font-semibold">{query.data.user.name} · {speakingTaskTitle(query.data.task.title, i18n.resolvedLanguage)} · {query.data.questionIndex + 1}</h3>
       <p className="break-words text-sm text-ink-soft">{query.data.user.email} · {new Date(query.data.startedAt).toLocaleString()}{query.data.user.deletedAt ? ` · ${t('security.deleted')}` : ''}</p>
       <p className="whitespace-pre-wrap break-words text-sm" lang="en">{query.data.promptSnapshot ?? query.data.task.prompt}</p>
       {query.data.recordings.map(recording => <section key={recording.id} className="flex flex-col gap-3 border-t border-line pt-4"><h4 className="font-medium">{t('speak.playback')} · {(recording.durationMs / 1000).toFixed(1)} s</h4>

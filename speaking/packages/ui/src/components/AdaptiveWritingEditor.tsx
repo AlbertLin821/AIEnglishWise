@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AdaptivePromptImport, type PromptImport } from './AdaptivePromptImport.js';
 import {
   difficultyLabel,
+  editorHints,
   scaffoldLabel,
   scaffolds,
   taskDescription,
@@ -11,6 +12,7 @@ import {
   type WritingSequence,
   type WritingStage,
   type WritingStep,
+  type WritingVariant,
 } from './adaptiveWriting.js';
 
 type Props = {
@@ -29,7 +31,7 @@ const choices = scaffolds.flatMap((focus) =>
   difficulties.map((difficulty) => ({ focus, difficulty })),
 );
 type Choice = (typeof choices)[number];
-type Alternative = { id: number; choice: Choice; initial?: WritingStep };
+type Alternative = { id: number; choice: Choice | null; initial?: WritingVariant };
 
 function initialRounds(initial?: WritingSequence): Alternative[][] {
   if (!initial) return [[], []];
@@ -37,9 +39,9 @@ function initialRounds(initial?: WritingSequence): Alternative[][] {
   return initial.steps.slice(1, -1).map((step) =>
     (step.variants ?? []).map((variant) => ({
       id: id++,
-      choice: choices.find(
-        (c) => c.focus === variant.focus && c.difficulty === variant.difficulty,
-      )!,
+      choice:
+        choices.find((c) => c.focus === variant.focus && c.difficulty === variant.difficulty) ??
+        null,
       initial: variant,
     })),
   );
@@ -50,37 +52,43 @@ type PromptProps = {
   name: string;
   title: string;
   stage: WritingStage;
-  choice?: Choice;
-  initial?: WritingStep;
+  choice?: Choice | null;
+  initial?: WritingStep | WritingVariant;
   allowAI: boolean;
   open: (tool: PromptImport) => void;
 };
 
 function PromptFields({ t, name, title, stage, choice, initial, allowAI, open }: PromptProps) {
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
-  const [hints, setHints] = useState(() => scaffolds.map((_, i) => initial?.hints[i] ?? ''));
+  const [{ editable, reference }] = useState(() => editorHints(initial));
+  const [hints, setHints] = useState(editable);
   const [status, setStatus] = useState('');
   const practice = stage === 'practice';
   const label = !practice
     ? t('英文題目', 'English prompt', 'Đề tiếng Anh')
-    : choice
+    : choice !== undefined
       ? t('替代題（英文）', 'Alternative prompt (English)', 'Đề thay thế (tiếng Anh)')
       : t('主要題目（英文）', 'Main prompt (English)', 'Đề chính (tiếng Anh)');
   const examples = {
-    understanding: t(
-      '讀者是誰？題目要你回應什麼？',
-      'Who will read this? What do they need?',
-      'Ai sẽ đọc bài? Họ cần biết gì?',
+    taskCompletion: t(
+      '列出題目的每一項要求，檢查是否都已回應。',
+      'List each part of the prompt. Did you address them all?',
+      'Liệt kê từng yêu cầu của đề. Em đã trả lời đủ chưa?',
     ),
-    content: t(
-      '哪個例子能支持你的想法？',
-      'Which example supports your idea?',
-      'Ví dụ nào giúp làm rõ ý của em?',
+    coherenceCohesion: t(
+      '先寫主張，再用 for example 引出例子。',
+      'State your point, then introduce an example with “for example”.',
+      'Nêu ý chính, sau đó dùng “for example” để dẫn vào ví dụ.',
     ),
-    organization: t(
-      '先說明主張，再用例子支持它。',
-      'State your point, then give an example.',
-      'Nêu ý chính rồi đưa ra ví dụ.',
+    lexicalResource: t(
+      '找出重複的 good，想想哪個詞更能說明優點。',
+      'Where you repeat “good”, which word would describe the benefit more precisely?',
+      'Khi lặp từ “good”, em có thể dùng từ nào để diễn đạt ưu điểm chính xác hơn?',
+    ),
+    grammaticalRangeAccuracy: t(
+      '找出每句的主詞，檢查動詞的單複數是否一致。',
+      'Find the subject of each sentence. Does the verb agree with it?',
+      'Tìm chủ ngữ của từng câu. Động từ đã phù hợp với chủ ngữ chưa?',
     ),
   };
   const choose = (mode: PromptImport['mode']) =>
@@ -117,6 +125,7 @@ function PromptFields({ t, name, title, stage, choice, initial, allowAI, open }:
               type="button"
               className="btn btn-secondary"
               aria-haspopup="dialog"
+              disabled={choice === null}
               onClick={() => choose('ai')}
             >
               {t('AI 協助出題', 'Draft with AI', 'Tạo đề bằng AI')}
@@ -153,6 +162,18 @@ function PromptFields({ t, name, title, stage, choice, initial, allowAI, open }:
         </span>
         <span>{prompt.length} / 3000</span>
       </div>
+      {practice && reference.length > 0 && (
+        <div className="aw-caption">
+          <strong>
+            {t('原有提示（供參考）', 'Previous hints for reference', 'Gợi ý cũ để tham khảo')}
+          </strong>
+          {reference.map(({ text, kind }, i) => (
+            <p key={i} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {kind ? scaffoldLabel(kind, t) : i + 1} · {text}
+            </p>
+          ))}
+        </div>
+      )}
       {practice && (
         <div className="aw-hints">
           {scaffolds.map((key, i) => (
@@ -258,12 +279,13 @@ export function AdaptiveWritingEditor({
     publish({
       room,
       title: read('title'),
+      threshold: Number(read('threshold')),
       steps: [
         { prompt: read('pre'), hints: [] },
         ...rounds.slice(0, count).map((alternatives, i) => ({
           ...question('practice-' + (i + 1)),
           variants: alternatives.map(({ id, choice }) => ({
-            ...choice,
+            ...choice!,
             ...question('variant-' + id),
           })),
         })),
@@ -329,6 +351,25 @@ export function AdaptiveWritingEditor({
               }}
             />
           </label>
+          <label>
+            {t(
+              '四項共同達標門檻',
+              'Target for all four criteria',
+              'Ngưỡng đạt cho cả bốn tiêu chí',
+            )}
+            <select
+              className="form-input"
+              name="threshold"
+              required
+              defaultValue={initial?.threshold ?? 4}
+            >
+              {[1, 2, 3, 4, 5].map((score) => (
+                <option key={score} value={score}>
+                  {score} / 5
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <div className="aw-setup">
           <nav
@@ -383,31 +424,42 @@ export function AdaptiveWritingEditor({
               )}
             </p>
           )}
-          {initial?.steps[1]?.variants === undefined && initial && (
+          {initial?.steps.slice(1, -1).some((step) => step.hints.length !== scaffolds.length) && (
             <p>
               {t(
-                '原活動的提示依編號排列。請確認內容符合下方三種輔助。',
-                'The original hints were numbered. Check that they match the three support labels below.',
-                'Gợi ý cũ được đánh số. Hãy kiểm tra nội dung theo ba mục hỗ trợ bên dưới.',
+                '原有提示列在各題下方供參考。請依四項評分標準重新填寫提示，並為替代題選擇練習重點與難度。',
+                'The previous hints appear below each prompt for reference. Enter a hint for each of the four criteria and select a skill and difficulty for each alternative.',
+                'Gợi ý cũ nằm dưới từng đề để tham khảo. Hãy viết gợi ý cho từng tiêu chí và chọn kỹ năng cùng độ khó cho mỗi đề thay thế.',
               )}
             </p>
           )}
           <p>
             {t(
-              '學生獨立完成前測與後測。AI 批改前測和每次練習後，會依學生需要安排下次練習的重點和提示順序。系統會依成績調整難度，提供 0 到 3 個提示。',
-              'Students take both tests independently. After the pre-test and each practice round, AI prioritizes the skills and hints each student needs next. Scores determine the difficulty and how many hints are available (0 to 3).',
-              'Học sinh tự làm bài kiểm tra đầu vào và cuối kỳ. Sau bài đầu vào và mỗi lần luyện tập, AI chọn kỹ năng cần ưu tiên và sắp xếp gợi ý cho từng em. Hệ thống điều chỉnh độ khó và số gợi ý từ 0 đến 3 theo điểm số.',
+              '前測與後測不提供提示。AI 批改前測和每次練習後，下一題練習只提供本次未達標項目的提示。達到門檻的項目會隱藏，之後若再低於門檻，提示就會重新出現。',
+              'Both tests are independent. After AI grades the pre-test or a practice round, the next practice offers hints only for criteria below the target. A hint disappears when the score meets the target and returns if the score falls below it.',
+              'Bài kiểm tra đầu vào và cuối kỳ không có gợi ý. Sau khi AI chấm bài đầu vào hoặc bài luyện tập, bài luyện tập kế tiếp chỉ có gợi ý cho các tiêu chí dưới ngưỡng. Gợi ý sẽ ẩn khi đạt ngưỡng và hiện lại nếu điểm giảm xuống dưới ngưỡng.',
             )}
           </p>
           <details>
             <summary>
-              {t('練習難度怎麼調整？', 'How does difficulty change?', 'Độ khó thay đổi thế nào?')}
+              {t(
+                '如何決定練習題目和難度？',
+                'How are prompts and levels chosen?',
+                'Cách chọn đề và độ khó?',
+              )}
             </summary>
             <p>
               {t(
-                '前測分數和 CEFR 決定起點。練習達 80 分，下一題提高一級並減少一個提示。低於 60 分則降低一級並增加一個提示。其餘分數或待複核時，維持難度與提示數。難度分為基礎、標準、進階。使用提示不扣分。',
-                'The pre-test score and CEFR set the starting level. A practice score of 80 or more raises difficulty one level and removes one hint. Below 60, difficulty drops one level and one hint is added. Other scores and pending reviews keep both settings. Hints do not cost points.',
-                'Điểm đầu vào và CEFR quyết định mức ban đầu. Từ 80 điểm, bài tiếp theo tăng một mức và bớt một gợi ý. Dưới 60 điểm, bài giảm một mức và thêm một gợi ý. Các điểm khác hoặc bài chờ kiểm tra giữ nguyên cả hai. Dùng gợi ý không bị trừ điểm.',
+                '系統優先練習未達標項目中分數最低的一項。若沒有符合該項目與難度的替代題，系統會在主要題目加上寫作要求。四項都達標時，學生直接作答主要題目。',
+                'The lowest score below the target sets the focus. If no alternative matches that skill and level, the system adds instructions to the main prompt. Students who meet all four targets get the main prompt as written.',
+                'Tiêu chí có điểm thấp nhất dưới ngưỡng được ưu tiên. Nếu không có đề thay thế phù hợp với kỹ năng và độ khó, hệ thống bổ sung yêu cầu vào đề chính. Học sinh đạt cả bốn tiêu chí sẽ nhận nguyên đề chính.',
+              )}
+            </p>
+            <p>
+              {t(
+                '難度分為基礎、標準、進階，起點由前測分數和 CEFR 決定。練習總分達 80 分，下一題提高一級。低於 60 分則降低一級。其餘分數或待複核時維持原難度。使用提示不扣分。',
+                'The pre-test score and CEFR set the starting level (guided, standard or challenge). A practice score of 80 or more raises the level by one. Below 60, it drops by one. Other scores and pending reviews keep the same level. Using hints costs no points.',
+                'Điểm đầu vào và CEFR xác định mức đầu tiên (cơ bản, tiêu chuẩn hoặc nâng cao). Từ 80 điểm, bài tiếp theo tăng một mức. Dưới 60 điểm, bài giảm một mức. Các điểm khác hoặc bài chờ kiểm tra giữ nguyên độ khó. Dùng gợi ý không bị trừ điểm.',
               )}
             </p>
           </details>
@@ -417,7 +469,9 @@ export function AdaptiveWritingEditor({
           <PromptFields {...tools} name="pre" title={pre} stage="pre" initial={initial?.steps[0]} />
         </fieldset>
         {rounds.map((alternatives, i) => {
-          const unused = choices.find((choice) => !alternatives.some((a) => a.choice === choice));
+          const unused =
+            alternatives.length < choices.length &&
+            choices.find((choice) => !alternatives.some((a) => a.choice === choice));
           const update = (items: Alternative[]) => {
             markChanged();
             setRounds(rounds.map((row, j) => (j === i ? items : row)));
@@ -429,9 +483,9 @@ export function AdaptiveWritingEditor({
               {i === 0 && (
                 <p className="aw-caption">
                   {t(
-                    '填寫主要題目和三種提示。可另加替代題，練習重點與難度都符合時才會使用。若沒有符合的替代題，系統會依重點與難度為原題加上寫作要求。',
-                    'Provide one prompt and three hints. An alternative is used when both the skill and difficulty match. Otherwise the system adds writing instructions to the main prompt for that skill and level.',
-                    'Nhập đề chính và ba gợi ý. Học sinh nhận đề thay thế khi kỹ năng và độ khó đều khớp. Nếu không, hệ thống bổ sung yêu cầu viết theo kỹ năng và độ khó vào đề chính.',
+                    '每輪請填寫主要題目。主要題目與替代題都要為四項鷹架各寫一則提示。學生最需要練習的項目和難度都符合時，系統才會選用替代題。',
+                    'Enter a main prompt for each round. Write one hint per criterion for every main and alternative prompt. Students receive an alternative when both their priority skill and difficulty match.',
+                    'Nhập đề chính cho mỗi lần luyện tập. Viết một gợi ý cho mỗi tiêu chí ở cả đề chính và đề thay thế. Học sinh nhận đề thay thế khi kỹ năng ưu tiên và độ khó đều khớp.',
                   )}
                 </p>
               )}
@@ -449,6 +503,18 @@ export function AdaptiveWritingEditor({
                 return (
                   <fieldset key={id} className="aw-alternative">
                     <legend>{alternative}</legend>
+                    {previous && !scaffolds.some((key) => key === previous.focus) && (
+                      <p className="aw-caption">
+                        {t(
+                          '原練習重點與難度',
+                          'Previous skill and difficulty',
+                          'Kỹ năng và độ khó cũ',
+                        )}
+                        {' · '}
+                        {scaffoldLabel(previous.focus, t)} ·{' '}
+                        {difficultyLabel(previous.difficulty, t)}
+                      </p>
+                    )}
                     <div className="staff-actions aw-choice">
                       <label>
                         <span className="form-label">
@@ -457,7 +523,8 @@ export function AdaptiveWritingEditor({
                         <select
                           className="form-input"
                           autoFocus={!previous}
-                          value={choices.indexOf(choice)}
+                          required
+                          value={choice ? choices.indexOf(choice) : ''}
                           onChange={({ currentTarget }) => {
                             const selected = choices[Number(currentTarget.value)]!;
                             update(
@@ -467,6 +534,15 @@ export function AdaptiveWritingEditor({
                             );
                           }}
                         >
+                          {!choice && (
+                            <option disabled value="">
+                              {t(
+                                '請重新選擇重點與難度',
+                                'Select a new skill and difficulty',
+                                'Chọn lại kỹ năng và độ khó',
+                              )}
+                            </option>
+                          )}
                           {choices.map((option, k) => (
                             <option
                               key={k}
@@ -482,7 +558,11 @@ export function AdaptiveWritingEditor({
                         </select>
                       </label>
                       <span aria-live="polite">
-                        {t('題型', 'Task', 'Dạng bài')} · {taskDescription(choice, t)}
+                        {choice && (
+                          <>
+                            {t('題型', 'Task', 'Dạng bài')} · {taskDescription(choice, t)}
+                          </>
+                        )}
                       </span>
                       <button
                         type="button"

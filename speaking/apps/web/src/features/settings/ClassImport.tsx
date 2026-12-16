@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@speakingwise/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -9,6 +9,8 @@ export function ClassImport({ locale }: { locale: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [duplicates, setDuplicates] = useState(0);
   const client = useQueryClient();
   const fail = label(
     '請確認第一欄為班級名稱，每次 1 至 500 班，每個名稱最多 120 字。',
@@ -52,7 +54,9 @@ export function ClassImport({ locale }: { locale: string }) {
         setMessage(fail);
         return;
       }
-      setPreview([...new Set(names)]);
+      const unique = [...new Set(names)];
+      setDuplicates(names.length - unique.length);
+      setPreview(unique);
       return;
     }
     setBusy(true);
@@ -81,57 +85,122 @@ export function ClassImport({ locale }: { locale: string }) {
   }
   const importLabel = label('匯入班級', 'Import classes', 'Nhập lớp');
   return (
-    <details className="staff-import">
-      <summary className="class-icon" aria-label={importLabel} title={importLabel}>
-        <svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v13m-5-5 5 5 5-5M8 5H4Q2 5 2 7V18Q2 20 4 20H20Q22 20 22 18V7Q22 5 20 5H16"/></svg>
-      </summary>
-      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3 py-3">
-        <label>
-          Excel / TXT (UTF-8)
-          <input
-            type="file"
-            className="block max-w-full"
-            accept=".xlsx,.xls,.txt"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) void read(f);
-            }}
-          />
-        </label>
-        <label>
-          {label(
-            '每行一個班級名稱。重複班名只建立一次。',
-            'One class per line. Duplicates are skipped.',
-            'Mỗi dòng một tên lớp. Bỏ qua tên trùng.',
+    <>
+      <button
+        className="ct-money"
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <svg
+          width="20"
+          height="20"
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path d="M12 2v13m-5-5 5 5 5-5M8 5H4Q2 5 2 7V18Q2 20 4 20H20Q22 20 22 18V7Q22 5 20 5H16" />
+        </svg>
+        {importLabel}
+      </button>
+      <dialog
+        ref={dialog}
+        className="ct-dialog"
+        aria-labelledby="import-classes-title"
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <header>
+          <h2 id="import-classes-title">{importLabel}</h2>
+          <button
+            type="button"
+            aria-label={label('關閉', 'Close', 'Đóng')}
+            disabled={busy}
+            onClick={() => dialog.current?.close()}
+          >
+            ×
+          </button>
+        </header>
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
+          {!preview.length ? (
+            <>
+              <label>
+                {label('選取檔案（選填）', 'Choose a file (optional)', 'Chọn tệp (không bắt buộc)')}
+                <span className="font-normal">Excel / TXT (UTF-8) · 5 MB</span>
+                <input
+                  type="file"
+                  className="block max-w-full"
+                  accept=".xlsx,.xls,.txt"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) void read(f);
+                  }}
+                />
+              </label>
+              <label>
+                {label('班級名稱', 'Class names', 'Tên lớp')}
+                <span className="font-normal">
+                  {label(
+                    '每行一個班級名稱。重複班名只建立一次。',
+                    'One class per line. Duplicates are skipped.',
+                    'Mỗi dòng một tên lớp. Bỏ qua tên trùng.',
+                  )}
+                </span>
+                <textarea
+                  className="block w-full rounded-md border border-line p-3"
+                  rows={5}
+                  value={value}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    setPreview([]);
+                    setMessage('');
+                  }}
+                />
+              </label>
+            </>
+          ) : (
+            <>
+              <p className="font-medium" role="status">
+                {label('待匯入班級', 'Classes to import', 'Lớp cần nhập')} ({preview.length})
+                {duplicates > 0 &&
+                  ' · ' +
+                    label('已略過重複列', 'Duplicate rows skipped', 'Dòng trùng đã bỏ qua') +
+                    ' (' +
+                    duplicates +
+                    ')'}
+              </p>
+              <ol className="max-h-56 list-decimal overflow-auto rounded-md border border-line py-2 pl-10 pr-3">
+                {preview.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ol>
+            </>
           )}
-          <textarea
-            className="block w-full rounded-md border border-line p-3"
-            rows={5}
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              setPreview([]);
-              setMessage('');
-            }}
-          />
-        </label>
-        {preview.length > 0 && (
-          <ol className="max-h-48 overflow-auto">
-            {preview.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ol>
-        )}
-        <div>
-          <Button onClick={() => void submit()} disabled={busy}>
-            {preview.length
-              ? label('確認匯入', 'Confirm import', 'Xác nhận nhập') + ' (' + preview.length + ')'
-              : label('檢視資料', 'Preview', 'Xem trước')}
-          </Button>
-        </div>
-        <p role="status">{message}</p>
-      </fieldset>
-    </details>
+          {message && <p role="status">{message}</p>}
+          <div className="flex flex-wrap justify-end gap-3">
+            {preview.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setPreview([]);
+                  setMessage('');
+                }}
+              >
+                {label('修改名單', 'Edit list', 'Sửa danh sách')}
+              </Button>
+            )}
+            <Button onClick={() => void submit()} disabled={busy || !value.trim()}>
+              {preview.length
+                ? label('確認匯入', 'Confirm import', 'Xác nhận nhập') + ' (' + preview.length + ')'
+                : label('檢視資料', 'Preview', 'Xem trước')}
+            </Button>
+          </div>
+        </fieldset>
+      </dialog>
+    </>
   );
 }

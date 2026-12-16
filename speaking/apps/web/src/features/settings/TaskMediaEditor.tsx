@@ -42,6 +42,7 @@ export function TaskMediaEditor({ examId, content, onChange, questionCount, allo
   const selectClass = 'h-11 min-w-0 rounded-md border border-line bg-white px-3 text-ink';
   return <fieldset className="flex min-w-0 flex-col gap-4 rounded-lg border border-line p-4"><legend className="px-2 font-medium">{copy.title}</legend><p className="text-sm leading-relaxed text-ink-soft">{copy.hint}</p>
     <label className="flex min-w-0 flex-col gap-2 text-sm">{copy.file}<input ref={input} type="file" onChange={event => setChosen(Boolean(event.target.files?.length))} accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/webm" className="min-h-11 min-w-0 max-w-full" disabled={busy} /></label>
+    {!chosen && <p className="text-sm text-ink-soft">{i18n.language === 'vi' ? 'Chọn tệp để bật nút tải lên.' : i18n.language === 'en' ? 'Choose a file to enable upload.' : '選擇檔案後即可上傳。'}</p>}
     <Button type="button" variant="outline" disabled={busy || !chosen} onClick={() => void upload()}>{busy ? t('common.loading') : copy.upload}</Button>
     {query.isPending && <LoadingState label={t('common.loading')} />}{query.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />}
     {error && <p role="alert" className="break-words text-sm text-danger">{error}</p>}

@@ -65,7 +65,7 @@ function ChangePasswordForm() {
   }
   return (
     <Panel title={t('security.changePassword')} headerVariant="band">
-      <form className="flex max-w-md flex-col gap-4" onSubmit={(event) => void submit(event)}>
+      <form className="mx-auto flex w-full max-w-lg flex-col gap-4" onSubmit={(event) => void submit(event)}>
         <p className="text-sm text-ink-soft">
           {t(student ? 'security.studentPasswordHelp' : 'security.passwordHelp')}
         </p>
@@ -138,8 +138,8 @@ export function StudentRequestList() {
             (room && id ? '&class=' + encodeURIComponent(room) + '&reset=' + encodeURIComponent(id) : ''),
         )
       }
-      resolve={async (id) => {
-        await api.post('/account-security/requests/' + id + '/resolve');
+      resolve={async (id, newPassword) => {
+        await api.post('/account-security/requests/' + id + '/resolve', { newPassword });
         void client.invalidateQueries({ queryKey: ['staff-overview'] });
       }}
     />
@@ -159,6 +159,7 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
   const [name, setName] = useState('');
   const [classId, setClassId] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
@@ -167,6 +168,10 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
     if (busy) return;
     setError('');
     setDone(false);
+    if (role === 'STUDENT' && password !== confirmation) {
+      setError(t('security.mismatch'));
+      return;
+    }
     if (new TextEncoder().encode(password).length > 72) {
       setError(t('security.passwordTooLong'));
       return;
@@ -177,11 +182,12 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
         email: email.trim().toLowerCase(),
         name: name.trim(),
         role,
-        ...(role === 'STUDENT' ? { classId, password: password || undefined } : { password }),
+        ...(role === 'STUDENT' ? { classId, password } : { password }),
       });
       setEmail('');
       setName('');
       setPassword('');
+      setConfirmation('');
       setDone(true);
       void client.invalidateQueries({ queryKey: ['directory'] });
       await client.invalidateQueries({ queryKey: ['classes'] });
@@ -209,6 +215,7 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
                 setRole(event.target.value as typeof role);
                 setDone(false);
                 setPassword('');
+                setConfirmation('');
               }}
             >
               <option value="STUDENT">{t('security.student')}</option>
@@ -250,12 +257,23 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
           <>
             <PasswordField
               id="new-student-password"
-              label={t('security.initialPassword')}
+              required
+              label={t('security.studentInitialPassword')}
               autoComplete="new-password"
               minLength={6}
               maxLength={72}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+            />
+            <PasswordField
+              id="new-student-confirm"
+              label={t('security.confirmPassword')}
+              autoComplete="new-password"
+              minLength={6}
+              maxLength={72}
+              required
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
             />
             {classes.isPending && <LoadingState label={t('common.loading')} />}
             {classes.isError && (

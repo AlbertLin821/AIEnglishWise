@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isLocale, TASK_LABELS, speakingExamName } from '@speakingwise/shared';
 
 export interface StaffSummary {
   admin: boolean;
@@ -229,6 +230,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
         ],
   ];
   const inventoryLabels: Record<string, string> = {
+    ...TASK_LABELS[isLocale(locale) ? locale : 'zh-TW'],
     draft: t('草稿', 'Draft', 'Bản nháp'),
     published: t('已發布', 'Published', 'Đã công bố'),
     closed: t('已關閉', 'Closed', 'Đã đóng'),
@@ -265,6 +267,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
                 )}
           </p>
         )}
+        {max > 0 && <>
         <div className="ops-key">
           <span>
             {t('總計', 'Total', 'Tổng')} <b>{total}</b>
@@ -293,6 +296,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
         <p aria-live="polite">
           {current.date} · {title} {current.total} · {complete} {current.done}
         </p>
+        </>}
         <small>
           {writing
             ? t(
@@ -408,7 +412,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
           .sort(([a], [b]) => (writing ? 0 : a.localeCompare(b)))
           .map(([key, n]) => (
             <div className="ops-bar" key={key}>
-              <span>{inventoryLabels[key] ?? key}</span>
+              <span>{inventoryLabels[key] ?? speakingExamName(key, locale)}</span>
               <i>
                 <i style={{ width: (inventoryTotal ? (100 * n) / inventoryTotal : 0) + '%' }} />
               </i>

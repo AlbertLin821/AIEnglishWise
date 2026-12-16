@@ -71,13 +71,16 @@ export async function staffSummary(db: PrismaService, actor: { id: string; role:
         attempt: { ...(admin ? {} : { classId: classFilter }), score: null },
       },
     }),
-    db.exam.findMany({
+    db.task.groupBy({
+      by: ['taskType'],
       where: {
-        archivedAt: null,
-        copyState: 'complete',
-        ...(admin ? {} : { OR: [{ classId: classFilter }, { createdBy: actor.id }] }),
+        exam: {
+          archivedAt: null,
+          copyState: 'complete',
+          ...(admin ? {} : { OR: [{ classId: classFilter }, { createdBy: actor.id }] }),
+        },
       },
-      select: { type: true, _count: { select: { tasks: true } } },
+      _count: { _all: true },
     }),
   ]);
   let failed = 0,
@@ -89,8 +92,6 @@ export async function staffSummary(db: PrismaService, actor: { id: string; role:
     if (r.status === 'FAILED') failed++;
     else minutes += r.durationMs;
   }
-  const types: Record<string, number> = {};
-  for (const b of bank) types[b.type] = (types[b.type] ?? 0) + b._count.tasks;
   return {
     ...common,
     live,
@@ -99,6 +100,6 @@ export async function staffSummary(db: PrismaService, actor: { id: string; role:
     waiting,
     failed,
     minutes: Math.round(minutes / 6000) / 10,
-    inventory: types,
+    inventory: Object.fromEntries(bank.map(({ taskType, _count }) => [taskType, _count._all])),
   };
 }

@@ -7,8 +7,12 @@ export interface LogoProps {
 
 export function Logo({ className, label = 'Speaking' }: LogoProps) {
   return (
-    <span className={cn('flex items-baseline gap-1.5 select-none', className)}>
-      <span className="text-xl font-bold tracking-tight text-brand">{label}</span>
+    <span className={cn('aew-logo flex items-center gap-2.5 select-none', className)}>
+      <span className="aew-logo__mark" aria-hidden="true" />
+      <span className="aew-logo__text">
+        <strong>AIEnglishWise</strong>
+        <small>{label}</small>
+      </span>
     </span>
   );
 }

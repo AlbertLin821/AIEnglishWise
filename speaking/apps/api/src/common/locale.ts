@@ -25,6 +25,9 @@ export function fromPrismaLocale(locale: PrismaLocale): Locale {
 
 /** 把外部傳入的字串（例如 query string）收斂成支援的語言。 */
 export function resolveLocale(value: string | undefined | null): Locale {
+  if (value && Object.hasOwn(ENUM_TO_LOCALE, value)) {
+    return fromPrismaLocale(value as PrismaLocale);
+  }
   if (value && (LOCALES as readonly string[]).includes(value)) {
     return value as Locale;
   }

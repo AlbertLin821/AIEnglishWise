@@ -15,13 +15,13 @@ const studentPassword = changeInput.shape.newPassword.refine(value => value === 
 const studentProfile = z.object({ name: z.string().trim().min(1).max(80), schoolName: z.string().trim().max(200) });
 const studentImport = z.object({
   classId: z.string().uuid(), initialPassword: studentPassword.optional(),
-  students: z.array(studentProfile.extend({ email }).strict()).min(1).max(50),
+  students: z.array(studentProfile.extend({ email, initialPassword: studentPassword.optional() }).strict()).min(1).max(50),
 }).strict();
 const studentEdit = studentProfile.extend({ classId: z.string().uuid(), studentId: z.string().uuid() }).strict();
 const studentReset = z.object({
-  classId: z.string().uuid(), password: studentPassword, studentIds: z.array(z.string().uuid()).min(1).max(50),
+  classId: z.string().uuid(), password: studentPassword.optional(), passwords: z.array(studentPassword).min(1).max(50).optional(), studentIds: z.array(z.string().uuid()).min(1).max(50),
 }).strict();
-const accountInput = z.object({ email, name: z.string().trim().min(1).max(80), role: z.enum(['TEACHER', 'STUDENT']), classId: z.string().uuid().optional(), schoolName: studentProfile.shape.schoolName.optional(), password: studentPassword.optional(), provisionRequestId: z.string().uuid().optional() }).strict().refine(row => row.role !== 'TEACHER' || password.safeParse(row.password).success);
+const accountInput = z.object({ email, name: z.string().trim().min(1).max(80), role: z.enum(['TEACHER', 'STUDENT']), classId: z.string().uuid().optional(), schoolName: studentProfile.shape.schoolName.optional(), password: studentPassword, provisionRequestId: z.string().uuid().optional() }).strict().refine(row => row.role !== 'TEACHER' || password.safeParse(row.password).success);
 
 @Controller('account-security')
 export class AccountSecurityController {
@@ -50,7 +50,10 @@ export class AccountSecurityController {
   @Post('reset-password') reset(@Body(new ZodValidationPipe(codeInput)) body: z.infer<typeof codeInput>) { return this.service.resetWithCode(body.email, body.code, body.newPassword); }
   @Post('change-password') @UseGuards(JwtAuthGuard) change(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(changeInput)) body: z.infer<typeof changeInput>) { return this.service.changePassword(user.id, body.currentPassword, body.newPassword); }
   @Get('requests') @UseGuards(JwtAuthGuard) requests(@CurrentUser() user: AuthUser) { return this.service.requests(user); }
-  @Post('requests/:id/resolve') @UseGuards(JwtAuthGuard) resolve(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.service.resolve(user, id); }
+  @Post('requests/:id/resolve') @UseGuards(JwtAuthGuard) resolve(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ newPassword: studentPassword }).strict())) body: { newPassword: string }) {
+    return this.service.resolve(user, id, body.newPassword);
+  }
   @Post('students/import') @UseGuards(JwtAuthGuard)
   importStudents(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(studentImport)) body: z.infer<typeof studentImport>) {
     return this.service.importStudents(user, body);

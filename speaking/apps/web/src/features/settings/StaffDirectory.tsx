@@ -68,8 +68,8 @@ export function StaffDirectory({
         <>
           <ul className="divide-y divide-line">
             {rows.slice(page * 20, page * 20 + 20).map((row) => (
-              <li className="flex flex-wrap justify-between gap-3 py-3" key={row.id}>
-                <span>
+              <li className="grid min-w-0 gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,1fr)_14rem] sm:items-center" key={row.id}>
+                <span className="min-w-0 wrap-anywhere">
                   {row.name} · {row.email}
                 </span>
                 <span>
@@ -79,6 +79,7 @@ export function StaffDirectory({
                       ? label('管理員', 'Admin', 'Quản trị viên')
                       : label('老師', 'Teacher', 'Giáo viên')}
                 </span>
+                <div className="flex flex-wrap gap-2 sm:justify-end">
                 {onPoints && row.role === 'TEACHER' && (
                   <Button variant="outline" aria-haspopup="dialog" onClick={()=>onPoints(row.id)}>{label('點數','Credits','Tín dụng')}</Button>
                 )}
@@ -87,6 +88,7 @@ export function StaffDirectory({
                     {t('manage.edit')}
                   </Button>
                 )}
+                </div>
               </li>
             ))}
           </ul>
@@ -214,9 +216,16 @@ export function Announcements({ manage = false }: { manage?: boolean }) {
         <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />
       )}
       {error && <p role="alert">{t('common.error')}</p>}
-      {manage && query.data?.length === 0 && <EmptyState title={t('common.empty')} />}
+      {manage && query.data?.length === 0 && (
+        <div className="border-t border-line pt-4">
+          <h3 className="font-semibold">{label('公告清單', 'Announcements', 'Danh sách thông báo')}</h3>
+          <p className="mt-2 text-sm text-ink-soft">{editing
+            ? label('儲存後，第一則公告會出現在這裡。', 'Save your first announcement to see it here.', 'Lưu thông báo đầu tiên để xem tại đây.')
+            : label('目前沒有公告。選擇「新增公告」開始撰寫。', 'Choose New announcement to write your first post.', 'Chọn Thêm thông báo để viết thông báo đầu tiên.')}</p>
+        </div>
+      )}
       {manage
-        ? !editing && (
+        ? !editing && !!query.data?.length && (
             <StaffNotices
               items={query.data ?? []}
               locale={locale}
@@ -231,9 +240,9 @@ export function Announcements({ manage = false }: { manage?: boolean }) {
             />
           )
         : query.data?.map((n) => (
-            <article key={n.id} className="my-4 border-t border-line py-3">
-              <h3>{n.title}</h3>
-              <p className="my-3 whitespace-pre-wrap break-words">{n.content}</p>
+            <article key={n.id} className="rounded-md border border-line bg-brand-lighter p-4">
+              <h3 className="break-words font-semibold">{n.title}</h3>
+              <p className="mt-2 whitespace-pre-wrap break-words">{n.content}</p>
             </article>
           ))}
     </section>

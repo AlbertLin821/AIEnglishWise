@@ -882,8 +882,22 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
   overflow-wrap: anywhere;
 }
 .adaptive-writing-editor > form {
+  container: writing-form / inline-size;
   gap: 22px;
   margin-bottom: 20px;
+}
+.adaptive-writing-editor > form > .staff-filters {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container writing-form (min-width: 490px) {
+  .adaptive-writing-editor > form > .staff-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container writing-form (min-width: 850px) {
+  .adaptive-writing-editor > form > .staff-filters {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+  }
 }
 .adaptive-writing-editor fieldset {
   min-width: 0;
@@ -951,9 +965,12 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 }
 .adaptive-writing-editor .aw-hints {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-block: 6px;
+}
+@container writing-form (max-width: 489px) {
+  .adaptive-writing-editor .aw-hints { grid-template-columns: 1fr; }
 }
 .adaptive-writing-editor .aw-hints textarea.form-input { min-height: 76px; }
 .adaptive-writing-editor .aw-import {

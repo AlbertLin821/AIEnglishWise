@@ -23,7 +23,8 @@ import {
 import {
   AUTHORING_TASK_TYPES,
   TASK_TYPES,
-  TASK_TYPE_LABEL,
+  speakingExamName,
+  speakingTaskTitle,
   DEFAULT_TIMING,
 } from '@speakingwise/shared';
 import { api } from '../../lib/api';
@@ -41,6 +42,7 @@ import { TaskMediaEditor, TeacherReferenceEditor, type TeacherReference } from '
 import { SpeakingCredits } from './SpeakingCredits';
 import { StaffDirectory, Announcements } from './StaffDirectory';
 import { StaffMonitor } from './StaffMonitor';
+import './teaching-actions.css';
 import { RecordingReviewPanel } from './RecordingReviewPanel';
 
 interface Classroom {
@@ -151,6 +153,24 @@ export function TeachingPage() {
   const [editingRole, setEditingRole] = useState(false);
   const admin = user?.role === 'ADMIN';
   const label = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
+  const roleLabel = (value: string) =>
+    value === 'ADMIN' ? label('管理員', 'Administrator', 'Quản trị viên')
+      : value === 'TEACHER' ? t('security.teacher') : t('security.student');
+  const staffTabs = [
+    label('教職員名單', 'Directory', 'Danh sách'),
+    label('新增老師', 'Add teacher', 'Thêm giáo viên'),
+    label('調整帳號角色', 'Change role', 'Đổi vai trò'),
+  ];
+  const staffTab = addStaff ? 1 : editingRole ? 2 : 0;
+  function chooseStaffTab(next: number) {
+    if (next === staffTab) return;
+    setAddStaff(next === 1);
+    setEditingRole(next === 2);
+    setEmail('');
+    setRole('TEACHER');
+    setPriorRole('');
+    setMessage('');
+  }
   const room = query.data?.find((row) => row.id === selected);
   const school = useQuery({
     queryKey: ['directory', true, user?.id],
@@ -295,6 +315,7 @@ export function TeachingPage() {
   const activeClasses = query.data?.filter((row) => !row.deletedAt);
   return (
     <div
+      data-teaching-section={section}
       className={
         ['students', 'password-requests'].includes(section) ? 'student-workspace' : 'flex min-w-0 flex-col gap-4'
       }
@@ -354,34 +375,41 @@ export function TeachingPage() {
         <StaffMonitor key={section} incidents={section === 'cheat'} locale={locale} />
       )}
       {section === 'review' && <RecordingReviewPanel />}
-      {section === 'password-requests' && <StudentRequestList />}
+      {section === 'password-requests' && <>
+        <StudentRequestList />
+        <p className="text-sm leading-relaxed text-ink-soft">
+          {label('有新申請時，請按「重新整理」查看。', 'Use Refresh to check for new requests.', 'Chọn Làm mới để xem yêu cầu mới.')}
+        </p>
+      </>}
       {section === 'system' && user?.role === 'ADMIN' && <Announcements manage />}
       {section === 'roles' && user?.role === 'ADMIN' && (
         <>
-          <div className="staff-actions">
-            <Button
-              onClick={() => {
-                setAddStaff(!addStaff);
-                setEditingRole(false);
-              }}
-            >
-              {addStaff ? t('common.cancel') : label('新增老師', 'Add teacher', 'Thêm giáo viên')}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setAddStaff(false);
-                setEditingRole(!editingRole);
-                setEmail('');
-                setRole('TEACHER');
-                setPriorRole('');
-              }}
-            >
-              {t('manage.role')}
-            </Button>
-
+          <div role="tablist" aria-label={label('帳號管理', 'Account management', 'Quản lý tài khoản')}
+            className="flex flex-wrap gap-1 border-b border-line">
+            {staffTabs.map((title, i) => (
+              <button key={i} id={'staff-tab-' + i} type="button" role="tab"
+                aria-selected={staffTab === i} tabIndex={staffTab === i ? 0 : -1}
+                aria-controls={staffTab === i ? 'staff-panel' : undefined}
+                className={'min-h-11 border-b-2 px-3 text-sm font-semibold ' +
+                  (staffTab === i ? 'border-brand bg-brand-light text-brand' : 'border-transparent text-ink-soft hover:bg-slate-050')}
+                onClick={() => chooseStaffTab(i)}
+                onKeyDown={(event) => {
+                  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = event.key === 'Home' ? 0 : event.key === 'End' ? staffTabs.length - 1
+                    : (i + (event.key === 'ArrowRight' ? 1 : -1) + staffTabs.length) % staffTabs.length;
+                  chooseStaffTab(next);
+                  document.getElementById('staff-tab-' + next)?.focus();
+                }}>
+                {title}
+              </button>
+            ))}
           </div>
-          {addStaff && <CreateAccountForm staffOnly />}
+          {!editingRole && <div role="tabpanel" id="staff-panel" aria-labelledby={'staff-tab-' + staffTab}>
+          {addStaff && <>
+            <CreateAccountForm staffOnly />
+            <Button className="mt-3" variant="outline" onClick={() => chooseStaffTab(0)}>{t('common.cancel')}</Button>
+          </>}
           {!addStaff && !editingRole && (
             <StaffDirectory onPoints={setPoints}
               onEdit={(mail, old) => {
@@ -394,11 +422,15 @@ export function TeachingPage() {
               }}
             />
           )}
+          </div>}
           {!editingRole && messageTarget === 'roles' && message && <p role="status">{message}</p>}
         </>
       )}
       {['overview', 'publications', 'results'].includes(section) && (
         <>
+          {overview && <p className="text-sm text-ink-soft">
+            {label('點選統計數字可查看相關清單。', 'Select a metric to view its list.', 'Chọn một chỉ số để xem danh sách liên quan.')}
+          </p>}
           {overview && (
             <StaffOverview
               key={user?.id}
@@ -445,13 +477,20 @@ export function TeachingPage() {
             />
           )}
           {activeClasses && (overview || !selected) && (
-            <Panel title={t('manage.classes')} headerVariant="band">
-              {activeClasses.length === 0 && <EmptyState title={t('common.empty')} />}
+            <Panel title={overview ? t('manage.classes') : section === 'results'
+              ? label('選擇班級查看成績', 'Choose a class to view results', 'Chọn lớp để xem kết quả')
+              : label('選擇班級查看發布紀錄', 'Choose a class to view publications', 'Chọn lớp để xem lịch sử công bố')} headerVariant="band">
+              {activeClasses.length === 0 && <EmptyState title={t('common.empty')} description={label(
+                '請先建立班級，或聯絡管理員指派班級。', 'Create a class or ask an administrator for access.', 'Tạo lớp hoặc liên hệ quản trị viên để được phân lớp.'
+              )} />}
+              {overview && <Link className="mb-2 inline-flex min-h-11 items-center rounded-md border border-line px-4 font-medium text-brand" to="?section=classes">
+                {label('前往班級管理', 'Manage classes', 'Quản lý lớp')}
+              </Link>}
               <ul className="divide-y divide-line">
                 {activeClasses.map((row) => (
                   <li key={row.id}>
                     <Link
-                      className="flex min-h-11 items-center justify-between gap-3 py-2 text-brand underline"
+                      className="flex min-h-11 flex-wrap items-center gap-x-5 gap-y-1 py-2 text-brand"
                       to={
                         '?' +
                         new URLSearchParams({
@@ -463,8 +502,8 @@ export function TeachingPage() {
                         })
                       }
                     >
-                      {row.name}
-                      <span className="text-sm text-ink-soft">{row.teacher.name}</span>
+                      <span className="wrap-anywhere font-medium underline">{label('班級', 'Class', 'Lớp')} · {row.name}</span>
+                      <span className="text-sm text-ink-soft">{t('security.teacher')} · {row.teacher.name}</span>
                     </Link>
                   </li>
                 ))}
@@ -506,7 +545,7 @@ export function TeachingPage() {
                           <th>{label('學校','School','Trường')}</th>
                         </tr></thead>
                         <tbody>{roster.map(({user:student})=><tr key={student.id}>
-                          <td>{student.name}</td><td>{student.email}</td><td>{student.schoolName||'–'}</td>
+                          <td>{student.name}</td><td>{student.email}</td><td>{student.schoolName || label('未填', 'Not provided', 'Chưa điền')}</td>
                         </tr>)}</tbody>
                       </table> : <EmptyState title={t('common.empty')} />}
                     </section>
@@ -759,13 +798,13 @@ export function TeachingPage() {
       )}
       {user?.role === 'ADMIN' && section === 'roles' && editingRole && (
         <>
-          <div>
-            <Panel title={t('manage.role')} headerVariant="band">
+          <div role="tabpanel" id="staff-panel" aria-labelledby="staff-tab-2">
+          <Panel title={staffTabs[2]!} headerVariant="band">
               <form
                 className="flex flex-wrap items-end gap-4"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!window.confirm([email, priorRole, role].filter(Boolean).join(' → '))) return;
+                  if (!window.confirm([email, priorRole && roleLabel(priorRole), roleLabel(role)].filter(Boolean).join(' → '))) return;
                   void mutate(async () => {
                     await api.patch('/teaching/roles', { email, role });
                     setEditingRole(false);
@@ -785,14 +824,16 @@ export function TeachingPage() {
                   }}
                 />
                 <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-soft">
-                  {t('manage.role')}
-                  <select
+                  {label('帳號角色', 'Account role', 'Vai trò tài khoản')}
+                    <select
                     className="h-11 rounded-md border border-line bg-white px-3 font-normal text-ink"
                     value={role}
                     onChange={(event) => setRole(event.target.value)}
                   >
                     {['STUDENT', 'TEACHER', 'ADMIN'].map((item) => (
-                      <option key={item}>{item}</option>
+                      <option key={item} value={item}>
+                        {roleLabel(item)}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -831,37 +872,13 @@ function ClassResults({
   const locale = useLocale((state) => state.locale);
   const statusText = (status: string) => {
     const messages: Record<string, [string, string, string]> = {
-      IN_PROGRESS: [
-        '作答中，等待學生交卷。',
-        'In progress. Wait for the student to submit.',
-        'Đang làm bài. Chờ học sinh nộp bài.',
-      ],
-      SUBMITTED: [
-        '已交卷，等待評分。可查看作答。',
-        'Submitted, awaiting scoring. View the response.',
-        'Đã nộp, đang chờ chấm. Xem bài làm.',
-      ],
-      SCORING: [
-        '評分中，稍後重新整理查看結果。',
-        'Scoring. Refresh later for results.',
-        'Đang chấm. Tải lại sau để xem kết quả.',
-      ],
-      SCORED: [
-        '評分已完成，查看作答與回饋。',
-        'Scoring complete. View the response and feedback.',
-        'Đã chấm xong. Xem bài làm và phản hồi.',
-      ],
-      FAILED: [
-        '評分未完成，查看作答與錯誤資訊。',
-        'Scoring incomplete. View the response and error details.',
-        'Chưa chấm xong. Xem bài làm và thông tin lỗi.',
-      ],
+      IN_PROGRESS: ['作答中', 'In progress', 'Đang làm bài'],
+      SUBMITTED: ['待評分', 'Awaiting score', 'Chờ chấm'],
+      SCORING: ['評分中', 'Scoring', 'Đang chấm'],
+      SCORED: ['已評分', 'Scored', 'Đã chấm'],
+      FAILED: ['評分未完成', 'Scoring incomplete', 'Chưa chấm xong'],
     };
-    return (messages[status] ?? [
-      '狀態待確認，查看作答詳情。',
-      'Status unavailable. View response details.',
-      'Chưa rõ trạng thái. Xem chi tiết bài làm.',
-    ])[locale === 'en' ? 1 : locale === 'vi' ? 2 : 0];
+    return (messages[status] ?? ['狀態待確認', 'Status unavailable', 'Chưa rõ trạng thái'])[locale === 'en' ? 1 : locale === 'vi' ? 2 : 0];
   };
   const labels =
     locale === 'en'
@@ -1117,7 +1134,6 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
     queryFn: () => api.get<Classroom[]>('/teaching/classes'),
   });
   const [bankClass, setBankClass] = useState('');
-  const [examType, setExamType] = useState<'TOEIC' | 'TOEFL' | 'IELTS'>('TOEIC');
   const [schoolName, setSchoolName] = useState(''),
     [folderName, setFolderName] = useState('');
   const tasks = useQuery({
@@ -1193,12 +1209,13 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
     tasks.data?.filter(
       (q) =>
         (!bankId || q.examId === bankId) &&
-        [q.title, q.prompt].join(' ').toLowerCase().includes(questionTerm.trim().toLowerCase()),
+        [speakingTaskTitle(q.title, locale), t('task.' + q.taskType), q.prompt]
+          .join(' ').toLowerCase().includes(questionTerm.trim().toLowerCase()),
     ) ?? [];
   const filtered = exams.data?.filter(
     (e) =>
       (!roomFilter || roomFilter === e.classId) &&
-      [e.name, e.schoolName, e.folderName, e.scopeClass?.name]
+      [speakingExamName(e.name, locale), e.schoolName, e.folderName, e.scopeClass?.name]
         .join(' ')
         .toLowerCase()
         .includes(term.toLowerCase().trim()),
@@ -1307,10 +1324,16 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
   }
   const content = <K extends keyof Task['content']>(key: K, value: Task['content'][K]) =>
     task && setTask({ ...task, content: { ...task.content, [key]: value } });
-  const textarea = (label: string, value: string, onChange: (value: string) => void) => (
+  const textarea = (field: string, value: string, onChange: (value: string) => void, required = false) => (
     <label className="flex min-w-0 flex-col gap-2 text-sm">
-      {label}
+      {field}{required && label('（必填）', ' (required)', ' (bắt buộc)')}
       <textarea
+        required={required}
+        placeholder={required ? 'Read the instructions and answer in English.'
+          : field === t('manage.columns') ? 'Time\tActivity\tLocation'
+          : field === t('manage.rows') ? '09:30\tWelcome talk\tRoom A'
+          : field === t('manage.sentences') ? 'Welcome to our campus.\nThe library is on your right.'
+          : undefined}
         className="min-h-28 rounded-md border border-line bg-white p-3 text-ink"
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -1335,6 +1358,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
             <h1 className="text-2xl font-semibold">{label('考卷管理', 'Assessments', 'Quản lý bài thi')}</h1>
             <Button
               disabled={!exams.isSuccess || !classes.isSuccess || busy}
+              variant={creatingExam ? 'outline' : 'primary'}
               onClick={() => {
                 setCreatingExam(!creatingExam);
                 setConfigure('');
@@ -1349,14 +1373,13 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
           <>
             {creatingExam ? (
               <form
-                className="flex flex-wrap items-end gap-3"
+                className="grid items-end gap-4 sm:grid-cols-2 [&>button]:justify-self-end sm:[&>button]:col-span-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   setBusy(true);
                   void api
                     .post<{ id: string }>('/teaching/exams', {
                       name,
-                      type: examType,
                       classId: bankClass || null,
                       schoolName,
                       folderName,
@@ -1376,21 +1399,6 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   required
                   onChange={(event) => setName(event.target.value)}
                 />
-                <label className="flex min-w-0 flex-col gap-2 text-sm">
-                  {t('practice.examType')}
-                  <select
-                    className="h-11 rounded-md border border-line bg-white px-3"
-                    value={examType}
-                    disabled={busy}
-                    onChange={(event) => setExamType(event.target.value as typeof examType)}
-                  >
-                    {(['TOEIC', 'TOEFL', 'IELTS'] as const).map((type) => (
-                      <option key={type} value={type}>
-                        {type}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <label className="flex min-w-0 flex-col gap-2 text-sm">
                   {t('bank.class')}
                   <select
@@ -1440,6 +1448,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       type="search"
                       className="h-11 rounded-md border border-line px-3"
                       value={term}
+                      placeholder={label('考卷名稱、校名或資料夾', 'Assessment, school or folder', 'Tên bài thi, trường hoặc thư mục')}
                       onChange={(e) => updateScope('q', e.target.value)}
                     />
                   </label>
@@ -1462,9 +1471,9 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     {filtered.map((e) => (
                       <li key={e.id} tabIndex={-1} id={'exam-row-' + e.id}>
                         <div>
-                          <strong>{e.name}</strong>
+                          <strong>{speakingExamName(e.name, locale)}</strong>
                           <small>
-                            {[e.type, e.schoolName, e.folderName, e.scopeClass?.name].filter(Boolean).join(' / ')}
+                            {[e.schoolName, e.folderName, e.scopeClass?.name].filter(Boolean).join(' / ')}
                           </small>
                         </div>
                         <div className="staff-actions">
@@ -1514,7 +1523,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
         )}
         {!examsOnly && (
           <>
-            {(targetId || task) && (
+            {targetId && !task && (
               <div className="staff-actions">
                 <Link to={'?' + backQuery.toString()}>
                   {label('返回考卷列表', 'Back to assessments', 'Quay lại danh sách')}
@@ -1529,22 +1538,6 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   'Không tìm thấy bài thi. Vui lòng chọn lại.',
                 )}
               </p>
-            )}
-            {tasks.isSuccess && exams.isSuccess && classes.isSuccess && tasks.data.length === 0 && (
-              <EmptyState
-                title={copy.empty}
-                description={
-                  !classes.data.length && actor?.role !== 'ADMIN'
-                    ? copy.classes
-                    : !exams.data.length
-                      ? copy.create
-                      : locale === 'en'
-                        ? 'Choose Create to add a question to your assessment.'
-                        : locale === 'vi'
-                          ? 'Chọn Tạo để thêm câu hỏi vào bài thi.'
-                          : '點選「新增」，為考卷加入題目。'
-                }
-              />
             )}
             {!task && (
               <div className="staff-filters">
@@ -1562,7 +1555,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     <option value="">{t('publication.choose')}</option>
                     {exams.data?.map((e) => (
                       <option key={e.id} value={e.id}>
-                        {[e.schoolName, e.folderName, e.scopeClass?.name, e.name].filter(Boolean).join(' / ')}
+                        {[e.schoolName, e.folderName, e.scopeClass?.name, speakingExamName(e.name, locale)].filter(Boolean).join(' / ')}
                       </option>
                     ))}
                   </select>
@@ -1573,12 +1566,13 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     type="search"
                     className="h-11 rounded-md border border-line px-3"
                     value={questionTerm}
+                    placeholder={label('題名、題型或英文題目', 'Title, type or prompt', 'Tên, dạng hoặc nội dung câu hỏi')}
                     onChange={(e) => setQuestionTerm(e.target.value)}
                   />
                 </label>
               </div>
             )}
-            <div className="staff-actions">
+            <div className={task ? 'staff-actions speaking-editor-nav' : 'staff-actions'}>
               {!task ? (
                 <Button
                   disabled={busy || !chosen || !exams.isSuccess || !tasks.isSuccess}
@@ -1593,8 +1587,20 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   {label('返回題目列表', 'Back to questions', 'Về danh sách câu hỏi')}
                 </Button>
               )}
+              {!task && !chosen && exams.isSuccess && classes.isSuccess && (
+                <span className="text-ink-soft">
+                  {!classes.data.length && actor?.role !== 'ADMIN'
+                    ? copy.classes
+                    : !exams.data.length
+                      ? <>
+                          {label('需先建立考卷，才能新增題目。', 'Create an assessment before adding questions.', 'Hãy tạo bài thi trước khi thêm câu hỏi.')}{' '}
+                          <Link to="?section=exams">{label('前往建立考卷', 'Create an assessment', 'Tạo bài thi')}</Link>
+                        </>
+                      : label('先選擇考卷，即可新增題目。', 'Choose an assessment to add a question.', 'Chọn bài thi để thêm câu hỏi.')}
+                </span>
+              )}
               {assessment && (
-                <strong>{[assessment.scopeClass?.name, assessment.name].filter(Boolean).join(' / ')}</strong>
+                <strong>{[assessment.scopeClass?.name, speakingExamName(assessment.name, locale)].filter(Boolean).join(' / ')}</strong>
               )}
               {chosen && !task && (
                 <Link
@@ -1608,6 +1614,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                 </Link>
               )}
             </div>
+            {!task && chosen && tasks.isSuccess && !tasks.data.length && <EmptyState title={copy.empty} />}
             {!task &&
               tasks.isSuccess &&
               tasks.data.length > 0 &&
@@ -1616,9 +1623,13 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   {questionRows.map((q) => (
                     <li key={q.id}>
                       <div>
-                        <strong>{q.title}</strong>
+                        <strong>{speakingTaskTitle(q.title, locale)}</strong>
                         <small>
-                          {exams.data?.find((e) => e.id === q.examId)?.name} · {t('task.' + q.taskType)}
+                          {[speakingExamName(exams.data?.find((e) => e.id === q.examId)?.name ?? '', locale),
+                            t('task.' + q.taskType) !== speakingTaskTitle(q.title, locale) && t('task.' + q.taskType),
+                            q.timing?.prepareSec != null && label('準備', 'Prepare', 'Chuẩn bị') + ' ' + q.timing.prepareSec + ' s',
+                            q.timing?.answerSec != null && label('作答', 'Answer', 'Trả lời') + ' ' + q.timing.answerSec + ' s']
+                            .filter(Boolean).join(' · ')}
                         </small>
                       </div>
                       <Button
@@ -1689,7 +1700,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       >
                         {exams.data?.map((exam) => (
                           <option key={exam.id} value={exam.id}>
-                            {[exam.schoolName, exam.folderName, exam.scopeClass?.name, exam.name]
+                            {[exam.schoolName, exam.folderName, exam.scopeClass?.name, speakingExamName(exam.name, locale)]
                               .filter(Boolean)
                               .join(' / ')}
                           </option>
@@ -1697,7 +1708,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       </select>
                     </label>
                     <label className="flex min-w-0 flex-col gap-2 text-sm">
-                      {t('speak.question')}
+                      {label('題型', 'Question type', 'Dạng câu hỏi')}
                       <select
                         disabled={busy}
                         aria-describedby="task-type-drafts"
@@ -1710,7 +1721,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                           : AUTHORING_TASK_TYPES
                         ).map((type) => (
                           <option key={type} value={type}>
-                            {TASK_TYPE_LABEL[type]} · {t(`task.${type}`)}
+                            {t(`task.${type}`)}
                           </option>
                         ))}
                       </select>
@@ -1730,10 +1741,11 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     id="question-name"
                     required
                     label={t('manage.name')}
-                    value={task.title}
+                    value={task.id && task.title === tasks.data?.find(q => q.id === task.id)?.title
+                      ? speakingTaskTitle(task.title, locale) : task.title}
                     onChange={(event) => setTask({ ...task, title: event.target.value })}
                   />
-                  {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }))}
+                  {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }), true)}
                   {task.taskType === 'READ_ALOUD' &&
                     textarea(t('manage.readAloudText'), task.content.text ?? task.prompt, (text) =>
                       setTask({ ...task, content: { ...task.content, text, chunks: [] } }),
@@ -1843,11 +1855,13 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     <>
                       <Field
                         label={t('speak.question')}
+                        placeholder="How could local parks improve daily life?"
                         value={task.content.question ?? task.prompt}
                         onChange={(event) => content('question', event.target.value)}
                       />
                       <Field
                         label={t('speak.followUp')}
+                        placeholder="Can you give a specific example?"
                         value={task.content.followUp ?? ''}
                         onChange={(event) => content('followUp', event.target.value)}
                       />
@@ -1873,7 +1887,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       onChange={(value) => setTask({ ...task, teacherReference: value })}
                     />
                   </details>
-                  <details className="staff-fold">
+                  <details className="staff-fold speaking-ai-options">
                     <summary>{t('aiSettings.title')}</summary>
                     <fieldset className="flex flex-col gap-4">
                       <p className="text-sm text-ink-soft">{t('aiSettings.scope')}</p>
@@ -1964,7 +1978,10 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     <div className="grid gap-4 md:grid-cols-3">
                       {(['ZH_TW', 'EN', 'VI'] as const).map((locale) => (
                         <div key={locale} className="flex flex-col gap-3">
-                          <h3>{locale}</h3>
+                          <h3 className="font-semibold">
+                            {locale === 'ZH_TW' ? label('繁體中文', 'Traditional Chinese', 'Tiếng Trung phồn thể')
+                              : locale === 'EN' ? label('英文', 'English', 'Tiếng Anh') : label('越南語', 'Vietnamese', 'Tiếng Việt')}
+                          </h3>
                           {[1, 2, 3].map((level) => (
                             <Field
                               key={level}
@@ -1990,9 +2007,9 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       ))}
                     </div>
                   </details>
-                  <div className="staff-editor-actions staff-actions">
-                    <span role="status">
-                      {dirty ? label('變更尚未儲存', 'Unsaved changes', 'Chưa lưu thay đổi') : assessment?.name}
+                  <div className="staff-editor-actions staff-actions static! px-3">
+                    <span role="status" className={dirty ? 'speaking-unsaved' : undefined}>
+                      {dirty ? label('變更尚未儲存', 'Unsaved changes', 'Chưa lưu thay đổi') : speakingExamName(assessment?.name ?? '', locale)}
                     </span>
                     <Button type="submit" disabled={busy || !assessment || !exams.isSuccess}>
                       {label('儲存題目', 'Save question', 'Lưu câu hỏi')}
@@ -2004,7 +2021,12 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
             {task?.id && (
               <details className="staff-fold">
                 <summary>{label('範例與逐句解析', 'Examples and explanations', 'Bài mẫu và giải thích')}</summary>
-                <LearningMaterialsEditor key={task.id} taskId={task.id} />
+                                    <p className="my-3 text-sm text-ink-soft">{label(
+                      '這裡只儲存範例與逐句解析。修改題目後，請另按「儲存題目」。',
+                      'Save examples and explanations here. Use Save question above for changes to the question.',
+                      'Phần này chỉ lưu bài mẫu và giải thích. Chọn Lưu câu hỏi ở trên để lưu thay đổi của câu hỏi.',
+                    )}</p>
+                    <LearningMaterialsEditor key={task.id} taskId={task.id} />
               </details>
             )}
           </>

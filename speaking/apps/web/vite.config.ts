@@ -12,6 +12,9 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: {
+      '@speakingwise/shared': fileURLToPath(
+        new URL('../../packages/shared/src/index.ts', import.meta.url),
+      ),
       '@speakingwise/ui/styles.css': fileURLToPath(
         new URL('../../packages/ui/src/styles.css', import.meta.url),
       ),

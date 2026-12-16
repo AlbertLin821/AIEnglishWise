@@ -6,6 +6,7 @@
 @import '../../../../packages/ui/src/staff-overview.css';
 @import '../../../../packages/ui/src/student-manager.css';
 @import '../../../../packages/ui/src/staff-workspace.css';
+@import '../../../../packages/ui/src/aienglishwise-theme.css';
 
 @source '../../../../packages/ui/src';
 @source '../';

@@ -136,7 +136,7 @@ export function TaskContent({
           </p>
         )}
 
-        <ul className="flex flex-wrap gap-2">
+        <ul className="grid grid-cols-4 justify-items-center gap-2 sm:flex sm:flex-wrap">
           {Array.from({ length: content.totalSentences ?? 0 }, (_, index) => index + 1).map(
             (number) => {
               const sentence = content.sentences?.find((item) => item.index === number);
@@ -288,7 +288,7 @@ export function TaskContent({
                   <th
                     key={column}
                     scope="col"
-                    className="px-4 py-2.5 text-left font-semibold text-ink"
+                    className="px-2 py-2.5 text-left font-semibold text-ink sm:px-4"
                   >
                     {column}
                   </th>
@@ -299,7 +299,7 @@ export function TaskContent({
               {content.material.rows.map((row) => (
                 <tr key={row.join('|')} className="border-t border-line">
                   {row.map((cell) => (
-                    <td key={cell} className="px-4 py-2.5 text-ink">
+                    <td key={cell} className="px-2 py-2.5 text-ink sm:px-4">
                       {cell}
                     </td>
                   ))}

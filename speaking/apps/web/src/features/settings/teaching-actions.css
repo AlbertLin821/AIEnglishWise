@@ -1,0 +1,50 @@
+[data-teaching-section="adaptive"] .ap-root > h2 {
+  display: none;
+}
+
+[data-teaching-section="adaptive"] .ap-root > fieldset > details > summary {
+  width: fit-content;
+  min-height: 44px;
+  margin-bottom: 1rem;
+  padding-inline: 1rem;
+  color: var(--ww-white);
+  background: var(--color-primary);
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+[data-teaching-section="password-requests"] .password-requests > p {
+  margin-block: 1rem;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--ww-ink-900);
+}
+
+[data-teaching-section="tasks"] .speaking-unsaved {
+  color: var(--color-primary);
+  font-weight: 600;
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: .625rem;
+}
+
+[data-teaching-section="tasks"] .speaking-ai-options[open] > fieldset {
+  padding: 1rem;
+  border: 1px solid var(--ww-slate-200);
+  border-radius: 8px;
+  background: var(--ww-slate-050);
+  min-width: 0;
+}
+
+@media (min-height: 650px) and (min-width: 768px) {
+  [data-teaching-section="tasks"] .speaking-editor-nav {
+    position: sticky;
+    top: var(--staff-header-height, 77px);
+    z-index: 5;
+    padding-block: .5rem;
+    background: var(--ww-slate-050);
+    border-bottom: 1px solid var(--ww-slate-200);
+  }
+  [data-teaching-section="tasks"] form :is(input, textarea, select, summary, button) {
+    scroll-margin-top: calc(var(--staff-header-height, 77px) + 6rem);
+  }
+}

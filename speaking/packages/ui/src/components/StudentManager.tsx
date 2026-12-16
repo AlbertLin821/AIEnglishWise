@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 
+import { StudentPasswordFields, StudentPasswords, newStudentPassword, validPassword, type StudentCredential } from './StudentPasswords.js';
+
 export type StudentData = { account: string; schoolName: string; name: string };
 type Student = StudentData & { id: string };
 type Action = 'add' | 'edit' | 'import' | 'reset' | 'remove' | 'disable' | 'clear';
@@ -14,10 +16,10 @@ type Props = {
   advancedImport?: () => void;
   onCloseReset?: () => void;
   save: (row: StudentData, id?: string, password?: string) => Promise<unknown>;
-  reset: (ids: string[], password: string) => Promise<unknown>;
+  reset: (ids: string[], passwords: string[]) => Promise<unknown>;
   remove: (id: string, permanent: boolean) => Promise<unknown>;
   clear: () => Promise<unknown>;
-  importBatch: (students: StudentData[], password?: string) => Promise<unknown>;
+  importBatch: (students: (StudentData & { initialPassword: string })[]) => Promise<string[]>;
   readExcel: (file: File) => Promise<string[][]>;
   reload: () => void;
   history: (id: string) => ReactNode;
@@ -67,6 +69,8 @@ export function StudentManager(p: Props) {
   const [row, setRow] = useState<StudentData>(empty);
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState('');
+  const [issued, setIssued] = useState<StudentCredential[]>([]);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [preview, setPreview] = useState<StudentData[]>([]);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -93,12 +97,10 @@ export function StudentManager(p: Props) {
     [s.account, s.name, s.schoolName].join(' ').toLowerCase().includes(filter.trim().toLowerCase()),
   );
   const targets = target ? [target] : visible.filter((s) => selected.includes(s.id));
-  const invalidPassword =
-    password.length < 6 || password.trim() !== password || new TextEncoder().encode(password).length > 72;
-  const isPassword = action === 'add' || action === 'reset' || (action === 'import' && preview.length > 0);
-  const invalid =
-    isPassword &&
-    (((action === 'reset' || !!password) && invalidPassword) || (action === 'reset' && password !== confirm));
+  const bulkReset = action === 'reset' && targets.length > 1;
+  const isPassword = action === 'add' || (action === 'reset' && !bulkReset);
+  const needsConfirmation = bulkReset || action === 'disable' || action === 'clear';
+  const invalid = (isPassword && !validPassword(password, confirm)) || (needsConfirmation && !acknowledged);
   const destructive = action === 'disable' || action === 'clear' || action === 'remove';
   useEffect(() => {
     if (action) dialog.current?.showModal();
@@ -107,6 +109,7 @@ export function StudentManager(p: Props) {
   function open(next: Action | null, student?: Student) {
     if (!next && p.resetId) p.onCloseReset?.();
     setPassword('');
+    setAcknowledged(false);
     setConfirm('');
     setError('');
     setText('');
@@ -161,6 +164,7 @@ export function StudentManager(p: Props) {
     setBusy(true);
     setError('');
     let imported = 0;
+    const credentials: StudentCredential[] = [];
     try {
       if (action === 'add' || action === 'edit')
         await p.save(
@@ -169,16 +173,22 @@ export function StudentManager(p: Props) {
           password || undefined,
         );
       else if (action === 'reset' && !targets.length) return;
-      else if (action === 'reset')
-        await p.reset(
-          targets.map((s) => s.id),
-          password,
-        );
-      else if (action === 'clear') await p.clear();
+      else if (action === 'reset') {
+        const passwords = targets.map(() => bulkReset ? newStudentPassword() : password);
+        await p.reset(targets.map((s) => s.id), passwords);
+        if (bulkReset) {
+          targets.forEach((student, i) => credentials.push({ account: student.account, password: passwords[i]! }));
+        }
+      } else if (action === 'clear') await p.clear();
       else if (action === 'import') {
         for (let i = 0; i < preview.length; i += 20) {
-          const batch = preview.slice(i, i + 20);
-          await p.importBatch(batch, password || undefined);
+          const batch = preview.slice(i, i + 20).map((student) => ({
+            ...student, initialPassword: newStudentPassword(),
+          }));
+          const created = new Set(await p.importBatch(batch));
+          for (const { account, initialPassword } of batch) {
+            if (created.has(account)) credentials.push({ account, password: initialPassword });
+          }
           imported += batch.length;
         }
       } else await p.remove(target!.id, action === 'disable');
@@ -186,11 +196,11 @@ export function StudentManager(p: Props) {
       open(null);
       setSelected([]);
       setFilter('');
-      p.reload();
+      if (!credentials.length) p.reload();
     } catch {
       if (imported) {
         setPreview(preview.slice(imported));
-        p.reload();
+        if (!credentials.length) p.reload();
       }
       setError(
         (imported ? t('已匯入 ', 'Imported ', 'Đã nhập ') + imported + ' · ' : '') +
@@ -201,11 +211,18 @@ export function StudentManager(p: Props) {
           ),
       );
     } finally {
+      if (credentials.length) setIssued(credentials);
       setBusy(false);
     }
   }
   return (
     <div className="student-manager">
+      {issued.length > 0 && (
+        <StudentPasswords locale={p.locale} issued={issued} onClose={() => {
+          setIssued([]);
+          if (!action) p.reload();
+        }} />
+      )}
       <div className="sm-tools">
         <button className="sm-primary" onClick={() => open('add')}>
           {labels.add}
@@ -355,8 +372,10 @@ export function StudentManager(p: Props) {
               {(action === 'add' || action === 'edit') && (
                 <>
                   <label>
-                    {account}
+                    {account} *
                     <input
+                      placeholder={p.speaking ? 'student@example.org' : 'S001'}
+                      pattern={p.speaking ? undefined : '\\S+'}
                       type={p.speaking ? 'email' : 'text'}
                       required
                       autoComplete="off"
@@ -367,7 +386,7 @@ export function StudentManager(p: Props) {
                     />
                   </label>
                   <label>
-                    {name}
+                    {name} *
                     <input
                       required
                       maxLength={p.speaking ? 80 : 128}
@@ -376,7 +395,7 @@ export function StudentManager(p: Props) {
                     />
                   </label>
                   <label>
-                    {school}
+                    {school} *
                     <input
                       required
                       maxLength={200}
@@ -405,6 +424,7 @@ export function StudentManager(p: Props) {
                       </button>
                     )}
                     <p>{[school, account, name].join(' → ')}</p>
+                    <p><strong>{t('範例', 'Example', 'Ví dụ')}</strong> <code>School {p.speaking ? 'student@example.org' : 'S001'} Alex</code></p>
                     <p>
                       {t(
                         '每行一位，以空格或 Tab 分隔。含空格的名稱請用 Tab。Excel 讀取第一張工作表。',
@@ -483,47 +503,18 @@ export function StudentManager(p: Props) {
                 </p>
               )}
               {isPassword && (
-                <>
-                  <label>
-                    {action === 'reset'
-                      ? t('新密碼', 'New password', 'Mật khẩu mới')
-                      : t('初始密碼（選填）', 'Initial password (optional)', 'Mật khẩu ban đầu (tùy chọn)')}
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  </label>
-                  {action === 'reset' ? (
-                    <label>
-                      {t('確認新密碼', 'Confirm password', 'Xác nhận mật khẩu')}
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        value={confirm}
-                        onChange={(e) => setConfirm(e.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <p>
-                      {t(
-                        '留空使用 Aa12345!，既有帳號密碼不變。',
-                        'Blank uses Aa12345! Existing passwords stay unchanged.',
-                        'Để trống dùng Aa12345! Giữ nguyên mật khẩu cũ.',
-                      )}
-                    </p>
-                  )}
-                  {invalid && (
-                    <p>
-                      {t(
-                        '至少 6 個字元，最多 72 位元組，頭尾無空白。重設時兩次輸入須相同。',
-                        '6 characters minimum, 72 bytes maximum. No outer spaces. Passwords must match.',
-                        'Tối thiểu 6 ký tự, tối đa 72 byte. Không có khoảng trắng đầu cuối. Mật khẩu phải khớp.',
-                      )}
-                    </p>
-                  )}
-                </>
+                <StudentPasswordFields locale={p.locale} initial={action === 'add'}
+                  password={password} confirm={confirm} setPassword={setPassword} setConfirm={setConfirm} />
+              )}
+              {(action === 'add' || (action === 'import' && !!preview.length)) && (
+                <p>{t('既有帳號保留原密碼。', 'Existing passwords stay unchanged.', 'Tài khoản hiện có giữ nguyên mật khẩu.')}</p>
+              )}
+              {((action === 'import' && !!preview.length) || bulkReset) && (
+                <p>{t(
+                  '系統會為每個新建或重設的帳號產生不同密碼。完成後請逐一查看，私下交給學生本人。',
+                  'Each new or reset account gets a different password. View them individually and give each student theirs privately.',
+                  'Mỗi tài khoản mới hoặc được đặt lại sẽ có mật khẩu riêng. Xem và gửi riêng cho từng học sinh.',
+                )}</p>
               )}
               {destructive && (
                 <p>
@@ -540,13 +531,19 @@ export function StudentManager(p: Props) {
                       )}
                 </p>
               )}
+              {needsConfirmation && (
+                <label>
+                  <input type="checkbox" required checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} />
+                  {t('已確認受影響的學生和操作結果', 'I checked the affected students and consequences', 'Tôi đã kiểm tra học sinh bị ảnh hưởng và hậu quả')}
+                </label>
+              )}
               {error && <p role="alert">{error}</p>}
               <div className="sm-tools">
                 <button type="button" onClick={() => open(null)}>
                   {t('取消', 'Cancel', 'Hủy')}
                 </button>
                 <button
-                  className={destructive ? 'sm-danger' : 'sm-primary'}
+                  className={destructive || bulkReset ? 'sm-danger' : 'sm-primary'}
                   type="submit"
                   disabled={invalid || busy || (action === 'reset' && !targets.length)}
                 >
@@ -556,7 +553,7 @@ export function StudentManager(p: Props) {
                       ? preview.length
                         ? t('確認匯入', 'Confirm import', 'Xác nhận nhập') + ' (' + preview.length + ')'
                         : t('檢視資料', 'Preview', 'Xem trước')
-                      : destructive
+                      : destructive || bulkReset
                         ? labels[action]
                         : t('儲存', 'Save', 'Lưu')}
                 </button>
