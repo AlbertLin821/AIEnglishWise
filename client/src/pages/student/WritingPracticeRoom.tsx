@@ -446,7 +446,7 @@ const WritingPracticeRoom: React.FC = () => {
     return (
       <main className="container content py-xl">
         <h1>{t('practice.modeLabel')}</h1><div role="alert" className="alert alert-danger">{t(error || 'practice.loadError')}</div>
-        <button type="button" className="btn btn-secondary mt-md" onClick={() => navigate('/student/exams')}>
+        <button type="button" className="btn btn-primary mt-md" onClick={() => navigate('/student/exams')}>
           {t('practice.backList')}
         </button>
       </main>

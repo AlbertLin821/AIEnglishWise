@@ -16,10 +16,6 @@ export default async function globalSetup() {
     return;
   }
   const serverDir = path.resolve(__dirname, '../../../server');
-  execSync('npx ts-node scripts/initialize-student-passwords.ts --apply', {
-    cwd: serverDir, stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: database, DIRECT_URL: database, DB_URL: database },
-  });
   execSync('npx ts-node scripts/e2e-reset-sessions.ts', {
     cwd: serverDir,
     stdio: 'inherit',

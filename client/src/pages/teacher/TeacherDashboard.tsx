@@ -119,7 +119,11 @@ const DashboardOverview = () => {
   return (
   <div className="flex flex-col gap-lg">
     <h1>{interfaceLocale==='vi'?'Tổng quan':locale==='en'?'Dashboard':'工作台'}</h1>
-    {role === 'teacher' && credits != null && <p>{locale === 'en' ? 'Remaining AI credits' : 'AI 批改與建議剩餘次數'}：{credits}</p>}
+    {role === 'teacher' && credits != null && (
+      <div className="dash-bar">
+        <p className="credit-chip"><span>{interfaceLocale === 'vi' ? 'Lượt AI còn lại' : locale === 'en' ? 'Remaining AI credits' : 'AI 批改與建議剩餘次數'}</span><strong>{credits}</strong></p>
+      </div>
+    )}
     <StaffLookup locale={interfaceLocale} search={q=>navigate('/teacher/students?q='+encodeURIComponent(q))}/>
     <StaffOverview locale={interfaceLocale} writing={stats} initialData={dashboardApi.cachedOverview()}
       refresh={() => { dashboardApi.refresh(); fetchStats(); }}
@@ -143,9 +147,9 @@ const DashboardOverview = () => {
                   </span>
                   {log.message}
                   {log.time ? (
-                    <span className="text-xs text-secondary ml-sm">
+                    <time className="text-sm text-secondary" style={{ display: 'block', marginTop: '0.3rem' }}>
                       {new Date(log.time).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}
-                    </span>
+                    </time>
                   ) : null}
                 </div>
                 {log.type === 'review_request' && typeof log.studentId === 'number' ? (

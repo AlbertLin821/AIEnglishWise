@@ -318,10 +318,15 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
     }
   }, [showModal, step]);
   const handleCopy = (id: number) => setCopySource(id);
+  const setupTitle = newExam.kind === 'practice'
+    ? editingExamId
+      ? label('編輯練習', 'Edit practice', 'Sửa bài luyện tập')
+      : label('新增練習', 'New practice', 'Tạo bài luyện tập')
+    : t(editingExamId ? 'exams.editExamTitle' : 'exams.newExamTitle');
 
   if (adaptive)
     return (
-      <section>
+      <section className="writing-adaptive">
         <h1>{label('寫作適性練習', 'Adaptive writing practice', 'Luyện viết thích ứng')}</h1>
         <AdaptivePractice
           staff
@@ -426,13 +431,15 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
             const rooms = sortClassesByName((e.examClasses ?? []).map((r: any) => r.class).filter(Boolean))
               .map((c) => c.name)
               .join('、');
-            const time =
+            const formatTime = (options: Intl.DateTimeFormatOptions = {}) =>
               e.kind === 'practice'
-                ? label('自主練習', 'Practice', 'Luyện tập')
+                ? label('自主練習 · 不限時', 'Practice · Untimed', 'Luyện tập · Không tính giờ')
                 : [e.startTime, e.endTime]
                     .filter(Boolean)
-                    .map((x) => new Date(x).toLocaleString(interfaceLocale, { timeZone: 'Asia/Taipei' }))
+                    .map((x) => new Date(x).toLocaleString(interfaceLocale, { timeZone: 'Asia/Taipei', ...options }))
                     .join(' ~ ');
+            const time = formatTime();
+            const shortTime = formatTime({ dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
             const summary = [
               e.title,
               rooms,
@@ -445,6 +452,38 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
             ]
               .filter(Boolean)
               .join(' · ');
+            const unpublishAction = canManageExams && e.canManage !== false && e.status === 'published' && (
+              <button
+                type="button"
+                className={publishing ? 'btn btn-secondary' : 'action-menu__item action-menu__item--danger'}
+                disabled={examActionId !== null}
+                onClick={async () => {
+                  if (
+                    !(await confirm({
+                      message: t('exams.unpublishMessage') + ' ' + summary,
+                      confirmLabel: t('exams.unpublishConfirm'),
+                      tone: 'danger',
+                    }))
+                  ) {
+                    return;
+                  }
+                  if (examActionId !== null) return;
+                  setExamActionId(e.id);
+                  try {
+                    await examsApi.unpublish(e.id);
+                    await fetchExams();
+                  } catch (err: unknown) {
+                    const ax = err as { response?: { data?: { message?: unknown } } };
+                    const m = ax.response?.data?.message;
+                    notify(typeof m === 'string' ? m : t('exams.errorUnpublish'), 'error');
+                  } finally {
+                    setExamActionId(null);
+                  }
+                }}
+              >
+                {examActionId === e.id ? t('exams.processing') : t('exams.unpublish')}
+              </button>
+            );
             return (
               <li key={e.id} tabIndex={-1} id={'exam-row-' + e.id}>
                 <div>
@@ -462,22 +501,12 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                     return <span className="badge badge-success">{t('exams.published')}</span>;
                   })()}
                   <small>{[e.schoolName, e.folderName, e.creator?.name, rooms].filter(Boolean).join(' / ')}</small>
-                  <small>
-                    {time}{' '}
+                  <small title={time}>
+                    {shortTime}{' '}
                     {e.kind !== 'practice' && e.timeLimit ? ' · ' + t('exams.minutes', { count: e.timeLimit }) : ''}
                   </small>
                 </div>
-                <div className="staff-actions">
-                  {!publishing && (
-                    <button className="btn btn-secondary" onClick={() => questions(e.id)}>
-                      {label('管理題目', 'Questions', 'Câu hỏi')}
-                    </button>
-                  )}
-                  {!publishing && e.canManage !== false && (
-                    <button className="btn btn-secondary" onClick={() => questions(e.id, true)}>
-                      {label('新增題目', 'Add question', 'Thêm câu hỏi')}
-                    </button>
-                  )}
+                <div className={publishing ? 'staff-actions' : 'staff-actions assessment-actions'}>
                   {canManageExams && e.canManage !== false && e.status === 'draft' && (
                     <button
                       type="button"
@@ -507,41 +536,18 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                       {examActionId === e.id ? t('exams.publishing') : label('發布測驗', 'Publish', 'Công bố')}
                     </button>
                   )}
-                  {canManageExams && e.canManage !== false && e.status === 'published' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={examActionId !== null}
-                      onClick={async () => {
-                        if (
-                          !(await confirm({
-                            message: t('exams.unpublishMessage') + ' ' + summary,
-                            confirmLabel: t('exams.unpublishConfirm'),
-                            tone: 'danger',
-                          }))
-                        ) {
-                          return;
-                        }
-                        if (examActionId !== null) return;
-                        setExamActionId(e.id);
-                        try {
-                          await examsApi.unpublish(e.id);
-                          await fetchExams();
-                        } catch (err: unknown) {
-                          const ax = err as { response?: { data?: { message?: unknown } } };
-                          const m = ax.response?.data?.message;
-                          notify(typeof m === 'string' ? m : t('exams.errorUnpublish'), 'error');
-                        } finally {
-                          setExamActionId(null);
-                        }
-                      }}
-                    >
-                      {examActionId === e.id ? t('exams.processing') : t('exams.unpublish')}
-                    </button>
-                  )}
+                  {publishing && unpublishAction}
 
                   {!publishing && (
-                    <ActionMenu>
+                    <ActionMenu context={e.title}>
+                      <button className="action-menu__item" onClick={() => questions(e.id)}>
+                        {label('管理題目', 'Questions', 'Câu hỏi')}
+                      </button>
+                      {e.canManage !== false && (
+                        <button className="action-menu__item" onClick={() => questions(e.id, true)}>
+                          {label('新增題目', 'Add question', 'Thêm câu hỏi')}
+                        </button>
+                      )}
                       {e.canManage !== false && (
                         <button className="action-menu__item" onClick={() => openEditModal(e)}>
                           {t('exams.edit')}
@@ -552,6 +558,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                           {t('exams.copy')}
                         </button>
                       )}
+                      {unpublishAction}
                       {e.canManage !== false && (
                         <button
                           className="action-menu__item action-menu__item--danger"
@@ -574,10 +581,10 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
           className="modal-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label={editingExamId ? t('exams.editExamTitle')! : t('exams.newExamTitle')!}
+          aria-labelledby="exam-setup-title"
         >
           <div className="card modal-card modal-card--lg exam-setup-modal">
-            <h3 className="mb-lg">{editingExamId ? t('exams.editExamTitle') : t('exams.newExamTitle')}</h3>
+            <h3 className="mb-lg" id="exam-setup-title">{setupTitle}</h3>
             <form
               onSubmit={(e) => {
                 if (step === 3) {
@@ -607,7 +614,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                 </h2>
                 <div className="form-group">
                   <label className="form-label" htmlFor="setup-title">
-                    {t('exams.examTitleLabel')}
+                    {newExam.kind === 'practice' ? label('練習名稱', 'Practice title', 'Tên bài luyện tập') : t('exams.examTitleLabel')}
                   </label>
                   <input
                     id="setup-title"
@@ -698,7 +705,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
               >
                 <h2 id="exam-setup-time" className="exam-setup-section__title">
                   <span>2</span>
-                  {t(newExam.kind === 'practice' ? 'exams.maxRuns' : 'exams.sectionTime')}
+                  {newExam.kind === 'practice' ? label('練習設定', 'Practice settings', 'Cài đặt luyện tập') : t('exams.sectionTime')}
                 </h2>
                 {newExam.kind !== 'practice' && (
                   <div className="form-group">
@@ -722,6 +729,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                   </label>
                   <input
                     id="setup-max-runs"
+                    aria-describedby="setup-runs-help"
                     type="number"
                     min={1}
                     max={100}
@@ -730,6 +738,9 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                     value={newExam.maxRuns ?? 1}
                     onChange={(event) => setNewExam({ ...newExam, maxRuns: Number(event.target.value) })}
                   />
+                  <p className="text-sm text-secondary mt-sm" id="setup-runs-help">
+                    {label('每位學生可作答 1 至 100 次。', 'Allow 1 to 100 attempts per student.', 'Cho phép mỗi học sinh làm từ 1 đến 100 lần.')}
+                  </p>
                 </div>
                 {newExam.kind !== 'practice' && (
                   <div className="flex flex-col gap-md">

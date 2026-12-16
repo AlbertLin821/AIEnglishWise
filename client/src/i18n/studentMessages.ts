@@ -110,7 +110,7 @@ export const studentMessages = {
       academic_discussion: '請閱讀教授提問與其他學生回應，撰寫你的英文回覆並清楚表達立場與理由。',
     },
     result: {
-      title: '測驗已提交成功',
+      title: '測驗已送出',
       submitted: '答卷已送出',
       note: '系統會自動更新你的成績與評語。',
       loading: '正在讀取你的作答結果…',
@@ -430,7 +430,7 @@ export const studentMessages = {
         'Read the professor question and student responses, then write your own reply with a clear position and reasons.',
     },
     result: {
-      title: 'Exam Submitted',
+      title: 'Exam submitted',
       submitted: 'Your answers have been submitted.',
       note: 'Your scores and feedback will update automatically here.',
       loading: 'Loading your exam results…',

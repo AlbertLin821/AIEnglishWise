@@ -397,9 +397,9 @@ const ResultsView: React.FC = () => {
         )}
       </td>
       <td data-label={t('results.totalScore')}><b>{calculateTotal(r.answers)}</b></td>
-      <td data-label={'CEFR'}>{(r.answers ?? []).filter((a: any) => a.cefrLevel).map((a: any) => (
+      <td data-label="CEFR">{(r.answers ?? []).some((a: any) => a.cefrLevel) ? r.answers.filter((a: any) => a.cefrLevel).map((a: any) => (
         <div key={a.question.id}>Q{a.question.orderNum}: {a.cefrLevel}</div>
-      ))}</td>
+      )) : <span className="text-secondary">{vi ? 'Chưa có mức' : locale === 'en' ? 'No level available' : '尚無等級'}</span>}</td>
       <td className="action-cell" data-label={t('results.action')}>
           <button
             type="button" id={'result-row-'+r.id}
@@ -416,7 +416,7 @@ const ResultsView: React.FC = () => {
               }
             }}
           >{t('results.viewDetail')}</button>
-          {canGrade && (<ActionMenu>
+          {canGrade && (<ActionMenu context={[r.student.name, r.exam.title].filter(Boolean).join(' · ')}>
             <button
               type="button"
               className="action-menu__item"
@@ -445,6 +445,7 @@ const ResultsView: React.FC = () => {
                 selectedExamId === null ||
                 loading
               }
+              aria-describedby={!selectedClassId || selectedExamId === null ? 'batch-requirements' : undefined}
               onClick={handleBatchEssayGrade}
             >
               {batchGrading ? t('results.batchSending') : t('results.batchButton')}
@@ -477,6 +478,11 @@ const ResultsView: React.FC = () => {
           <small>{vi?'Tìm học sinh chỉ áp dụng cho Excel. CSV và chấm hàng loạt dùng bộ lọc lớp và bài thi.':locale==='en'?'Student search applies to Excel only. CSV and batch grading use the class and assessment filters.':'搜尋學生只套用於 Excel。CSV 和批次評分依班級與考卷處理。'}</small></details>
         </div>
       </div>
+      {role === 'admin' && (!selectedClassId || selectedExamId === null) && (
+        <p id="batch-requirements" className="text-sm text-secondary mb-md">
+          {vi ? 'Chọn một lớp và một bài thi để chấm hàng loạt.' : locale === 'en' ? 'Select a class and one assessment to enable batch grading.' : '選擇班級與單一考卷後，即可批次評分。'}
+        </p>
+      )}
       <div className="results-filter-grid">
         <div className="field-min-sm">
           <label className="form-label">{t('results.classLabel')}</label>

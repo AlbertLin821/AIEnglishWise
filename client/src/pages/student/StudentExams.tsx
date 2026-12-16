@@ -179,7 +179,7 @@ const StudentExams: React.FC = () => {
              exam.difficulty === 'medium' ? t('exams.diffMedium') : t('exams.diffEasy')}
           </span>
           <span className="text-xs text-secondary">
-            {exam.questionCount} {t('exams.questions')}
+            {exam.questionCount} {locale === 'en' && exam.questionCount === 1 ? 'question' : t('exams.questions')}
             {exam.kind !== 'practice' ? ` | ${exam.timeLimit} ${t('exams.minutes')}` : ''}
           </span>
         </div>
@@ -237,7 +237,7 @@ const StudentExams: React.FC = () => {
 
   return (
     <Layout>
-      <header className="writing-student-welcome">
+      <header className={`writing-student-welcome${adaptiveCount && (!exams.length || activeTab === 'practice') ? ' writing-student-welcome--adaptive' : ''}`}>
         <div>
           <h1>{t('exams.greeting', { name: student?.name ?? '' })}</h1>
           <p>{[student?.schoolName, student?.className, student?.studentId].filter(Boolean).join(' · ')}</p>
@@ -314,9 +314,7 @@ const StudentExams: React.FC = () => {
       ) : error ? (
         <div className="alert alert-danger" role="alert"><p>{error}</p><button type="button" className="btn btn-secondary" onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button></div>
       ) : exams.length === 0 ? (
-        <div className="card">
-          <AdaptivePractice locale={locale} load={()=>api.get('/adaptive').then(v=>v.data)} send={body=>api.post('/adaptive',body,{timeout:185000}).then(v=>v.data)}/>
-        </div>
+        <AdaptivePractice locale={locale} load={()=>api.get('/adaptive').then(v=>v.data)} send={body=>api.post('/adaptive',body,{timeout:185000}).then(v=>v.data)}/>
       ) : (
         <>
           <div className="exam-zone-tabs mb-lg" role="tablist" aria-label={locale === 'en' ? 'Exam zones' : '考卷分區'}>
@@ -361,9 +359,12 @@ const StudentExams: React.FC = () => {
               </p>
             </div>
           ) : (
-            <div className="exam-card-grid">
-              {visibleExams.map(renderExamCard)}
-            </div>
+            <section aria-label={activeTab === 'assessment' ? t('exams.zoneAssessment') : t('exams.zonePractice')}>
+              {activeTab === 'practice' && <h2 className="mt-lg mb-md">{locale === 'en' ? 'Standalone practice' : '單次練習'}</h2>}
+              <div className="exam-card-grid">
+                {visibleExams.map(renderExamCard)}
+              </div>
+            </section>
           )}
           </div>
           <div id={`student-zone-panel-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} hidden />

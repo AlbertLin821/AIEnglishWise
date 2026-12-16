@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { questionsApi, examsApi, getServerOrigin, type PracticeQuestionDraft } from '../../api';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
@@ -318,7 +318,15 @@ const QuestionManagement: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [materialQuestionId, setMaterialQuestionId] = useState<number | null>(null);
   const materialPanel = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (materialQuestionId !== null) { materialPanel.current?.scrollIntoView({ block: 'start' }); materialPanel.current?.focus({ preventScroll: true }); } }, [materialQuestionId]);
+  // The material editor opens as a dialog: focus it, close on Escape, and give focus back to the row button.
+  const materialOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (materialQuestionId === null) return;
+    materialPanel.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMaterialQuestionId(null); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); materialOpener.current?.focus(); };
+  }, [materialQuestionId]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
   const [importPreview, setImportPreview] = useState<ImportedChoiceQuestion[]>([]);
@@ -1190,7 +1198,7 @@ const QuestionManagement: React.FC = () => {
                           </td>
                           <td data-label={t('questions.actionsHeader')} className="question-management-actions">
                             <div className="table-actions">
-                              <button type="button" className="btn btn-xs btn-secondary" onClick={() => setMaterialQuestionId(q.id)}>{materialLabels(locale).title}</button>
+                              <button type="button" className="btn btn-sm btn-secondary" aria-haspopup="dialog" onClick={(event) => { materialOpener.current = event.currentTarget; setMaterialQuestionId(q.id); }}>{materialLabels(locale).title}</button>
                               <button
                                 type="button"
                                 className="btn btn-sm btn-secondary"
@@ -1593,9 +1601,16 @@ const QuestionManagement: React.FC = () => {
         </div>
       )}
 
-      {materialQuestionId !== null && <div ref={materialPanel} tabIndex={-1} className="card mt-lg" role="region" aria-label={materialLabels(locale).title}>
-        <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
-        <button type="button" className="btn btn-secondary mt-md" onClick={() => setMaterialQuestionId(null)}>{materialLabels(locale).close}</button>
+      {materialQuestionId !== null && <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setMaterialQuestionId(null); }}>
+        <div ref={materialPanel} tabIndex={-1} className="card modal-card modal-card--lg modal-card--relative material-dialog" role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
+          <div className="material-dialog__head">
+            <h2 id="material-dialog-title">{materialLabels(locale).title}</h2>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={materialLabels(locale).close} title={materialLabels(locale).close} onClick={() => setMaterialQuestionId(null)}><X size={18} aria-hidden="true" /></button>
+          </div>
+          <div className="material-dialog__body">
+            <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
+          </div>
+        </div>
       </div>}
       <QuestionStudentPreviewModal
         open={studentPreviewOpen}

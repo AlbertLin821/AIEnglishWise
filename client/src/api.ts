@@ -174,7 +174,7 @@ export const authApi = {
   changeStudentPassword: (currentPassword: string, newPassword: string) =>
     api.post('/auth/student/change-password', { currentPassword, newPassword }),
   getStudentResetRequests: () => api.get('/auth/student/reset-requests'),
-  resolveStudentResetRequest: (id: number) => api.post(`/auth/student/reset-requests/${id}/resolve`),
+  resolveStudentResetRequest: (id: number, newPassword: string) => api.post(`/auth/student/reset-requests/${id}/resolve`, { newPassword }),
   requestPasswordReset: (email: string) =>
     api.post('/auth/request-reset', { email }),
   resetPassword: (email: string, code: string, newPassword: string) =>
@@ -277,18 +277,17 @@ export const studentsApi = {
   getExamHistory: (id: number, examId: number, sessionId?: number) =>
     api.get(`/students/${id}/exams/${examId}/history`, { params: { sessionId } }),
   bulkImport: (
-    students: { studentId: string; name: string; schoolName: string }[],
+    students: { studentId: string; name: string; schoolName: string; initialPassword: string }[],
     classId: number,
     importSessionId?: string,
     config?: AxiosRequestConfig,
-    initialPassword?: string,
   ) =>
-    api.post('/students/import', { students, classId, importSessionId, initialPassword }, config).then((res) => {
+    api.post('/students/import', { students, classId, importSessionId }, config).then((res) => {
       invalidateGetCache(['/students', '/classes', '/dashboard']);
       return res;
     }),
-  resetPasswords: (classId: number, studentIds: number[], password: string) =>
-    api.post('/students/reset-passwords', { classId, studentIds, password }),
+  resetPasswords: (classId: number, studentIds: number[], passwords: string[]) =>
+    api.post('/students/reset-passwords', { classId, studentIds, passwords }),
   cancelBulkImport: (importSessionId: string) => api.post('/students/import/cancel', { importSessionId }),
   create: (data: any) => api.post('/students', data).then((res) => {
     invalidateGetCache(['/students', '/classes', '/dashboard']);

@@ -420,7 +420,7 @@ const TeacherAccounts: React.FC = () => {
 
       <div className="card">
         <div className="flex justify-between items-center flex-wrap gap-md mb-md">
-          <label className="staff-select">{en?'Search staff':'搜尋教職員'}<input className="form-input" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+          <label className="staff-select account-search">{en?'Search staff':'搜尋教職員'}<input className="form-input" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           <div className="action-group">
             <button
               type="button"
@@ -444,7 +444,7 @@ const TeacherAccounts: React.FC = () => {
         {loading ? (
           <div className="spinner" />
         ) : (
-          <ul className="staff-list">
+          <ul className="staff-list account-list">
             {!visible.length&&<li>{t('accounts.empty')}</li>}
             {visible.map(teacherRow=><li key={teacherRow.id}>
               <div><strong>{teacherRow.name} · {roleLabel(teacherRow.role,t)}</strong>
@@ -454,7 +454,7 @@ const TeacherAccounts: React.FC = () => {
                 {teacherRow.role==='teacher'&&<button type="button" aria-haspopup="dialog" className="btn btn-secondary" onClick={()=>{setGrant({id:teacherRow.id,amount:'',key:crypto.randomUUID()});setPoints(true)}}>{en?'Credits':'點數'} · {teacherRow.aiCredits}</button>}
                 {teacherRow.id!==myId&&<button type="button" className="btn btn-secondary" aria-expanded={editing===teacherRow.id} onClick={()=>setEditing(editing===teacherRow.id?undefined:teacherRow.id)}>{en?'Edit role':'編輯權限'}</button>}
                 {editing===teacherRow.id&&<select
-                        className="form-input field-min-sm"
+                        className="form-input account-role"
                         aria-label={teacherRow.name + ' ' + t('accounts.role')}
                         value={teacherRow.role}
                         disabled={(myId !== null && teacherRow.id === myId) || updatingRoleId === teacherRow.id}
@@ -480,7 +480,7 @@ const TeacherAccounts: React.FC = () => {
                             </button>
                           </>
                         ) : (
-                          <ActionMenu>
+                          <ActionMenu context={teacherRow.name}>
                             <button type="button" className="action-menu__item" onClick={() => setProvision(teacherRow)}>
                               {en ? 'Enable' : '開通'}
                             </button>

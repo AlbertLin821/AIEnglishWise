@@ -113,7 +113,7 @@ const SystemManagement: React.FC = () => {
       <div className="card mb-lg">
         {editing && (
           <form onSubmit={saveAnnouncement} className="mb-lg">
-            <div className="form-grid">
+            <div className="form-grid announcement-fields">
               <div className="form-group">
                 <label className="form-label" htmlFor="announcement-title">
                   {t('system.announcementTitle')}
@@ -128,7 +128,7 @@ const SystemManagement: React.FC = () => {
                   required
                 />
               </div>
-              <label className="form-group flex items-center gap-sm" style={{ alignSelf: 'end' }}>
+              <label className="form-group flex items-center gap-sm">
                 <input
                   type="checkbox"
                   checked={announcementActive}

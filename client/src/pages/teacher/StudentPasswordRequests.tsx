@@ -41,7 +41,7 @@ export default function StudentPasswordRequests() {
       <PasswordRequests
         locale={locale}
         load={load}
-        resolve={(id) => authApi.resolveStudentResetRequest(Number(id))}
+        resolve={(id, password) => authApi.resolveStudentResetRequest(Number(id), password)}
         manage={(room, id) =>
           navigate('/teacher/students' + (room && id ? '?classId=' + room + '&reset=' + id : ''))
         }

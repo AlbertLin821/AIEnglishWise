@@ -15,8 +15,8 @@ async function bootstrap() {
   }
   const dashboard = /^\/teacher\/(overview|dashboard|exams|classes|publications|results|questions|credits|teachers|students|cheat|ai-queue|security|system|password-requests)\/?$/.test(entry)
     ? import('./pages/teacher/TeacherDashboard') : undefined;
-  const [{ default: App }, { default: DesignProvider }, { default: StartupBoundary }, { createRoot }, { StrictMode, createElement }, , initial] = await Promise.all([
-    import('./App.tsx'), import('./components/DesignProvider'), import('./components/StartupBoundary'), import('react-dom/client'), import('react'), import('./styles/astryx.css'), dashboard,
+  const [{ default: App }, { default: DesignProvider }, { default: StartupBoundary }, { createRoot }, { StrictMode, createElement }, , , initial] = await Promise.all([
+    import('./App.tsx'), import('./components/DesignProvider'), import('./components/StartupBoundary'), import('react-dom/client'), import('react'), import('./styles/astryx.css'), import('../../speaking/packages/ui/src/aienglishwise-theme.css'), dashboard,
   ]);
 
   createRoot(document.getElementById('root')!).render(

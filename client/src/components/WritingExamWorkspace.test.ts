@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import WritingExamWorkspace from './WritingExamWorkspace';
 
-function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCount = 3): string {
+function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCount = 3, mode: 'exam' | 'practice' = 'practice'): string {
   return renderToStaticMarkup(
     React.createElement(WritingExamWorkspace, {
       question: {
@@ -41,7 +41,7 @@ function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCo
       locale: 'zh-TW',
       submitting: false,
       placeholder: '開始作答…',
-      mode: 'practice',
+      mode,
       onChange: () => undefined,
       onFocus: () => undefined,
       onBlur: () => undefined,
@@ -52,6 +52,14 @@ function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCo
 }
 
 describe('WritingExamWorkspace practice tools', () => {
+  it('keeps focus mode available without an empty practice toolbar in a timed exam', () => {
+    const exam = renderWorkspace('', 'general_paragraph_writing', 3, 'exam');
+    expect(exam).toContain('exam-focus-btn');
+    expect(exam).not.toContain('exam-writing-toolbar');
+    expect(exam).not.toContain('data-hint-level');
+    expect(exam).not.toContain('exam-ai-actions');
+  });
+
   it('shows exactly the configured number of hint controls, including zero and more than three', () => {
     for (const count of [0, 1, 2, 5]) {
       const html = renderWorkspace('', 'essay_writing', count);

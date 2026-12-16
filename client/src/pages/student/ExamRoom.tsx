@@ -11,6 +11,7 @@ import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { getStudentExamSocketLine, getStudentString, type StudentLocale } from '../../i18n/studentMessages';
 import { isWritingQuestionType, writingPlaceholderI18nKey } from '../../utils/writingQuestionMeta';
 import { emailAnswerBody, parseEmailAnswer } from '../../utils/emailAnswerFormat';
+import { hasAnswerContent } from '../../utils/examTypeInstructions';
 import ExamQuestionNavButtons from '../../components/ExamQuestionNavButtons';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import WritingExamWorkspace from '../../components/WritingExamWorkspace';
@@ -1890,13 +1891,34 @@ const ExamRoom: React.FC = () => {
               role="img"
               aria-label={connectionTitle}
             />
-            <div className={`text-lg font-bold tabular-nums ${timeLeft < 60 ? 'text-danger' : ''}`} role="timer" aria-live="off">
-              {t('exam.timeLeftTotal')}：{formatTime(timeLeft)}
-              {questionTimeLeft !== null ? ` ${t('exam.timeLeftQuestion')}：${formatTime(questionTimeLeft)}` : ''}
+            <div className="exam-room-timers text-lg font-bold tabular-nums" role="timer" aria-live="off">
+              <span className={timeLeft < 60 ? 'text-danger' : ''}>{t('exam.timeLeftTotal')}：{formatTime(timeLeft)}</span>
+              {questionTimeLeft !== null && <span className={questionTimeLeft < 60 ? 'text-danger' : ''}>{t('exam.timeLeftQuestion')}：{formatTime(questionTimeLeft)}</span>}
             </div>
           </div>
         </div>
       </div>
+
+      {questions.length > 1 ? (
+        <div className="exam-steps" role="group" aria-label={locale === 'en' ? 'Question progress' : '作答進度'}>
+          <p className="exam-steps__label" aria-live="polite">
+            {locale === 'en' ? `Question ${currentIdx + 1} of ${questions.length}` : `第 ${currentIdx + 1} 題，共 ${questions.length} 題`}
+          </p>
+          <ol className="exam-steps__bar">
+            {questions.map((item, i) => {
+              const answered = hasAnswerContent(i === currentIdx ? userAnswer : answersByQuestionId[item.id]);
+              return (
+                <li key={item.id}
+                  data-state={i === currentIdx ? 'current' : answered ? 'done' : 'todo'}
+                  aria-current={i === currentIdx ? 'step' : undefined}
+                  aria-label={locale === 'en'
+                    ? `Question ${i + 1}, ${answered ? 'answered' : 'unanswered'}`
+                    : `第 ${i + 1} 題，${answered ? '已作答' : '未作答'}`} />
+              );
+            })}
+          </ol>
+        </div>
+      ) : null}
 
       <div className="container content py-xl exam-room-content" style={{ paddingBottom: 'max(var(--space-xl), env(safe-area-inset-bottom, 0px))' }}>
         <div className={`mx-auto w-full exam-panel${isWritingQuestion(q?.type) ? ' exam-panel--writing' : ' card'}`}>

@@ -8,6 +8,18 @@
   overflow-wrap: anywhere;
 }
 
+.exam-room-timers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  max-width: 100%;
+}
+.exam-room-bar > :last-child { min-width: 0; max-width: 100%; }
+.writing-room :is(.writing-room__save, .exam-room-bar .badge, [data-testid="exam-ws-status"], #submit-confirm-hint) {
+  font-size: .9375rem;
+  line-height: 1.5;
+}
+
 .writing-room .exam-writing-shell {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -70,12 +82,18 @@
 }
 
 .writing-room .exam-focus-btn {
+  grid-column: -2;
   min-width: 2.75rem;
   min-height: 2.75rem;
 }
 
-.writing-room .exam-writing-toolbar button:focus-visible {
+.writing-room .exam-zone-header--writing button:focus-visible {
   outline-color: var(--color-focus);
+}
+
+.writing-room .exam-zone-header--writing {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 .writing-room .exam-writing-toolbar {
@@ -151,7 +169,27 @@
   }
 
   .writing-room .exam-zone-header--writing {
-    flex-direction: row;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: var(--space-sm);
+  }
+
+  .writing-room .exam-focus-btn {
+    grid-area: 1 / 2;
+  }
+
+  .writing-room .exam-writing-toolbar {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .writing-room .exam-ai-actions {
+    display: contents;
+  }
+
+  .writing-room .exam-ai-btn {
+    min-height: 2.75rem;
+    padding-inline: var(--space-xs);
+    white-space: normal;
   }
 
   .writing-room .exam-control-tooltip-wrap .exam-control-tooltip {
@@ -171,6 +209,10 @@
     padding-inline: var(--space-sm);
     white-space: normal;
   }
+}
+
+@media (max-width: 22.5rem) {
+  .writing-room .exam-ai-btn svg { display: none; }
 }
 
 .writing-review {

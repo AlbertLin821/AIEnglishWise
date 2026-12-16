@@ -47,9 +47,39 @@ const Header: React.FC = () => {
   // Signed-in students outside a running exam or practice get the full student menu.
   const studentNav = !authSurface && studentSurface && !!localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
   const menuLabel = useTeacherI18n ? tTeacher('nav.menu') : '功能選單';
+  const compactStudentNav = studentNav && location.pathname.startsWith('/student/');
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
+  const navRef = React.useRef<HTMLElement>(null);
+
+  React.useEffect(() => setMenuOpen(false), [location.pathname]);
+  React.useEffect(() => {
+    if (!menuOpen) return;
+    const closeOutside = (event: Event) => {
+      const target = event.target as Node;
+      if (!navRef.current?.contains(target) && !toggleRef.current?.contains(target)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    const wide = window.matchMedia('(min-width: 769px)');
+    const close = () => setMenuOpen(false);
+    wide.addEventListener('change', close);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      wide.removeEventListener('change', close);
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, [menuOpen]);
 
   return (
-    <header className="header">
+    <header className={compactStudentNav ? 'header header--student' : authSurface ? 'header header--auth' : 'header'}>
       <div className={`container header-inner header-inner--responsive${sidebarAvailable ? ' container--fluid' : ''}`}>
         <div className="header-left">
           {sidebarAvailable ? (
@@ -70,8 +100,10 @@ const Header: React.FC = () => {
               <PlatformButton destination="Speaking" locale={teacherLocale} getToken={() => localStorage.getItem('token')} />
             </div>
           ) : (<Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
-            <span>
-              <strong>Writing</strong>
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="brand-text">
+              <strong>{PLATFORM_NAME}</strong>
+              <small>Writing</small>
             </span>
           </Link>)}
         </div>
@@ -81,8 +113,16 @@ const Header: React.FC = () => {
           <Link to="/teacher/security">{vi?'Đổi mật khẩu của tôi':useTeacherI18n?'Change my password':'修改我的密碼'}</Link>
           <button type="button" onClick={handleLogout}>{vi?'Đăng xuất':useTeacherI18n?'Sign out':'登出'}</button>
         </StaffAccount> : <div className="header-actions">
-          {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface ? <StudentLanguageSwitch /> : null}
-          <nav>
+          {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface ? <StudentLanguageSwitch variant={authSurface ? 'select' : 'default'} /> : null}
+          {compactStudentNav && (
+            <button type="button" className="header-hamburger student-nav-toggle" ref={toggleRef}
+              aria-label={studentLocale === 'en' ? 'Navigation menu' : '功能選單'}
+              aria-expanded={menuOpen} aria-controls="student-navigation" onClick={() => setMenuOpen(open => !open)}>
+              <Menu size={22} aria-hidden="true" />
+            </button>
+          )}
+          <nav ref={navRef} id={compactStudentNav ? 'student-navigation' : undefined}
+            onClick={menuOpen ? () => setMenuOpen(false) : undefined}>
             <ul className="header-nav">
               <li>
                 <Link to="/">{vi?'Trang chủ':navI18n ? tHeader('header.home') : '首頁'}</Link>

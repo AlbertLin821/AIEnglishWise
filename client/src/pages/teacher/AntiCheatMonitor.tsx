@@ -160,7 +160,7 @@ const AntiCheatMonitor: React.FC = () => {
       ) : (
         <div className="flex flex-col gap-md">
           {alerts.map((alert) => (
-            <details key={alert.id} className="staff-fold">
+            <details key={alert.id} className="staff-fold monitor-event">
               <summary>{alert.session.student.name} ({alert.session.student.studentId}) · {alert.session.exam.title}
                 <span className="badge badge-danger ml-xs">{formatEventType(alert.eventType)}</span>
                 <small className="ml-xs">{new Date(alert.createdAt).toLocaleString()}</small>
@@ -182,11 +182,11 @@ const AntiCheatMonitor: React.FC = () => {
         </div>
       )}
 
-      <div className="action-group mt-md" aria-label="待處理紀錄分頁">
+      {(totalAlerts > 10 || page > 1) && <div className="action-group mt-md" aria-label="待處理紀錄分頁">
         <button className="btn btn-secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</button>
         <span>第 {page} / {Math.max(1, Math.ceil(totalAlerts / 10))} 頁</span>
         <button className="btn btn-secondary" disabled={page * 10 >= totalAlerts} onClick={() => setPage(p => p + 1)}>下一頁</button>
-      </div>
+      </div>}
       <details className="mt-xl staff-fold">
         <summary>{t('cheat.recentTitle')} ({recentTotal})</summary>
         <div className="mb-md">
@@ -223,11 +223,11 @@ const AntiCheatMonitor: React.FC = () => {
             })}
           </div>
         )}
-        <div className="action-group mt-md" aria-label="已處理紀錄分頁">
+        {(recentTotal > 10 || recentPage > 1) && <div className="action-group mt-md" aria-label="已處理紀錄分頁">
           <button className="btn btn-secondary" disabled={recentPage === 1} onClick={() => setRecentPage(p => p - 1)}>上一頁</button>
           <span>第 {recentPage} / {Math.max(1, Math.ceil(recentTotal / 10))} 頁</span>
           <button className="btn btn-secondary" disabled={recentPage * 10 >= recentTotal} onClick={() => setRecentPage(p => p + 1)}>下一頁</button>
-        </div>
+        </div>}
       </details>
     </div>
   );

@@ -79,7 +79,7 @@ const ForgotPassword: React.FC = () => {
           )}
 
           <div className="mt-xl text-center">
-            <Link to="/teacher/login" className="text-xs text-secondary">{t('forgot.remember')}</Link>
+            <Link to="/teacher/login" className="recovery-link">{t('forgot.remember')}</Link>
           </div>
         </div>
       </div>

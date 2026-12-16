@@ -63,7 +63,7 @@ export default function StudentPassword({ change = false }: { change?: boolean }
         {error && <p className="alert alert-danger mb-md" role="alert">{error}</p>}
         <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? copy.working : change ? copy.change : copy.request}</button>
       </form>}
-    {!change && <p className="mt-lg"><Link to="/teacher/forgot-password">{copy.staffRecovery}</Link></p>}
-    <p className="mt-lg"><Link to={change && !done ? '/student/exams' : '/student/login'}>{change && !done ? copy.exams : copy.login}</Link></p>
+    {!change && <p className="mt-md"><Link className="recovery-link" to="/teacher/forgot-password">{copy.staffRecovery}</Link></p>}
+    <p className="mt-md"><Link className="recovery-link" to={change && !done ? '/student/exams' : '/student/login'}>{change && !done ? copy.exams : copy.login}</Link></p>
   </section></div></Layout>;
 }

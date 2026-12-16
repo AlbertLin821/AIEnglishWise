@@ -127,7 +127,7 @@ export function ClassCredits({
               {name} · {copy('班級餘額', 'Class balance', 'Số dư lớp')} {balance===undefined?'…':balance===null?copy('沿用教師額度','Using teacher credits','Dùng lượt của giáo viên'):balance.toLocaleString()}
             </p>
             <label>
-              {copy('增加活動份數', 'Credits to add', 'Số lượt cần nạp')}
+              {copy('增加活動份數（至少 1 份，請填整數）', 'Credits to add (whole numbers, minimum 1)', 'Số lượt cần nạp (số nguyên, ít nhất 1)')}
               <input
                 autoFocus={!embedded}
                 className="form-input"
@@ -147,7 +147,7 @@ export function ClassCredits({
                 {balance !== undefined && !failed && (
                   <>
                     {' '}
-                    · {copy('加值後', 'After top-up', 'Sau khi nạp')} {(balance ?? 0) + Number(amount)} credits
+                    · {copy('加值後', 'After top-up', 'Sau khi nạp')} {(balance ?? 0) + Number(amount)} {copy('份', 'credits', 'lượt')}
                   </>
                 )}
               </p>

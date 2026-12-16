@@ -1,4 +1,5 @@
 import { selectedChoiceText } from '../../utils/choiceQuestion';
+import { hasAnswerContent } from '../../utils/examTypeInstructions';
 import React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle } from 'lucide-react';
@@ -180,7 +181,8 @@ const ExamResult: React.FC = () => {
       <Layout>
         <h1>{locale === 'en' ? 'Assessment result' : '作答結果'}</h1>
         <div className="card text-center py-3xl">
-          <p className="text-danger">{error || t('result.error')}</p>
+          <p className="text-danger" role="alert">{error || t('result.error')}</p>
+          <p className="text-secondary text-sm">{locale === 'en' ? 'Reload this page, or go back to the list and open the result again.' : '請重新整理本頁，或回到列表再開啟一次結果。'}</p>
           <div className="card-actions justify-center">
             <Link to="/student/exams" className="btn btn-primary">{t('result.backList')}</Link>
           </div>
@@ -230,12 +232,12 @@ const ExamResult: React.FC = () => {
     <Layout>
       <div className="flex flex-col gap-lg">
         <div className="card">
-          <div className="flex justify-center text-success mb-lg">
-            <CheckCircle size={64} />
+          <div className="flex items-center gap-md mb-md">
+            <CheckCircle size={32} className="text-success" aria-hidden="true" />
+            <h1 className="mb-0">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h1>
           </div>
-          <h1 className="mb-lg text-center">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h1>
-          {session.submissionReason && <p role="status" className="text-center">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Time is up. Your answers were submitted automatically.' : '時間到，已自動繳交。') : (locale === 'en' ? 'You submitted your answers manually.' : '你已手動繳交。')}</p>}
-          {session.hasPendingReview && <p role="status" className="text-center">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
+          {session.submissionReason && <p role="status" className="text-secondary mt-sm">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Time is up. Your answers were submitted automatically.' : '時間到，已自動繳交。') : (locale === 'en' ? 'You submitted your answers manually.' : '你已手動繳交。')}</p>}
+          {session.hasPendingReview && <p role="status" className="text-secondary mt-sm">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
           {result.runs && result.runs.length > 1 && <div className="form-group"><label className="form-label" htmlFor="result-run">{locale === 'en' ? 'Session' : '作答場次'}</label><select id="result-run" className="form-input" value={session.id} onChange={event => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('sessionId', event.target.value); return next; })}>{result.runs.map(run => <option key={run.id} value={run.id}>{locale === 'en' ? 'Session' : '第'} {run.attemptNo}{locale === 'en' ? '' : ' 次'} · {run.startedAt ? new Date(run.startedAt).toLocaleString() : ''}</option>)}</select></div>}
 
           <div className="flex flex-col gap-sm text-sm mb-lg">
@@ -246,12 +248,12 @@ const ExamResult: React.FC = () => {
                 ? new Date(result.session.submittedAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')
                 : '—'}
             </div>
-            <div><span className="font-bold">{t('result.currentStatus')}：</span>{statusLabel(result.session, t)}</div>
+            {!showQueueBlock && !session.hasPendingReview && <div><span className="font-bold">{t('result.currentStatus')}：</span>{statusLabel(result.session, t)}</div>}
           </div>
 
           {showQueueBlock ? (
-            <div className="content-section mb-lg" style={{ background: 'var(--color-bg-alt)' }}>
-              <h3 className="mb-sm">{t('result.queueTitle')}</h3>
+            <div role="status" className="content-section mb-lg" style={{ background: 'var(--color-bg-alt)' }}>
+              <h2 className="text-lg mb-sm">{statusLabel(session, t)}</h2>
               {session.queueState.position && session.queueState.total ? (
                 <p className="text-lg font-bold mb-xs">
                   {t('result.queueRank', {
@@ -259,14 +261,7 @@ const ExamResult: React.FC = () => {
                     m: session.queueState.total,
                   })}
                 </p>
-              ) : (
-                <p className="text-lg font-bold mb-xs">
-                  {session.hasAiGrading ? t('result.queueGrading') : t('result.queueNoPosition')}
-                </p>
-              )}
-              <p className="text-secondary mb-0">
-                {session.hasAiGrading ? t('result.queueGrading') : t('result.queuePending')}
-              </p>
+              ) : null}
               {estimatedMinutes ? (
                 <p className="text-secondary text-sm mt-sm mb-0">
                   {t('result.queueEstimate', { minutes: estimatedMinutes })}
@@ -276,14 +271,12 @@ const ExamResult: React.FC = () => {
             </div>
           ) : null}
 
-          <div className="content-section mb-lg">
-            <div className="flex justify-between items-center gap-md flex-wrap">
+          {isFullyGraded && (
+            <div className="flex items-center gap-md flex-wrap mb-md">
               <span className="font-bold">{t('result.scoreLabel')}</span>
-              <span className="text-2xl font-bold text-primary">
-                {isFullyGraded ? `${totalScoreLabel} ${t('result.pointsUnit')}` : '—'}
-              </span>
+              <span className="text-2xl font-bold text-primary">{totalScoreLabel} {t('result.pointsUnit')}</span>
             </div>
-          </div>
+          )}
 
           {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
             <div className="content-section mb-lg exam-result-overall">
@@ -314,7 +307,7 @@ const ExamResult: React.FC = () => {
               // written feedback must not read as "still grading" next to its final score.
               const gradingInProgress = !hasScore && !isFullyGraded;
               const feedbackPending = !answer.aiFeedback?.trim() && gradingInProgress;
-              const content = answer.content?.trim() || '';
+              const content = hasAnswerContent(answer.content) ? answer.content?.trim() ?? '' : '';
               const choice = answer.question?.type === 'multiple_choice' || answer.question?.type === 'multiple_selection';
               const answerText = (choice ? selectedChoiceText(content, answer.question?.options) : content) || t('result.noAnswer');
               const imageUrl = answer.question?.imageUrl;
@@ -359,10 +352,10 @@ const ExamResult: React.FC = () => {
 
                   <section className="exam-result-block">
                     <h5 className="exam-result-block__label">{t('result.yourAnswer')}</h5>
-                    <div className="exam-result-answer">{answerText}</div>
+                    <div className={`exam-result-answer${content ? '' : ' exam-result-answer--empty'}`}>{answerText}</div>
                   </section>
 
-                  {isWritingType && (cefrLevelValue || writingScoreValue !== null || feedbackPending) ? (
+                  {content && isWritingType && (cefrLevelValue || writingScoreValue !== null || feedbackPending) ? (
                     <div className="exam-result-metrics" aria-label={t('result.answerFeedback')}>
                       {answer.question?.type !== 'chinese_writing' && <div className="exam-result-metric">
                         <span className="exam-result-metric__label">{t('result.cefrLevel')}</span>
@@ -375,7 +368,7 @@ const ExamResult: React.FC = () => {
                     </div>
                   ) : null}
 
-                  <section className="exam-result-block">
+                  {content && <section className="exam-result-block">
                     <h5 className="exam-result-block__label">{t('result.answerFeedback')}</h5>
                     <AiFeedbackDisplay
                       feedback={answer.aiFeedback}
@@ -383,8 +376,8 @@ const ExamResult: React.FC = () => {
                       pending={feedbackPending}
                       pendingLabel={gradingInProgress ? t('result.pendingFeedback') : t('result.noFeedback')}
                     />
-                  </section>
-                  {answer.question && <QuestionLearningMaterial questionId={answer.question.id} sessionId={session.id} locale={locale} />}
+                  </section>}
+                  {content && answer.question && <QuestionLearningMaterial questionId={answer.question.id} sessionId={session.id} locale={locale} />}
                 </article>
               );
             })}
@@ -393,7 +386,7 @@ const ExamResult: React.FC = () => {
           <div className="card-actions justify-center mt-xl">
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="btn btn-secondary"
               disabled={reviewSubmitting || session.reviewStatus === 'open'}
               onClick={handleReviewRequest}
             >

@@ -375,41 +375,41 @@ export default function WritingExamWorkspace({
           <h3 id="exam-writing-heading" className="exam-zone-header__title">
             {writingAreaLabel}
           </h3>
-          <div className="exam-writing-toolbar">
-            {isPractice && hints.length > 0 ? (
-              <div className="exam-hint-buttons" role="group" aria-label={tr('practice.hintsLabel')}>
-                {hints.map((hint) => {
-                  const guidance = getWritingHintGuidance(hint.level, locale);
-                  const tooltipId = `hint-tooltip-${question.id}-${hint.level}`;
-                  const isOpen = openHintLevel === hint.level;
-                  const isUsed = usedHintLevels.includes(hint.level);
-                  return (
-                    <div key={hint.level} className="exam-control-tooltip-wrap exam-control-tooltip-wrap--hint">
-                      <button
-                        type="button"
-                        className={`exam-hint-btn${isOpen ? ' exam-hint-btn--active' : ''}${isUsed ? ' exam-hint-btn--used' : ''}`}
-                        onClick={() => toggleHint(hint.level)}
-                        aria-expanded={isOpen}
-                        aria-label={`${guidance.label}：${guidance.description}`}
-                        aria-describedby={tooltipId}
-                        data-hint-level={hint.level}
-                        data-used={isUsed ? 'true' : 'false'}
-                      >
-                        <Lightbulb size={22} aria-hidden="true" />
-                        <span className="exam-hint-btn__level" aria-hidden="true">
-                          {hint.level}
+          {isPractice && (
+            <div className="exam-writing-toolbar">
+              {hints.length > 0 ? (
+                <div className="exam-hint-buttons" role="group" aria-label={tr('practice.hintsLabel')}>
+                  {hints.map((hint) => {
+                    const guidance = getWritingHintGuidance(hint.level, locale);
+                    const tooltipId = `hint-tooltip-${question.id}-${hint.level}`;
+                    const isOpen = openHintLevel === hint.level;
+                    const isUsed = usedHintLevels.includes(hint.level);
+                    return (
+                      <div key={hint.level} className="exam-control-tooltip-wrap exam-control-tooltip-wrap--hint">
+                        <button
+                          type="button"
+                          className={`exam-hint-btn${isOpen ? ' exam-hint-btn--active' : ''}${isUsed ? ' exam-hint-btn--used' : ''}`}
+                          onClick={() => toggleHint(hint.level)}
+                          aria-expanded={isOpen}
+                          aria-label={`${guidance.label}：${guidance.description}`}
+                          aria-describedby={tooltipId}
+                          data-hint-level={hint.level}
+                          data-used={isUsed ? 'true' : 'false'}
+                        >
+                          <Lightbulb size={22} aria-hidden="true" />
+                          <span className="exam-hint-btn__level" aria-hidden="true">
+                            {hint.level}
+                          </span>
+                        </button>
+                        <span id={tooltipId} role="tooltip" className="exam-control-tooltip">
+                          <strong>{guidance.label}</strong>
+                          <span>{guidance.description}</span>
                         </span>
-                      </button>
-                      <span id={tooltipId} role="tooltip" className="exam-control-tooltip">
-                        <strong>{guidance.label}</strong>
-                        <span>{guidance.description}</span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            {isPractice ? (
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="exam-ai-actions">
                 <div className="exam-control-tooltip-wrap">
                   <button
@@ -492,18 +492,18 @@ export default function WritingExamWorkspace({
                   </div>
                 ) : null}
               </div>
-            ) : null}
-            <button
-              type="button"
-              className="exam-focus-btn exam-focus-btn--icon"
-              onClick={() => setFocusWriting((value) => !value)}
-              aria-pressed={focusWriting}
-              aria-label={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
-              title={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
-            >
-              {focusWriting ? <Minimize2 size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
-            </button>
-          </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className="exam-focus-btn exam-focus-btn--icon"
+            onClick={() => setFocusWriting((value) => !value)}
+            aria-pressed={focusWriting}
+            aria-label={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
+            title={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
+          >
+            {focusWriting ? <Minimize2 size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
+          </button>
         </div>
 
         <div className={`exam-writing-workbench${activeHint || aiPanel ? ' exam-writing-workbench--with-assist' : ''}`}>

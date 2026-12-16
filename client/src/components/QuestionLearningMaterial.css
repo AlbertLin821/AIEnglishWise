@@ -32,3 +32,37 @@
   list-style: none;
   padding: 0;
 }
+/* Add, save and reload sit on one tidy row; reload is pushed to the far end. */
+.question-learning-material .material-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.question-learning-material .material-actions > .btn { white-space: nowrap; }
+.question-learning-material .material-actions > .btn:last-child { margin-inline-start: auto; }
+
+/* Material editor opened from the question list as a dialog. */
+.modal-card.material-dialog { display: flex; flex-direction: column; max-height: min(90dvh, 56rem); padding: 0; overflow: hidden; }
+.material-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-bottom: 1px solid var(--color-border); }
+.material-dialog__head h2 { margin: 0; font-size: 1.125rem; }
+.material-dialog__body { overflow-y: auto; padding: var(--space-lg); }
+.material-dialog__body .question-learning-material { border: 0; padding: 0; margin: 0; }
+.material-dialog__body .question-learning-material > h3 { display: none; }
+
+/* Question list row actions: one aligned row. */
+.question-management-table td.question-management-actions .table-actions { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.question-management-table td.question-management-actions .table-actions > .btn { min-height: 36px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .question-management-table td.question-management-actions .table-actions { flex-wrap: wrap; }
+}
+/* Keep the save row reachable while scrolling a long material list. */
+.material-dialog__body .material-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-lg));
+  z-index: 1;
+  margin-inline: calc(-1 * var(--space-lg));
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface, #fff);
+  border-top: 1px solid var(--color-border);
+}

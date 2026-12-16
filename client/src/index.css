@@ -846,8 +846,8 @@ body.table-resizing {
 }
 
 .action-menu__trigger {
-  width: 2rem;
-  height: 2rem;
+  width: 2.75rem;
+  height: 2.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -872,21 +872,26 @@ body.table-resizing {
   color: var(--color-text);
 }
 
-/* Momentary black ring on press / focus / open instead of a persistent outline. */
 .action-menu__trigger:active {
   transform: scale(0.9);
   border-color: var(--color-text);
 }
 
 .action-menu__trigger:focus-visible {
-  outline: none;
-  border-color: var(--color-text);
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .action-menu__trigger[aria-expanded='true'] {
-  border-color: var(--color-text);
-  background: var(--color-bg-alt);
-  color: var(--color-text);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-bg);
+}
+
+:is(.class-card, .staff-list > li, tr):has(.action-menu__trigger[aria-expanded='true']) {
+  background: var(--color-primary-light);
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -908,17 +913,30 @@ body.table-resizing {
   overscroll-behavior: contain;
   box-sizing: border-box;
   z-index: 1000;
-  min-width: 8rem;
-  padding: var(--space-xs) 0;
-  border: 1px solid var(--color-border);
+  width: max-content;
+  min-width: min(12rem, calc(100vw - 1rem));
+  padding: 0;
+  border: 1px solid var(--color-primary);
   border-radius: var(--radius-md);
   background: var(--color-bg);
-  box-shadow: none;
+  box-shadow: var(--shadow-lg);
+}
+
+.action-menu__context {
+  max-width: min(20rem, calc(100vw - 1rem));
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-primary-ink);
+  background: var(--color-primary-light);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .action-menu__item {
   width: 100%;
-  min-height: 0;
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   border: 0;
   border-radius: 0;
@@ -930,9 +948,14 @@ body.table-resizing {
   font-size: var(--font-size-sm);
   line-height: 1.35;
   cursor: pointer;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
+.action-menu__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -3px;
+}
 .action-menu__item:hover:not(:disabled) {
   background: var(--color-bg-alt);
   color: var(--color-primary-ink);
@@ -1217,7 +1240,7 @@ body.table-resizing {
 
 .exam-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: var(--space-lg);
 }
 
@@ -3182,7 +3205,8 @@ body.table-resizing {
   position: absolute;
   top: var(--space-md);
   left: var(--space-md);
-  color: var(--color-text-light);
+  right: var(--space-md);
+  color: var(--color-text-secondary);
   pointer-events: none;
 }
 
@@ -4515,6 +4539,35 @@ a.btn svg {
   font-size: 1.5rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.writing-student-welcome--adaptive {
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.writing-student-welcome--adaptive h1 { font-size: 1.25rem; }
+.writing-student-welcome--adaptive p { margin-top: var(--space-xs); font-size: var(--font-size-sm); }
+.writing-student-welcome--adaptive dl { column-gap: var(--space-md); }
+.writing-student-welcome--adaptive dl div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.writing-student-welcome--adaptive dd { font-size: 1rem; }
+@media (max-width: 30rem) {
+  .writing-student-welcome--adaptive > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-xs) var(--space-sm);
+  }
+  .writing-student-welcome--adaptive p { margin-top: 0; }
 }
 
 .exam-system-dialog { margin: auto; max-width: min(30rem, calc(100vw - 2rem)); }

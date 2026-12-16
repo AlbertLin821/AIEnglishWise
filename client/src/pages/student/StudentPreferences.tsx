@@ -36,6 +36,6 @@ export default function StudentPreferences() {
       </select><button className="btn btn-primary" disabled={busy || !loaded} type="submit">{busy ? text.loading : text.save}</button>
     </form>}
     {error && <div role="alert"><p>{error}</p><button className="btn btn-secondary" type="button" disabled={busy || loading} onClick={() => void load()}>{text.retry}</button></div>}
-    {saved && <p role="status">{text.saved}</p>}<p className="mt-lg"><Link to="/student/exams">{text.back}</Link></p>
+    {saved && <p role="status" className="mt-md text-success font-bold">{text.saved}</p>}<p className="mt-lg"><Link to="/student/exams">{text.back}</Link></p>
   </section></div></Layout>;
 }

@@ -60,7 +60,7 @@ const AiQueueMonitor: React.FC = () => {
         </div>
       </div>
 
-      <label className="staff-select">
+      <label className="staff-select queue-search">
         {locale === 'en' ? 'Search class, assessment or student' : '搜尋班級、考卷或學生'}
         <input type="search" className="form-input" value={term} onChange={(e) => setTerm(e.target.value)} />
       </label>
@@ -95,9 +95,9 @@ const AiQueueMonitor: React.FC = () => {
         {t('aiQueue.grading')} {data?.grading ?? '…'}
       </p>
       {loading ? (
-        <div className="spinner" />
+        <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading queue' : '正在載入評分佇列'} />
       ) : !data?.items?.filter(matches).length ? (
-        <p>{t('aiQueue.empty')}</p>
+        !failed && <p className="card" role="status">{term.trim() ? (locale === 'en' ? 'No matching jobs in the queue.' : '佇列中沒有符合搜尋條件的工作。') : t('aiQueue.empty')}</p>
       ) : (
         <ul className="staff-list">
           {data.items.filter(matches).map((item: any) => (

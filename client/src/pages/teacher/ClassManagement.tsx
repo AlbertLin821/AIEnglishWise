@@ -7,6 +7,7 @@ async function loadDirectory(q:string,page:number) {
     classes:s.classes.map(row=>({id:String(row.class.id),name:row.class.name}))
   }))};
 }
+import { StudentPasswords, newStudentPassword, type StudentCredential } from '../../../../speaking/packages/ui/src/components/StudentPasswords';
 import { StudentManager } from '../../../../speaking/packages/ui/src/components/StudentManager';
 import { ClassCredits } from './ClassCredits';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
@@ -420,7 +421,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
 
   const [showImport, setShowImport] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
-  const [importPassword, setImportPassword] = useState('');
+  const [issued, setIssued] = useState<StudentCredential[]>([]);
   const [importText, setImportText] = useState('');
   const [importPreview, setImportPreview] = useState<StudentImportRow[]>([]);
   const [importError, setImportError] = useState('');
@@ -432,7 +433,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
   const [importSubmitting, setImportSubmitting] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
   const [importCancelling, setImportCancelling] = useState(false);
-  const [activeImportController, setActiveImportController] = useState<AbortController | null>(null);
   const importCancelledRef = useRef(false);
   const importSessionIdRef = useRef('');
   const [previewId, setPreviewId] = useState<number | null>(null);
@@ -730,24 +730,8 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
   );
 
   // Student Actions
-  const invalidPassword = (value: string) => value && (
-    value.trim() !== value || value.length < 6 || new TextEncoder().encode(value).length > 72
-  );
-
-  const passwordField = (value: string, change: (next: string) => void) => (
-    <div className="form-group">
-      <label className="form-label" htmlFor="student-initial-password">{t('classes.initialPassword')}</label>
-      <input id="student-initial-password" className="form-input" type="password" autoComplete="new-password"
-        value={value} disabled={importSubmitting} onChange={e => change(e.target.value)} />
-      <p className="text-sm text-secondary">{t('classes.passwordHelp')}</p>
-      {invalidPassword(value) && <p role="alert" className="text-sm text-danger">{t('classes.passwordRule')}</p>}
-    </div>
-  );
-
-
   const resetImportState = () => {
     setImportMode(null);
-    setImportPassword('');
     setImportText('');
     setImportPreview([]);
     setImportError('');
@@ -759,7 +743,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     setImportSubmitting(false);
     setImportProgress(null);
     setImportCancelling(false);
-    setActiveImportController(null);
     importCancelledRef.current = false;
     importSessionIdRef.current = '';
   };
@@ -903,7 +886,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
   };
 
   const handleConfirmImport = async () => {
-    if (invalidPassword(importPassword)) return;
     if (importSubmitting || importParsing) return;
     if (importPreview.length === 0) {
       setImportError('請先檢視並確認要匯入的資料。');
@@ -912,6 +894,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     if (importError) {
       return;
     }
+    const credentials: StudentCredential[] = [];
     setImportSubmitting(true);
     setImportCancelling(false);
     importCancelledRef.current = false;
@@ -936,18 +919,21 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         if (importCancelledRef.current) {
           throw new Error('IMPORT_CANCELLED');
         }
-        const batch = importPreview.slice(i, i + IMPORT_BATCH_SIZE);
+        const batch = importPreview.slice(i, i + IMPORT_BATCH_SIZE).map(row => ({
+          ...row, initialPassword: newStudentPassword(),
+        }));
         setImportProgress({
           processed: i,
           total,
           batchIndex: Math.floor(i / IMPORT_BATCH_SIZE) + 1,
           batchCount,
         });
-        const controller = new AbortController();
-        setActiveImportController(controller);
-        const res = await studentsApi.bulkImport(batch, selectedClass.id, importSessionIdRef.current, {
-          signal: controller.signal,
-        }, importPassword || undefined);
+        // Wait for the in-flight batch even on cancellation so a committed account is never hidden.
+        const res = await studentsApi.bulkImport(batch, selectedClass.id, importSessionIdRef.current);
+        const newAccounts = new Set<string>(res.data.createdAccounts);
+        for (const { studentId, initialPassword } of batch) {
+          if (newAccounts.has(studentId)) credentials.push({ account: studentId, password: initialPassword });
+        }
         if (importCancelledRef.current || res.data?.cancelled) {
           throw new Error('IMPORT_CANCELLED');
         }
@@ -963,7 +949,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
           batchIndex: Math.floor(i / IMPORT_BATCH_SIZE) + 1,
           batchCount,
         });
-        setActiveImportController(null);
       }
 
       if (errors.length > 0) {
@@ -988,10 +973,10 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorImport'), 'error');
       }
     } finally {
+      if (credentials.length) setIssued(credentials);
       setImportSubmitting(false);
       setImportProgress(null);
       setImportCancelling(false);
-      setActiveImportController(null);
       importCancelledRef.current = false;
     }
   };
@@ -1005,7 +990,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         /* best effort */
       });
     }
-    activeImportController?.abort();
   };
 
   const renderStudentRow = (
@@ -1015,7 +999,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     <tr key={s.id} data-index={opts?.index} ref={opts?.measureRef}>
       <StudentCells student={s} />
       <td className="action-cell">
-        <ActionMenu>
+        <ActionMenu context={s.name}>
           <button
             type="button"
             className="action-menu__item"
@@ -1055,6 +1039,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     const vi=interfaceLocale==='vi';
     const en = locale === 'en';
     return <section className="student-workspace">
+      {issued.length > 0 && <StudentPasswords locale={interfaceLocale} issued={issued} onClose={() => setIssued([])} />}
       <div className="staff-heading"><h1>{selectedClass?.name??(vi?'Học sinh':en?'Students':'學生名單')}</h1>
         <div className="staff-actions">
           <Link to="/teacher/classes">{vi?'Danh sách lớp':en?'All classes':'班級列表'}</Link>
@@ -1089,9 +1074,10 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         remove={(studentId,permanent)=>studentsApi.delete(Number(studentId),permanent?undefined:id)}
         history={studentId=><Link to={'/teacher/result/'+studentId}>{vi?'Hồ sơ học tập':en?'Learning history':'學習歷程'}</Link>}
         readExcel={async file=>{const book=XLSX.read(await file.arrayBuffer());return XLSX.utils.sheet_to_json<string[]>(book.Sheets[book.SheetNames[0]!]!,{header:1,raw:false,defval:''})}}
-        importBatch={async (rows,password)=>{
-          const res=await studentsApi.bulkImport(rows.map(({account,name,schoolName})=>({studentId:account,name,schoolName})),id,undefined,undefined,password);
+        importBatch={async (rows)=>{
+          const res=await studentsApi.bulkImport(rows.map(({account,name,schoolName,initialPassword})=>({studentId:account,name,schoolName,initialPassword})),id);
           if(res.data.errors?.length||res.data.cancelled) throw new Error('Import failed');
+          return res.data.createdAccounts;
         }}/>}
       {id&&<><details className="staff-fold"><summary>{vi?'Tóm tắt kết quả':en?'Score summary':'作答與成績摘要'}</summary>
         <div className="card table-card">
@@ -1206,7 +1192,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                   <p className="text-sm text-secondary mb-md">
                     {t('classes.importPreviewHint', { count: importPreview.length, className: selectedClass.name })}
                   </p>
-                  {passwordField(importPassword, setImportPassword)}
+                  <p>{vi ? 'Mỗi tài khoản mới có mật khẩu riêng. Tài khoản hiện có giữ nguyên mật khẩu.' : t('classes.passwordHelp')}</p>
                   <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-management-import-preview">
                     <table className="table">
                       <thead>
@@ -1324,8 +1310,9 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
               <p className="text-sm text-secondary mb-md">{t('classes.manageTeachersHint')}</p>
 
               <div className="form-group mb-md">
-                <label className="form-label">{t('classes.manageMode')}</label>
+                <label className="form-label" htmlFor="new-teacher-role">{t('classes.manageMode')}</label>
                 <select
+                  id="new-teacher-role"
                   className="form-input w-full"
                   value={selectedTeacherRole}
                   onChange={(e) => setSelectedTeacherRole((e.target.value === 'owner' ? 'owner' : 'member'))}
@@ -1341,7 +1328,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                 {teachersLoading ? (
                   <div className="spinner" />
                 ) : unassignedTeachers.length === 0 ? (
-                  <p className="text-sm text-secondary">目前沒有可新增的教師。</p>
+                  <p className="text-sm text-secondary">{en ? 'No other teachers are available to invite.' : vi ? 'Không còn giáo viên nào khác để mời.' : '目前沒有其他可邀請的教師。'}</p>
                 ) : (
                   <div className="grid grid-2 gap-sm">
                     {unassignedTeachers.map((teacher) => (
@@ -1367,6 +1354,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                 )}
               </div>
 
+              <h2 className="mb-sm">{en ? 'Assigned teachers' : vi ? 'Giáo viên đã phân công' : '已加入班級的教師'}</h2>
               <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-management-teachers">
                 <table className="table">
                   <thead>
@@ -1383,10 +1371,12 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                       <tr key={`${row.teacherId}-${row.classId}`}>
                         <td className="cell-nowrap">{row.teacher?.name ?? '—'}</td>
                         <td className="cell-nowrap">{row.teacher?.email ?? '—'}</td>
-                        <td className="cell-nowrap">{row.teacher?.role ?? 'teacher'}</td>
+                        <td className="cell-nowrap">{row.teacher?.role === 'admin'
+                          ? (vi ? 'Quản trị viên' : en ? 'Administrator' : '管理員')
+                          : (vi ? 'Giáo viên' : en ? 'Teacher' : '教師')}</td>
                         <td className="cell-nowrap">{row.role === 'owner' ? '班級負責老師' : '共同管理老師'}</td>
                         <td className="action-cell">
-                          <ActionMenu>
+                          <ActionMenu context={row.teacher?.name}>
                             <button
                               type="button"
                               className="action-menu__item action-menu__item--danger"
@@ -1508,7 +1498,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                       </p>
                     </div>
                     <div className="card-actions" onClick={(e) => e.stopPropagation()}>
-                      <ActionMenu>
+                      <ActionMenu context={c.name}>
                         <button
                           type="button"
                           className="action-menu__item"
@@ -1541,7 +1531,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
               <div className="staff-actions">
                 <Link to={'?classId='+c.id}>{interfaceLocale==='vi'?'Học sinh':locale==='en'?'Students':'學生名單'}</Link>
                 <button type="button" className="btn btn-secondary" onClick={()=>{setEditingClassId(c.id);setNewClass({name:c.name,description:c.description||''});setShowClassModal(true)}}>{t('classes.edit')}</button>
-                <ActionMenu><button type="button" className="action-menu__item action-menu__item--danger" onClick={()=>deleteClass(c.id)}>{t('classes.delete')}</button></ActionMenu>
+                <ActionMenu context={c.name}><button type="button" className="action-menu__item action-menu__item--danger" onClick={()=>deleteClass(c.id)}>{t('classes.delete')}</button></ActionMenu>
               </div>
             </li>)}</ul>
           )}

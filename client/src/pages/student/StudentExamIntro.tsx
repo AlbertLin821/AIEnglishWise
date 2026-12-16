@@ -176,7 +176,7 @@ const StudentExamIntro: React.FC = () => {
               spellCheck={false} onPaste={(event) => event.preventDefault()}
               onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
               onChange={(event) => setInputTest(event.target.value)} />
-            <p id="keyboard-feedback" role="status" className="text-sm mt-sm">{inputTest && (keyboardReady ? (locale === 'en' ? 'Keyboard check complete.' : '鍵盤測試完成。') : (locale === 'en' ? 'Enter exactly Ready, with an uppercase R.' : '請輸入 Ready，R 須大寫，其餘小寫。'))}</p>
+            <p id="keyboard-feedback" role="status" className={`text-sm mt-sm ${keyboardReady ? 'text-success font-bold' : ''}`}>{inputTest && (keyboardReady ? (locale === 'en' ? 'Keyboard check complete.' : '鍵盤測試完成。') : (locale === 'en' ? 'Enter exactly Ready, with an uppercase R.' : '請輸入 Ready，R 須大寫，其餘小寫。'))}</p>
           </section>}
 
           {!ongoing && classes.length > 1 && <RunClassChoice classes={classes} value={classId} onChange={setClassId} />}
