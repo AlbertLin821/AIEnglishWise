@@ -15,7 +15,7 @@ describe('staff workspace', () => {
         expect(labels(s)).toEqual(labels(w));
         expect(w.length).toBe(role === 'admin' ? 6 : 4);
         expect(w[1]?.items.map((i) => i.key)).toEqual(['classes', 'students', 'password-requests']);
-        expect(s[2]?.items.map((i) => i.key)).toEqual(['exams', 'tasks', 'publications', 'adaptive', 'materials']);
+        expect(s[2]?.items.map((i) => i.key)).toEqual(['exams', 'tasks', 'publications', 'materials']);
         expect(s.flatMap((g) => g.items).some((i) => i.key === 'credits')).toBe(false);
       });
     }

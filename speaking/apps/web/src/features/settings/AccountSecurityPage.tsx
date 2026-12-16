@@ -179,7 +179,7 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
     setBusy(true);
     try {
       await api.post('/account-security/accounts', {
-        email: email.trim().toLowerCase(),
+        email: email.trim(),
         name: name.trim(),
         role,
         ...(role === 'STUDENT' ? { classId, password } : { password }),
@@ -225,8 +225,8 @@ export function CreateAccountForm({ staffOnly = false }: { staffOnly?: boolean }
         )}
         <Field
           id="new-account-email"
-          label={t('auth.email')}
-          type="email"
+          label={t(role === 'STUDENT' ? 'auth.account' : 'auth.email')}
+          type={role === 'STUDENT' ? 'text' : 'email'}
           autoComplete="off"
           maxLength={254}
           required

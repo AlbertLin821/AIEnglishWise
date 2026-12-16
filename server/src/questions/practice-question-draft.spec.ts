@@ -34,6 +34,7 @@ const base = {
     'Identify the choice.',
     'List two benefits.',
     'Link each reason to an example.',
+    'State the decision clearly.',
   ],
   suggestedWordCount: '120-180',
 };
@@ -44,7 +45,7 @@ const guidance = {
 const chinese = {
   content: '校園裡的菜園',
   writingPoints: '向同學介紹校園菜園的特色與用途。',
-  hints: ['想一想要向誰介紹。', '列舉兩種作物。', '先介紹地點，再說明用途。'],
+  hints: ['想一想要向誰介紹。', '列舉兩種作物。', '先介紹地點，再說明用途。', '寫出菜園的用途。'],
 };
 const backup = {
   OPENAI_API_KEY: 'backup',
@@ -138,7 +139,7 @@ describe('teacher practice draft generation', () => {
     await expect(generate({ documentText })).resolves.toEqual({
       draft: base,
       model: 'campus-model',
-      promptVersion: 'practice-question-draft-v2',
+      promptVersion: 'practice-question-draft-v3',
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe(
@@ -611,9 +612,9 @@ describe('teacher practice draft generation', () => {
     ['essay_writing', { ...base, suggestedWordCount: '120-40' }],
     [
       'essay_writing',
-      { ...base, hints: ['See https://example.org', 'Second', 'Third'] },
+      { ...base, hints: ['See https://example.org', 'Second', 'Third', 'Fourth'] },
     ],
-    ['essay_writing', { ...base, hints: ['Duplicate', 'Duplicate', 'Third'] }],
+    ['essay_writing', { ...base, hints: ['Duplicate', 'Duplicate', 'Third', 'Fourth'] }],
     ['essay_writing', { ...base, hints: ['One'] }],
     [
       'paragraph_writing',

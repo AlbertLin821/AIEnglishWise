@@ -22,6 +22,7 @@ import {
 } from '@speakingwise/ui';
 import {
   AUTHORING_TASK_TYPES,
+  TASK_TYPE_EXAM,
   TASK_TYPES,
   speakingExamName,
   speakingTaskTitle,
@@ -32,13 +33,14 @@ import { reconcileTaskLines } from '../../lib/task-editing';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import { BankActions } from './BankActions';
-import { LearningMaterialsEditor } from '../speaking/LearningMaterials';
+import { LearningMaterialsEditor, type MaterialHandle } from '../speaking/LearningMaterials';
 import { StudentRoster } from './StudentRoster';
 import { ClassPublications } from './ClassPublications';
 import { ClassAttemptDetail } from './ClassAttemptDetail';
 import { ClassResultRow, type ClassRun } from './ClassResultRow';
 import { ClassResultFilters, resultSearch, clearResultParams } from './ClassResultFilters';
 import { TaskMediaEditor, TeacherReferenceEditor, type TeacherReference } from './TaskMediaEditor';
+import { SpeakingTaskGenerator, type SpeakingTaskDraft } from './SpeakingTaskGenerator';
 import { SpeakingCredits } from './SpeakingCredits';
 import { StaffDirectory, Announcements } from './StaffDirectory';
 import { StaffMonitor } from './StaffMonitor';
@@ -63,6 +65,7 @@ interface Task {
     advicePrompt: string;
     scorePrompt: string;
     advicePlan: string[];
+    scaffoldThreshold?: number;
   };
   id: string;
   examId: string;
@@ -541,7 +544,7 @@ export function TeachingPage() {
                       {roster.length ? <table aria-label={preview.name}>
                         <thead><tr>
                           <th>{label('姓名','Name','Họ tên')}</th>
-                          <th>{label('電子郵件','Email','Email')}</th>
+                          <th>{label('帳號','Account','Tài khoản')}</th>
                           <th>{label('學校','School','Trường')}</th>
                         </tr></thead>
                         <tbody>{roster.map(({user:student})=><tr key={student.id}>
@@ -1076,14 +1079,25 @@ function ClassResults({
   );
 }
 
-const blankTask = (examId: string): Task => ({
+/** A new question starts with the first question type of the assessment's exam. */
+/** Hint levels 1-4 hold the practice-set scaffold for each criterion. */
+const SCAFFOLD_LEVELS = [
+  [1, { zh: '流暢度', en: 'Fluency', vi: 'độ trôi chảy' }],
+  [2, { zh: '正確性', en: 'Accuracy', vi: 'độ chính xác' }],
+  [3, { zh: '複雜度', en: 'Complexity', vi: 'độ phức tạp' }],
+  [4, { zh: '任務完成', en: 'Task completion', vi: 'hoàn thành nhiệm vụ' }],
+] as const;
+
+const firstType = (examType?: string): Task['taskType'] =>
+  AUTHORING_TASK_TYPES.find(type => TASK_TYPE_EXAM[type] === examType) ?? 'READ_ALOUD';
+const blankTask = (examId: string, examType?: string): Task => ({
   id: '',
   examId,
   title: '',
   prompt: '',
-  taskType: 'READ_ALOUD',
+  taskType: firstType(examType),
   content: {},
-  timing: { ...DEFAULT_TIMING.READ_ALOUD, materialReadSec: 0, bufferSec: 0, questionPlayCount: 1 },
+  timing: { ...DEFAULT_TIMING[firstType(examType)], materialReadSec: 0, bufferSec: 0, questionPlayCount: 1 },
   hints: [],
 });
 function TaskManager({ examsOnly }: { examsOnly: boolean }) {
@@ -1202,7 +1216,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
           el?.focus({ preventScroll: true });
           el?.scrollIntoView({ block: 'center' });
         });
-    } else if (routeParams.get('add') === '1' && chosen) openTask(blankTask(chosen.id));
+    } else if (routeParams.get('add') === '1' && chosen) openTask(blankTask(chosen.id, chosen.type));
   }, [chosen, exams.data, exams.isError, examsOnly, routeParams]);
   const assessment = exams.data?.find((e) => e.id === task?.examId);
   const questionRows =
@@ -1220,13 +1234,17 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
         .toLowerCase()
         .includes(term.toLowerCase().trim()),
   );
+  const [uploading, setUploading] = useState(false);
+  const materialRef = useRef<MaterialHandle>(null);
+  const [editorKey, setEditorKey] = useState(0);
+  const [materialDirty, setMaterialDirty] = useState(false);
   const baseline = useRef('null');
   const typeDrafts = useRef<Partial<Record<Task['taskType'], Pick<Task, 'content' | 'timing'>>>>({});
   const savedDrafts = useRef('{}');
   const [pendingSwitch, setPendingSwitch] = useState<{ task: Task | null } | null>(null);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const dirty =
-    JSON.stringify(task) !== baseline.current || JSON.stringify(typeDrafts.current) !== savedDrafts.current;
+    materialDirty || JSON.stringify(task) !== baseline.current || JSON.stringify(typeDrafts.current) !== savedDrafts.current;
   function selectTask(next: Task | null) {
     if (busy) return;
     if (dirty) {
@@ -1236,6 +1254,8 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
     openTask(next);
   }
   function openTask(next: Task | null) {
+    setEditorKey(key => key + 1);
+    setMaterialDirty(false);
     baseline.current = JSON.stringify(next);
     typeDrafts.current = {};
     savedDrafts.current = '{}';
@@ -1299,19 +1319,26 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
     if (message) notice.current?.focus();
   }, [message]);
   async function save() {
-    if (!task) return;
+    if (!task || uploading || busy) return;
     setBusy(true);
     setMessage('');
     try {
-      const body = { ...task, content: { ...task.content, completeness: 'complete' } };
+      const body = { ...task, hints: task.hints.filter(h => h.text.trim()), content: { ...task.content, completeness: 'complete' } };
       const saved = task.id
         ? await api.patch<Task>(`/teaching/tasks/${task.id}`, body)
         : await api.post<Task>('/teaching/tasks', body);
-      const next = { ...saved, hints: task.hints };
+      const next = { ...saved, hints: body.hints };
       baseline.current = JSON.stringify(next);
       savedDrafts.current = JSON.stringify(typeDrafts.current);
       setTask(next);
-      setMessage(t('manage.saved'));
+      try {
+        await materialRef.current?.save(saved.id!);
+        void client.invalidateQueries({ queryKey: ['learning-material'] });
+        setMessage(t('manage.saved'));
+      } catch (error) {
+        setMessage(label('題目已儲存，示範解答未完整儲存。請檢查後再按儲存題目。', 'Question saved. Check the model answer and save again.', 'Đã lưu câu hỏi. Kiểm tra bài mẫu và lưu lại.') +
+          (error instanceof Error ? ' ' + error.message : ''));
+      }
       await tasks.refetch();
       void client.invalidateQueries({ queryKey: ['exams'] });
       void client.invalidateQueries({ queryKey: ['task'] });
@@ -1324,14 +1351,42 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
   }
   const content = <K extends keyof Task['content']>(key: K, value: Task['content'][K]) =>
     task && setTask({ ...task, content: { ...task.content, [key]: value } });
-  const textarea = (field: string, value: string, onChange: (value: string) => void, required = false) => (
+  // Only offer the question types of the chosen assessment's exam, so TOEFL and IELTS questions stay apart.
+  const examType = assessment?.type;
+  const typeOptions = task ? [...new Set([
+    ...AUTHORING_TASK_TYPES.filter(type => !examType || TASK_TYPE_EXAM[type] === examType),
+    task.taskType,
+  ])] : [];
+  const [generating, setGenerating] = useState(false);
+  function applyDraft(draft: SpeakingTaskDraft) {
+    if (!task) return;
+    const answerSec = task.timing.answerSec ?? DEFAULT_TIMING[task.taskType].answerSec;
+    const next = draft.content as Task['content'];
+    setTask({
+      ...task,
+      title: draft.title,
+      prompt: draft.prompt,
+      content: {
+        // Keep uploaded media; replace the written question content.
+        ...Object.fromEntries(Object.entries(task.content).filter(([key]) => key === 'imageUrl' || key === 'audio')),
+        ...next,
+        ...(next.questions ? { questions: next.questions.map(question => ({ ...question, answerSec })) } : {}),
+        ...(next.sentences ? { sentences: next.sentences.map(sentence => ({ ...sentence, answerSec: task.timing.answerSec ?? 12 })) } : {}),
+      },
+    });
+    materialRef.current?.fillSentences(draft.modelAnswer);
+  }
+  // Teachers cannot type a Tab into a text box, so table cells may also be separated with |.
+  const cells = (line: string) => line.split(/\t|\|/);
+  const textarea = (field: string, value: string, onChange: (value: string) => void, required = false, hint?: string) => (
     <label className="flex min-w-0 flex-col gap-2 text-sm">
       {field}{required && label('（必填）', ' (required)', ' (bắt buộc)')}
+      {hint && <span className="text-ink-soft">{hint}</span>}
       <textarea
         required={required}
         placeholder={required ? 'Read the instructions and answer in English.'
-          : field === t('manage.columns') ? 'Time\tActivity\tLocation'
-          : field === t('manage.rows') ? '09:30\tWelcome talk\tRoom A'
+          : field === t('manage.columns') ? 'Time | Activity | Location'
+          : field === t('manage.rows') ? '09:30 | Welcome talk | Room A'
           : field === t('manage.sentences') ? 'Welcome to our campus.\nThe library is on your right.'
           : undefined}
         className="min-h-28 rounded-md border border-line bg-white p-3 text-ink"
@@ -1577,7 +1632,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                 <Button
                   disabled={busy || !chosen || !exams.isSuccess || !tasks.isSuccess}
                   onClick={() => {
-                    if (chosen) selectTask(blankTask(chosen.id));
+                    if (chosen) selectTask(blankTask(chosen.id, chosen.type));
                   }}
                 >
                   {t('manage.createTask')}
@@ -1716,10 +1771,7 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                         value={task.taskType}
                         onChange={(event) => selectType(event.target.value as Task['taskType'])}
                       >
-                        {(['IELTS_PART_1', 'IELTS_PART_2'].includes(task.taskType)
-                          ? [...AUTHORING_TASK_TYPES, task.taskType]
-                          : AUTHORING_TASK_TYPES
-                        ).map((type) => (
+                        {typeOptions.map((type) => (
                           <option key={type} value={type}>
                             {t(`task.${type}`)}
                           </option>
@@ -1728,32 +1780,40 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                     </label>
                   </div>
                   <p id="task-type-drafts" className="text-sm text-ink-soft">
-                    {copy.types}
+                    {examType
+                      ? label(`只列出 ${examType} 的題型。`, `Only ${examType} question types are listed.`, `Chỉ liệt kê các dạng câu hỏi ${examType}.`)
+                      : copy.types}
                   </p>
-                  <p className="text-sm text-ink-soft">
-                    {locale === 'en'
-                      ? 'Save stores the currently selected type. Other types remain unsaved drafts in this editor.'
-                      : locale === 'vi'
-                        ? 'Lưu chỉ lưu dạng đang chọn. Các dạng khác vẫn là bản nháp chưa lưu trong trình sửa.'
-                        : '儲存僅保存目前選取的題型，其他題型仍是編輯器內尚未儲存的暫存。'}
-                  </p>
+                  <SpeakingTaskGenerator
+                    key={task.examId + ':' + task.id + ':' + task.taskType}
+                    examId={task.examId}
+                    taskType={task.taskType}
+                    locale={locale}
+                    hasDraft={Boolean(task.title.trim() || task.prompt.trim())}
+                    onBusyChange={setGenerating}
+                    onDraft={applyDraft}
+                  />
                   <Field
                     id="question-name"
                     required
                     label={t('manage.name')}
+                    hint={label('老師在題庫裡辨認用，學生也會看到。', 'Shown in the question bank and to students.', 'Hiển thị trong ngân hàng câu hỏi và cho học sinh.')}
                     value={task.id && task.title === tasks.data?.find(q => q.id === task.id)?.title
                       ? speakingTaskTitle(task.title, locale) : task.title}
                     onChange={(event) => setTask({ ...task, title: event.target.value })}
                   />
-                  {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }), true)}
+                  {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }), true,
+                    label('學生作答前看到的英文指示，例如要他們做什麼、說多久。', 'The English instruction students read first: what to do and for how long.', 'Hướng dẫn tiếng Anh học sinh đọc trước: làm gì và nói bao lâu.'))}
                   {task.taskType === 'READ_ALOUD' &&
                     textarea(t('manage.readAloudText'), task.content.text ?? task.prompt, (text) =>
-                      setTask({ ...task, content: { ...task.content, text, chunks: [] } }),
+                      setTask({ ...task, content: { ...task.content, text, chunks: [] } }), false,
+                      label('學生要念出來的整段英文。', 'The English passage students read aloud.', 'Đoạn tiếng Anh học sinh đọc to.'),
                     )}
                   {['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType) && (
                     <>
                       <Field
                         label={t('manage.imageAlt')}
+                        hint={label('用一句話描述圖片內容，給看不到圖片的學生（例如使用螢幕閱讀器）。圖片請在下方上傳。', 'One sentence describing the picture for students who cannot see it. Upload the picture below.', 'Một câu mô tả ảnh cho học sinh không xem được ảnh. Tải ảnh lên ở bên dưới.')}
                         value={task.content.imageAlt ?? ''}
                         onChange={(event) => content('imageAlt', event.target.value)}
                       />
@@ -1779,6 +1839,8 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                             (item, position) => ({ ...item, no: position + 1 }),
                           ),
                         ),
+                      false,
+                      label('每一行是一題，學生會一題一題回答。', 'Each line is one question. Students answer them one at a time.', 'Mỗi dòng là một câu hỏi. Học sinh trả lời lần lượt.'),
                     )}
                   {task.taskType === 'TAKE_INTERVIEW' && (
                     <p className="text-sm text-ink-soft">
@@ -1809,19 +1871,22 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                             totalSentences: value.split('\n').length,
                           },
                         }),
+                      false,
+                      label('每一行是一句，學生聽完後要照著說一次。', 'Each line is one sentence. Students hear it, then repeat it.', 'Mỗi dòng là một câu. Học sinh nghe rồi nói lại.'),
                     )}
                   {task.taskType === 'RESPOND_USING_INFORMATION' && (
                     <>
-                      {textarea(t('manage.columns'), task.content.material?.columns.join('\t') ?? '', (value) =>
+                      {textarea(t('manage.columns'), task.content.material?.columns.join('|') ?? '', (value) =>
                         content('material', {
                           type: 'table',
-                          columns: value.split('\t'),
+                          columns: cells(value),
                           rows: task.content.material?.rows ?? [],
-                        }),
+                        }), false,
+                        label('表格的標題列，欄位之間用 | 隔開；從 Excel 貼上也可以。', 'The table header. Separate columns with |, or paste from Excel.', 'Hàng tiêu đề của bảng. Ngăn cột bằng |, hoặc dán từ Excel.'),
                       )}
                       {textarea(
                         t('manage.rows'),
-                        task.content.material?.rows.map((row) => row.join('\t')).join('\n') ?? '',
+                        task.content.material?.rows.map((row) => row.join('|')).join('\n') ?? '',
                         (value) =>
                           content('material', {
                             type: 'table',
@@ -1829,8 +1894,9 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                             rows: value
                               .split('\n')
                               .filter(Boolean)
-                              .map((row) => row.split('\t')),
-                          }),
+                              .map(cells),
+                          }), false,
+                        label('一行是一列，欄位之間用 | 隔開。', 'One line per row. Separate cells with |.', 'Mỗi dòng một hàng. Ngăn ô bằng |.'),
                       )}
                     </>
                   )}
@@ -1867,26 +1933,57 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       />
                     </>
                   )}
-                  <details
-                    className="staff-fold"
-                    open={['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType)}
-                  >
-                    <summary>
-                      {label('題目素材與教師參考', 'Media and teacher reference', 'Tư liệu và tham khảo')}
-                    </summary>
                     <TaskMediaEditor
                       key={task.examId + ':' + task.id}
                       examId={task.examId}
-                      allowImage={['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType)}
+                      allowImage
+                      onUploading={setUploading}
                       content={task.content}
-                      onChange={(value) => setTask({ ...task, content: { ...task.content, ...value } })}
+                      onChange={value => setTask(current => current && current.examId === task.examId && current.id === task.id && current.taskType === task.taskType ? { ...current, content: { ...current.content, ...value } } : current)}
                       questionCount={task.content.sentences?.length ?? task.content.questions?.length ?? 1}
                     />
+                  <fieldset className="min-w-0 rounded-lg border border-line p-4">
+                    <legend className="px-2 font-medium">{label('示範解答', 'Model answer', 'Bài mẫu')}</legend>
+                    <LearningMaterialsEditor ref={materialRef} key={editorKey} taskId={task.id} onDirty={setMaterialDirty} />
+                  </fieldset>
+                  <details className="staff-fold">
+                    <summary>{label('進階設定（選填）', 'Advanced settings (optional)', 'Cài đặt nâng cao (tùy chọn)')}</summary>
+                    <div className="flex min-w-0 flex-col gap-4">
+                  <p className="text-sm text-ink-soft">{label(
+                    '提示、評分參考、AI 設定和作答時間都有預設值，不填也可以使用。',
+                    'Hints, grading references, AI settings and timing all have defaults. You can leave them as they are.',
+                    'Gợi ý, tài liệu chấm, cài đặt AI và thời gian đều có mặc định. Có thể để nguyên.',
+                  )}</p>
+                  <fieldset className="flex min-w-0 flex-col gap-4 rounded-lg border border-line p-4">
+                    <legend className="px-2 font-medium">{label('練習輔助', 'Practice scaffolds', 'Hỗ trợ luyện tập')}</legend>
+                    <p className="text-sm text-ink-soft">{label(
+                      '第 1 題是前測，不給輔助。之後學生上一題某一項低於及格線，這一題才會看到那一項的輔助；留空就不提供。',
+                      'The first task is the pre-test and gets none. Later, a student sees a scaffold only when that criterion scored below the pass mark on the previous task. Leave a box empty to give nothing.',
+                      'Câu đầu tiên là bài kiểm tra đầu vào, không có hỗ trợ. Sau đó học sinh chỉ thấy hỗ trợ của tiêu chí bị điểm thấp ở câu trước. Để trống nếu không cần.',
+                    )}</p>
+                    {SCAFFOLD_LEVELS.map(([level, criterion]) => (
+                      <div key={level} className="flex flex-col gap-2">
+                        <h3 className="font-medium">{label(criterion.zh + '輔助', criterion.en + ' scaffold', 'Hỗ trợ ' + criterion.vi)}</h3>
+                        <div className="grid gap-3 md:grid-cols-3">
+                          {(['ZH_TW', 'EN', 'VI'] as const).map(language => (
+                            <label key={language} className="flex min-w-0 flex-col gap-2 text-sm">
+                              {language === 'ZH_TW' ? '繁體中文' : language === 'EN' ? 'English' : 'Tiếng Việt'}
+                              <textarea rows={2} maxLength={4000} className="rounded-md border border-line px-3 py-2"
+                                value={task.hints.find(h => h.locale === language && h.level === level)?.text ?? ''}
+                                onChange={e => setTask({ ...task, hints: [
+                                  ...task.hints.filter(h => h.locale !== language || h.level !== level),
+                                  { locale: language, level, text: e.target.value },
+                                ] })} />
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </fieldset>
                     <TeacherReferenceEditor
                       value={task.teacherReference}
                       onChange={(value) => setTask({ ...task, teacherReference: value })}
                     />
-                  </details>
                   <details className="staff-fold speaking-ai-options">
                     <summary>{t('aiSettings.title')}</summary>
                     <fieldset className="flex flex-col gap-4">
@@ -1911,6 +2008,14 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                           })
                         }
                       />
+                      <label className="flex flex-col gap-2 text-sm font-medium">
+                        {label('輔助及格線', 'Scaffold pass mark', 'Ngưỡng hỗ trợ')}
+                        <select className="min-h-11 rounded-md border border-line bg-surface px-3" value={task.aiSettings?.scaffoldThreshold ?? 3}
+                          onChange={(event) => setTask({ ...task, aiSettings: { adviceLimit: 3, advicePrompt: '', scorePrompt: '', advicePlan: [], ...task.aiSettings, scoreLimit: 1, scaffoldThreshold: Number(event.target.value) } })}>
+                          {[1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{label(`低於 ${score} 分給輔助`, `Below ${score} gets support`, `Dưới ${score} điểm thì hỗ trợ`)}{score === 3 ? label('（預設）', ' (default)', ' (mặc định)') : ''}</option>)}
+                        </select>
+                        <span className="font-normal text-ink-soft">{label('流暢度、正確性、複雜度、任務完成各 0 到 5 分。', 'Fluency, accuracy, complexity and task completion are each scored 0 to 5.', 'Mỗi tiêu chí chấm từ 0 đến 5.')}</span>
+                      </label>
                       {(['advicePrompt', 'scorePrompt'] as const).map((key) => (
                         <label key={key} className="flex min-w-0 flex-col gap-2 text-sm">
                           {t(`aiSettings.${key}`)}
@@ -1973,61 +2078,18 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       />
                     ))}
                   </div>
-                  <details>
-                    <summary className="cursor-pointer py-3 font-medium">{t('manage.hints')}</summary>
-                    <div className="grid gap-4 md:grid-cols-3">
-                      {(['ZH_TW', 'EN', 'VI'] as const).map((locale) => (
-                        <div key={locale} className="flex flex-col gap-3">
-                          <h3 className="font-semibold">
-                            {locale === 'ZH_TW' ? label('繁體中文', 'Traditional Chinese', 'Tiếng Trung phồn thể')
-                              : locale === 'EN' ? label('英文', 'English', 'Tiếng Anh') : label('越南語', 'Vietnamese', 'Tiếng Việt')}
-                          </h3>
-                          {[1, 2, 3].map((level) => (
-                            <Field
-                              key={level}
-                              label={t('task.hintLevel', { level })}
-                              value={
-                                task.hints.find((hint) => hint.locale === locale && hint.level === level)?.text ??
-                                ''
-                              }
-                              onChange={(event) =>
-                                setTask({
-                                  ...task,
-                                  hints: [
-                                    ...task.hints.filter(
-                                      (hint) => !(hint.locale === locale && hint.level === level),
-                                    ),
-                                    ...(event.target.value ? [{ locale, level, text: event.target.value }] : []),
-                                  ],
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                      ))}
                     </div>
                   </details>
                   <div className="staff-editor-actions staff-actions static! px-3">
                     <span role="status" className={dirty ? 'speaking-unsaved' : undefined}>
                       {dirty ? label('變更尚未儲存', 'Unsaved changes', 'Chưa lưu thay đổi') : speakingExamName(assessment?.name ?? '', locale)}
                     </span>
-                    <Button type="submit" disabled={busy || !assessment || !exams.isSuccess}>
+                    <Button type="submit" disabled={busy || uploading || generating || !assessment || !exams.isSuccess}>
                       {label('儲存題目', 'Save question', 'Lưu câu hỏi')}
                     </Button>
                   </div>
                 </fieldset>
               </form>
-            )}
-            {task?.id && (
-              <details className="staff-fold">
-                <summary>{label('範例與逐句解析', 'Examples and explanations', 'Bài mẫu và giải thích')}</summary>
-                                    <p className="my-3 text-sm text-ink-soft">{label(
-                      '這裡只儲存範例與逐句解析。修改題目後，請另按「儲存題目」。',
-                      'Save examples and explanations here. Use Save question above for changes to the question.',
-                      'Phần này chỉ lưu bài mẫu và giải thích. Chọn Lưu câu hỏi ở trên để lưu thay đổi của câu hỏi.',
-                    )}</p>
-                    <LearningMaterialsEditor key={task.id} taskId={task.id} />
-              </details>
             )}
           </>
         )}

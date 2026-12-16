@@ -250,3 +250,25 @@
 .writing-review__answers > div + div {
   border-top: 1px solid var(--color-border);
 }
+
+/* Practice-set support: pre-test note, earned scaffolds and the activity's scores. */
+.practice-scaffolds {
+  margin-bottom: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-card);
+}
+.practice-scaffolds__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-base); }
+.practice-scaffolds__note { margin: 0; color: var(--color-text-secondary); }
+.practice-scaffolds__list { display: grid; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+.practice-scaffolds__list li { padding-left: var(--space-sm); border-left: 3px solid var(--color-primary); }
+.practice-scaffolds__list p { margin: var(--space-xs) 0 0; white-space: pre-line; }
+.practice-scaffolds__reason { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.practice-scaffolds__scores { margin-top: var(--space-md); }
+.practice-scaffolds__scores dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-sm); margin: 0; }
+.practice-scaffolds__scores dl > div { padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.practice-scaffolds__scores dt { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.practice-scaffolds__scores dd { margin: 0; font-weight: 600; }
+.practice-scaffolds__scores .is-low dd { color: var(--color-danger); }
+.practice-scaffolds__error { margin-bottom: var(--space-md); color: var(--color-danger); }

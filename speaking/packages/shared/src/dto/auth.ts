@@ -15,8 +15,13 @@ export const registerSchema = z.object({
   locale: localeSchema.optional(),
 });
 
+// Preserve the spelling of student IDs and normalize existing email logins.
+export const accountSchema = z.string().trim().min(1).max(254)
+  .regex(/^[^\s\x00-\x1f\x7f]+$/)
+  .transform(value => value.includes('@') ? value.toLowerCase() : value);
+
 export const loginSchema = z.object({
-  email: emailSchema,
+  email: accountSchema,
   password: z.string().min(1, 'passwordRequired'),
 });
 

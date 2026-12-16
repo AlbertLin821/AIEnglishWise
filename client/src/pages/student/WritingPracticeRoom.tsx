@@ -8,6 +8,7 @@ import ExamQuestionNavButtons from '../../components/ExamQuestionNavButtons';
 import ExamProgressBar from '../../components/ExamProgressBar';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import WritingExamWorkspace from '../../components/WritingExamWorkspace';
+import PracticeScaffoldPanel, { type ActivityState } from '../../components/PracticeScaffoldPanel';
 import { useWritingTaskTelemetry } from '../../hooks/useWritingTaskTelemetry';
 import { isWritingQuestionType, writingPlaceholderI18nKey } from '../../utils/writingQuestionMeta';
 import { emailAnswerBody } from '../../utils/emailAnswerFormat';
@@ -42,6 +43,13 @@ interface Question {
   orderNum: number;
   word1?: string;
   word2?: string;
+}
+
+/** Practice sets replace numbered hints with criterion scaffolds sent by the activity state. */
+function withoutHints(contentJson: unknown): unknown {
+  if (!contentJson || typeof contentJson !== 'object' || Array.isArray(contentJson) || !('hints' in contentJson)) return contentJson;
+  const { hints: _hints, ...rest } = contentJson as Record<string, unknown>;
+  return rest;
 }
 
 function isChoiceQuestion(type: string | undefined): boolean {
@@ -85,6 +93,8 @@ const WritingPracticeRoom: React.FC = () => {
   const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
   const [revisionFeedbackAnswer, setRevisionFeedbackAnswer] = useState<string | null>(null);
   const [revisionAiUsageLogId, setRevisionAiUsageLogId] = useState<number | undefined>();
+  const [activities, setActivities] = useState<ActivityState | null>(null);
+  const [activityError, setActivityError] = useState('');
 
   const promptZoneRef = useRef<HTMLElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -171,6 +181,12 @@ const WritingPracticeRoom: React.FC = () => {
         const loadedQuestions: Question[] = res.data.questions ?? [];
         setSession(res.data.session);
         setQuestions(loadedQuestions);
+        try {
+          const state = await writingApi.activities(res.data.session.id);
+          if (!cancelled) setActivities(state.data);
+        } catch {
+          if (!cancelled) setActivityError(locale === 'en' ? 'Could not load the support for this practice set. Refresh to try again.' : '無法載入這份練習卷的輔助，請重新整理再試一次。');
+        }
         const initial: Record<number, string> = {};
         for (const answer of res.data.session?.answers ?? []) {
           if (answer.questionId) {
@@ -387,8 +403,30 @@ const WritingPracticeRoom: React.FC = () => {
     }
   };
 
+  /** Scores the current activity once, so the next one gets the scaffolds the student needs. Returns false to stay. */
+  const gradeActivity = async () => {
+    const item = activities?.items[currentIdx];
+    if (!session?.id || !item || item.grade || activities.current !== currentIdx) return true;
+    setActivityError('');
+    setSaveStatus(locale === 'en' ? 'AI is scoring this activity...' : 'AI 正在評分這一題，約需 10 到 30 秒…');
+    try {
+      const res = await writingApi.completeActivity(session.id, item.questionId, userAnswer);
+      setActivities(res.data);
+      setSaveStatus('');
+      return true;
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
+      setSaveStatus('');
+      setActivityError(response?.status === 503 || !response
+        ? (locale === 'en' ? 'Scoring is unavailable right now. Try again.' : 'AI 評分暫時無法完成，請再按一次。')
+        : response.data?.message || (locale === 'en' ? 'Scoring failed.' : '評分失敗。'));
+      return false;
+    }
+  };
+
   const goToQuestion = (nextIdx: number, reason: 'next_question' | 'prev_question') =>
     afterSaving(async () => {
+      if (reason === 'next_question' && !await gradeActivity()) return;
       if (isWritingQuestionType(q.type)) await telemetry.endTask(reason);
       setCurrentIdx(nextIdx);
       window.scrollTo(0, 0);
@@ -404,6 +442,7 @@ const WritingPracticeRoom: React.FC = () => {
     });
     if (!ok) return;
     await afterSaving(async () => {
+      if (!await gradeActivity()) return;
       setSaveStatus(t('practice.submitting'));
       try {
         if (isWritingQuestionType(q.type)) await telemetry.endTask('next_question');
@@ -489,9 +528,18 @@ const WritingPracticeRoom: React.FC = () => {
             <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy}
               onClick={() => void afterSaving()}>{t('practice.retrySave')}</button>
           </div>}
+          {activityError ? <p role="alert" className="practice-scaffolds__error">{activityError}</p> : null}
+          {activities?.items[currentIdx] ? (
+            <PracticeScaffoldPanel
+              item={activities.items[currentIdx]!}
+              previous={activities.items[currentIdx - 1]}
+              threshold={activities.threshold}
+              en={locale === 'en'}
+            />
+          ) : null}
           {isWriting ? (
             <WritingExamWorkspace
-              question={q}
+              question={{ ...q, contentJson: withoutHints(q.contentJson) }}
               questionIndex={currentIdx}
               totalQuestions={questions.length}
               userAnswer={userAnswer}

@@ -30,7 +30,6 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
             item('exams', t('考卷', 'Assessments', 'Bài thi')),
             item(speaking ? 'tasks' : 'questions', t('題庫', 'Question bank', 'Ngân hàng câu hỏi')),
             item('publications', t('發布紀錄', 'Publications', 'Lịch sử công bố')),
-            item('adaptive', t('適性練習', 'Adaptive practice', 'Luyện tập thích ứng')),
             ...(speaking ? [item('materials', t('教材資源', 'Materials', 'Tài liệu'))] : []),
           ]
         : [],

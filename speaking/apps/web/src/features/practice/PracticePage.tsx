@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { AdaptivePractice, Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
+import { Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
 import { AUTHORING_TASK_TYPES, speakingExamName, speakingTaskTitle, type TaskType } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
@@ -101,9 +101,6 @@ export function PracticePage() {
           <Button variant="outline" onClick={clearFilters}>{copy.clear}</Button>
         </div>
       ) : null}
-      <div className={search || examFilter || typeFilter ? 'order-last' : undefined}>
-        <AdaptivePractice speaking locale={i18n.language} load={()=>api.get('/adaptive')} send={body=>body instanceof FormData?api.form('/adaptive',body):api.post('/adaptive',body)}/>
-      </div>
 
       {isPending && (
         <div className="flex flex-col gap-6">

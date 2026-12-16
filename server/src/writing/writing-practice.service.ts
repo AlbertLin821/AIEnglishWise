@@ -6,6 +6,7 @@ import { resultDateWhere } from '../exams/result-date.util';
 import { selectWritingRuns, type RunSelection } from '../exams/run-selection';
 import { ConflictException } from '@nestjs/common';
 import { adviceLimitFor, parseAiSettings, hasSingleLanguageFeedback } from './ai-settings';
+import { PracticeActivitiesService } from './practice-activities.service';
 import { writingVersions } from './writing-versions';
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 import { parseQuestionContentMeta } from '../questions/question-content.util';
@@ -46,6 +47,7 @@ export class WritingPracticeService {
   constructor(
     private prisma: PrismaService,
     private scoringService: ScoringService,
+    private activities?: PracticeActivitiesService,
   ) {}
 
   private async assertPracticeSession(sessionId: number, studentId: number, allowExam = false) {
@@ -98,7 +100,9 @@ export class WritingPracticeService {
     const latest = scored[scored.length - 1];
     const metrics = latest?.adoptedChanges as { finalAiScore?: number; finalWritingScore?: number } | null;
 
-    return { limit: adviceLimitFor(session.exam.kind, settings), used: active.filter((row) => row.status === 'succeeded').length,
+    // A practice set's pre-test gives no AI advice.
+    const preTest = session.exam.kind === 'practice' && await this.activities?.isPreTest(sessionId, session.examId, questionId);
+    return { limit: preTest ? 0 : adviceLimitFor(session.exam.kind, settings), used: active.filter((row) => row.status === 'succeeded').length,
       pending: active.some((row) => row.status === 'pending'),
       scoreLimit: settings.scoreLimit, scoreUsed: scored.length,
       latestScore: latest ? {
@@ -115,6 +119,7 @@ export class WritingPracticeService {
     const currentQuestion = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
     const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question) throw new BadRequestException('題目不屬於此練習卷');
+    if (session.exam.kind === 'practice' && await this.activities?.isPreTest(sessionId, session.examId, questionId)) throw new BadRequestException('前測不提供 AI 建議。');
     if (session.exam.kind !== 'practice') {
       const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } }));
       const start = questionStartsAt(session.startedAt, questions, questionId);

@@ -10,6 +10,8 @@ export type WritingAiSettings = {
   chineseScorePrompt?: string;
   feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
   feedbackLanguagePolicy?: 'teacher' | 'student';
+  /** Practice sets: a criterion scoring below this (0-5) unlocks its scaffold in the next activity. */
+  scaffoldThreshold?: number;
 };
 
 export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
@@ -20,6 +22,7 @@ export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
   scorePrompt: '',
   feedbackLanguage: 'en-zh',
   feedbackLanguagePolicy: 'student',
+  scaffoldThreshold: 3,
 };
 
 export function parseAiSettings(value: unknown): WritingAiSettings {
@@ -36,6 +39,7 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
         settings.revisionTopics.some((topic) => !['grammar', 'structure', 'both', 'custom'].includes(topic)))) ||
       (settings.chineseRevisionPrompts !== undefined && (!Array.isArray(settings.chineseRevisionPrompts) || settings.chineseRevisionPrompts.length > 99 || settings.chineseRevisionPrompts.some(text => typeof text !== 'string' || text.length > 12000))) ||
       (settings.chineseScorePrompt !== undefined && (typeof settings.chineseScorePrompt !== 'string' || settings.chineseScorePrompt.length > 12000)) ||
+      (settings.scaffoldThreshold !== undefined && (typeof settings.scaffoldThreshold !== 'number' || !Number.isInteger(settings.scaffoldThreshold) || settings.scaffoldThreshold < 1 || settings.scaffoldThreshold > 5)) ||
       typeof settings.scorePrompt !== 'string' || settings.scorePrompt.length > 12000) {
     throw new BadRequestException('AI 設定格式錯誤：請確認整卷建議次數與評分設定，每份 prompt 最多 12000 字。');
   }
@@ -50,6 +54,7 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
     chineseScorePrompt: settings.chineseScorePrompt?.trim() ?? '',
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
+    scaffoldThreshold: settings.scaffoldThreshold ?? 3,
   };
 }
 

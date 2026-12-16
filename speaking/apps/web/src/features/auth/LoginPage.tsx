@@ -31,8 +31,8 @@ export function LoginPage({ writing = false }: { writing?: boolean }) {
   const parsed = writing
     ? { success: true as const, data: { email: identifier, password } }
     : loginSchema.safeParse({ email: identifier, password });
-  const invalidEmail = !parsed.success && parsed.error.issues.some(issue => issue.path[0] === 'email');
-  const accountError = !email.trim() ? t('auth.enterAccount') : invalidEmail ? t('auth.enterValidEmail') : undefined;
+  const invalidAccount = !parsed.success && parsed.error.issues.some(issue => issue.path[0] === 'email');
+  const accountError = !account || invalidAccount ? t('auth.enterAccount') : undefined;
   const passwordError = password ? undefined : t('auth.enterPassword');
   const [submitting, setSubmitting] = useState(false);
   async function submit(event: FormEvent) {
@@ -92,10 +92,10 @@ export function LoginPage({ writing = false }: { writing?: boolean }) {
       <form noValidate className="mt-6 flex flex-col gap-4" onSubmit={event => void submit(event)}>
         <FormLayout defaultOptionality="required">
           <Field
-            id="speaking-email" ref={accountRef} placeholder={writing ? t('auth.account') : t('auth.email')} label={t('auth.account')}
+            id="speaking-email" ref={accountRef} placeholder={t('auth.account')} label={t('auth.account')}
             hint={t(writing ? 'auth.writingAccountHint' : 'auth.speakingAccountHint')}
             error={showValidation ? accountError : undefined}
-            type={writing || localTest ? 'text' : 'email'} autoComplete="username" required maxLength={254}
+            type="text" autoComplete="username" required maxLength={254}
             value={email} onChange={event => { setEmail(event.target.value); setError(null); }}
           />
           <PasswordField id="speaking-password" ref={passwordRef} placeholder={t('auth.password')} error={showValidation ? passwordError : undefined} label={t('auth.password')} autoComplete="current-password" required maxLength={128} value={password} onChange={event => { setPassword(event.target.value); setError(null); }} />

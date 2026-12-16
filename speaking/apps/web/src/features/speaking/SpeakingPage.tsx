@@ -27,6 +27,7 @@ import {
 import { TASK_TYPE_LABEL, TASK_LABELS, speakingTaskTitle, taskUnits } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
+import { PracticeScaffolds } from './PracticeScaffolds';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import {
@@ -185,14 +186,9 @@ function SpeakingTask() {
     }
   }, [recorder.status]);
 
-  const hintLabels = useMemo(() => [t('speak.hint1'), t('speak.hint2'), t('speak.hint3')], [t]);
-
-  const visibleHints = useMemo(() => {
-    if (!data) return [];
-    return hintLabels
-      .map((_, index) => data.hints.find((hint) => hint.level === index + 1))
-      .filter((hint): hint is NonNullable<typeof hint> => Boolean(hint));
-  }, [data, hintLabels]);
+  const visibleHints = useMemo(() =>
+    (data?.hints ?? []).filter(h => h.text.trim()).sort((a, b) => a.level - b.level), [data]);
+  const hintLabels = visibleHints.map(h => t('task.hintLevel', { level: h.level }));
 
   // 評分完成時後端會推事件過來
   useRealtime({
@@ -538,19 +534,20 @@ function SpeakingTask() {
           )
         }
       >
-        {activeTab === 'hints' && <div className="mb-3 flex flex-col gap-3">
+        {activeTab === 'hints' && taskId && <PracticeScaffolds taskId={taskId} />}
+        {activeTab === 'hints' && hintLabels.length > 0 && <div className="mb-3 flex flex-col gap-3">
           <span className="text-sm text-ink-soft">{t('speak.answerHint')}</span>
           <HintStack
             hintLabels={hintLabels}
             activeHint={activeHint}
             onSelectHint={(index) => setActiveHint(activeHint === index ? -1 : index)}
-            className="grid! grid-cols-3 sm:flex! sm:self-start"
+            className="flex! flex-wrap sm:self-start"
           />
         </div>}
         {activeTab === 'hints' && activeHint >= 0 &&
-          (visibleHints.some(hint => hint.level === activeHint + 1) ? (
+          (visibleHints[activeHint] ? (
             <ul ref={selectedHintRef} aria-live="polite" className="flex scroll-mb-4 flex-col gap-2">
-              {visibleHints.filter(hint => hint.level === activeHint + 1).map((hint) => (
+              {visibleHints.slice(activeHint, activeHint + 1).map((hint) => (
                 <li
                   key={`${hint.level}-${hint.locale}`}
                   className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink"

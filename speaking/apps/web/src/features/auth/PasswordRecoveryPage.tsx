@@ -25,7 +25,7 @@ export function PasswordRecoveryPage() {
     setBusy(true);
     try {
       if (verify) { await api.post('/account-security/reset-password', { email: email.trim().toLowerCase(), code, newPassword: password }); setDone(true); setPassword(''); setConfirmation(''); }
-      else { await api.post(kind === 'student' ? '/account-security/student-reset' : '/account-security/email-code', { email: email.trim().toLowerCase() }); setSent(true); }
+      else { await api.post(kind === 'student' ? '/account-security/student-reset' : '/account-security/email-code', { email: email.trim() }); setSent(true); }
     } catch (caught) { setError(t(caught instanceof ApiError && caught.status === 400 ? (verify ? 'security.invalidCode' : 'security.mailUnavailable') : 'security.failed')); }
     finally { setBusy(false); }
   }
@@ -36,7 +36,7 @@ export function PasswordRecoveryPage() {
           <select id="recovery-kind" value={kind} disabled={busy} onChange={event => { setKind(event.target.value); setSent(false); setError(''); setCode(''); setPassword(''); setConfirmation(''); }} className="min-h-11 rounded-md border border-line bg-white px-3 text-ink">
             <option value="student">{t('security.student')}</option><option value="staff">{t('security.staff')}</option>
           </select></label>
-        <Field id="recovery-email" label={t('auth.email')} type="email" autoComplete="username" disabled={busy} required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setSent(false); setCode(''); setPassword(''); setConfirmation(''); }} />
+        <Field id="recovery-email" label={t(kind === 'student' ? 'auth.account' : 'auth.email')} type={kind === 'student' ? 'text' : 'email'} autoComplete="username" disabled={busy} required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setSent(false); setCode(''); setPassword(''); setConfirmation(''); }} />
         <Button type="submit" disabled={busy}>{busy ? t('auth.submitting') : t(kind === 'student' ? 'security.request' : 'security.sendCode')}</Button>
       </form>
       {sent && <p role="status" className="mt-4 text-sm text-ink-soft">{t(kind === 'student' ? 'security.studentSent' : 'security.codeSent')}</p>}

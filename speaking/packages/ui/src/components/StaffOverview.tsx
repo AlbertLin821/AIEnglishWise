@@ -174,7 +174,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
     list.push([
       t('適性活動需複核', 'Adaptive reviews', 'Cần kiểm tra'),
       g.review,
-      'adaptive',
+      'results',
       t('查看歷程', 'View history', 'Xem lịch sử'),
     ]);
   if (data.admin)
@@ -239,7 +239,7 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
   const checks: [string, boolean, string][] = [
     [t('建立班級', 'Create a class', 'Tạo lớp'), data.classes > 0, 'classes'],
     [t('加入學生', 'Enroll students', 'Thêm học viên'), data.students > 0, 'students'],
-    [t('發布適性活動', 'Publish a sequence', 'Giao chuỗi bài'), data.plans > 0, 'adaptive'],
+    [t('發布練習卷', 'Publish a practice set', 'Giao bài luyện tập'), data.plans > 0 || data.publications > 0, 'exams'],
   ];
   const measured = g.up + g.down + g.same;
   const pct = g.started ? Math.round((100 * g.finished) / g.started) : 0;
@@ -395,8 +395,8 @@ export function StaffOverview({ locale, writing, load, go, refresh, initialData 
             ))}
           </>
         )}
-        <button type="button" className="ops-link" onClick={() => go('adaptive')}>
-          {t('管理適性活動與歷程', 'Manage learning histories', 'Quản lý quá trình')} →
+        <button type="button" className="ops-link" onClick={() => go('results')}>
+          {t('查看學生成績與歷程', 'View results and histories', 'Xem kết quả và quá trình')} →
         </button>
       </section>
       <section className="ops-panel">

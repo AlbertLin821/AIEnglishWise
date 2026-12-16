@@ -7,6 +7,7 @@ import type { AiGateway } from '@speakingwise/ai';
 import { CAFP_DIMENSIONS } from '@speakingwise/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readTeachingAiSettings } from '../ai/teaching-settings.js';
+import { PracticeScaffoldsModule, PracticeScaffoldsService } from '../exams/practice-scaffolds.module.js';
 import { publicCafp } from '../common/public-score.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -18,7 +19,11 @@ const half = z.number().min(1).max(5).refine(value => Number.isInteger(value*2))
 const review = z.object({ requestId: z.string().uuid(), reason: z.string().trim().min(4).max(4000), dimensions: z.object({ complexity: half, accuracy: half, fluency: half, pragmaticsCohesion: half }).strict() }).strict();
 @Injectable()
 export class AttemptAiService {
-  constructor(private readonly db: PrismaService, @Inject('AI_GATEWAY') private readonly ai: AiGateway) {}
+  constructor(private readonly db: PrismaService, @Inject('AI_GATEWAY') private readonly ai: AiGateway, private readonly scaffolds?: PracticeScaffoldsService) {}
+  /** A practice set's pre-test gives no AI advice. */
+  private async preTest(attempt: { mode: string; taskId: string }) {
+    return attempt.mode === 'PRACTICE' && Boolean(await this.scaffolds?.isPreTest(attempt.taskId));
+  }
   private async access(actor: Actor, id: string) {
     const attempt = await this.db.attempt.findUnique({ where: { id }, include: { recordings: { include: { transcript: true } }, score: true } });
     if (!attempt) throw new NotFoundException();
@@ -38,12 +43,13 @@ export class AttemptAiService {
     const adviceUsed = await this.db.speakingAiRequest.count({ where: { ...scope, kind: 'advice', OR: [{ status: 'complete' }, { leaseUntil: { gt: new Date() } }] } });
     const legacyUsed = attempt.score || attempt.recordings.some(row => row.scoreRequestedAt && row.status !== 'FAILED') ? 1 : 0;
     const used = (kind: string) => rows.filter(row => row.kind === kind && (row.status === 'complete' || row.leaseUntil && row.leaseUntil > new Date())).length;
-    return { wholePaper: Boolean(activityId), closed: activity?.status === 'SUBMITTED' || activity?.status === 'EXPIRED', limits: { advice: settings.adviceLimit, score: settings.scoreLimit }, used: { advice: adviceUsed, score: legacyUsed+used('score') }, requests: rows.map(({ leaseUntil: _lease, ...row }) => row), reviews: await this.db.speakingScoreReview.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { name: true } } } }) };
+    return { wholePaper: Boolean(activityId), closed: activity?.status === 'SUBMITTED' || activity?.status === 'EXPIRED', limits: { advice: await this.preTest(attempt) ? 0 : settings.adviceLimit, score: settings.scoreLimit }, used: { advice: adviceUsed, score: legacyUsed+used('score') }, requests: rows.map(({ leaseUntil: _lease, ...row }) => row), reviews: await this.db.speakingScoreReview.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { name: true } } } }) };
   }
   async generate(actor: Actor, id: string, body: z.infer<typeof request>) {
     const attempt = await this.access(actor, id);
     if (attempt.userId !== actor.id) throw new ForbiddenException('Only the student can request practice feedback');
     if ((attempt.mode !== 'PRACTICE' || attempt.practiceActivityId) && body.kind !== 'advice') throw new BadRequestException('Additional advice and scoring apply to practice only');
+    if (body.kind === 'advice' && await this.preTest(attempt)) throw new BadRequestException('The pre-test gives no AI advice');
     const recording = attempt.recordings.find(row => row.transcript?.text.trim() && row.transcript.provider !== 'synthetic' && !['BLANK','TOO_SHORT','NO_VALID_ANSWER'].includes(row.error ?? ''));
     if (!recording?.transcript) throw new BadRequestException('A valid transcribed answer is required');
     const snapshot = attempt.assessmentSnapshot as { taskType?: string; content?: unknown; teacherReference?: unknown; feedbackLocale?: string; aiSettings?: unknown } | null;
@@ -110,5 +116,5 @@ class AttemptAiController {
   @Post(':id') generate(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(request)) body: z.infer<typeof request>) { return this.service.generate(actor,id,body); }
   @Post(':id/reviews') review(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(review)) body: z.infer<typeof review>) { return this.service.review(actor,id,body); }
 }
-@Module({ controllers: [AttemptAiController], providers: [AttemptAiService] })
+@Module({ imports: [PracticeScaffoldsModule], controllers: [AttemptAiController], providers: [AttemptAiService] })
 export class AttemptAiModule {}

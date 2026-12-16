@@ -489,6 +489,10 @@ export const scoringApi = {
 };
 
 export const writingApi = {
+  activities: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities`),
+  activityReview: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities/review`),
+  completeActivity: (sessionId: number, questionId: number, content: string) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity`, { content }, { timeout: 120_000 }),
   revisionState: (sessionId: number, questionId: number) =>
     api.get(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revisions`),
   aiRevision: (sessionId: number, questionId: number, content: string, requestId: string) =>

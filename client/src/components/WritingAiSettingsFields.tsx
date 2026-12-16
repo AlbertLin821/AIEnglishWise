@@ -67,6 +67,11 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
       <input id="ai-revision-limit" className="form-input" type="number" min={1} max={3} step={1} required
         value={rounds}
         onChange={(event) => onChange({ ...value, revisionLimit: event.target.value === '' ? 0 : Number(event.target.value) })} />
+      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-scaffold-threshold">輔助及格線</label><Help id="ai-scaffold-threshold-help">第 1 題是前測，不給輔助也不給 AI 建議。之後每個活動，AI 會給流暢度、正確性、複雜度、任務完成各 0～5 分；哪一項低於這個分數，下一題就顯示那一項的輔助。</Help></div>
+      <select id="ai-scaffold-threshold" className="form-input" value={value.scaffoldThreshold ?? 3}
+        onChange={(event) => onChange({ ...value, scaffoldThreshold: Number(event.target.value) })}>
+        {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>低於 {score} 分給輔助{score === 3 ? '（預設）' : ''}</option>)}
+      </select>
       </> : <p className="mt-md text-sm text-secondary">前後測不提供 AI 建議，學生交卷後由 AI 評分 1 次。</p>}
       {Array.from({ length: rounds }, (_, index) => <div className="mt-md" key={index}>
         <div className="writing-ai-settings__label"><label className="form-label" htmlFor={`ai-revision-topic-${index}`}>第 {index + 1} 次建議主題</label><Help id={`ai-topic-help-${index}`}>選擇本次建議的主要方向；下方可另外填寫這一次專屬的 Prompt。後續建議會參考前一次文章與回饋。</Help></div>

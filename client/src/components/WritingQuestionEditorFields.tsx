@@ -1,10 +1,9 @@
 import { useId, useState, useLayoutEffect, useRef } from 'react';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
-import { Plus, Trash2 } from 'lucide-react';
 import RichQuestionEditor from './RichQuestionEditor';
 import QuestionStudentPreviewModal from './QuestionStudentPreviewModal';
 import { defaultSuggestedWordCount, isWritingQuestionType } from '../utils/writingQuestionMeta';
-import { getWritingHintGuidance } from '../utils/writingHintGuidance';
+import { SCAFFOLD_CRITERIA, scaffoldExample, scaffoldLabel } from '../utils/practiceScaffolds';
 
 type WritingQuestionEditorFieldsProps = {
   examId: number;
@@ -313,7 +312,7 @@ export default function WritingQuestionEditorFields({
 
       <details className="writing-hints-settings form-group mb-md" open={isEssayWriting || isChinese || undefined}>
         <summary className={labelClass}>
-          {en ? (isChinese ? 'Practice hints' : 'Suggested length and practice hints') : isChinese ? '中文提示設定（練習模式用）' : '字數建議與提示（練習模式用）'}
+          {en ? (isChinese ? 'Practice scaffolds' : 'Suggested length and practice scaffolds') : isChinese ? '練習輔助（練習卷用）' : '字數建議與練習輔助（練習卷用）'}
         </summary>
         <div className="writing-hints-settings__content">
           {!isChinese ? (
@@ -327,45 +326,26 @@ export default function WritingQuestionEditorFields({
               />
             </div>
           ) : null}
-          <div className="flex items-center justify-between gap-sm mb-sm">
-            <span className={hintLabelClass} aria-live="polite">{en ? 'Number of hints: ' : '提示數量：'}{hintHtmls.length}</span>
-            <button type="button" aria-label={en ? 'Add hint' : '新增提示'} title={en ? 'Add hint' : '新增提示'} className="btn btn-secondary btn-sm" onClick={() => onHintsChange([...hintHtmls, ''])}>
-              <Plus size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <p className="text-sm text-secondary">{en ? 'Add or remove hints. Only hints containing text are saved and shown to students.' : '可新增或刪除提示；空白提示不會儲存或顯示給學生。'}</p>
-          {hintHtmls.length === 0 ? <p className="text-sm text-secondary">{en ? 'No hints yet. Choose Add hint to write one.' : '目前不提供提示。按「新增提示」即可加入。'}</p> : null}
-          {hintHtmls.map((value, index) => {
-            const hint = { level: index + 1, value };
-            const guidance = getWritingHintGuidance(hint.level, locale);
-            return (
-              <div key={hint.level} className="form-group mb-sm writing-hint-editor">
-                <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-writing-hint-${hint.level}`}>
-                  {guidance.label}
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm mb-sm"
-                  aria-label={en ? `Remove hint ${hint.level}` : `刪除提示 ${hint.level}`}
-                  onClick={() => onHintsChange(hintHtmls.filter((_, hintIndex) => hintIndex !== index))}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                </button>
-                <textarea
-                  id={`${fieldIdPrefix}-writing-hint-${hint.level}`}
-                  className={inputClass}
-                  rows={compact ? 2 : 3}
-                  placeholder={guidance.teacherPlaceholder}
-                  value={hint.value}
-                  onChange={(e) => onHintsChange(hintHtmls.map((html, hintIndex) => hintIndex === index ? e.target.value : html))}
-                  aria-describedby={`${fieldIdPrefix}-writing-hint-help-${hint.level}`}
-                />
-                <span id={`${fieldIdPrefix}-writing-hint-help-${hint.level}`} className="form-hint-label text-xs">
-                  {guidance.description}
-                </span>
-              </div>
-            );
-          })}
+          <p className="text-sm text-secondary">
+            {en
+              ? 'Used in practice sets. A student sees a scaffold only when that criterion scored below the pass mark on the previous activity. Leave a box empty to give nothing for that criterion.'
+              : '練習卷使用。學生上一個活動某項分數低於及格線，這一題才會看到那一項的輔助；留空就不提供。'}
+          </p>
+          {SCAFFOLD_CRITERIA.map((key, index) => (
+            <div key={key} className="form-group mb-sm writing-hint-editor">
+              <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-scaffold-${key}`}>
+                {en ? `${scaffoldLabel(key, en)} scaffold` : `${scaffoldLabel(key, en)}輔助`}
+              </label>
+              <textarea
+                id={`${fieldIdPrefix}-scaffold-${key}`}
+                className={inputClass}
+                rows={compact ? 2 : 3}
+                placeholder={scaffoldExample(key, en)}
+                value={hintHtmls[index] ?? ''}
+                onChange={(e) => onHintsChange(SCAFFOLD_CRITERIA.map((_, slot) => slot === index ? e.target.value : hintHtmls[slot] ?? ''))}
+              />
+            </div>
+          ))}
         </div>
       </details>
     </div>

@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { IsString, IsUUID } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import { WritingPracticeService } from './writing-practice.service';
+import { PracticeActivitiesService } from './practice-activities.service';
 import { parseRunSelection } from '../exams/run-selection';
 
 class PracticeWritingBodyDto {
@@ -17,7 +18,30 @@ class PracticeRevisionBodyDto extends PracticeWritingBodyDto {
 
 @Controller('api/writing')
 export class WritingPracticeController {
-  constructor(private writingPracticeService: WritingPracticeService) {}
+  constructor(private writingPracticeService: WritingPracticeService, private activities: PracticeActivitiesService) {}
+
+  @Get('sessions/:sessionId/activities')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  activityState(@Param('sessionId', ParseIntPipe) sessionId: number, @Request() req: any) {
+    return this.activities.activities(sessionId, req.user.id);
+  }
+
+  @Get('sessions/:sessionId/activities/review')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  activityReview(@Param('sessionId', ParseIntPipe) sessionId: number, @Request() req: any) {
+    return this.activities.review(sessionId, req.user);
+  }
+
+  @Post('sessions/:sessionId/questions/:questionId/activity')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  completeActivity(@Param('sessionId', ParseIntPipe) sessionId: number, @Param('questionId', ParseIntPipe) questionId: number, @Body() dto: PracticeWritingBodyDto, @Request() req: any) {
+    return this.activities.complete(sessionId, req.user.id, questionId, dto.content);
+  }
 
   @Get('sessions/:sessionId/questions/:questionId/versions')
   @Header('Cache-Control', 'private, no-store')

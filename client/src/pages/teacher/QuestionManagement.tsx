@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { questionsApi, examsApi, getServerOrigin, type PracticeQuestionDraft } from '../../api';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import { mergeQuestionContentMeta, parseQuestionContentMeta } from '../../utils/questionContentMeta';
+import { scaffoldSlots, slotsToScaffolds } from '../../utils/practiceScaffolds';
 import RichQuestionEditor from '../../components/RichQuestionEditor';
 import PracticeQuestionGenerator from '../../components/PracticeQuestionGenerator';
 import WritingQuestionEditorFields, {
@@ -15,7 +16,6 @@ import QuestionStudentPreviewModal from '../../components/QuestionStudentPreview
 import QuestionLearningMaterial, { materialLabels } from '../../components/QuestionLearningMaterial';
 import { defaultSuggestedWordCount, isWritingQuestionType, writingTypeLabel } from '../../utils/writingQuestionMeta';
 import { plainTextToQuestionHtml, questionHtmlToPlainText } from '../../utils/questionRichText';
-import { getWritingHintGuidance } from '../../utils/writingHintGuidance';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -352,14 +352,14 @@ const QuestionManagement: React.FC = () => {
   const [answer, setAnswer] = useState('');
   const [maxPoints, setMaxPoints] = useState(100);
   const [questionTimeLimit, setQuestionTimeLimit] = useState(1);
-  const [hintHtmls, setHintHtmls] = useState<string[]>(['', '', '']);
+  const [hintHtmls, setHintHtmls] = useState<string[]>(['', '', '', '']);
   const hintDraftsByLanguage = useRef<Record<string, string[]>>({});
   const changeQuestionType = (nextType: string) => {
     const currentLanguage = type === 'chinese_writing' ? 'zh' : 'en';
     const nextLanguage = nextType === 'chinese_writing' ? 'zh' : 'en';
     if (currentLanguage !== nextLanguage) {
       hintDraftsByLanguage.current[currentLanguage] = [...hintHtmls];
-      setHintHtmls(hintDraftsByLanguage.current[nextLanguage] ?? ['', '', '']);
+      setHintHtmls(hintDraftsByLanguage.current[nextLanguage] ?? ['', '', '', '']);
     }
     setType(nextType);
   };
@@ -382,7 +382,7 @@ const QuestionManagement: React.FC = () => {
     setContent(draft.content);
     setContentHtml(plainTextToQuestionHtml(draft.content));
     setContentJson(null);
-    setHintHtmls(draft.hints);
+    setHintHtmls(scaffoldSlots(slotsToScaffolds(draft.hints)));
     setSuggestedWordCount(type === 'chinese_writing' ? '' : draft.suggestedWordCount ?? defaults.suggestedWordCount ?? '');
     setDirectionsHtml(academic || email || type === 'general_paragraph_writing' || type === 'paragraph_writing'
       ? draft.directions ?? defaults.directionsHtml ?? '' : '');
@@ -497,7 +497,7 @@ const QuestionManagement: React.FC = () => {
     setAnswer('');
     setMaxPoints(100);
     setQuestionTimeLimit(1);
-    setHintHtmls(['', '', '']);
+    setHintHtmls(['', '', '', '']);
     hintDraftsByLanguage.current = {};
     setSuggestedWordCount('');
     setWord1('');
@@ -641,13 +641,9 @@ const QuestionManagement: React.FC = () => {
     payload.content = content;
     payload.contentHtml = contentHtml;
     if (isWritingQuestion(type)) {
-      const hints = hintHtmls.map((html) => html.trim()).filter(Boolean).map((html, index) => ({
-        level: index + 1,
-        title: getWritingHintGuidance(index + 1).label,
-        contentHtml: html,
-      }));
+      // The four slots are practice-set scaffolds (fluency, accuracy, complexity, task). Older numbered hints are kept as stored.
       payload.contentJson = mergeQuestionContentMeta(contentJson, {
-        hints,
+        scaffolds: slotsToScaffolds(hintHtmls),
         suggestedWordCount: suggestedWordCount.trim() || undefined,
         writingPointsHtml: writingPointsHtml.trim() || undefined,
         directionsHtml: directionsHtml.trim() || undefined,
@@ -880,7 +876,7 @@ const QuestionManagement: React.FC = () => {
     setContentHtml(q.contentHtml || '');
     setContentJson(q.contentJson ?? null);
     const meta = parseQuestionContentMeta(q.contentJson);
-    setHintHtmls((meta.hints ?? []).slice().sort((a, b) => a.level - b.level).map((hint) => hint.contentHtml ?? ''));
+    setHintHtmls(scaffoldSlots(meta.scaffolds));
     setSuggestedWordCount(
       meta.suggestedWordCount || (isWritingQuestionType(q.type) ? (defaultSuggestedWordCount(q.type) ?? '') : ''),
     );

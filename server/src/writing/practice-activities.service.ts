@@ -1,0 +1,105 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { assess } from '../adaptive';
+import { applyRunDefinition, runQuestions } from '../exams/run-definition';
+import { PrismaService } from '../prisma/prisma.service';
+import { ensureSessionAccess } from '../auth/session-access';
+import type { TeacherActor } from '../auth/access';
+import { parseAiSettings } from './ai-settings';
+import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Criterion } from './practice-scaffolds';
+
+const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
+const plain = (html: string | null | undefined) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+export type Grader = (prompt: string, answer: string) => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string }>;
+/** Scores one activity on the four practice criteria with the adaptive writing rubric. */
+export const gradeWithAi: Grader = async (prompt, answer) => {
+  const result = await assess(prompt, answer, false, false, null);
+  return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion };
+};
+
+type ActivityQuestion = { id: number; type: string; content: string | null; contentHtml: string | null; contentJson: unknown };
+
+/**
+ * A practice set is a pre-test followed by activities. Each activity is scored on four criteria;
+ * the next activity opens the scaffolds for criteria that scored below the teacher's threshold.
+ */
+@Injectable()
+export class PracticeActivitiesService {
+  grade: Grader = gradeWithAi;
+  constructor(private prisma: PrismaService) {}
+
+  private async load(sessionId: number, studentId: number | null) {
+    const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, include: { exam: true } });
+    await applyRunDefinition(this.prisma, session);
+    if (!session) throw new NotFoundException('練習工作階段不存在');
+    if (studentId !== null && session.studentId !== studentId) throw new ForbiddenException('無權存取此練習工作階段');
+    if (session.exam.kind !== 'practice') throw new BadRequestException('僅練習卷有活動流程');
+    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } })) as ActivityQuestion[];
+    const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId } });
+    const threshold = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings).scaffoldThreshold ?? 3;
+    return { session, questions, grades, threshold };
+  }
+
+  private view(questions: ActivityQuestion[], grades: { questionId: number; rows: Prisma.JsonValue; level: string }[], threshold: number) {
+    let previous: ActivityRow[] | undefined;
+    return questions.map((question, index) => {
+      const grade = grades.find((row) => row.questionId === question.id);
+      const open: Criterion[] = index === 0 ? [] : openScaffolds(previous, threshold);
+      const texts = readScaffolds(question.contentJson);
+      const item = {
+        questionId: question.id,
+        preTest: index === 0,
+        grade: grade ? { rows: grade.rows as unknown as ActivityRow[], level: grade.level } : null,
+        // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
+        scaffolds: open.flatMap((key) => texts[key] ? [{ key, text: texts[key]!, score: previous?.find((row) => row.key === key)?.score ?? null }] : []),
+      };
+      if (grade) previous = grade.rows as unknown as ActivityRow[];
+      return item;
+    });
+  }
+
+  async activities(sessionId: number, studentId: number) {
+    const { questions, grades, threshold } = await this.load(sessionId, studentId);
+    const items = this.view(questions, grades, threshold);
+    const current = items.findIndex((item) => !item.grade);
+    return { threshold, current: current < 0 ? items.length : current, items };
+  }
+
+  async complete(sessionId: number, studentId: number, questionId: number, content: string) {
+    const answer = content.trim();
+    if (!answer) throw new BadRequestException('請先完成作答再送出這個活動。');
+    const { session, questions, grades, threshold } = await this.load(sessionId, studentId);
+    if (session.status !== 'in_progress') throw new BadRequestException('練習已結束，請重新開始');
+    const index = questions.findIndex((question) => question.id === questionId);
+    if (index < 0) throw new BadRequestException('題目不屬於此練習卷');
+    if (grades.some((grade) => grade.questionId === questionId)) throw new ConflictException('這個活動已經評分。');
+    const firstOpen = questions.findIndex((question) => !grades.some((grade) => grade.questionId === question.id));
+    if (index !== firstOpen) throw new BadRequestException('請依序完成活動。');
+    const question = questions[index]!;
+    const graded = WRITING_TYPES.has(question.type)
+      ? await this.grade(plain(question.content) || plain(question.contentHtml), answer)
+      : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
+    try {
+      await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('這個活動已經評分。');
+      throw error;
+    }
+    return this.activities(sessionId, studentId).then((state) => ({ ...state, threshold }));
+  }
+
+  /** The first question of a practice set is the pre-test: no hints and no AI advice. */
+  async isPreTest(sessionId: number, examId: number, questionId: number) {
+    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId }, orderBy: { orderNum: 'asc' }, select: { id: true } }));
+    return questions[0]?.id === questionId;
+  }
+
+
+  /** Teacher view of one student's practice set: each activity's scores and the scaffolds it showed. */
+  async review(sessionId: number, actor: TeacherActor) {
+    await ensureSessionAccess(this.prisma, actor, sessionId);
+    const { questions, grades, threshold } = await this.load(sessionId, null);
+    return { threshold, items: this.view(questions, grades, threshold) };
+  }
+}

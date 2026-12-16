@@ -1,3 +1,4 @@
+import { withoutScaffolds } from '../writing/practice-scaffolds';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { teacherSessionWhere } from '../auth/session-access';
 import { selectWritingRuns, type RunSelection } from './run-selection';
@@ -506,7 +507,8 @@ export class ExamsService {
     }
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
     const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
-    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => question);
+    // Teacher scaffolds are released one activity at a time by /writing/sessions/:id/activities, never in bulk.
+    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => withoutScaffolds(question));
     return { session: studentSession, questions, timeLimit: session.exam.timeLimit, timeRemainingSeconds, serverNow: Date.now(), kind };
   }
 

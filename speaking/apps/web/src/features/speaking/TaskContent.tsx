@@ -66,7 +66,18 @@ export interface TaskContentProps {
  * 每種題型的版面都照 source/ 的介面稿：朗讀是短文方塊、資料題是固定表格、
  * 複誦是地圖加句子、Part 2 是題卡加筆記。
  */
-export function TaskContent({
+export function TaskContent(props: TaskContentProps) {
+  const { content, taskType } = props;
+  if (content.imageUrl && ['READ_ALOUD', 'LISTEN_AND_REPEAT', 'IELTS_PART_2', 'IELTS_PART_3'].includes(taskType)) {
+    return <div className="flex min-w-0 flex-col gap-4">
+      <TaskImage src={content.imageUrl} alt={content.imageAlt ?? ''} />
+      <QuestionBody {...props} />
+    </div>;
+  }
+  return <QuestionBody {...props} />;
+}
+
+function QuestionBody({
   taskType,
   content,
   prompt,

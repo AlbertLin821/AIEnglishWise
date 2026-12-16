@@ -79,7 +79,7 @@ it('shares the dispatcher across adaptive and draft calls and keeps the backup v
     .mockResolvedValueOnce(reply(advice))
     .mockResolvedValueOnce(reply({
       content: 'Should we walk home? Explain your choice.',
-      hints: ['State your choice.', 'Give a reason.', 'Link your ideas.'],
+      hints: ['State your choice.', 'Give a reason.', 'Link your ideas.', 'Answer the whole task.'],
       suggestedWordCount: '80-120',
     }));
   await expect(assess('Write about your day.', 'I goes home.', true, false, null))

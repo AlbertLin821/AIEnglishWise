@@ -1,4 +1,5 @@
 import { selectResultSessions, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
+import PracticeActivityReview from '../../components/PracticeActivityReview';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getServerOrigin, studentsApi, scoringApi, reviewApi } from '../../api';
@@ -509,6 +510,7 @@ const StudentResultDetail: React.FC = () => {
                   </div>
                 </div>
 
+                {session.exam?.kind === 'practice' && <PracticeActivityReview sessionId={session.id} en={locale === 'en'} />}
                 {showWeightedBlock && (
                   <ResizableTableContainer className="mb-lg staff-score-summary" storageKey="student-result-summary-v2">
                     <table className="table table--compact" style={{ fontSize: 'var(--font-size-sm)' }}>

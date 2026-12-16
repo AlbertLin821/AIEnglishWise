@@ -6,3 +6,5 @@ export * from './dto/auth.js';
 export * from './assessment.js';
 export * from './cafp.js';
 export * from './portfolio.js';
+export * from './shadowing.js';
+export * from './scaffolds.js';

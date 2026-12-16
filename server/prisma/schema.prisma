@@ -309,6 +309,7 @@ model ExamSession {
   aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
   definition ExamSessionDefinition?
+  activityGrades PracticeActivityGrade[]
 
   @@unique([studentId, examId, attemptNo])
   @@index([status])
@@ -319,6 +320,22 @@ model ExamSession {
   @@index([studentId])
   @@index([submittedAt])
   @@map("exam_sessions")
+}
+
+/// Scores for one practice activity. The next activity's scaffolds come from the latest of these.
+model PracticeActivityGrade {
+  id Int @id @default(autoincrement())
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  /// [{ key: fluency|accuracy|complexity|task, score, zh, en }]
+  rows Json
+  level String
+  model String
+  promptVersion String @map("prompt_version")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, questionId])
+  @@map("practice_activity_grades")
 }
 
 model ExamSessionDefinition {

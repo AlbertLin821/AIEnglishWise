@@ -132,7 +132,8 @@ export class ExamsService {
       subtitle: task.subtitle,
       content: studentTask(task).content,
       timing: task.timing,
-      hints: (localized.length > 0 ? localized : fallback).map((hint) => ({
+      // Students get scaffolds one task at a time from /exams/tasks/:id/scaffolds; only staff see every hint here.
+      hints: (actor?.role === 'TEACHER' || actor?.role === 'ADMIN' ? (localized.length > 0 ? localized : fallback) : []).map((hint) => ({
         level: hint.level,
         locale: fromPrismaLocale(hint.locale),
         text: hint.text,

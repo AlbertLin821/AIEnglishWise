@@ -412,7 +412,8 @@ export default function WritingExamWorkspace({
                 </div>
               ) : null}
               <div className="exam-ai-actions">
-                <div className="exam-control-tooltip-wrap">
+                {/* A limit of 0 means this question gives no AI advice, such as a practice-set pre-test. */}
+                {revisionLimit !== 0 ? <div className="exam-control-tooltip-wrap">
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
@@ -431,7 +432,7 @@ export default function WritingExamWorkspace({
                     <strong>{aiRevisionLabel}</strong>
                     <span>{revisionLimit != null && revisionUsed >= revisionLimit ? (locale === 'en' ? 'All advice rounds used. You can still review previous feedback.' : '建議次數已用完，仍可查看歷次回饋。') : revisionUnavailable ? (locale === 'en' ? 'Checking advice status or waiting for AI feedback.' : '正在確認使用狀態或等待 AI 回饋。') : hasDraft ? tr('practice.aiRevisionHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
-                </div>
+                </div> : null}
                 {revisionHistory.map((entry) => <button key={entry.id} type="button" className="exam-feedback-view-btn exam-feedback-view-btn--history"
                   onClick={() => openFeedbackPanel('revision', entry.feedback, entry.aiUsageLogId)}>
                   {locale === 'en' ? `View advice ${entry.round}` : `查看第 ${entry.round} 次建議`}

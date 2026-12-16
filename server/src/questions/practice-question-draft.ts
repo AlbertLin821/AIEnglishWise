@@ -100,7 +100,7 @@ type DraftFormat = {
 };
 const maxImageBytes = 6 * 1024 * 1024;
 const imagePrefix = 'data:image/jpeg;base64,';
-const promptVersion = 'practice-question-draft-v2';
+const promptVersion = 'practice-question-draft-v3';
 
 function invalid(message: string, code = 'DRAFT_INPUT'): never {
   throw new BadRequestException({ code, message });
@@ -200,7 +200,7 @@ async function validateImages(images: string[], signal?: AbortSignal) {
 }
 
 export const draftHintInstructions =
-  'Also include hints, an array of exactly three distinct, brief, task-specific strings in order. First clarify purpose, reader and constraints. Second help select relevant ideas and examples. Third guide structure and transitions.';
+  'Also include hints, an array of exactly four distinct, brief, task-specific scaffolds in this order. A student sees one only after scoring low on that criterion. First fluency: how to keep ideas flowing and link sentences. Second accuracy: grammar and word forms to check for this task. Third complexity: a richer structure or vocabulary to try. Fourth task: what the response must include to complete the task.';
 
 function practiceInstructions(type: Kind) {
   const task = tasks[type];
@@ -356,7 +356,7 @@ function parseDraft(
 ): PracticeDraft {
   const { draft, value, language } = parseDraftFields(raw, {
     maxContent: 4000,
-    hintCount: 3,
+    hintCount: 4,
     chinese: type === 'chinese_writing',
   });
   const limits: Partial<Record<Field, number>> = {
@@ -630,7 +630,7 @@ export class PracticeDraftGenerator {
         promptVersion: type === 'essay' ? 'picture-sentence-v3' : promptVersion,
         chinese: type === 'chinese_writing',
         kind: type as Kind,
-        hintCount: type === 'essay' ? 0 : 3,
+        hintCount: type === 'essay' ? 0 : 4,
         instructions:
           type === 'essay' ? '' : practiceInstructions(type as Kind),
         parse: (raw) =>

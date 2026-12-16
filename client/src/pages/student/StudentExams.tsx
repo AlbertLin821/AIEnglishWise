@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Layout from '../../components/Layout';
 import api, { getServerOrigin, announcementsApi, studentsApi } from '../../api';
-import { AdaptivePractice } from '../../../../speaking/packages/ui/src/components/AdaptivePractice';
 import { PortfolioExport } from '../../../../speaking/packages/ui/src/components/PortfolioExport';
 import type { PortfolioData } from '../../../../speaking/packages/shared/src/portfolio';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
@@ -35,7 +34,6 @@ type ExamZoneTab = 'assessment' | 'practice';
 
 const StudentExams: React.FC = () => {
   const [exams, setExams] = useState<Exam[]>([]);
-  const [adaptiveCount, setAdaptiveCount] = useState<number>();
   const [activeTab, setActiveTab] = useState<ExamZoneTab>('assessment');
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [announcementIndex, setAnnouncementIndex] = useState(0);
@@ -87,11 +85,6 @@ const StudentExams: React.FC = () => {
     };
 
     void fetchExams();
-    void api.get<{ count: number }>('/adaptive/count').then(({ data }) => {
-      if (!cancelled && Number.isInteger(data.count)) setAdaptiveCount(data.count);
-    }).catch(() => {
-      if (!cancelled) setAdaptiveCount(undefined);
-    });
     return () => { cancelled = true; };
   }, [student, navigate, locale, retry]);
 
@@ -237,7 +230,7 @@ const StudentExams: React.FC = () => {
 
   return (
     <Layout>
-      <header className={`writing-student-welcome${adaptiveCount && (!exams.length || activeTab === 'practice') ? ' writing-student-welcome--adaptive' : ''}`}>
+      <header className="writing-student-welcome">
         <div>
           <h1>{t('exams.greeting', { name: student?.name ?? '' })}</h1>
           <p>{[student?.schoolName, student?.className, student?.studentId].filter(Boolean).join(' · ')}</p>
@@ -245,8 +238,8 @@ const StudentExams: React.FC = () => {
         {!loading && !error && <dl>
           <div><dt>{t('exams.zoneAssessment')}</dt><dd>{assessmentExams.length}</dd></div>
           <div>
-            <dt>{adaptiveCount == null ? (locale === 'en' ? 'Standalone practice' : '單次練習') : t('exams.zonePractice')}</dt>
-            <dd>{practiceExams.length + (adaptiveCount ?? 0)}</dd>
+            <dt>{t('exams.zonePractice')}</dt>
+            <dd>{practiceExams.length}</dd>
           </div>
         </dl>}
       </header>
@@ -314,7 +307,7 @@ const StudentExams: React.FC = () => {
       ) : error ? (
         <div className="alert alert-danger" role="alert"><p>{error}</p><button type="button" className="btn btn-secondary" onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button></div>
       ) : exams.length === 0 ? (
-        <AdaptivePractice locale={locale} load={()=>api.get('/adaptive').then(v=>v.data)} send={body=>api.post('/adaptive',body,{timeout:185000}).then(v=>v.data)}/>
+        <div className="card text-center py-3xl"><p className="text-secondary">{locale === 'en' ? 'No assessments or practice sets yet.' : '目前沒有測驗或練習卷。'}</p></div>
       ) : (
         <>
           <div className="exam-zone-tabs mb-lg" role="tablist" aria-label={locale === 'en' ? 'Exam zones' : '考卷分區'}>
@@ -351,11 +344,10 @@ const StudentExams: React.FC = () => {
           </div>
 
           <div id={`student-zone-panel-${activeTab}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab}`} tabIndex={0}>
-          {activeTab==='practice'&&<AdaptivePractice locale={locale} load={()=>api.get('/adaptive').then(v=>v.data)} send={body=>api.post('/adaptive',body,{timeout:185000}).then(v=>v.data)}/>}
           {visibleExams.length === 0 ? (
             <div className="card text-center py-3xl">
               <p className="text-secondary">
-                {activeTab === 'assessment' ? t('exams.emptyAssessment') : locale === 'en' ? 'No additional standalone practice.' : '目前沒有其他單次練習。'}
+                {activeTab === 'assessment' ? t('exams.emptyAssessment') : locale === 'en' ? 'No practice sets yet.' : '目前沒有練習卷。'}
               </p>
             </div>
           ) : (

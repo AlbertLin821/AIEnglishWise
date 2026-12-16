@@ -16,6 +16,8 @@ import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
 import { TeachingModule } from './users/teaching.module.js';
 import { LearningMaterialsModule } from './exams/learning-materials.module.js';
+import { TaskDraftModule } from './exams/task-draft.module.js';
+import { PracticeScaffoldsModule } from './exams/practice-scaffolds.module.js';
 import { TaskAssetsModule } from './exams/task-assets.module.js';
 import { BankManagementModule } from './exams/bank-management.module.js';
 import { DiscussionsModule } from './attempts/discussions.controller.js';
@@ -39,6 +41,8 @@ import { AdaptiveController } from './adaptive.controller.js';
     UsersModule,
     TeachingModule,
     LearningMaterialsModule,
+    TaskDraftModule,
+    PracticeScaffoldsModule,
     TaskAssetsModule,
     BankManagementModule,
     ExamsModule,
