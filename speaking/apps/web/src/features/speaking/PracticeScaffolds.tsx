@@ -32,7 +32,7 @@ export function PracticeScaffolds({ taskId, refreshKey }: { taskId: string; refr
       <h3 className="font-medium">{t('scaffold.title')}</h3>
       <ul className="flex flex-col gap-2">
         {data.scaffolds.map(item => (
-          <li key={item.key} className="rounded-md border-l-4 border-brand bg-brand-lighter px-3 py-2 text-sm text-ink">
+          <li key={item.key} className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-ink">
             <span className="block text-ink-soft">
               {t('scaffold.reason', { criterion: t(`scaffold.${item.key}`), score: item.score ?? '-', threshold: data.threshold })}
             </span>
