@@ -92,6 +92,8 @@
 @media (max-width: 640px) {
   #speaking-main :is(input, textarea, select) { font-size: 1rem; }
   #speaking-main summary { min-height: 44px; }
+  /* Pad single-line summaries to the 44px target so the text sits in the middle, not at the top. */
+  :where(#speaking-main) summary { padding-block: max(0px, calc((44px - 1lh) / 2)); }
 }
 .sw-astryx-panel {
   box-sizing: border-box;

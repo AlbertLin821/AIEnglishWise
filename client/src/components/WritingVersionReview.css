@@ -1,6 +1,6 @@
 /* Hallmark · checked: 2026-11-20 · genre: modern-minimal · built: the project · redesign: polish · v2.0.0 */
 .writing-version-review{min-width:0;border-top:1px solid var(--color-border);padding-top:var(--spacing-md,16px);margin-top:var(--spacing-md,16px)}
-.writing-version-review summary{cursor:pointer;min-height:44px;padding:var(--space-sm) 0;font-weight:600}
+.writing-version-review summary{cursor:pointer;min-height:44px;padding:max(var(--space-sm),calc((44px - 1lh) / 2)) 0;font-weight:600}
 .writing-version-review p{overflow-wrap:anywhere;margin:12px 0;line-height:1.65}
 .writing-version-review label{display:flex;flex-direction:column;gap:8px;min-width:0;margin:12px 0}
 .writing-version-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}

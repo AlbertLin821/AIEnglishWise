@@ -3,6 +3,11 @@
 }
 
 [data-teaching-section="adaptive"] .ap-root > fieldset > details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  list-style: none;
+  cursor: pointer;
   width: fit-content;
   min-height: 44px;
   margin-bottom: 1rem;
@@ -11,6 +16,20 @@
   background: var(--color-primary);
   border-radius: 6px;
   font-weight: 600;
+}
+
+/* Draw the arrow ourselves so it sits on the same line as the text. */
+[data-teaching-section="adaptive"] .ap-root > fieldset > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-teaching-section="adaptive"] .ap-root > fieldset > details > summary::before {
+  content: "\25B6";
+  font-size: 0.7em;
+}
+
+[data-teaching-section="adaptive"] .ap-root > fieldset > details[open] > summary::before {
+  content: "\25BC";
 }
 
 [data-teaching-section="password-requests"] .password-requests > p {
