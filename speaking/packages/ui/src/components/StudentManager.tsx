@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, type ReactNode } from 'react';
 
-import { StudentPasswordFields, StudentPasswords, newStudentPassword, validPassword, type StudentCredential } from './StudentPasswords.js';
+import { StudentPasswordFields, RESET_PASSWORD, validPassword } from './StudentPasswords.js';
 
 export type StudentData = { account: string; schoolName: string; name: string };
 type Student = StudentData & { id: string };
@@ -33,12 +33,13 @@ export function parseRoster(rows: string[][], speaking: boolean) {
     if (!cells.some(Boolean)) continue;
     if (
       !data.length &&
-      /^(學號|student[ _-]?id|email|e-mail)$/i.test(cells[1] ?? '') &&
+      /^(帳號|account|username|學號|student[ _-]?id|email|e-mail)$/i.test(cells[1] ?? '') &&
       /^(姓名|name)$/i.test(cells[2] ?? '')
     )
       continue;
     const schoolName = cells[0] ?? '';
-    const account = speaking ? (cells[1] ?? '').toLowerCase() : (cells[1] ?? '');
+    const rawAccount = cells[1] ?? '';
+    const account = speaking && rawAccount.includes('@') ? rawAccount.toLowerCase() : rawAccount;
     const name = cells[2] ?? '';
     if (
       !schoolName ||
@@ -48,9 +49,8 @@ export function parseRoster(rows: string[][], speaking: boolean) {
       seen.has(account) ||
       schoolName.length > 200 ||
       name.length > (speaking ? 80 : 128) ||
-      (speaking
-        ? account.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)
-        : account.length > 64 || /\s/.test(account))
+      account.length > (speaking ? 254 : 64) ||
+      /[\s\x00-\x1f\x7f]/.test(account)
     )
       throw new Error(String(i + 1));
     seen.add(account);
@@ -69,7 +69,7 @@ export function StudentManager(p: Props) {
   const [row, setRow] = useState<StudentData>(empty);
   const [selected, setSelected] = useState<string[]>([]);
   const [text, setText] = useState('');
-  const [issued, setIssued] = useState<StudentCredential[]>([]);
+
   const [acknowledged, setAcknowledged] = useState(false);
   const [preview, setPreview] = useState<StudentData[]>([]);
   const [password, setPassword] = useState('');
@@ -90,7 +90,7 @@ export function StudentManager(p: Props) {
     disable: t('停用帳號', 'Disable account', 'Vô hiệu hóa tài khoản'),
     clear: t('清空班級學生', 'Clear roster', 'Xóa danh sách lớp'),
   };
-  const account = p.speaking ? 'Email' : t('學號', 'Student ID', 'Mã học sinh');
+  const account = p.speaking ? t('帳號', 'Account', 'Tài khoản') : t('學號', 'Student ID', 'Mã học sinh');
   const school = t('校名', 'School', 'Trường');
   const name = t('姓名', 'Name', 'Họ tên');
   const visible = p.students.filter((s) =>
@@ -98,9 +98,9 @@ export function StudentManager(p: Props) {
   );
   const targets = target ? [target] : visible.filter((s) => selected.includes(s.id));
   const bulkReset = action === 'reset' && targets.length > 1;
-  const isPassword = action === 'add' || (action === 'reset' && !bulkReset);
+  const isPassword = action === 'add';
   const needsConfirmation = bulkReset || action === 'disable' || action === 'clear';
-  const invalid = (isPassword && !validPassword(password, confirm)) || (needsConfirmation && !acknowledged);
+  const invalid = (isPassword && !validPassword(password, confirm, row.account)) || (needsConfirmation && !acknowledged);
   const destructive = action === 'disable' || action === 'clear' || action === 'remove';
   useEffect(() => {
     if (action) dialog.current?.showModal();
@@ -164,7 +164,6 @@ export function StudentManager(p: Props) {
     setBusy(true);
     setError('');
     let imported = 0;
-    const credentials: StudentCredential[] = [];
     try {
       if (action === 'add' || action === 'edit')
         await p.save(
@@ -174,21 +173,14 @@ export function StudentManager(p: Props) {
         );
       else if (action === 'reset' && !targets.length) return;
       else if (action === 'reset') {
-        const passwords = targets.map(() => bulkReset ? newStudentPassword() : password);
-        await p.reset(targets.map((s) => s.id), passwords);
-        if (bulkReset) {
-          targets.forEach((student, i) => credentials.push({ account: student.account, password: passwords[i]! }));
-        }
+        await p.reset(targets.map(s => s.id), targets.map(() => RESET_PASSWORD));
       } else if (action === 'clear') await p.clear();
       else if (action === 'import') {
         for (let i = 0; i < preview.length; i += 20) {
           const batch = preview.slice(i, i + 20).map((student) => ({
-            ...student, initialPassword: newStudentPassword(),
+            ...student, initialPassword: student.account,
           }));
-          const created = new Set(await p.importBatch(batch));
-          for (const { account, initialPassword } of batch) {
-            if (created.has(account)) credentials.push({ account, password: initialPassword });
-          }
+          await p.importBatch(batch);
           imported += batch.length;
         }
       } else await p.remove(target!.id, action === 'disable');
@@ -196,11 +188,11 @@ export function StudentManager(p: Props) {
       open(null);
       setSelected([]);
       setFilter('');
-      if (!credentials.length) p.reload();
+      p.reload();
     } catch {
       if (imported) {
         setPreview(preview.slice(imported));
-        if (!credentials.length) p.reload();
+        p.reload();
       }
       setError(
         (imported ? t('已匯入 ', 'Imported ', 'Đã nhập ') + imported + ' · ' : '') +
@@ -211,18 +203,11 @@ export function StudentManager(p: Props) {
           ),
       );
     } finally {
-      if (credentials.length) setIssued(credentials);
       setBusy(false);
     }
   }
   return (
     <div className="student-manager">
-      {issued.length > 0 && (
-        <StudentPasswords locale={p.locale} issued={issued} onClose={() => {
-          setIssued([]);
-          if (!action) p.reload();
-        }} />
-      )}
       <div className="sm-tools">
         <button className="sm-primary" onClick={() => open('add')}>
           {labels.add}
@@ -374,9 +359,9 @@ export function StudentManager(p: Props) {
                   <label>
                     {account} *
                     <input
-                      placeholder={p.speaking ? 'student@example.org' : 'S001'}
-                      pattern={p.speaking ? undefined : '\\S+'}
-                      type={p.speaking ? 'email' : 'text'}
+                      placeholder="S00123"
+                      pattern={'\\S+'}
+                      type="text"
                       required
                       autoComplete="off"
                       maxLength={p.speaking ? 254 : 64}
@@ -424,7 +409,7 @@ export function StudentManager(p: Props) {
                       </button>
                     )}
                     <p>{[school, account, name].join(' → ')}</p>
-                    <p><strong>{t('範例', 'Example', 'Ví dụ')}</strong> <code>School {p.speaking ? 'student@example.org' : 'S001'} Alex</code></p>
+                    <p><strong>{t('範例', 'Example', 'Ví dụ')}</strong> <code>School S00123 Alex</code></p>
                     <p>
                       {t(
                         '每行一位，以空格或 Tab 分隔。含空格的名稱請用 Tab。Excel 讀取第一張工作表。',
@@ -496,9 +481,9 @@ export function StudentManager(p: Props) {
               {action === 'reset' && (
                 <p>
                   {t(
-                    '會變更這些學生在本平台所有班級的密碼，舊登入將失效。',
-                    'This changes passwords across all classes on this platform and ends previous sessions.',
-                    'Đổi mật khẩu cho tất cả lớp trên nền tảng này và kết thúc phiên cũ.',
+                    '所有班級的密碼都將重設為 000000，舊登入將失效。請提醒學生登入後立即修改密碼。',
+                    'Reset passwords to 000000 across all classes and end active sessions. Ask students to change their password immediately after signing in.',
+                    'Đặt lại mật khẩu thành 000000 cho mọi lớp và kết thúc phiên cũ. Nhắc học sinh đổi mật khẩu ngay sau khi đăng nhập.',
                   )}
                 </p>
               )}
@@ -509,11 +494,11 @@ export function StudentManager(p: Props) {
               {(action === 'add' || (action === 'import' && !!preview.length)) && (
                 <p>{t('既有帳號保留原密碼。', 'Existing passwords stay unchanged.', 'Tài khoản hiện có giữ nguyên mật khẩu.')}</p>
               )}
-              {((action === 'import' && !!preview.length) || bulkReset) && (
+              {action === 'import' && !!preview.length && (
                 <p>{t(
-                  '系統會為每個新建或重設的帳號產生不同密碼。完成後請逐一查看，私下交給學生本人。',
-                  'Each new or reset account gets a different password. View them individually and give each student theirs privately.',
-                  'Mỗi tài khoản mới hoặc được đặt lại sẽ có mật khẩu riêng. Xem và gửi riêng cho từng học sinh.',
+                  `新帳號的初始密碼就是${p.speaking ? '帳號' : '學號'}（不限長度，最多 72 位元組）。請提醒學生首次登入後立即修改密碼。既有帳號保留原密碼。`,
+                  `New students use their ${p.speaking ? 'account ID' : 'student ID'} as their initial password (any length, up to 72 bytes). Ask them to change it after their first sign-in. Existing passwords stay unchanged.`,
+                  `Mật khẩu ban đầu là ${p.speaking ? 'tên tài khoản' : 'mã học sinh'} (không giới hạn độ dài, tối đa 72 byte). Hãy đổi mật khẩu sau lần đăng nhập đầu tiên. Tài khoản hiện có giữ nguyên mật khẩu.`,
                 )}</p>
               )}
               {destructive && (

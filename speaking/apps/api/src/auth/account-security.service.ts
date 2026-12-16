@@ -8,7 +8,7 @@ import { Prisma } from '@prisma/client';
 import type { AuthUser } from '@speakingwise/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-import { individualPasswords, resetPasswords, studentPassword } from './student-password.js';
+import { individualPasswords, resetPasswords, studentPassword, studentResetPassword } from './student-password.js';
 
 @Injectable()
 export class AccountSecurityService {
@@ -108,7 +108,7 @@ export class AccountSecurityService {
 
   async resolve(actor: AuthUser, id: string, newPassword: string) {
     this.requireStaff(actor);
-    const passwordHash = await bcrypt.hash(studentPassword(newPassword), 12);
+    const passwordHash = await bcrypt.hash(studentResetPassword(newPassword), 12);
     await this.prisma.$transaction(async tx => {
       const request = await tx.studentPasswordRequest.findUnique({ where: { id }, include: { student: { select: { role: true, memberships: { where: { removedAt: null, classroom: { deletedAt: null } }, select: { classroom: { select: { teacherId: true, assistants: {select:{teacherId:true}} } } } } } } } });
       if (!request || request.student.role !== 'STUDENT') throw new NotFoundException('Request not found');
@@ -231,7 +231,7 @@ export class AccountSecurityService {
     if (existing.some(user => user.role !== 'STUDENT' || user.deletedAt)) throw new ConflictException('Unavailable email');
     const known = new Set(existing.map(user => user.email));
     const incoming = students.filter(row => !known.has(row.email));
-    const passwords = individualPasswords(incoming.map(row => row.initialPassword), input.initialPassword);
+    const passwords = individualPasswords(incoming.map(row => row.initialPassword), input.initialPassword, incoming.map(row => row.email));
     const fresh = await Promise.all(incoming.map(async (row, i) => ({
       email: row.email, name: row.name, schoolName: row.schoolName, role: 'STUDENT' as const,
       accountEmail: row.email, passwordChangedAt: new Date(),
@@ -261,7 +261,7 @@ export class AccountSecurityService {
         return { id: previous.id, email: previous.email, name: previous.name, role: previous.role };
       }
     }
-    const passwordHash = await bcrypt.hash(input.role === 'STUDENT' ? studentPassword(input.password) : input.password!, 12);
+    const passwordHash = await bcrypt.hash(input.role === 'STUDENT' ? studentPassword(input.password, input.email) : input.password!, 12);
     try {
       return await this.prisma.$transaction(async tx => {
         const currentActor = await tx.user.findUnique({ where: { id: actor.id }, select: { role: true } });

@@ -7,7 +7,6 @@ async function loadDirectory(q:string,page:number) {
     classes:s.classes.map(row=>({id:String(row.class.id),name:row.class.name}))
   }))};
 }
-import { StudentPasswords, newStudentPassword, type StudentCredential } from '../../../../speaking/packages/ui/src/components/StudentPasswords';
 import { StudentManager } from '../../../../speaking/packages/ui/src/components/StudentManager';
 import { ClassCredits } from './ClassCredits';
 import React, { useMemo, useRef, useState, useEffect } from 'react';
@@ -101,7 +100,7 @@ function isSchoolNameValue(value: string): boolean {
 function detectHeaderColumn(value: string): keyof StudentImportRow | null {
   const normalized = value.toLowerCase().replace(/[\s_-]+/g, '');
   if (/校名|學校|school|university|college/.test(normalized)) return 'schoolName';
-  if (/學號|studentid|studentno|id/.test(normalized)) return 'studentId';
+  if (/帳號|account|username|學號|studentid|studentno|id/.test(normalized)) return 'studentId';
   if (/姓名|名字|name/.test(normalized)) return 'name';
   return null;
 }
@@ -421,7 +420,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
 
   const [showImport, setShowImport] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
-  const [issued, setIssued] = useState<StudentCredential[]>([]);
   const [importText, setImportText] = useState('');
   const [importPreview, setImportPreview] = useState<StudentImportRow[]>([]);
   const [importError, setImportError] = useState('');
@@ -894,7 +892,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     if (importError) {
       return;
     }
-    const credentials: StudentCredential[] = [];
     setImportSubmitting(true);
     setImportCancelling(false);
     importCancelledRef.current = false;
@@ -920,7 +917,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
           throw new Error('IMPORT_CANCELLED');
         }
         const batch = importPreview.slice(i, i + IMPORT_BATCH_SIZE).map(row => ({
-          ...row, initialPassword: newStudentPassword(),
+          ...row, initialPassword: row.studentId.trim(),
         }));
         setImportProgress({
           processed: i,
@@ -928,12 +925,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
           batchIndex: Math.floor(i / IMPORT_BATCH_SIZE) + 1,
           batchCount,
         });
-        // Wait for the in-flight batch even on cancellation so a committed account is never hidden.
         const res = await studentsApi.bulkImport(batch, selectedClass.id, importSessionIdRef.current);
-        const newAccounts = new Set<string>(res.data.createdAccounts);
-        for (const { studentId, initialPassword } of batch) {
-          if (newAccounts.has(studentId)) credentials.push({ account: studentId, password: initialPassword });
-        }
         if (importCancelledRef.current || res.data?.cancelled) {
           throw new Error('IMPORT_CANCELLED');
         }
@@ -973,7 +965,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
         notify(Array.isArray(msg) ? msg.join('；') : msg || t('classes.errorImport'), 'error');
       }
     } finally {
-      if (credentials.length) setIssued(credentials);
       setImportSubmitting(false);
       setImportProgress(null);
       setImportCancelling(false);
@@ -1039,7 +1030,6 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
     const vi=interfaceLocale==='vi';
     const en = locale === 'en';
     return <section className="student-workspace">
-      {issued.length > 0 && <StudentPasswords locale={interfaceLocale} issued={issued} onClose={() => setIssued([])} />}
       <div className="staff-heading"><h1>{selectedClass?.name??(vi?'Học sinh':en?'Students':'學生名單')}</h1>
         <div className="staff-actions">
           <Link to="/teacher/classes">{vi?'Danh sách lớp':en?'All classes':'班級列表'}</Link>
@@ -1192,7 +1182,7 @@ const ClassManagement: React.FC<{ studentsOnly?: boolean }> = ({ studentsOnly })
                   <p className="text-sm text-secondary mb-md">
                     {t('classes.importPreviewHint', { count: importPreview.length, className: selectedClass.name })}
                   </p>
-                  <p>{vi ? 'Mỗi tài khoản mới có mật khẩu riêng. Tài khoản hiện có giữ nguyên mật khẩu.' : t('classes.passwordHelp')}</p>
+                  <p>{vi ? 'Mật khẩu ban đầu là mã học sinh (không giới hạn độ dài, tối đa 72 byte). Hãy đổi mật khẩu sau lần đăng nhập đầu tiên. Tài khoản hiện có giữ nguyên mật khẩu.' : t('classes.passwordHelp')}</p>
                   <ResizableTableContainer className="modal-scroll mb-lg" storageKey="class-management-import-preview">
                     <table className="table">
                       <thead>

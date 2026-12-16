@@ -56,7 +56,7 @@ export class ExamsService {
       },
     });
     return tasks.map((task) => {
-      const hints = [1, 2, 3].flatMap((level) => {
+      const hints = [1, 2, 3, 4].flatMap((level) => {
         const hint =
           task.hints.find((item) => item.level === level && item.locale === wanted) ??
           task.hints.find((item) => item.level === level && item.locale === 'EN');

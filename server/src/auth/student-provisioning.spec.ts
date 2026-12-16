@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service';
 import { StudentsService } from '../students/students.service';
-import { individualPasswords, resetPasswords } from './student-password';
+import { individualPasswords, resetPasswords, studentPassword } from './student-password';
 
 const fresh = () => randomBytes(18).toString('base64url');
 const admin = { id: 1, role: 'admin' };
@@ -16,7 +16,18 @@ describe('student credentials', () => {
     expect(() => individualPasswords([undefined, undefined], p)).toThrow();
     expect(() => resetPasswords({ studentIds: [1, 2], passwords: [p] })).toThrow();
     expect(() => resetPasswords({ studentIds: [1], password: p, passwords: [p] })).toThrow();
-    expect(() => resetPasswords({ studentIds: [1], password: p })).not.toThrow();
+    expect(() => resetPasswords({ studentIds: [1], password: p })).toThrow();
+    expect(resetPasswords({ studentIds: [1], password: '000000' })).toEqual(['000000']);
+    expect(resetPasswords({ studentIds: [1, 2], passwords: ['000000', '000000'] })).toEqual(['000000', '000000']);
+  });
+
+  it('accepts a short first password only when it is the account itself', () => {
+    expect(individualPasswords(['s01', 'S02'], undefined, ['s01', 's02'])).toEqual(['s01', 'S02']);
+    expect(studentPassword('ab', 'ab')).toBe('ab');
+    expect(() => studentPassword('ab')).toThrow();
+    expect(() => studentPassword('ab', 'abc')).toThrow();
+    expect(() => studentPassword(' ab', ' ab')).toThrow();
+    expect(() => individualPasswords(['s01'], undefined, ['other'])).toThrow();
   });
 
   it('imports only new credentials and returns only newly created account identifiers', async () => {
@@ -56,12 +67,12 @@ describe('student credentials', () => {
     const prisma = { ...tx, $transaction: async (work: (db: unknown) => Promise<unknown>) => work(tx) };
     const service = new AuthService(prisma as never, {} as never);
     await expect(service.resolveStudentPasswordReset(9, admin, '')).rejects.toThrow();
-    const password = fresh();
+    const password = '000000';
     const result = await service.resolveStudentPasswordReset(9, admin, password);
     expect(JSON.stringify(result).includes(password)).toBe(false);
     expect(await bcrypt.compare(password, update.mock.lastCall[0].data.passwordHash)).toBe(true);
     expect(update.mock.lastCall[0].data.authVersion).toEqual({ increment: 1 });
-    await expect(service.resolveStudentPasswordReset(9, admin, fresh())).rejects.toThrow();
+    await expect(service.resolveStudentPasswordReset(9, admin, password)).rejects.toThrow();
     expect(update).toHaveBeenCalledTimes(1);
   });
 });

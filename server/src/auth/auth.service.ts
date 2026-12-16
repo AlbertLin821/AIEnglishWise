@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ensureStudentManageAccess, type TeacherActor } from './access';
 
-import { studentPassword } from './student-password';
+import { studentPassword, studentResetPassword } from './student-password';
 
 @Injectable()
 export class AuthService {
@@ -236,7 +236,7 @@ export class AuthService {
     if (!request) throw new NotFoundException('申請不存在');
     if (request.student.deletedAt) throw new NotFoundException('學生帳號已刪除');
     await ensureStudentManageAccess(this.prisma, actor, request.studentId);
-    const passwordHash = await this.hashPassword(studentPassword(newPassword), 6);
+    const passwordHash = await this.hashPassword(studentResetPassword(newPassword), 6);
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.studentPasswordResetRequest.updateMany({
         where: { id: requestId, status: 'pending' },

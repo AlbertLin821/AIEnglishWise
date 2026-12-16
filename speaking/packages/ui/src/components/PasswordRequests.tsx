@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { StudentPasswordFields, validPassword } from './StudentPasswords.js';
+import { RESET_PASSWORD } from './StudentPasswords.js';
 
 type ResetRow = {
   id: string;
@@ -22,9 +22,6 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
   const t = (zh: string, en: string, vi: string) => (locale === 'vi' ? vi : locale === 'en' ? en : zh);
   const [rows, setRows] = useState<ResetRow[]>([]);
   const [target, setTarget] = useState<ResetRow>();
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const valid = validPassword(password, confirm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -55,17 +52,15 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
     if (target) dialog.current?.showModal();
     else {
       dialog.current?.close();
-      setPassword('');
-      setConfirm('');
     }
   }, [target]);
   async function submit() {
-    if (!target || saving || !valid) return;
+    if (!target || saving) return;
     setSaving(true);
     setError(false);
     setDone(false);
     try {
-      await resolve(target.id, password);
+      await resolve(target.id, RESET_PASSWORD);
       setRows((old) => old.filter((r) => r.id !== target.id));
       setDone(true);
     } catch {
@@ -93,9 +88,9 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
       </div>
       <p>
         {t(
-          '確認申請人身分後，設定個別新密碼並私下交給本人。',
-          'Verify the student’s identity, set an individual password and give it to them privately.',
-          'Xác minh danh tính học sinh, đặt mật khẩu riêng và gửi trực tiếp cho học sinh.',
+          '請先確認學生身分，再重設密碼。',
+          'Verify the student’s identity before resetting the password.',
+          'Xác minh danh tính học sinh trước khi đặt lại mật khẩu.',
         )}
       </p>
       {error && (
@@ -155,20 +150,16 @@ export function PasswordRequests({ locale, load, resolve, manage }: Props) {
             </h2>
             <p>
               {t(
-                '重設後，此學生的舊登入將立即失效。',
-                'Resetting the password ends the student’s current sessions.',
-                'Đặt lại mật khẩu sẽ kết thúc các phiên đăng nhập của học sinh.',
+                '密碼將重設為 000000，此學生的舊登入將立即失效。',
+                'Reset the password to 000000 and end all active sessions.',
+                'Đặt lại mật khẩu thành 000000 và kết thúc các phiên đăng nhập của học sinh.',
               )}
             </p>
-            <fieldset disabled={saving}>
-              <StudentPasswordFields locale={locale} password={password} confirm={confirm}
-                setPassword={setPassword} setConfirm={setConfirm} />
-            </fieldset>
             <div className="sm-tools">
               <button disabled={saving} onClick={() => setTarget(undefined)}>
                 {t('取消', 'Cancel', 'Hủy')}
               </button>
-              <button disabled={saving || !valid} className="sm-primary" onClick={() => void submit()}>
+              <button disabled={saving} className="sm-primary" onClick={() => void submit()}>
                 {reset}
               </button>
             </div>

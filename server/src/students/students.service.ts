@@ -288,7 +288,7 @@ export class StudentsService {
       });
       const knownIds = new Set(known.map(row => row.studentId));
       const fresh = studentIds.filter(id => !knownIds.has(id));
-      const passwords = individualPasswords(fresh.map(id => credentials.get(id)), initialPassword);
+      const passwords = individualPasswords(fresh.map(id => credentials.get(id)), initialPassword, fresh);
       const hashes = new Map(await Promise.all(fresh.map(async (id, i) =>
         [id, await bcrypt.hash(passwords[i], 12)] as const)));
       results.createdAccounts = await this.prisma.$transaction(async (tx) => {
@@ -384,7 +384,7 @@ export class StudentsService {
           accountKey: data.studentId.trim(),
           name: data.name.trim(),
           schoolName: data.schoolName.trim(),
-          passwordHash: await bcrypt.hash(studentPassword(data.initialPassword), 12),
+          passwordHash: await bcrypt.hash(studentPassword(data.initialPassword, data.studentId), 12),
         },
       });
       await tx.studentClass.upsert({

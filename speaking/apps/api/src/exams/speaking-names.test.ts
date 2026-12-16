@@ -16,12 +16,12 @@ describe('speaking assessment labels', () => {
   it('displays the assessment name alongside the material, retaining task keys and hints', async () => {
     const findMany = vi.fn().mockResolvedValue([{
       id: 'a', taskType: 'TAKE_INTERVIEW', title: '新托福口說 訪談回答', exam: { name: 'Week 1' },
-      hints: [{ level: 1, text: 'Try again', locale: 'EN' }],
+      hints: [{ level: 1, text: 'Try again', locale: 'EN' }, { level: 4, text: 'Give an example', locale: 'EN' }],
     }]);
     const service = new ExamsService({ task: { findMany } } as never);
     expect(await service.materials('en')).toEqual([{
       id: 'a', taskType: 'TAKE_INTERVIEW', title: 'Contextual Interviews', exam: 'Week 1',
-      hints: [{ level: 1, text: 'Try again', locale: 'en' }],
+      hints: [{ level: 1, text: 'Try again', locale: 'en' }, { level: 4, text: 'Give an example', locale: 'en' }],
     }]);
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       select: expect.objectContaining({ exam: { select: { name: true } } }),

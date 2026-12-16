@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import { AccountSecurityService } from './account-security.service.js';
-import { individualPasswords, resetPasswords } from './student-password.js';
+import { individualPasswords, resetPasswords, studentPassword } from './student-password.js';
 
 const fresh = () => randomBytes(18).toString('base64url');
 const admin = { id: 'admin', role: 'ADMIN' } as Parameters<AccountSecurityService['resolve']>[0];
@@ -16,7 +16,18 @@ describe('student credentials', () => {
     expect(() => individualPasswords([undefined, undefined], p)).toThrow();
     expect(() => resetPasswords({ studentIds: [1, 2], passwords: [p] })).toThrow();
     expect(() => resetPasswords({ studentIds: [1], password: p, passwords: [p] })).toThrow();
-    expect(() => resetPasswords({ studentIds: [1], password: p })).not.toThrow();
+    expect(() => resetPasswords({ studentIds: [1], password: p })).toThrow();
+    expect(resetPasswords({ studentIds: [1], password: '000000' })).toEqual(['000000']);
+    expect(resetPasswords({ studentIds: [1, 2], passwords: ['000000', '000000'] })).toEqual(['000000', '000000']);
+  });
+
+  it('accepts a short first password only when it is the account itself', () => {
+    expect(individualPasswords(['s01', 'S02'], undefined, ['s01', 's02'])).toEqual(['s01', 'S02']);
+    expect(studentPassword('ab', 'ab')).toBe('ab');
+    expect(() => studentPassword('ab')).toThrow();
+    expect(() => studentPassword('ab', 'abc')).toThrow();
+    expect(() => studentPassword(' ab', ' ab')).toThrow();
+    expect(() => individualPasswords(['s01'], undefined, ['other'])).toThrow();
   });
 
   it('imports only new credentials and returns only newly created account identifiers', async () => {
@@ -60,13 +71,26 @@ describe('student credentials', () => {
     const prisma = { ...tx, $transaction: async (work: (db: unknown) => Promise<unknown>) => work(tx) };
     const service = new AccountSecurityService(prisma as never, {} as never);
     await expect(service.resolve(admin, 'request', '')).rejects.toThrow();
-    const password = fresh();
+    const password = '000000';
     const result = await service.resolve(admin, 'request', password);
     expect(JSON.stringify(result).includes(password)).toBe(false);
     expect(await bcrypt.compare(password, updateMany.mock.lastCall![0].data.passwordHash)).toBe(true);
     expect(updateMany.mock.lastCall![0].data.authVersion).toEqual({ increment: 1 });
-    await expect(service.resolve(admin, 'request', fresh())).rejects.toThrow();
+    await expect(service.resolve(admin, 'request', password)).rejects.toThrow();
     expect(updateMany).toHaveBeenCalledTimes(1);
     expect(tx.refreshToken.updateMany).toHaveBeenCalledTimes(1);
   });
+});
+
+it('queues a reset for the teacher using a student ID without sending email', async () => {
+  const findUnique = vi.fn().mockResolvedValue({ id: 'student-id', role: 'STUDENT' });
+  const create = vi.fn();
+  const db = { user: { findUnique }, studentPasswordRequest: { create } };
+  const service = new AccountSecurityService(db as never, {} as never);
+  await expect(service.requestStudentReset('S00123')).resolves.toEqual({ accepted: true });
+  expect(findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { email: 'S00123' } }));
+  expect(create).toHaveBeenCalledWith({ data: { userId: 'student-id' } });
+  findUnique.mockResolvedValueOnce(null);
+  await expect(service.requestStudentReset('unknown')).resolves.toEqual({ accepted: true });
+  expect(create).toHaveBeenCalledTimes(1);
 });

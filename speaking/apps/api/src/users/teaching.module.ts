@@ -2,7 +2,7 @@ import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
+import { accountSchema, EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
 import { resolveLocale } from '../common/locale.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -15,7 +15,7 @@ import { classResultsQuery, classResultsWhere, type ClassResultsQuery } from './
 import { classResultRuns, exportResultRuns } from './class-result-runs.js';
 import { editableBanks, requireBankEditor } from '../exams/bank-access.js';
 import { teachingAiSettings } from '../ai/teaching-settings.js';
-const classInput = z.object({ name: z.string().trim().min(1).max(120), emails: z.array(z.string().trim().toLowerCase().email()).max(500).optional(), assistantEmails: z.array(z.string().trim().toLowerCase().email()).max(50).optional(), teacherEmail: z.string().trim().toLowerCase().email().optional() });
+const classInput = z.object({ name: z.string().trim().min(1).max(120), emails: z.array(accountSchema).max(500).optional(), assistantEmails: z.array(z.string().trim().toLowerCase().email()).max(50).optional(), teacherEmail: z.string().trim().toLowerCase().email().optional() });
 const announcementInput = z.object({
   id:z.string().uuid().optional(), title:z.string().trim().min(1).max(150),
   content:z.string().trim().min(1).max(5000), isActive:z.boolean(),
@@ -45,7 +45,7 @@ const contentInput = z.object({
 const taskInput = z.object({ examId: z.string().uuid(), title: z.string().trim().min(1).max(200), prompt: z.string().trim().min(1).max(10000), taskType: z.enum(TASK_TYPES, { error: 'Invalid speaking task type' }), content: contentInput, timing: timingInput,
   aiSettings: teachingAiSettings.optional(),
   teacherReference: z.object({ groundTruth: z.string().max(20000).default(''), factSheet: z.string().max(20000).default(''), referencePoints: z.array(z.string().max(2000)).max(100).default([]), checkpoints: z.array(z.string().max(2000)).max(100).default([]), discussionStrategy: z.string().max(20000).default('') }).strict().nullable().optional(),
-  hints: z.array(z.object({ level: z.number().int().min(1).max(3), locale: z.enum(['ZH_TW', 'EN', 'VI']), text: z.string().trim().min(1).max(4000) })).max(9).default([]),
+  hints: z.array(z.object({ level: z.number().int().min(1).max(4), locale: z.enum(['ZH_TW', 'EN', 'VI']), text: z.string().trim().min(1).max(4000) })).max(12).default([]),
 });
 function teacher(user: AuthUser) { if (!['TEACHER', 'ADMIN'].includes(user.role ?? '')) throw new ForbiddenException('Teacher access required'); }
 function admin(user: AuthUser) { if (user.role !== 'ADMIN') throw new ForbiddenException('Administrator access required'); }
