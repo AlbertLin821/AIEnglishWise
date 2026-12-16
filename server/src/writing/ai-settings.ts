@@ -26,7 +26,7 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
   if (value == null) return { ...DEFAULT_AI_SETTINGS, revisionPrompts: ['', '', ''], revisionTopics: ['both', 'both', 'both'] };
   const settings = value as WritingAiSettings;
   if (typeof value !== 'object' || Array.isArray(value) ||
-      !Number.isInteger(settings.revisionLimit) || settings.revisionLimit < 1 || settings.revisionLimit > 99 ||
+      !Number.isInteger(settings.revisionLimit) || settings.revisionLimit < 0 || settings.revisionLimit > 99 ||
       !Number.isInteger(settings.scoreLimit ?? 1) || (settings.scoreLimit ?? 1) < 1 || (settings.scoreLimit ?? 1) > 99 ||
       !['en-zh', 'en-vi', 'zh-TW', 'en', 'vi'].includes(settings.feedbackLanguage) ||
       (settings.feedbackLanguagePolicy !== undefined && !['teacher', 'student'].includes(settings.feedbackLanguagePolicy)) ||
@@ -51,6 +51,11 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
   };
+}
+
+/** Pre/post tests give no AI advice; practice gives 1 to 3 rounds. */
+export function adviceLimitFor(kind: string | null | undefined, settings: Pick<WritingAiSettings, 'revisionLimit'>): number {
+  return kind === 'practice' ? Math.min(3, Math.max(1, settings.revisionLimit)) : 0;
 }
 
 export function resolveRunAiSettings(value: unknown, studentPreference: string | undefined): WritingAiSettings {

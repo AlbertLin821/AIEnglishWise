@@ -3,7 +3,7 @@ import { teacherSessionWhere } from '../auth/session-access';
 import { selectWritingRuns, type RunSelection } from './run-selection';
 import { applyRunDefinition, runQuestions, createRunDefinition } from './run-definition';
 import { resultDateWhere } from './result-date.util';
-import { parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
+import { adviceLimitFor, parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -505,7 +505,7 @@ export class ExamsService {
       throw new BadRequestException('作答時間已結束，系統已自動交卷');
     }
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
-    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: settings.revisionLimit, scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
+    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
     const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => question);
     return { session: studentSession, questions, timeLimit: session.exam.timeLimit, timeRemainingSeconds, serverNow: Date.now(), kind };
   }

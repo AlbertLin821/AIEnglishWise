@@ -1,6 +1,6 @@
 import WritingExamCopyDialog from '../../components/WritingExamCopyDialog';
 import WritingAiSettingsFields from '../../components/WritingAiSettingsFields';
-import { defaultWritingAiSettings } from '../../utils/writingAiSettings';
+import { defaultWritingAiSettings, withAdviceRounds } from '../../utils/writingAiSettings';
 import React, { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AdaptivePractice } from '../../../../speaking/packages/ui/src/components/AdaptivePractice';
@@ -260,7 +260,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
       title: newExam.title,
       schoolName: newExam.schoolName ?? '',
       folderName: newExam.folderName ?? '',
-      aiSettings: newExam.aiSettings ?? defaultWritingAiSettings,
+      aiSettings: withAdviceRounds(newExam.aiSettings ?? defaultWritingAiSettings, newExam.kind === 'practice'),
       classIds: newExam.classIds as number[],
       kind: newExam.kind,
       maxRuns: newExam.maxRuns ?? 1,
