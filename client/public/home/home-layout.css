@@ -107,3 +107,12 @@ header > .preview-account { grid-column: 3; justify-self: end; }
 @media (max-width: 1023px) {
   header > div > button[data-page="home"] > div:nth-child(2) { display: none; }
 }
+
+/* Desktop: "首頁總覽" sits exactly in the middle — four tabs share each side equally. */
+@media (min-width: 1100px) {
+  #desktopNavTabs { display: grid !important; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; }
+  #desktopNavTabs .preview-nav-side { display: flex !important; align-items: stretch; gap: 6px; min-width: 0; }
+  #desktopNavTabs .preview-nav-side > button { flex: 1 1 0; min-width: 0; padding-inline: 6px !important; white-space: normal; text-wrap: balance; line-height: 1.25; }
+  #desktopNavTabs .preview-nav-home { display: flex !important; justify-content: center; }
+  #desktopNavTabs .preview-nav-home > button { padding-inline: 28px !important; }
+}
