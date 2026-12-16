@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Header, Param, ParseIntPipe, Post, Query, Request, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { IsString, IsUUID } from 'class-validator';
+import { IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import type { Scores } from './toolkit';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import { WritingPracticeService } from './writing-practice.service';
 import { PracticeActivitiesService } from './practice-activities.service';
@@ -9,6 +10,11 @@ import { parseRunSelection } from '../exams/run-selection';
 class PracticeWritingBodyDto {
   @IsString()
   content: string;
+}
+
+class DecisionBody {
+  @IsString() @MaxLength(1500) reason: string;
+  @IsOptional() @IsObject() scores?: Scores;
 }
 
 class PracticeRevisionBodyDto extends PracticeWritingBodyDto {
@@ -41,6 +47,20 @@ export class WritingPracticeController {
   @Roles('student')
   completeActivity(@Param('sessionId', ParseIntPipe) sessionId: number, @Param('questionId', ParseIntPipe) questionId: number, @Body() dto: PracticeWritingBodyDto, @Request() req: any) {
     return this.activities.complete(sessionId, req.user.id, questionId, dto.content);
+  }
+
+  @Post('sessions/:sessionId/questions/:questionId/activity/preview')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  preview(@Param('sessionId', ParseIntPipe) sessionId:number,@Param('questionId', ParseIntPipe) questionId:number,@Request() req:any) {
+    return this.activities.preview(sessionId,req.user.id,questionId);
+  }
+
+  @Post('sessions/:sessionId/questions/:questionId/activity/review')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin','teacher')
+  decide(@Param('sessionId', ParseIntPipe) sessionId:number,@Param('questionId', ParseIntPipe) questionId:number,@Body() body:DecisionBody,@Request() req:any) {
+    return this.activities.decide(sessionId,req.user,questionId,body.reason,body.scores);
   }
 
   @Get('sessions/:sessionId/questions/:questionId/versions')

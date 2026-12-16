@@ -451,7 +451,6 @@ const TeacherAccounts: React.FC = () => {
                 <small>{teacherRow.email} {teacherRow.createdAt&&' · '+new Date(teacherRow.createdAt).toLocaleDateString()}</small>
               </div>
               <div className="staff-actions">
-                {teacherRow.role==='teacher'&&<button type="button" aria-haspopup="dialog" className="btn btn-secondary" onClick={()=>{setGrant({id:teacherRow.id,amount:'',key:crypto.randomUUID()});setPoints(true)}}>{en?'Credits':'點數'} · {teacherRow.aiCredits}</button>}
                 {teacherRow.id!==myId&&<button type="button" className="btn btn-secondary" aria-expanded={editing===teacherRow.id} onClick={()=>setEditing(editing===teacherRow.id?undefined:teacherRow.id)}>{en?'Edit role':'編輯權限'}</button>}
                 {editing===teacherRow.id&&<select
                         className="form-input account-role"

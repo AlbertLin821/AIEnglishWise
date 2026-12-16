@@ -1,4 +1,3 @@
-import { AttemptFeedback } from '../progress/AttemptFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +19,7 @@ interface Session {
   id: string; status: string; endsAt: string; serverNow: number; currentItemId: string | null;
   unit: AssessmentUnit | null;
   items: Array<{ id: string; taskId: string; state: { units: AssessmentUnit[]; unitIndex: number; startedAt: number | null; done: boolean; skipped: number[] }; task: { title: string; prompt: string; taskType: string; content: TaskContentShape } }>;
-  attempts: Array<{ id: string; taskId: string; questionIndex: number; status: string; recordingRun?: { reason: string | null } | null; score: { overall: number } | null }>;
+  attempts: Array<{ id: string; taskId: string; questionIndex: number; status: string; recordingRun?: { reason: string | null } | null; score: { overall: number | null; details?: unknown } | null }>;
 }
 interface Exam { id: string; examId: string; classId: string; className: string; canStart: boolean; maxRuns: number; usedRuns: number; name: string; type: string; sections: Array<{ taskCount: number }> }
 
@@ -90,7 +89,7 @@ function MockSession({ id, onExit }: { id: string; onExit: () => void }) {
         <p className="mb-4 text-sm text-ink-soft">{t('assessment.resultNotice')}</p>
         <ul className="divide-y divide-line">{session.items.flatMap((entry) => entry.state.units.map((unit) => {
           const attempt = session.attempts.find((answer) => answer.taskId === entry.taskId && answer.questionIndex === unit.index);
-          return <li key={`${entry.id}:${unit.index}`} className="flex flex-wrap justify-between gap-3 py-3"><div><p>{speakingTaskTitle(entry.task.title, locale)} · {t('task.questionNo')} {unit.index + 1}</p><p className="mt-1 text-sm text-ink-soft">{unit.prompt}</p></div>{attempt ? <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-4 font-semibold text-brand" to={`/progress/${attempt.id}`}>{t('progress.view')} · {attempt.score ? scoreLabel(attempt.score) : attempt.recordingRun?.reason && ['BLANK', 'TOO_SHORT'].includes(attempt.recordingRun.reason) ? t(`recording.${attempt.recordingRun.reason}`) : t(attempt.status === 'FAILED' ? 'assessment.failed' : 'speak.scoring')}</Link> : <span className="text-ink-soft">{t('assessment.skipped')}</span>}</li>;
+          return <li key={`${entry.id}:${unit.index}`} className="flex flex-wrap justify-between gap-3 py-3"><div><p>{speakingTaskTitle(entry.task.title, locale)} · {t('task.questionNo')} {unit.index + 1}</p><p className="mt-1 text-sm text-ink-soft">{unit.prompt}</p></div>{attempt ? <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border border-line px-4 font-semibold text-brand" to={`/progress/${attempt.id}`}>{t('progress.view')} · {attempt.score ? scoreLabel(attempt.score, locale) : attempt.recordingRun?.reason && ['BLANK', 'TOO_SHORT'].includes(attempt.recordingRun.reason) ? t(`recording.${attempt.recordingRun.reason}`) : t(attempt.status === 'FAILED' ? 'assessment.failed' : 'speak.scoring')}</Link> : <span className="text-ink-soft">{t('assessment.skipped')}</span>}</li>;
         }))}</ul>
         {session.status === 'SUBMITTED' && <div className="mt-5 flex flex-col gap-5">{session.items.map(entry => <details key={entry.id} open={session.items.length === 1}><summary className="min-h-11 cursor-pointer py-3 font-semibold text-brand">{speakingTaskTitle(entry.task.title, locale)} · {t('materials.title')}</summary><LearningMaterialsView taskId={entry.taskId} sessionId={session.id} /></details>)}</div>}
       </>}
@@ -120,11 +119,11 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
   useEffect(() => {
     let active = true;
     let release = () => undefined as void;
-    if (clock.phase === 'listening' && !spoken.current && 'speechSynthesis' in window) {
+    if (clock.phase === 'listening' && !spoken.current ) {
       spoken.current = true;
       const url = item.task.content.audio?.find((audio) => audio.index === unit.index)?.url;
       if (url) { void taskMediaSource(url).then(source => { if (!active) { source.release(); return; } release = source.release; const audio = new Audio(source.url); questionAudio.current = audio; void audio.play().catch(() => setError(t('speak.audioRetry'))); }).catch(() => { if (active) setError(t('speak.audioRetry')); }); }
-      else if (item.task.taskType !== 'LISTEN_AND_REPEAT') { const utterance = new SpeechSynthesisUtterance(unit.prompt); utterance.lang = 'en-US'; window.speechSynthesis.speak(utterance); }
+      else if (item.task.taskType !== 'LISTEN_AND_REPEAT' && 'speechSynthesis' in window) { const utterance = new SpeechSynthesisUtterance(unit.prompt); utterance.lang = 'en-US'; window.speechSynthesis.speak(utterance); }
       else setError(t('speak.assetPending'));
     }
     if (clock.phase !== 'listening' && spoken.current) window.speechSynthesis?.cancel();
@@ -150,7 +149,6 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
     catch (caught) { setError(caught instanceof Error ? caught.message : t('common.error')); }
     finally { setBusy(false); }
   }
-  const currentAnswer = session.attempts.find(row => row.taskId === item.taskId && row.questionIndex === unit.index);
   const recorded = recorder.status === 'recorded';
 
   const pendingUpload = recorded && !uploaded && !recorder.uploaded && !recorder.syncing;
@@ -188,7 +186,6 @@ function ExamQuestion({ session, item, unit, refresh }: { session: Session; item
       )}
       {!uploaded && <p className="rounded-md bg-slate-050 px-3 py-2 text-base leading-7 font-medium text-ink">{t('assessment.lockNotice')}</p>}
       <RecordingControls recorder={recorder} discussion={discussion} />
-      {uploaded && currentAnswer && <AttemptFeedback attemptId={currentAnswer.id} practice={false} adviceOnly />}
       {discussion && <DynamicDiscussion recorder={recorder} exam />}
       {recorder.error && <p role="alert" className="text-danger">{recorder.error}</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}

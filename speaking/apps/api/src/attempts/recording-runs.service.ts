@@ -2,10 +2,11 @@ import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, type RecordingRun } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
-import { CAFP_VERSION, phaseAt, taskUnits } from '@speakingwise/shared';
+import { phaseAt, taskUnits } from '@speakingwise/shared';
 import type { ItemState } from '../exams/sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { requireStudentBank } from '../exams/bank-access.js';
+import { previousTurn, speakWiseKind } from '../queue/speakwise.js';
+import { requireStudentBank, requirePracticeWindow } from '../exams/bank-access.js';
 
 type Tx = Prisma.TransactionClient;
 type Role = 'STUDENT' | 'EXAMINER' | 'WAITING';
@@ -95,7 +96,10 @@ export class RecordingRunsService {
       }
       const task = await tx.task.findUnique({ where: { id: input.taskId }, include: { learningMaterial: true } });
       if (!task) throw new NotFoundException('Task not found');
-      if (input.mode === 'PRACTICE') await requireStudentBank(tx, userId, task.examId);
+      if (input.mode === 'PRACTICE') {
+        await requireStudentBank(tx, userId, task.examId);
+        await requirePracticeWindow(tx,userId,task.id);
+      }
       let unit = taskUnits(task).find((u) => u.index === input.questionIndex);
       let prompt = task.prompt;
       let taskType: string = task.taskType;
@@ -138,6 +142,12 @@ export class RecordingRunsService {
       }
       if (!unit) throw new BadRequestException('Question is not available');
       if (taskType === 'LISTEN_AND_REPEAT' && !(content as { audio?: Array<{ index: number; url: string }> }).audio?.some(audio => audio.index === unit!.index && audio.url)) throw new BadRequestException('This repeat question needs an audio recording before students can answer');
+      const questionVersion = createHash('sha256').update(JSON.stringify({ taskType, prompt, content, teacherReference, unit })).digest('hex');
+      if (input.mode === 'PRACTICE' && ![1,6].includes(speakWiseKind(taskType))) {
+        const prior = await previousTurn(tx,{userId,taskId:task.id,questionIndex:input.questionIndex});
+        if (prior.questionVersion === questionVersion && prior.result?.status === 'review' && !prior.reviewed)
+          throw new ConflictException({code:'REVIEW_REQUIRED',message:'A teacher must review this question first'});
+      }
       feedbackLocale ??= (await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } })).locale;
       const timing = task.timing as Record<string, number>;
       const limit = input.mode === 'EXAM' ? 1 : Math.max(1, Math.min(20, timing.recordingLimit ?? 3));
@@ -150,7 +160,7 @@ export class RecordingRunsService {
       if (oldAttempt) {
         if (await tx.recording.count({ where: { attemptId: oldAttempt.id } })) throw new ConflictException('Exam recording already received');
         await tx.attempt.update({ where: { id: oldAttempt.id }, data: { recordingRunId: created.id, status: 'IN_PROGRESS' } });
-      } else await tx.attempt.create({ data: { userId, classId, practiceActivityId: input.practiceActivityId, taskId: task.id, questionIndex: input.questionIndex, mode: input.mode, sessionId: input.sessionId, recordingRunId: created.id, notes: input.notes, promptSnapshot: `${prompt}\nCurrent question:\n${unit.prompt}`, assessmentSnapshot: { taskType, content, teacherReference, aiSettings, learningMaterial, feedbackLocale, rubricVersion: CAFP_VERSION, questionVersion: createHash('sha256').update(JSON.stringify({ taskType, prompt, content, teacherReference, unit })).digest('hex') } as Prisma.InputJsonValue } });
+      } else await tx.attempt.create({ data: { userId, classId, practiceActivityId: input.practiceActivityId, taskId: task.id, questionIndex: input.questionIndex, mode: input.mode, sessionId: input.sessionId, recordingRunId: created.id, notes: input.notes, promptSnapshot: `${prompt}\nCurrent question:\n${unit.prompt}`, assessmentSnapshot: { taskType, content, teacherReference, aiSettings, learningMaterial, feedbackLocale, rubricVersion: 'speakwise-v3', questionVersion } as Prisma.InputJsonValue } });
       return this.view(tx, created);
     });
   }

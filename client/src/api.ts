@@ -2,6 +2,7 @@ import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
 import { clearRejectedSession } from './utils/rejectedSession';
 import type { WritingQuestionType } from './utils/writingQuestionMeta';
+import type { Scores } from './utils/efl';
 
 /**
  * REST 使用 `${origin}/api`，Socket.IO 使用 `${origin}/cheat`。
@@ -491,8 +492,15 @@ export const scoringApi = {
 export const writingApi = {
   activities: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities`),
   activityReview: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities/review`),
+  reviewActivity: (sessionId: number, questionId: number, decision: { reason: string; scores?: Scores }) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity/review`, decision).then(response => {
+      invalidateGetCache(['/students', '/exams/results']);
+      return response;
+    }),
+  previewActivity: (sessionId: number, questionId: number) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity/preview`, {}, { timeout: 120_000 }),
   completeActivity: (sessionId: number, questionId: number, content: string) =>
-    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity`, { content }, { timeout: 120_000 }),
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity`, { content }, { timeout: 200_000 }),
   revisionState: (sessionId: number, questionId: number) =>
     api.get(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revisions`),
   aiRevision: (sessionId: number, questionId: number, content: string, requestId: string) =>

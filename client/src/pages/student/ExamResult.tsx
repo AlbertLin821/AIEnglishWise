@@ -1,4 +1,6 @@
 import { selectedChoiceText } from '../../utils/choiceQuestion';
+import { isEflGrade, eflHold, readEflScores } from '../../utils/efl';
+import { EflScores } from '../../components/EflPracticePanel';
 import { hasAnswerContent } from '../../utils/examTypeInstructions';
 import React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -11,6 +13,7 @@ import { useConfirm } from '../../components/ConfirmProvider';
 import {
   earnedPointsOnQuestion,
   formatSessionTotalScore,
+  hasCompleteScores,
 } from '../../utils/sessionScore';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import AiFeedbackDisplay from '../../components/AiFeedbackDisplay';
@@ -23,6 +26,7 @@ type AnswerRow = {
   aiScore?: number | null;
   aiFeedback?: string | null;
   aiModel?: string | null;
+  rubricSubscores?: unknown;
   writingScore?: number | null;
   cefrLevel?: string | null;
   question?: {
@@ -143,7 +147,7 @@ const ExamResult: React.FC = () => {
   }, [student, examId, navigate, fetchResult]);
 
   React.useEffect(() => {
-    if (!result?.session || result.session.hasPendingReview) return;
+    if (!result?.session || result.session.hasPendingReview || result.session.answers.some(a => eflHold(a.aiModel, false))) return;
     const shouldPoll =
       result.session.status === 'submitted' ||
       result.session.hasAiQueued ||
@@ -192,11 +196,12 @@ const ExamResult: React.FC = () => {
   }
 
   const session = result.session;
-  const showQueueBlock = !session.hasPendingReview && (
+  const eflPending = sortedAnswers.find(answer => eflHold(answer.aiModel, false));
+  const showQueueBlock = !eflPending && !session.hasPendingReview && (
     session.status === 'submitted' ||
     session.hasAiQueued ||
     session.hasAiGrading);
-  const isFullyGraded = session.status === 'graded' && !session.hasPendingReview && !session.hasAiQueued && !session.hasAiGrading;
+  const isFullyGraded = session.status === 'graded' && !eflPending && !session.hasPendingReview && !session.hasAiQueued && !session.hasAiGrading;
   const scoreAnswers = sortedAnswers.map((answer) => ({
     aiScore: answer.aiScore,
     aiModel: answer.aiModel,
@@ -237,7 +242,9 @@ const ExamResult: React.FC = () => {
             <h1 className="mb-0">{result.exam.kind === 'practice' ? (locale === 'en' ? 'Practice submitted' : '練習已送出') : t('result.title')}</h1>
           </div>
           {session.submissionReason && <p role="status" className="text-secondary mt-sm">{session.submissionReason === 'timeout' ? (locale === 'en' ? 'Time is up. Your answers were submitted automatically.' : '時間到，已自動繳交。') : (locale === 'en' ? 'You submitted your answers manually.' : '你已手動繳交。')}</p>}
-          {session.hasPendingReview && <p role="status" className="text-secondary mt-sm">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
+          {eflPending ? <p role="status" className="text-secondary mt-sm">
+            {locale === 'en' ? 'Some responses need a retest or teacher review. Check the notes below and contact your teacher.' : '部分作答需要補測或複核，請查看下方各題說明，再與老師確認。'}
+          </p> : session.hasPendingReview && <p role="status" className="text-secondary mt-sm">{locale === 'en' ? 'AI grading could not be completed. Your teacher will review your answer.' : 'AI 暫時無法批改，已交由老師複閱。'}</p>}
           {result.runs && result.runs.length > 1 && <div className="form-group"><label className="form-label" htmlFor="result-run">{locale === 'en' ? 'Session' : '作答場次'}</label><select id="result-run" className="form-input" value={session.id} onChange={event => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('sessionId', event.target.value); return next; })}>{result.runs.map(run => <option key={run.id} value={run.id}>{locale === 'en' ? 'Session' : '第'} {run.attemptNo}{locale === 'en' ? '' : ' 次'} · {run.startedAt ? new Date(run.startedAt).toLocaleString() : ''}</option>)}</select></div>}
 
           <div className="flex flex-col gap-sm text-sm mb-lg">
@@ -248,7 +255,7 @@ const ExamResult: React.FC = () => {
                 ? new Date(result.session.submittedAt).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')
                 : '—'}
             </div>
-            {!showQueueBlock && !session.hasPendingReview && <div><span className="font-bold">{t('result.currentStatus')}：</span>{statusLabel(result.session, t)}</div>}
+            {!showQueueBlock && !session.hasPendingReview && !eflPending && <div><span className="font-bold">{t('result.currentStatus')}：</span>{statusLabel(result.session, t)}</div>}
           </div>
 
           {showQueueBlock ? (
@@ -280,23 +287,21 @@ const ExamResult: React.FC = () => {
 
           {(session.overallFeedbackVi || session.overallFeedbackZh || session.overallFeedbackEn) && (
             <div className="content-section mb-lg exam-result-overall">
-              <h3 className="exam-result-block__label mb-sm">{t('result.overallFeedback')}</h3>
-              {session.overallFeedbackVi ? <p lang="vi" className="exam-result-overall__text mb-sm">{session.overallFeedbackVi}</p> : null}
-              {session.overallFeedbackZh ? (
-                <p className="exam-result-overall__text mb-sm">{session.overallFeedbackZh}</p>
-              ) : null}
-              {session.overallFeedbackEn ? (
-                <p className="exam-result-overall__text exam-result-overall__text--secondary mb-0">
-                  {session.overallFeedbackEn}
-                </p>
-              ) : null}
+              <AiFeedbackDisplay
+                title={t('result.overallFeedback')}
+                locale={locale}
+                feedback={{ 'zh-TW': session.overallFeedbackZh, en: session.overallFeedbackEn, vi: session.overallFeedbackVi }}
+              />
             </div>
           )}
 
           <div className="flex flex-col gap-md exam-result-questions">
             {sortedAnswers.map((answer, index) => {
               const maxPoints = Math.max(1, Number(answer.question?.maxPoints) || 100);
-              const hasScore = answer.aiScore !== null && answer.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading'].includes(answer.aiModel ?? '');
+              const hold = eflHold(answer.aiModel, locale === 'en');
+              const efl = isEflGrade(answer.aiModel);
+              const subscores = efl && !hold && readEflScores(answer.rubricSubscores);
+              const hasScore = hasCompleteScores([answer]);
               const earned = hasScore ? earnedPointsOnQuestion(answer.aiScore, answer.question?.maxPoints) : null;
               const isWritingType = ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(
                 String(answer.question?.type),
@@ -305,7 +310,7 @@ const ExamResult: React.FC = () => {
               const cefrLevelValue = resolveCefrLevel(answer);
               // Only call it pending while grading is actually running; a graded answer without
               // written feedback must not read as "still grading" next to its final score.
-              const gradingInProgress = !hasScore && !isFullyGraded;
+              const gradingInProgress = !hasScore && !isFullyGraded && !hold;
               const feedbackPending = !answer.aiFeedback?.trim() && gradingInProgress;
               const content = hasAnswerContent(answer.content) ? answer.content?.trim() ?? '' : '';
               const choice = answer.question?.type === 'multiple_choice' || answer.question?.type === 'multiple_selection';
@@ -331,7 +336,7 @@ const ExamResult: React.FC = () => {
                     </div>
                     <div className="exam-result-question__score">
                       <div className="exam-result-score-pill">
-                        {hasScore && earned !== null ? `${earned} / ${maxPoints}` : statusLabel(session, t)}
+                        {hasScore && earned !== null ? `${earned} / ${maxPoints}` : hold || statusLabel(session, t)}
                       </div>
                     </div>
                   </header>
@@ -355,7 +360,8 @@ const ExamResult: React.FC = () => {
                     <div className={`exam-result-answer${content ? '' : ' exam-result-answer--empty'}`}>{answerText}</div>
                   </section>
 
-                  {content && isWritingType && (cefrLevelValue || writingScoreValue !== null || feedbackPending) ? (
+                  {subscores && <EflScores scores={subscores} en={locale === 'en'} />}
+                  {!efl && content && isWritingType && (cefrLevelValue || writingScoreValue !== null || feedbackPending) ? (
                     <div className="exam-result-metrics" aria-label={t('result.answerFeedback')}>
                       {answer.question?.type !== 'chinese_writing' && <div className="exam-result-metric">
                         <span className="exam-result-metric__label">{t('result.cefrLevel')}</span>
@@ -368,9 +374,10 @@ const ExamResult: React.FC = () => {
                     </div>
                   ) : null}
 
-                  {content && <section className="exam-result-block">
-                    <h5 className="exam-result-block__label">{t('result.answerFeedback')}</h5>
+                  {(content || hold) && <section className="exam-result-feedback">
                     <AiFeedbackDisplay
+                      title={t('result.answerFeedback')}
+                      answer={content}
                       feedback={answer.aiFeedback}
                       locale={locale}
                       pending={feedbackPending}
@@ -394,7 +401,6 @@ const ExamResult: React.FC = () => {
               {session.reviewStatus === 'open' ? (locale === 'en' ? 'Sent to teacher' : '已送出') : (locale === 'en' ? 'Contact teacher' : '向老師反映')}
             </button>
             <Link to="/student/exams" className="btn btn-primary">{t('result.backList')}</Link>
-            <Link to="/" className="btn btn-secondary">{t('result.home')}</Link>
           </div>
         </div>
       </div>

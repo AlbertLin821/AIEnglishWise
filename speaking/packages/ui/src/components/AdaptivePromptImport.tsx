@@ -134,6 +134,7 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
   const [level, setLevel] = useState(
     target.difficulty === 'guided' ? 'A2' : target.difficulty === 'challenge' ? 'B2' : 'B1',
   );
+  const [hintLevel, setHintLevel] = useState('');
   const [type, setType] = useState('');
   const [keywords, setKeywords] = useState('');
   const [file, setFile] = useState<File>();
@@ -179,6 +180,7 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
           focus: target.focus,
           difficulty: target.difficulty,
           level,
+          ...(practice && { hintLevel: hintLevel || level }),
           type: type || undefined,
           keywords: keywords.trim(),
           file,
@@ -253,6 +255,26 @@ export function AdaptivePromptImport({ target, room, t, generate, applied, dismi
                   ))}
                 </select>
               </label>
+              {practice && (
+                <label>
+                  {t('英文提示難度（CEFR）', 'Hint level (CEFR)', 'Trình độ gợi ý (CEFR)')}
+                  <select
+                    className="form-input"
+                    name="hint-level"
+                    value={hintLevel}
+                    onChange={(e) => {
+                      setHintLevel(e.target.value);
+                      resetPreview();
+                    }}
+                  >
+                    <option value="">{t('跟隨出題程度', 'Match task level', 'Theo trình độ đề')} ({level})</option>
+                    {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                  <small>{t('每則約 50–70 個英文單字', 'About 50–70 words each', 'Khoảng 50–70 từ mỗi gợi ý')}</small>
+                </label>
+              )}
               <label>
                 {t('寫作題型', 'Writing task', 'Dạng bài viết')}
                 <select

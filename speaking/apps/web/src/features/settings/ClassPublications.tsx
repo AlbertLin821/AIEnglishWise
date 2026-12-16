@@ -40,7 +40,6 @@ export function ClassPublications({
         '/exams',
       ),
   });
-  const [adviceLimit, setAdviceLimit] = useState(3);
   const [examId, setExamId] = useState('');
   const [maxRuns, setMaxRuns] = useState(1);
   const [feedbackLocale, setFeedbackLocale] = useState('');
@@ -72,7 +71,6 @@ export function ClassPublications({
     const item = publications.data?.find((p) => p.examId === id);
     setExamId(id);
     setMaxRuns(item?.maxRuns ?? 1);
-    setAdviceLimit(item?.snapshot?.adviceLimit ?? 3);
     setFeedbackLocale(item?.feedbackLocale ?? '');
     setActive(item?.active ?? true);
     setMessage('');
@@ -107,7 +105,7 @@ export function ClassPublications({
           scope,
           t(active ? 'publication.active' : 'publication.closed'),
           t('publication.maxRuns') + ' ' + maxRuns,
-          t('aiSettings.adviceLimit') + ' ' + adviceLimit,
+          t('sw.examPolicy'),
           t('publication.feedbackLocale') + ' ' + (feedbackLocale || t('publication.studentPreference')),
           t('publication.help'),
         ]
@@ -123,7 +121,6 @@ export function ClassPublications({
       await api.post(`/teaching/classes/${classId}/publications`, {
         examId,
         maxRuns,
-        adviceLimit,
         feedbackLocale: feedbackLocale || null,
         active,
       });
@@ -211,16 +208,7 @@ export function ClassPublications({
             </select>
           </label>
           <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label={t('aiSettings.adviceLimit')}
-              type="number"
-              required
-              min={1}
-              max={3}
-              value={adviceLimit}
-              disabled={busy}
-              onChange={(event) => setAdviceLimit(Number(event.target.value))}
-            />
+            <p className="text-sm text-ink-soft md:col-span-2">{t('sw.examPolicy')}</p>
             <Field
               label={t('publication.maxRuns')}
               type="number"

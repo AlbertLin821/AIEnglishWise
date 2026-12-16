@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@speakingwise/ui';
+import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 
 import { Link } from 'react-router-dom';
@@ -14,6 +15,7 @@ export function ClassCredits({
   name: string;
   locale: string;
 }) {
+  const { t } = useTranslation();
   const path = `/account-security/credits/classes/${id}`;
   const [balance, setBalance] = useState<number | null>();
   const [amount, setAmount] = useState('');
@@ -96,13 +98,7 @@ export function ClassCredits({
       <h3>
         {name} · {title}
       </h3>
-      <p>
-        {copy(
-          '每位學生每份卷 15 元。首次成功取得建議或批改扣 1 credit，整卷最多 3 次建議及 1 次批改。',
-          'NT$15 per student per paper. The first successful advice or assessment uses one credit for up to three suggestions and one assessment.',
-          'NT$15 cho mỗi học sinh mỗi bài. Trừ một lượt khi nhận gợi ý hoặc điểm lần đầu, gồm tối đa ba gợi ý và một lần chấm.',
-        )}
-      </p>
+      <p>{t('credits.rule')}</p>
       <p aria-live="polite">
         {balance === null
           ? copy(

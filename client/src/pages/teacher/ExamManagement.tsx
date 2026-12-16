@@ -187,13 +187,13 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
     }
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = (kind: 'assessment' | 'practice') => {
     setEditingExamId(null);
     setNewExam({
       title: '',
       schoolName: schools.includes(school) ? JSON.parse(school) : '',
       classIds: [],
-      kind: 'assessment',
+      kind,
       timeLimit: 30,
       maxRuns: 1,
       aiSettings: defaultWritingAiSettings,
@@ -232,7 +232,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
       .getAll()
       .then((res) => setClasses(res.data))
       .catch(() => notify(label('班級載入失敗', 'Could not load classes', 'Không thể tải lớp'), 'error'));
-  }, []);
+  }, [adaptive]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -327,7 +327,17 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
   if (adaptive)
     return (
       <section className="writing-adaptive">
-        <h1>{label('寫作適性練習', 'Adaptive writing practice', 'Luyện viết thích ứng')}</h1>
+        <h1>{label('舊版寫作適性活動', 'Legacy adaptive writing activities', 'Hoạt động luyện viết thích ứng cũ')}</h1>
+        <p className="mb-md">
+          {label(
+            '這裡保留舊版活動與紀錄。要使用四向度評分及逐稿提示，請到考卷管理，選擇「新增適性練習」。',
+            'Existing activities and records remain here. For four-criterion scoring and revision hints, choose “New adaptive practice” in Assessments.',
+            'Đây là hoạt động và hồ sơ cũ. Chọn “Tạo bài luyện tập thích ứng” trong mục Bài thi để chấm theo bốn tiêu chí và nhận gợi ý cho từng bản nháp.',
+          )}
+        </p>
+        <button className="btn btn-secondary mb-lg" type="button" onClick={() => navigate('/teacher/exams')}>
+          {label('前往考卷管理', 'Go to assessments', 'Mở mục bài thi')}
+        </button>
         <AdaptivePractice
           staff
           generatePrompt={generateAdaptivePrompt}
@@ -351,9 +361,14 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
           </button>
         ) : (
           canManageExams && (
-            <button className="btn btn-primary" onClick={openCreateModal}>
-              {label('新增考卷', 'New assessment', 'Tạo bài thi')}
-            </button>
+            <div className="staff-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => openCreateModal('practice')}>
+                {label('新增適性練習', 'New adaptive practice', 'Tạo bài luyện tập thích ứng')}
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => openCreateModal('assessment')}>
+                {label('新增考卷', 'New assessment', 'Tạo bài thi')}
+              </button>
+            </div>
           )
         )}
       </div>
@@ -507,35 +522,6 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                   </small>
                 </div>
                 <div className={publishing ? 'staff-actions' : 'staff-actions assessment-actions'}>
-                  {canManageExams && e.canManage !== false && e.status === 'draft' && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={examActionId !== null}
-                      onClick={async () => {
-                        if (
-                          examActionId !== null ||
-                          !(await confirm({
-                            title: label('確認發布', 'Confirm publication', 'Xác nhận công bố'),
-                            message: summary,
-                            confirmLabel: label('發布測驗', 'Publish', 'Công bố'),
-                          }))
-                        )
-                          return;
-                        setExamActionId(e.id);
-                        try {
-                          await examsApi.publish(e.id);
-                          await fetchExams();
-                        } catch (error: any) {
-                          notify(error?.response?.data?.message || t('exams.errorPublish'), 'error');
-                        } finally {
-                          setExamActionId(null);
-                        }
-                      }}
-                    >
-                      {examActionId === e.id ? t('exams.publishing') : label('發布測驗', 'Publish', 'Công bố')}
-                    </button>
-                  )}
                   {publishing && unpublishAction}
 
                   {!publishing && (
@@ -544,11 +530,6 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                         {label('管理題目', 'Questions', 'Câu hỏi')}
                       </button>
                       {e.canManage !== false && (
-                        <button className="action-menu__item" onClick={() => questions(e.id, true)}>
-                          {label('新增題目', 'Add question', 'Thêm câu hỏi')}
-                        </button>
-                      )}
-                      {e.canManage !== false && (
                         <button className="action-menu__item" onClick={() => openEditModal(e)}>
                           {t('exams.edit')}
                         </button>
@@ -556,6 +537,35 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                       {role === 'admin' && (
                         <button className="action-menu__item" onClick={() => handleCopy(e.id)}>
                           {t('exams.copy')}
+                        </button>
+                      )}
+                      {canManageExams && e.canManage !== false && e.status === 'draft' && (
+                        <button
+                          type="button"
+                          className="action-menu__item"
+                          disabled={examActionId !== null}
+                          onClick={async () => {
+                            if (
+                              examActionId !== null ||
+                              !(await confirm({
+                                title: label('確認發布', 'Confirm publication', 'Xác nhận công bố'),
+                                message: summary,
+                                confirmLabel: label('發布測驗', 'Publish', 'Công bố'),
+                              }))
+                            )
+                              return;
+                            setExamActionId(e.id);
+                            try {
+                              await examsApi.publish(e.id);
+                              await fetchExams();
+                            } catch (error: any) {
+                              notify(error?.response?.data?.message || t('exams.errorPublish'), 'error');
+                            } finally {
+                              setExamActionId(null);
+                            }
+                          }}
+                        >
+                          {examActionId === e.id ? t('exams.publishing') : label('發布測驗', 'Publish', 'Công bố')}
                         </button>
                       )}
                       {unpublishAction}

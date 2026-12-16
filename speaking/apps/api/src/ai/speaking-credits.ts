@@ -96,7 +96,7 @@ export async function settleSpeakingAssessment(tx: Tx, attempt: { id: string; se
       scoreRequestedAt: { not: null }, attempt: { ...scope, score: null },
       OR: [{ error: null }, { error: { notIn: ['BLANK','TOO_SHORT','NO_VALID_ANSWER'] } }],
     } });
-    if (waiting || !await tx.score.count({ where: { attempt: scope } })) return;
+    if (waiting || !await tx.score.count({ where: { attempt: scope, overall: { not: null } } })) return;
   } else if (!charge) return;
   await spendSpeakingCredit(tx, charge ?? await prepareSpeakingCharge(tx, attempt.id));
 }

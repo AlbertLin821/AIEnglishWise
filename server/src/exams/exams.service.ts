@@ -1,3 +1,4 @@
+import { ENGLISH, isEfl } from '../writing/efl-model';
 import { withoutScaffolds } from '../writing/practice-scaffolds';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { teacherSessionWhere } from '../auth/session-access';
@@ -490,11 +491,15 @@ export class ExamsService {
       if (selectedClassId && !eligibleClasses.includes(selectedClassId)) throw new ForbiddenException('此班級未指派此卷或學生不屬於此班級');
       if (!selectedClassId && eligibleClasses.length !== 1) throw new BadRequestException('請選擇本次作答所屬班級');
       const classId = selectedClassId ?? eligibleClasses[0];
-      if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage), ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
+      const aiSettingsSnapshot = {
+        ...resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage),
+        ...(exam.questions.some(q => ENGLISH.has(q.type)) ? { policy: 'efl-v2' } : {}),
+      };
+      if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot, ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
       const count = await tx.examSession.count({ where: { studentId, examId } });
       if (count >= exam.maxRuns) throw new BadRequestException('已達本卷作答場次上限');
       return tx.examSession.create({
-        data: { studentId, examId, attemptNo: (latest?.attemptNo ?? 0) + 1, startRequestId: requestId, status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage) },
+        data: { studentId, examId, attemptNo: (latest?.attemptNo ?? 0) + 1, startRequestId: requestId, status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot },
         include: { exam: true, answers: true },
       });
     });
@@ -508,7 +513,8 @@ export class ExamsService {
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
     const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
     // Teacher scaffolds are released one activity at a time by /writing/sessions/:id/activities, never in bulk.
-    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => withoutScaffolds(question));
+    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) =>
+      withoutScaffolds(question, isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)));
     return { session: studentSession, questions, timeLimit: session.exam.timeLimit, timeRemainingSeconds, serverNow: Date.now(), kind };
   }
 
@@ -583,61 +589,75 @@ export class ExamsService {
         : isWritingQuestion
           ? countEnglishWords(normalizedContent)
           : undefined;
-    const existingAnswer = await this.prisma.answer.findUnique({
-      where: { sessionId_questionId: { sessionId, questionId } },
-      select: { id: true, content: true, timeSpentSeconds: true, writingDurationSeconds: true },
-    });
-    const hadAnswerBefore = hasAnswerContent(existingAnswer?.content);
-    const hasAnswerNow = hasAnswerContent(normalizedContent);
-    const accumulatedTimeSpent =
-      (existingAnswer?.timeSpentSeconds ?? 0) + (timeSpentSegment > 0 ? timeSpentSegment : 0);
-    const accumulatedWritingDuration =
-      writingDurationSeconds !== undefined
-        ? (existingAnswer?.writingDurationSeconds ?? 0) + writingDurationSeconds
-        : undefined;
+    const save = async (db: Prisma.TransactionClient) => {
+      const existingAnswer = await db.answer.findUnique({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        select: { id: true, content: true, timeSpentSeconds: true, writingDurationSeconds: true },
+      });
+      const hadAnswerBefore = hasAnswerContent(existingAnswer?.content);
+      const hasAnswerNow = hasAnswerContent(normalizedContent);
+      const accumulatedTimeSpent =
+        (existingAnswer?.timeSpentSeconds ?? 0) + (timeSpentSegment > 0 ? timeSpentSegment : 0);
+      const accumulatedWritingDuration =
+        writingDurationSeconds !== undefined
+          ? (existingAnswer?.writingDurationSeconds ?? 0) + writingDurationSeconds
+          : undefined;
 
-    const row = await this.prisma.answer.upsert({
-      where: { sessionId_questionId: { sessionId, questionId } },
-      update: {
-        content: normalizedContent,
-        ...(accumulatedWritingDuration !== undefined ? { writingDurationSeconds: accumulatedWritingDuration } : {}),
-        ...(timeSpentSegment > 0 ? { timeSpentSeconds: accumulatedTimeSpent } : {}),
-        ...(wordCount !== undefined ? { wordCount } : {}),
-      },
-      create: {
-        sessionId,
-        questionId,
-        content: normalizedContent,
-        ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
-        ...(timeSpentSegment > 0 ? { timeSpentSeconds: timeSpentSegment } : {}),
-        ...(wordCount !== undefined ? { wordCount } : {}),
-      },
-    });
-
-    if (!hadAnswerBefore && hasAnswerNow) {
-      await this.prisma.examSession.update({
-        where: { id: sessionId },
-        data: {
-          answeredQuestionCount: {
-            increment: 1,
-          },
+      const row = await db.answer.upsert({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        update: {
+          content: normalizedContent,
+          ...(accumulatedWritingDuration !== undefined ? { writingDurationSeconds: accumulatedWritingDuration } : {}),
+          ...(timeSpentSegment > 0 ? { timeSpentSeconds: accumulatedTimeSpent } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
+        },
+        create: {
+          sessionId,
+          questionId,
+          content: normalizedContent,
+          ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
+          ...(timeSpentSegment > 0 ? { timeSpentSeconds: timeSpentSegment } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
         },
       });
-    } else if (hadAnswerBefore && !hasAnswerNow) {
-      await this.prisma.examSession.updateMany({
-        where: {
-          id: sessionId,
-          answeredQuestionCount: { gt: 0 },
-        },
-        data: {
-          answeredQuestionCount: {
-            decrement: 1,
-          },
-        },
-      });
-    }
 
-    return row;
+      if (!hadAnswerBefore && hasAnswerNow) {
+        await db.examSession.update({
+          where: { id: sessionId },
+          data: {
+            answeredQuestionCount: {
+              increment: 1,
+            },
+          },
+        });
+      } else if (hadAnswerBefore && !hasAnswerNow) {
+        await db.examSession.updateMany({
+          where: {
+            id: sessionId,
+            answeredQuestionCount: { gt: 0 },
+          },
+          data: {
+            answeredQuestionCount: {
+              decrement: 1,
+            },
+          },
+        });
+      }
+
+      return row;
+    };
+    if (!isPractice || !isEfl(session.aiSettingsSnapshot)) return save(this.prisma);
+    return this.prisma.$transaction(async tx=>{
+      const active=await tx.$queryRaw<{id:number}[]>`SELECT id FROM exam_sessions WHERE id=${sessionId} AND status='in_progress' FOR UPDATE`;
+      if (!active.length) throw new ConflictException('場次已結束。');
+      const trail=await tx.writingEflTrail.findUnique({where:{sessionId_questionId:{sessionId,questionId}}});
+      if (trail && (['completed','independent','review'].includes(trail.status)||(trail.expiresAt && trail.expiresAt>new Date()))) {
+        const previous=await tx.answer.findUnique({where:{sessionId_questionId:{sessionId,questionId}}});
+        if (previous?.content===normalizedContent) return previous;
+        throw new ConflictException('作答已送出，無法修改。');
+      }
+      return save(tx);
+    });
   }
 
   async recordWritingTelemetry(
@@ -931,7 +951,12 @@ export class ExamsService {
         data: { status: 'submitted', submittedAt: new Date(), submissionReason: timedOut ? 'timeout' : 'manual' },
       });
       if (!claim.count) return false;
-      await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
+      if (existing.exam.kind==='practice' && isEfl(existing.aiSettingsSnapshot)) {
+        // Each activity already verified and saved its answer. Do not overwrite it from the final payload.
+        const done=await tx.writingEflTrail.findMany({where:{sessionId,status:{in:['completed','independent']}},select:{questionId:true}});
+        if (!orderedQuestions.length || orderedQuestions.some(q=>!done.some(row=>row.questionId===q.id)))
+          throw new ConflictException('請先完成所有練習活動。');
+      } else await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
       await tx.examSession.updateMany({ where: { id: sessionId, answeredQuestionCount: 0, resultFlag: null }, data: { resultFlag: 'blank' } });
       return true;
     }, {maxWait:20000,timeout:10000});
@@ -1141,6 +1166,7 @@ export class ExamsService {
         },
       },
       exam: { select: { id: true, title: true, kind: true, startTime: true, examClasses: { select: { classId: true } } } },
+      eflTrails: { where: { status: 'review' }, select: { questionId: true } },
       answers: {
         select: {
           questionId: true,

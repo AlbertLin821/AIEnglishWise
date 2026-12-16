@@ -48,7 +48,14 @@ async function main() {
   await page.getByLabel('作答開始日期', { exact: true }).fill('2026-11-19'); await page.getByLabel('作答結束日期', { exact: true }).fill('2026-11-19'); await page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '試卷', exact: true }).selectOption(exams[0].id); await page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '學生', exact: true }).selectOption(users[2].id); await page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '作答模式', exact: true }).selectOption('EXAM'); await page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '作答場次', exact: true }).selectOption(session.id);
   await expect(page.getByRole('list', { name: '班級成績', exact: true }).locator(':scope > li')).toHaveCount(2); await capture('197-speaking-result-filters', '口說教師成績：試卷、學生、台北日期及場次篩選');
   await page.reload(); await expect(page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '作答場次', exact: true })).toHaveValue(session.id);
-  await page.getByRole('list', { name: '班級成績', exact: true }).getByRole('button', { name: '查看作答', exact: true }).first().click(); await expect(page).toHaveURL(/attempt=/); await capture('198-speaking-result-context', '成績詳情保留篩選來源與作答場次');
+  const resultList = page.getByRole('list', { name: '班級成績', exact: true });
+  await resultList.getByRole('button', { name: /^更多操作/ }).first().click();
+  const viewExam = resultList.getByRole('button', { name: '查看考卷', exact: true });
+  if (await viewExam.isVisible()) {
+    await viewExam.click();
+    await resultList.locator('ol button[id^="attempt-"]').first().click();
+  }
+  await resultList.getByRole('button', { name: '查看細節', exact: true }).click(); await expect(page).toHaveURL(/attempt=/); await capture('198-speaking-result-context', '成績詳情保留篩選來源與作答場次');
   await page.getByRole('button', { name: '返回', exact: true }).click(); await expect(page).not.toHaveURL(/attempt=/); await expect(page.getByRole('group', { name: '成績篩選', exact: true }).getByRole('combobox', { name: '作答場次', exact: true })).toHaveValue(session.id);
   const downloaded = page.waitForEvent('download'); await page.getByRole('button', { name: '下載班級成績 CSV', exact: true }).click(); assert.equal(fs.readFileSync(await (await downloaded).path(), 'utf8').trim().split('\r\n').length, 3);
   await page.getByLabel('作答開始日期', { exact: true }).fill('2026-11-20'); await page.getByLabel('作答結束日期', { exact: true }).fill('2026-11-20'); await expect(page.getByRole('list', { name: '班級成績', exact: true }).locator(':scope > li')).toHaveCount(0); await capture('199-speaking-result-empty', '成績篩選無結果：可清除條件，不顯示假分數');

@@ -3,7 +3,6 @@ import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import RichQuestionEditor from './RichQuestionEditor';
 import QuestionStudentPreviewModal from './QuestionStudentPreviewModal';
 import { defaultSuggestedWordCount, isWritingQuestionType } from '../utils/writingQuestionMeta';
-import { SCAFFOLD_CRITERIA, scaffoldExample, scaffoldLabel } from '../utils/practiceScaffolds';
 
 type WritingQuestionEditorFieldsProps = {
   examId: number;
@@ -34,8 +33,7 @@ type WritingQuestionEditorFieldsProps = {
   onStudent2ResponseChange: (value: string) => void;
   suggestedWordCount: string;
   onSuggestedWordCountChange: (value: string) => void;
-  hintHtmls: string[];
-  onHintsChange: (value: string[]) => void;
+  practice: boolean;
   imageUrl?: string;
   imageAlt?: string;
   getImageSrc?: (url: string) => string;
@@ -109,8 +107,7 @@ export default function WritingQuestionEditorFields({
   onStudent2ResponseChange,
   suggestedWordCount,
   onSuggestedWordCountChange,
-  hintHtmls,
-  onHintsChange,
+  practice,
   imageUrl = '',
   imageAlt = '',
   getImageSrc,
@@ -310,44 +307,17 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      <details className="writing-hints-settings form-group mb-md" open={isEssayWriting || isChinese || undefined}>
-        <summary className={labelClass}>
-          {en ? (isChinese ? 'Practice scaffolds' : 'Suggested length and practice scaffolds') : isChinese ? '練習輔助（練習卷用）' : '字數建議與練習輔助（練習卷用）'}
-        </summary>
-        <div className="writing-hints-settings__content">
-          {!isChinese ? (
-            <div className="form-group mb-sm">
-              <label className={hintLabelClass}>{en ? 'Suggested length' : '字數建議'}</label>
-              <input
-                className={inputClass}
-                placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
-                value={suggestedWordCount}
-                onChange={(e) => onSuggestedWordCountChange(e.target.value)}
-              />
-            </div>
-          ) : null}
-          <p className="text-sm text-secondary">
-            {en
-              ? 'Used in practice sets. A student sees a scaffold only when that criterion scored below the pass mark on the previous activity. Leave a box empty to give nothing for that criterion.'
-              : '練習卷使用。學生上一個活動某項分數低於及格線，這一題才會看到那一項的輔助；留空就不提供。'}
-          </p>
-          {SCAFFOLD_CRITERIA.map((key, index) => (
-            <div key={key} className="form-group mb-sm writing-hint-editor">
-              <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-scaffold-${key}`}>
-                {en ? `${scaffoldLabel(key, en)} scaffold` : `${scaffoldLabel(key, en)}輔助`}
-              </label>
-              <textarea
-                id={`${fieldIdPrefix}-scaffold-${key}`}
-                className={inputClass}
-                rows={compact ? 2 : 3}
-                placeholder={scaffoldExample(key, en)}
-                value={hintHtmls[index] ?? ''}
-                onChange={(e) => onHintsChange(SCAFFOLD_CRITERIA.map((_, slot) => slot === index ? e.target.value : hintHtmls[slot] ?? ''))}
-              />
-            </div>
-          ))}
-        </div>
-      </details>
+      {!isChinese && <div className="form-group mb-md">
+        <label className={labelClass} htmlFor={`${fieldIdPrefix}-words`}>{en ? 'Suggested length' : '字數建議'}</label>
+        <input id={`${fieldIdPrefix}-words`} className={inputClass}
+          placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
+          value={suggestedWordCount} onChange={e => onSuggestedWordCountChange(e.target.value)} />
+        <p className="text-sm text-secondary mt-sm">{en
+          ? 'Include the intended reader, purpose and essential details in the task so that the four criteria can be assessed.'
+          : '請在題目中寫明讀者、寫作目的與必要資訊，讓系統能判斷內容和語氣是否合宜。'}
+          {practice && (en ? ' The first English task is independent. Later tasks provide one bilingual hint at a time.' : '第一道英文題是獨立前測。後續題目會依學生作答，每輪提供一個雙語提示。')}
+        </p>
+      </div>}
     </div>
   );
 }

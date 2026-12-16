@@ -33,7 +33,7 @@ export function HistoryList({ items }: { items: HistoryItem[] }) {
                   {item.score ? (
                     <>
                       <span className="tabular font-semibold text-ink">
-                        {scoreLabel(item.score)}
+                        {scoreLabel(item.score, locale)}
                       </span>
                       {item.score.details?.provider === 'synthetic' && (
                         <span className="ml-2">{t('progress.sample')}</span>

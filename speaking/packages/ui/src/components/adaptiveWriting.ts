@@ -70,6 +70,7 @@ export type GeneratePrompt = (args: {
   difficulty?: Difficulty;
   type?: string;
   level: string;
+  hintLevel?: string;
   keywords: string;
   file?: File;
   signal: AbortSignal;

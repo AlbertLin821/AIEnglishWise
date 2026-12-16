@@ -318,6 +318,8 @@ export function useRecorder({ draftKey, maxSeconds, context }: UseRecorderOption
     if (media.current && media.current.state !== 'inactive') return;
     generation.current++; release(); setStatus('idle'); setBlob(null); setAudioBuffer(null); setElapsed(0); setError(null); setRestored(false);
     setUploaded(null);
+    runRef.current = null;
+    setRun(null);
     if (urlRef.current) URL.revokeObjectURL(urlRef.current); urlRef.current = null; setUrl(null);
     void clearDraft(draftKey); forgetRun(draftKey);
   }, [draftKey, release, status]);

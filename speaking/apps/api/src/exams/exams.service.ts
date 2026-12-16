@@ -43,6 +43,7 @@ export class ExamsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async materials(locale: Locale, actor?: BankActor) {
+    if (actor?.role !== 'ADMIN' && actor?.role !== 'TEACHER') return [];
     const wanted = toPrismaLocale(locale);
     const tasks = await this.prisma.task.findMany({
       where: { exam: { archivedAt: null, AND: [readableBanks(actor)] }, hints: { some: { locale: { in: [wanted, 'EN'] } } } },

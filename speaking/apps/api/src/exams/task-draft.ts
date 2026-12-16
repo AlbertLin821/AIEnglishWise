@@ -28,12 +28,13 @@ const SHAPES: Record<string, string> = {
   EXPRESS_OPINION: '"question": one opinion question with two sides. "prompt": the same question as the instruction. "modelAnswer": 5 to 7 sentences giving an opinion, two reasons and an example.',
   LISTEN_AND_REPEAT: '"sentences": exactly 7 sentences a guide or staff member would say, getting longer from 5 to 16 words. "prompt": one line naming the setting. "modelAnswer": the same 7 sentences.',
   TAKE_INTERVIEW: '"questions": exactly 4 interview questions on the topic, moving from personal experience to wider opinion. "prompt": who is interviewing the student and why. "modelAnswer": one or two sentences answering each question, in order.',
+  IELTS_PART_2: '"question": one three-minute monologue for a named audience. Ask for a position, one objection and a response. "prompt": same as question. "modelAnswer": 6 to 10 sentences of a connected monologue.',
   IELTS_PART_3: '"question": one abstract discussion question. "followUp": one deeper follow-up question. "prompt": the same main question. "modelAnswer": 5 to 7 sentences of a well-developed answer.',
 };
 
 const REQUIRED: Record<string, string[]> = {
   READ_ALOUD: ['text'], DESCRIBE_PICTURE: ['imageAlt'], RESPOND_QUESTIONS: ['questions'], RESPOND_USING_INFORMATION: ['table', 'questions'],
-  EXPRESS_OPINION: ['question'], LISTEN_AND_REPEAT: ['sentences'], TAKE_INTERVIEW: ['questions'], IELTS_PART_3: ['question', 'followUp'],
+  EXPRESS_OPINION: ['question'], LISTEN_AND_REPEAT: ['sentences'], TAKE_INTERVIEW: ['questions'], IELTS_PART_2: ['question'], IELTS_PART_3: ['question', 'followUp'],
 };
 
 export function draftSystemPrompt(taskType: TaskType, level: string) {
@@ -71,7 +72,7 @@ export function draftToTask(taskType: TaskType, raw: unknown) {
       content.sentences = sentences.map((text, i) => ({ index: i + 1, text }));
       content.totalSentences = sentences.length; break;
     }
-    case 'EXPRESS_OPINION': content.question = draft.question ?? draft.prompt; break;
+    case 'IELTS_PART_2': case 'EXPRESS_OPINION': content.question = draft.question ?? draft.prompt; break;
     case 'IELTS_PART_3': content.question = draft.question ?? draft.prompt; content.followUp = need(draft.followUp || undefined, 'followUp'); break;
     default: throw new Error('Unsupported task type');
   }

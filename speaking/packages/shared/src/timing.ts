@@ -37,7 +37,7 @@ export const DEFAULT_TIMING: Record<TaskType, TaskTiming> = {
   // 單題 45s
   TAKE_INTERVIEW: { answerSec: 45 },
   IELTS_PART_1: { answerSec: 30 },
-  IELTS_PART_2: { prepareSec: 60, answerSec: 60 },
+  IELTS_PART_2: { prepareSec: 60, answerSec: 180 },
   IELTS_PART_3: { answerSec: 180 },
 };
 

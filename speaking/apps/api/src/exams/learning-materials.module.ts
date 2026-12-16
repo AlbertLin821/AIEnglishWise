@@ -12,7 +12,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
 import { requireTaskEditor } from './bank-access.js';
 import type { AiGateway } from '@speakingwise/ai';
-import { compareShadowing } from '@speakingwise/shared';
+import { compareShadowing, speakWiseFromDetails } from '@speakingwise/shared';
 const material = z.object({ exampleZh: z.string().trim().max(20000), explanations: z.array(z.object({ sentence: z.string().trim().min(1).max(4000), explanation: z.string().trim().max(4000), audioId: z.string().uuid().nullable().optional() }).strict()).max(100), version: z.number().int().min(0), removeAudio: z.boolean().optional() }).strict();
 type Actor = { id: string; role: string };
 type SentenceAudio = { id: string; key: string; mime: string; name: string };
@@ -22,19 +22,25 @@ const rowsOf = (row: any): StoredRow[] => Array.isArray(row?.explanations) ? row
 const cleanName = (name: string) => { const decoded = Buffer.from(name, 'latin1').toString('utf8'); return (decoded.includes('\uFFFD') ? name : decoded).replace(/[\u0000-\u001f]/g, '').slice(0, 200); };
 @UseGuards(JwtAuthGuard)
 @Controller('learning-materials')
-class LearningMaterialsController {
+export class LearningMaterialsController {
   constructor(private readonly prisma: PrismaService, private readonly storage: StorageService, private readonly config: ConfigService, @Inject('AI_GATEWAY') private readonly ai: AiGateway) {}
   private async authorise(user: Actor, taskId: string, query: { attemptId?: string; sessionId?: string }, edit = false): Promise<any> {
     const permit = async (ownerId: string, classId: string | null) => user.role === 'ADMIN' || (user.role === 'STUDENT' ? ownerId === user.id : user.role === 'TEACHER' && classId && Boolean(await this.prisma.speakingClass.findFirst({ where: { id: classId, ...assignedClass(user.id) } })));
     const savedMaterial = (value: unknown) => value && typeof value === 'object' && Object.hasOwn(value, 'learningMaterial') ? (value as {learningMaterial: unknown}).learningMaterial : undefined;
     if (!edit && query.sessionId) {
-      const session = await this.prisma.examSession.findFirst({ where: { id: query.sessionId, status: 'SUBMITTED', items: { some: { taskId } } }, include: { items: { where: {taskId}, select: {state:true} } } });
+      const session = await this.prisma.examSession.findFirst({ where: { id: query.sessionId, mode:'EXAM', status: 'SUBMITTED', items: { some: { taskId } } }, include: { items: { where: {taskId}, select: {state:true} } } });
       if (!session || !await permit(session.userId, session.classId)) throw new ForbiddenException('Submitted assessment access required');
       return savedMaterial((session.items[0]?.state as {task?: unknown} | null)?.task);
     }
     if (!edit && query.attemptId) {
-      const attempt = await this.prisma.attempt.findFirst({ where: { id: query.attemptId, taskId, submittedAt: {not:null} }, select: {userId:true,classId:true,mode:true,sessionId:true,assessmentSnapshot:true} });
+      const attempt = await this.prisma.attempt.findFirst({ where: { id: query.attemptId, taskId, submittedAt: {not:null} }, select: {userId:true,classId:true,mode:true,sessionId:true,assessmentSnapshot:true,score:{select:{details:true}}} });
       if (!attempt || !await permit(attempt.userId, attempt.classId) || attempt.mode === 'EXAM' && (!attempt.sessionId || !await this.prisma.examSession.findFirst({where:{id:attempt.sessionId,status:'SUBMITTED'}}))) throw new ForbiddenException('Submitted answer access required');
+      const snapshot = attempt.assessmentSnapshot as {rubricVersion?:string} | null;
+      if (user.role === 'STUDENT' && attempt.mode === 'PRACTICE' && snapshot?.rubricVersion === 'speakwise-v3') {
+        const result = speakWiseFromDetails(attempt.score?.details);
+        if (!result || result.practice_only || !['scored','independent','matched'].includes(result.status))
+          throw new ForbiddenException('Finish the guided practice before opening examples');
+      }
       return savedMaterial(attempt.assessmentSnapshot);
     }
     if (user.role === 'ADMIN' || user.role === 'TEACHER') { await requireTaskEditor(this.prisma, user, taskId); return undefined; }

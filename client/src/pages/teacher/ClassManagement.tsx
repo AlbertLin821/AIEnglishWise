@@ -26,9 +26,12 @@ import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTableVirtualizer } from '../../hooks/useTableVirtualizer';
+import { eflHold } from '../../utils/efl';
 
 /** 單一考試場次之狀態說明（不含總分，總分另欄呈現） */
 function sessionStatusLine(session: any, en = false): string {
+  const held = session.answers?.find((answer: any) => eflHold(answer.aiModel, en));
+  if (held) return (session.exam?.title ?? (en ? 'Assessment' : '考卷')) + ' · ' + eflHold(held.aiModel, en);
   if (en) {
     const title = session.exam?.title ?? 'Assessment';
     const pending = session.answers?.some((answer: any) => answer.aiModel === 'pending_review');

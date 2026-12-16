@@ -19,7 +19,7 @@ export type TaskType = (typeof TASK_TYPES)[number];
 
 // Legacy IELTS parts remain readable for previously published exams.
 export const AUTHORING_TASK_TYPES = TASK_TYPES.filter(
-  (type) => type !== 'IELTS_PART_1' && type !== 'IELTS_PART_2',
+  (type) => type !== 'IELTS_PART_1' && type !== 'IELTS_PART_3',
 );
 
 export const TASK_TYPE_EXAM: Record<TaskType, ExamType> = {
@@ -45,7 +45,7 @@ export const TASK_TYPE_LABEL: Record<TaskType, string> = {
   LISTEN_AND_REPEAT: 'Listen and Repeat',
   TAKE_INTERVIEW: 'Contextual Interviews',
   IELTS_PART_1: 'Short responses',
-  IELTS_PART_2: 'Extended responses',
+  IELTS_PART_2: 'Extended Response (3 minutes)',
   IELTS_PART_3: 'Two-Way Discussion (3 minutes)',
 };
 
@@ -59,7 +59,7 @@ export const TASK_TYPE_LABEL_ZH: Record<TaskType, string> = {
   LISTEN_AND_REPEAT: '聽力覆誦',
   TAKE_INTERVIEW: '情境訪談題',
   IELTS_PART_1: '簡短回答',
-  IELTS_PART_2: '延伸回答',
+  IELTS_PART_2: '深度陳述（3 分鐘）',
   IELTS_PART_3: '雙向深度討論（3 分鐘）',
 };
 
@@ -72,7 +72,7 @@ export const TASK_TYPE_LABEL_VI: Record<TaskType, string> = {
   LISTEN_AND_REPEAT: 'Nghe và lặp lại',
   TAKE_INTERVIEW: 'Phỏng vấn theo tình huống',
   IELTS_PART_1: 'Trả lời ngắn',
-  IELTS_PART_2: 'Trả lời mở rộng',
+  IELTS_PART_2: 'Trình bày chuyên sâu (3 phút)',
   IELTS_PART_3: 'Thảo luận hai chiều (3 phút)',
 };
 

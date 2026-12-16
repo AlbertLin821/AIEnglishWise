@@ -1,9 +1,12 @@
+import { SpeakWiseResultView } from './SpeakWiseResultView';
 import { useTranslation } from 'react-i18next';
-import { CAFP_DIMENSIONS, cafpFromDetails, scoreLabel } from '@speakingwise/shared';
+import { CAFP_DIMENSIONS, speakWiseFromDetails, cafpFromDetails, scoreLabel } from '@speakingwise/shared';
 import { RevisionText } from './RevisionText';
 
-export function ScoreSummary({ score }: { score: { overall: number; dimensions: Record<string, number>; details?: unknown } }) {
+export function ScoreSummary({ score, teacher = false }: { teacher?: boolean; score: { overall: number | null; dimensions: Record<string, number>; details?: unknown } }) {
   const { t } = useTranslation();
+  const assessment = speakWiseFromDetails(score.details);
+  if (assessment) return <SpeakWiseResultView result={assessment} teacher={teacher} />;
   const cafp = cafpFromDetails(score.details);
   const timing = (score.details as { timingEvidence?: { source?: string; estimatedWordsPerMinute?: number; wordCount?: number; pauses?: Array<{ start: number; end: number }> } } | null)?.timingEvidence;
   const rows = cafp ? CAFP_DIMENSIONS.map(dimension => [dimension, cafp.dimensions.find(row => row.dimension === dimension)?.score] as const) : Object.entries(score.dimensions);

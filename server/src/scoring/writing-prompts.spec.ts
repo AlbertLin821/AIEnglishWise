@@ -6,6 +6,11 @@ import {
 } from './writing-prompts';
 
 describe('general paragraph writing prompts', () => {
+  it.each(['general_paragraph_writing', 'essay_writing'])('requires direct quotations for every %s criterion', type => {
+    const fields = PRACTICE_SCORE_PROMPTS[type].split('\n').filter(line => line.startsWith('Evidence:'));
+    expect(fields).toHaveLength(type === 'essay_writing' ? 8 : 5);
+    for (const field of fields) expect(field).toContain('exact, contiguous excerpt');
+  });
   it('provides dedicated revision and scoring prompts', () => {
     expect(PRACTICE_REVISION_PROMPTS.general_paragraph_writing).toContain(
       'single-paragraph English writing task',

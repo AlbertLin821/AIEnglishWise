@@ -27,6 +27,12 @@ describe('practice scaffolds', () => {
 });
 
 describe('withoutScaffolds', () => {
+  it('can remove the legacy hint bank without mutating the teacher copy', () => {
+    const q = { contentJson: { hints: ['private'], scaffolds: { task: 'x' }, emailSubject: 'Assignment' } };
+    expect(withoutScaffolds(q,true).contentJson).toEqual({ emailSubject: 'Assignment' });
+    expect(withoutScaffolds(q).contentJson.hints).toEqual(['private']);
+    expect(q.contentJson.scaffolds.task).toBe('x');
+  });
   it('hides scaffolds and keeps the rest', () => {
     expect(withoutScaffolds({ id: 1, contentJson: { scaffolds: { task: 'x' }, suggestedWordCount: '80' } })).toEqual({ id: 1, contentJson: { suggestedWordCount: '80' } });
     expect(withoutScaffolds({ id: 2, contentJson: null })).toEqual({ id: 2, contentJson: null });

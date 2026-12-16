@@ -57,7 +57,7 @@ export function QuestionAudioBar({ text, audioUrl, playCount, className, beforeP
         className={cn(
           'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-          text && !exhausted
+          (text || audioUrl) && !exhausted
             ? 'bg-brand text-white hover:bg-brand-hover'
             : 'bg-slate-200 text-ink-light',
         )}

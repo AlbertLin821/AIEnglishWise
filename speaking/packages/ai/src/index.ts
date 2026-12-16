@@ -82,6 +82,15 @@ export function createAiGateway(options: CreateGatewayOptions): AiGateway {
 export function withFallback(primary: AiGateway, fallback: AiGateway): AiGateway {
   return {
     name: primary.name,
+    async generateJson(system, payload) {
+      try {
+        if (!primary.generateJson) throw new Error('Provider does not support JSON generation');
+        return await primary.generateJson(system, payload);
+      } catch (error) {
+        if (!fallback.generateJson) throw error;
+        return fallback.generateJson(system, payload);
+      }
+    },
     async transcribe(input) { try { return await primary.transcribe(input); } catch { return fallback.transcribe(input); } },
     async score(input) { try { return await primary.score(input); } catch { return fallback.score(input); } },
   };

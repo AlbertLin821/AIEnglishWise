@@ -1,3 +1,4 @@
+import { RecordingTiming } from '../speaking/RecordingTiming';
 import '../student-pages.css';
 import { speakingCreditMessage } from '../../lib/speakingCreditError';
 import { useEffect, useState } from 'react';
@@ -5,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { Button, EmptyState, ErrorState, LoadingState, Panel } from '@speakingwise/ui';
-import { speakingTaskTitle } from '@speakingwise/shared';
+import { speakingTaskTitle, speakWiseFromDetails } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
@@ -27,12 +28,13 @@ interface AttemptDetail {
   recordings: Array<{ id: string; durationMs: number }>;
 }
 
-function SavedRecording({ id }: { id: string }) {
+function SavedRecording({ id, taskId, attemptId }: { id: string; taskId: string; attemptId: string }) {
   const { t, i18n } = useTranslation();
   const userId = useSession((state) => state.user?.id);
   const [audio, setAudio] = useState<string | null>(null);
   const [audioError, setAudioError] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState('');
   const { data, isPending, isError, refetch } = useQuery({
@@ -66,7 +68,11 @@ function SavedRecording({ id }: { id: string }) {
     setRetryError('');
     try {
       if (retry) await api.post(`/recordings/${id}/retry`);
-      else await api.post(`/recordings/${id}/score`, { requestId: crypto.randomUUID() });
+      else await api.post(`/recordings/${id}/score`, { requestId: crypto.randomUUID(), transcriptConfirmed: confirmed });
+      const activityKey = `speaking-activity:${userId}:${taskId}`;
+      if (data?.practiceActivityId && sessionStorage.getItem(activityKey) === data.practiceActivityId) {
+        sessionStorage.removeItem(activityKey);
+      }
       await refetch();
     } catch (error) {
       setRetryError(t(speakingCreditMessage(error) ?? 'common.error'));
@@ -74,6 +80,7 @@ function SavedRecording({ id }: { id: string }) {
       setRetrying(false);
     }
   }
+  const assessment = speakWiseFromDetails(data?.score?.details);
   const creditMessage = speakingCreditMessage(data?.error);
 
   if (isPending) return <LoadingState label={t('common.loading')} />;
@@ -94,7 +101,7 @@ function SavedRecording({ id }: { id: string }) {
       </div>}
       <Panel title={i18n.language === 'vi' ? 'Bản ghi câu trả lời' : i18n.language === 'en' ? 'Recorded answer' : '作答錄音'} headerVariant="band">
         {audio ? (
-          <audio controls src={audio} className="h-11 w-full" onError={() => setAudioError(true)} />
+          <RecordingTiming key={audio} source={audio} transcript={data.transcript?.text} />
         ) : (
           <Button onClick={() => void loadAudio()} disabled={loadingAudio}
             icon={<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2v12l10-6z" /></svg>}>
@@ -122,7 +129,7 @@ function SavedRecording({ id }: { id: string }) {
         {data.score ? (
           <div className="flex flex-col gap-4">
             <ScoreSummary score={data.score} />
-            {!data.score.promptVersion.startsWith('speaking-cafp-') && data.score.feedback.map((item, index) => (
+            {!assessment && !data.score.promptVersion.startsWith('speaking-cafp-') && data.score.feedback.map((item, index) => (
               <div key={index}>
                 <h3 className="font-medium text-ink">{item.title}</h3>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-soft">
@@ -146,9 +153,16 @@ function SavedRecording({ id }: { id: string }) {
         ) : (
           <div className="flex flex-col gap-3"><p role="status" className="text-ink-soft">
             {t(creditMessage ?? (data.status === 'FAILED' ? ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(data.error ?? '') ? 'cafp.invalid' : data.error === 'AI_UNAVAILABLE' ? 'cafp.unavailable' : 'speak.scoringFailed' : !data.scoreRequested && data.status === 'TRANSCRIBED' ? 'history.ready' : 'speak.scoring'))}
-          </p>{data.canRequestScore !== false && data.status !== 'FAILED' && !data.scoreRequested && <div><Button disabled={retrying} onClick={() => void scoreRecording(false)}>{t('history.requestScore')}</Button></div>}{retryError && <p role="alert" className="text-sm text-danger">{retryError}</p>}</div>
+          </p>{data.canRequestScore !== false && data.status === 'TRANSCRIBED' && data.transcript && !data.scoreRequested && <div className="flex flex-col items-start gap-3">
+            <label className="flex min-h-11 cursor-pointer items-start gap-3">
+              <input className="mt-1 size-5 shrink-0" type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
+              <span>{t('sw.checkTranscript')}<span className="mt-1 block text-sm text-ink-soft">{t('sw.group')}</span></span>
+            </label>
+            <Button disabled={retrying || !confirmed} onClick={() => void scoreRecording(false)}>{t('sw.request')}</Button>
+          </div>}{retryError && <p role="alert" className="text-sm text-danger">{retryError}</p>}</div>
         )}
       </Panel>
+      {data.score && assessment?.status !== 'ready' && assessment?.status !== 'retest' && assessment?.status !== 'review' && !assessment?.practice_only && <div className="student-examples"><LearningMaterialsView taskId={taskId} attemptId={attemptId} /></div>}
     </div>
   );
 }
@@ -190,12 +204,11 @@ export function AttemptPage() {
         </Link>
       </div>
       {data.recordings.length ? (
-        data.recordings.map((recording) => <SavedRecording key={recording.id} id={recording.id} />)
+        data.recordings.map((recording) => <SavedRecording key={recording.id} id={recording.id} taskId={data.task.id} attemptId={data.id} />)
       ) : (
         <EmptyState title={t('speak.notRecorded')} />
       )}
-      <div className="student-examples"><LearningMaterialsView taskId={data.task.id} attemptId={data.id} /></div>
-      <div className="student-feedback"><AttemptFeedback attemptId={data.id} practice={data.mode === 'PRACTICE'} /></div>
+      <div className="student-feedback"><AttemptFeedback attemptId={data.id} /></div>
       <DiscussionHistory attemptId={data.id} />
     </div>
   );

@@ -141,9 +141,9 @@ export default function PracticeQuestionGenerator({
           title: t('取代目前的草稿？', 'Replace the current draft?', 'Thay bản nháp hiện tại?'),
           message:
             t(
-              '生成成功後會取代目前的題目、作答說明和提示。你可以再編輯，儲存後才會更新題庫。',
-              'A new draft will replace the prompt, instructions and hints. You can edit it before saving to the question bank.',
-              'Bản mới sẽ thay đề bài, hướng dẫn và gợi ý hiện tại. Bạn có thể chỉnh sửa trước khi lưu vào ngân hàng câu hỏi.',
+              '生成成功後會取代目前的題目和作答說明。你可以再編輯，儲存後才會更新題庫。',
+              'A new draft will replace the prompt and instructions. You can edit it before saving to the question bank.',
+              'Bản mới sẽ thay đề bài và hướng dẫn hiện tại. Bạn có thể chỉnh sửa trước khi lưu vào ngân hàng câu hỏi.',
             ) +
             (attachImage && hasImage
               ? t(' 目前的題目圖片也會更換。', ' The question image will also change.', ' Ảnh của đề cũng sẽ thay đổi.')
@@ -488,9 +488,9 @@ export default function PracticeQuestionGenerator({
             <span role="status" className="text-sm">
               {busy && t('正在生成題目…', 'Generating a draft…', 'Đang tạo bản nháp…')}
               {generated && t(
-                '草稿已填入下方，請確認題目和提示後再儲存。',
-                'Review the question and hints below before saving.',
-                'Xem lại đề và gợi ý bên dưới trước khi lưu.',
+                '草稿已填入下方，請確認題目和作答說明後再儲存。',
+                'Review the question and instructions below before saving.',
+                'Xem lại đề và hướng dẫn bên dưới trước khi lưu.',
               )}
             </span>
           </div>

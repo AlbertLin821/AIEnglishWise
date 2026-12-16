@@ -1,8 +1,10 @@
+import { speakWise } from '../speakWise.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
 export const zhTW = {
+  ...speakWise['zh-TW'],
   ...assessment['zh-TW'],
   ...security['zh-TW'],
   ...recording['zh-TW'],
@@ -10,7 +12,7 @@ export const zhTW = {
   'credits.title': '口說評分次數',
   'auth.showPassword': '顯示密碼',
   'auth.hidePassword': '隱藏密碼',
-  'credits.rule': '每位學生每份口說活動 NT$15。首次取得 AI 建議或批改成功使用 1 credit，整份卷只扣一次。',
+  'credits.rule': '每位學生每份口說活動 NT$15。有效評量成功後扣 1 credit，同一活動只扣一次。重錄另開新活動。',
   'credits.remaining': '剩餘 {count} 次',
   'credits.choose': '請選擇老師',
   'credits.amount': '加值次數',

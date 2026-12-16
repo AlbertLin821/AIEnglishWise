@@ -272,7 +272,7 @@ function messages(
     !chinese &&
       'Before returning JSON, check the task against CEFR ' +
         level +
-        '. Match all learner-facing wording, required vocabulary, grammar, hints and expected response to this level. Keep the requested genre and response format. Simplify difficult source material for beginners. Scale the language and reasoning within the format, not just the word count. Revise any mismatch silently.',
+        '. Match all learner-facing wording, required vocabulary, grammar and expected response to this level. For hints, follow the separate hint level if specified. Keep the requested genre and response format. Simplify difficult source material for beginners. Scale the language and reasoning within the format, not just the word count. Revise any mismatch silently.',
     'Only if no usable source details can be identified, leave content empty instead of fabricating a question.',
   ]
     .filter(Boolean)

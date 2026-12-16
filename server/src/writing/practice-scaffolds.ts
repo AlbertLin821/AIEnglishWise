@@ -37,9 +37,10 @@ export function readScaffolds(contentJson: unknown): Scaffolds {
 }
 
 /** Removes teacher scaffolds from a question before it reaches a student. */
-export function withoutScaffolds<T extends { contentJson?: unknown }>(question: T): T {
+export function withoutScaffolds<T extends { contentJson?: unknown }>(question: T, hideHints = false): T {
   const json = question.contentJson;
-  if (!json || typeof json !== 'object' || Array.isArray(json) || !('scaffolds' in json)) return question;
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return question;
   const { scaffolds: _hidden, ...rest } = json as Record<string, unknown>;
+  if (hideHints) delete rest.hints;
   return { ...question, contentJson: rest };
 }

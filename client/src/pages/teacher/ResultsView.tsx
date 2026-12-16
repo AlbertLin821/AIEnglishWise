@@ -1,4 +1,5 @@
 import { resultDate, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
+import { axes, axisName, eflHold, isEflGrade, readEflScores, totalScores } from '../../utils/efl';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { readResultFilters, resultFilterParams } from '../../utils/resultFilters';
@@ -48,7 +49,7 @@ const ResultsView: React.FC = () => {
   };
   const results=React.useMemo(()=>{
     const term=search.trim().toLowerCase();
-    const pending=(row:any)=>row.reviewStatus==='open'||row.answers?.some((a:any)=>a.aiModel==='pending_review');
+    const pending=(row:any)=>row.reviewStatus==='open'||row.eflTrails?.length||row.answers?.some((a:any)=>a.aiModel==='pending_review'||eflHold(a.aiModel, false));
     return allRows.filter(row=>(row.student.name+' '+row.student.studentId).toLowerCase().includes(term))
       .sort((a,b)=>Number(!!pending(b))-Number(!!pending(a)));
   },[allRows,search]);
@@ -78,7 +79,7 @@ const ResultsView: React.FC = () => {
     if(loading||!restore.current||!results.length)return;
     const index=results.findIndex(r=>String(r.id)===restore.current);
     if(index<0)return;
-    const row=document.getElementById('result-row-'+restore.current);
+    const row=document.getElementById('result-row-'+restore.current)?.querySelector('button');
     if(row){row.focus();row.scrollIntoView({block:'center'});restore.current=null}
     else if(resultsVirtual.enabled)resultsVirtual.scrollToIndex(index);
   },[loading,results,resultsVirtual]);
@@ -162,6 +163,10 @@ const ResultsView: React.FC = () => {
     hasCompleteScores(answers) ? `${formatSessionTotalScore(answers)}${t('results.scoreSuffix')}` : t('results.scoreEmpty');
 
   const statusLabel = (row: any) => {
+    if (row.exam?.kind === 'practice' && row.eflTrails?.length)
+      return { text: locale === 'en' ? 'Review practice draft' : '練習稿待複核', className: 'badge-warning' };
+    const held = row.answers?.find((a: any) => eflHold(a.aiModel, false));
+    if (held) return { text: eflHold(held.aiModel, locale === 'en'), className: 'badge-warning' };
     if (row.hasPendingReview) return { text: locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱', className: 'badge-warning' };
     if (row.status === 'cancelled') return { text: t('results.status.cancelled'), className: 'badge-secondary' };
     if (row.resultFlag === 'absent' || row.resultFlag === 'blank' || row.resultFlag === 'violation') {
@@ -205,10 +210,12 @@ const ResultsView: React.FC = () => {
     if (row.hasAiQueued) notes.push(t('results.status.queued'));
     if (row.hasAiGrading) notes.push(t('results.gradingNote'));
     if (row.hasPendingReview) notes.push(t('results.pendingReviewNote'));
+    const reviewNotes: string[] = (row.answers ?? []).map((a: any) => eflHold(a.aiModel, locale === 'en')).filter(Boolean);
+    notes.push(...reviewNotes);
     if (row.status !== 'graded' && !row.hasAiQueued && !row.hasAiGrading && !row.hasPendingReview) {
       notes.push(statusLabel(row).text);
     }
-    return notes.join('、');
+    return [...new Set(notes)].join('、');
   };
 
   const handleTriggerScoring = async (sessionId: number) => {
@@ -359,7 +366,13 @@ const ResultsView: React.FC = () => {
         row[key] = a && hasCompleteScores([a])
           ? earnedPointsOnQuestion(a.aiScore, a.question?.maxPoints)
           : '';
-        row[`${key} AI (0–100)`] = a?.aiScore ?? '';
+        row[`${key} AI (0–100)`] = a && hasCompleteScores([a]) ? a.aiScore : '';
+        if (isEflGrade(a?.aiModel)) {
+          const scores = eflHold(a.aiModel, false) ? undefined : readEflScores(a.rubricSubscores);
+          row[`${key} EFL (0–20)`] = scores ? totalScores(scores) : eflHold(a.aiModel, locale === 'en');
+          axes.forEach(axis => { row[`${key} ${axisName(axis, locale === 'en')}`] = scores?.[axis] ?? ''; });
+          continue;
+        }
         row[`${key} Writing (0–5)`] = a?.writingScore ?? '';
         row[`${key} CEFR`] = a?.cefrLevel ?? '';
         const values = rubricValues(a?.rubricSubscores);
@@ -371,6 +384,18 @@ const ResultsView: React.FC = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, t('results.sheetName'));
     XLSX.writeFile(wb, `${t('results.sheetName')}_${new Date().toLocaleDateString()}.xlsx`);
+  };
+
+  const writingColumn = locale === 'en' ? 'Writing assessment' : vi ? 'Đánh giá bài viết' : '寫作評量';
+  const writingResults = (answers: any[]) => {
+    const values = answers.flatMap((a, index) => {
+      const position = a.question?.orderNum ?? index + 1;
+      if (!isEflGrade(a.aiModel)) return a.cefrLevel ? [`Q${position} · CEFR ${a.cefrLevel}`] : [];
+      const scores = readEflScores(a.rubricSubscores);
+      const value = eflHold(a.aiModel, locale === 'en') || (scores && `${totalScores(scores)} / 20`);
+      return value ? [`Q${position} · ${value}`] : [];
+    });
+    return values.length ? values.map((text, i) => <div key={i}>{text}</div>) : '—';
   };
 
   const renderResultRow = (
@@ -397,13 +422,12 @@ const ResultsView: React.FC = () => {
         )}
       </td>
       <td data-label={t('results.totalScore')}><b>{calculateTotal(r.answers)}</b></td>
-      <td data-label="CEFR">{(r.answers ?? []).some((a: any) => a.cefrLevel) ? r.answers.filter((a: any) => a.cefrLevel).map((a: any) => (
-        <div key={a.question.id}>Q{a.question.orderNum}: {a.cefrLevel}</div>
-      )) : <span className="text-secondary">{vi ? 'Chưa có mức' : locale === 'en' ? 'No level available' : '尚無等級'}</span>}</td>
-      <td className="action-cell" data-label={t('results.action')}>
+      <td data-label={writingColumn}>{writingResults(r.answers ?? [])}</td>
+      <td className="result-actions" id={'result-row-'+r.id} data-label={t('results.action')}>
+        <ActionMenu context={[r.student.name, r.exam.title].filter(Boolean).join(' · ')}>
           <button
-            type="button" id={'result-row-'+r.id}
-            className="btn btn-secondary"
+            type="button"
+            className="action-menu__item"
             disabled={typeof r.student?.id !== 'number'}
             onClick={() => {
               if (typeof r.student?.id === 'number') {
@@ -416,7 +440,7 @@ const ResultsView: React.FC = () => {
               }
             }}
           >{t('results.viewDetail')}</button>
-          {canGrade && (<ActionMenu context={[r.student.name, r.exam.title].filter(Boolean).join(' · ')}>
+          {canGrade && (
             <button
               type="button"
               className="action-menu__item"
@@ -425,7 +449,8 @@ const ResultsView: React.FC = () => {
             >
               {regradingSessionId === r.id ? t('results.regradeSending') : t('results.regradeButton')}
             </button>
-          </ActionMenu>)}
+          )}
+        </ActionMenu>
       </td>
     </tr>
   );
@@ -529,7 +554,7 @@ const ResultsView: React.FC = () => {
                   <th>{t('results.date')}</th>
                   <th>{t('results.statusLabel')}</th>
                   <th>{t('results.totalScore')}</th>
-                  <th>CEFR</th>
+                  <th>{writingColumn}</th>
                   <th>{t('results.action')}</th>
                 </tr>
               </thead>

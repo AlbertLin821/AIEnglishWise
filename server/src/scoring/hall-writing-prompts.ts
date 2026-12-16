@@ -293,42 +293,42 @@ Analytic Results
 Task Fulfillment and Idea Development
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Quote or paraphrase specific evidence from the essay.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain what the student achieved and what needs further development.
 Introduction and Thesis Statement
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Quote or paraphrase the background sentence or thesis statement.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain whether the introduction establishes the topic, position, and main ideas clearly.
 Body Development and Support
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify the reasons, explanations, and examples used.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain whether the supporting ideas are sufficiently developed and relevant.
 Conclusion and Overall Coherence
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Quote or paraphrase the conclusion.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain whether the conclusion summarizes and restates the main position effectively.
 Organization and Cohesion
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify examples of transitions, reference words, repetition, or idea progression.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain how effectively the sentences and paragraphs are connected.
 Vocabulary Range and Appropriateness
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify examples of effective, repetitive, inaccurate, or unnatural word use.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain the student’s lexical strengths and limitations.
 Grammar Range and Accuracy
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify important grammatical patterns from the essay.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain the range of sentence structures and whether errors are minor, frequent, or meaning-obscuring.
 Mechanics and Presentation
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify relevant paragraphing, spelling, capitalization, or punctuation patterns.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain how mechanics and formatting affect readability.
 Essay Structure Review
 Introduction: Complete / Partly complete / Missing
@@ -527,27 +527,27 @@ Analytic Results
 Task Fulfillment and Idea Development
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Quote or paraphrase specific evidence from the paragraph.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain what was achieved and what needs improvement.
 Paragraph Organization and Cohesion
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Quote or paraphrase specific evidence from the paragraph.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Evaluate the topic sentence, supporting order, transitions, and conclusion.
 Vocabulary Range and Appropriateness
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify relevant examples of effective or problematic word use.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain the student’s vocabulary strengths and limitations.
 Grammar Range and Accuracy
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify important grammatical patterns from the paragraph.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain whether errors are minor, frequent, or meaning-obscuring.
 Mechanics and Readability
 Score: __ / 5
 CEFR Indicator: _____
-Evidence: Identify relevant spelling, capitalization, or punctuation patterns.
+Evidence: Quote an exact, contiguous excerpt from the student's answer for this criterion.
 Comment: Explain how mechanics affect readability.
 Important Language Corrections
 Select no more than five important errors.

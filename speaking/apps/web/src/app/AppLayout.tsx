@@ -44,7 +44,7 @@ export function AppLayout() {
     document.title = `${section} | AIEnglishWise Speaking`;
   }, [pathname, search, hash, role, locale, t]);
 
-  const studentNav = role === 'STUDENT' ? NAV_ITEMS : NAV_ITEMS.filter(item => item.to === '/materials');
+  const studentNav = NAV_ITEMS.filter(item => role === 'STUDENT' ? item.to !== '/materials' : item.to === '/materials');
   const navStyle = (active: boolean) => cn(
     'inline-flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-semibold',
     'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',

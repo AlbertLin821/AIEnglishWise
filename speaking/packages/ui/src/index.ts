@@ -67,7 +67,7 @@ export {
   SpeakerIcon,
   UserIcon,
 } from './components/icons.js';
-export { StaffWorkspace, StaffAccount, StaffLookup } from './components/StaffWorkspace.js';
+export { StaffWorkspace, StaffAccount } from './components/StaffWorkspace.js';
 export { staffNavigation } from './staff-navigation.js';
 export { PasswordRequests } from './components/PasswordRequests.js';
 export { StudentDirectory,type DirectoryStudent,type DirectoryPage } from './components/StudentDirectory.js';
@@ -81,3 +81,4 @@ export {StaffNotices} from './components/StaffNotices.js';
 
 export {ClassTools, ClassViews, type ClassLayout} from './components/ClassTools.js';
 export {StaffPoints,StaffGrant} from './components/StaffPoints.js';
+export { ResultActions } from './components/ResultActions.js';

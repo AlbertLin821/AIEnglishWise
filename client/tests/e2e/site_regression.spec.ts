@@ -45,7 +45,8 @@ test('全站：成績日期、單筆詳情與真實 CSV 下載', async ({ page }
   const csv = fs.readFileSync((await file.path())!, 'utf8');
   expect(csv).toContain('"answer"');
   expect(csv).toContain('""cefrLevel"":""B2""');
-  await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Q2: B2', exact: true }) }).getByRole('button', { name: '查看細節', exact: true }).click();
+  await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Q2: B2', exact: true }) }).locator('.action-menu__trigger').click();
+  await page.getByRole('menuitem', { name: '查看細節', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`sessionId=${fixture.sessionId}`));
   await page.getByRole('button', { name: '第 2 題', exact: true }).click();
   await expect(page.getByText('Task Completion (TC)', { exact: true })).toBeVisible();

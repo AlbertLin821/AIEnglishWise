@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AccountSecurityService } from '../auth/account-security.service.js';
 import { AttemptAiService } from '../attempts/attempt-ai.module.js';
 import { SessionsService } from '../exams/sessions.service.js';
+import { PracticeScaffoldsService } from '../exams/practice-scaffolds.module.js';
 import { RecordingsService } from '../recordings/recordings.service.js';
 import { ScoringProcessor } from '../queue/scoring.processor.js';
 
@@ -16,7 +17,7 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
   const db = new PrismaService({ datasources: { db: { url } } });
   afterAll(() => db.$disconnect());
 
-  it('shares three suggestions and one assessment across questions, workers and retries', async () => {
+  it('preserves legacy practice quotas and charges once for a multi-question SpeakWise exam', async () => {
     const staff = new AccountSecurityService(db, {} as never);
     const account = (role: 'ADMIN'|'TEACHER'|'STUDENT') => db.user.create({ data: { name: role, role, email: randomUUID()+'@example.invalid', passwordHash: 'fixture' } });
     const [admin, teacher, student] = await Promise.all([account('ADMIN'), account('TEACHER'), account('STUDENT')]);
@@ -35,10 +36,10 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
     const uploads = new RecordingsService(db, {} as never, queue as never);
     const worker = new ScoringProcessor(db, {} as never, { emitToUser: vi.fn() } as never, model as never);
     for (const withAdvice of [true,false]) {
-      const mode = withAdvice ? 'EXAM' : 'PRACTICE';
+      const mode = withAdvice ? 'PRACTICE' : 'EXAM';
       const session = await db.examSession.create({data:{examId:exam.id,userId:student.id,classId:room.id,mode,status:'IN_PROGRESS'}});
       const recordings = await Promise.all([0,1].map(async questionIndex => {
-        const attempt = await db.attempt.create({data:{taskId:task.id,userId:student.id,...(withAdvice?{sessionId:session.id}:{practiceActivityId:session.id}),classId:room.id,mode,questionIndex,promptSnapshot:'Read.',assessmentSnapshot:{taskType:'READ_ALOUD'}}});
+        const attempt = await db.attempt.create({data:{taskId:task.id,userId:student.id,...(withAdvice?{practiceActivityId:session.id}:{sessionId:session.id}),classId:room.id,mode,questionIndex,promptSnapshot:'Read.',assessmentSnapshot:{taskType:'READ_ALOUD',content:{text:'A recorded answer.'},rubricVersion:withAdvice?'cafp-v1':'speakwise-v3'}}});
         return db.recording.create({data:{attemptId:attempt.id,objectKey:randomUUID(),durationMs:5000,sizeBytes:1,mimeType:'audio/webm',transcript:{create:{text:'A recorded answer.',segments:[],provider:'fixture'}}}});
       }));
       if (withAdvice) {
@@ -55,7 +56,7 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
         expect((await advice.history({id:student.id},recordings[1]!.attemptId)).used.advice).toBe(3);
         await expect(call(0,randomUUID())).rejects.toThrow();
       }
-      if (withAdvice) await Promise.all([sessions.submit(student.id,session.id),sessions.submit(student.id,session.id)]);
+      if (!withAdvice) await Promise.all([sessions.submit(student.id,session.id),sessions.submit(student.id,session.id)]);
       else await Promise.all(recordings.map(row => uploads.requestScore(student.id,row.id,randomUUID())));
       expect(await db.recording.count({where:{id:{in:recordings.map(row=>row.id)},scoreRequestedAt:{not:null}}})).toBe(2);
       const process = (index:number) => worker.process({data:{recordingId:recordings[index]!.id}} as never);
@@ -63,8 +64,102 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
       expect(await balance()).toBe(1);
       await process(1);
       await Promise.all([process(0),process(1),process(1)]);
-      expect(await db.score.count({where:{attempt:withAdvice?{sessionId:session.id}:{practiceActivityId:session.id}}})).toBe(2);
+      expect(await db.score.count({where:{attempt:withAdvice?{practiceActivityId:session.id}:{sessionId:session.id}}})).toBe(2);
       expect(await balance()).toBe(withAdvice ? 1 : 0);
+      if (!withAdvice) {
+        expect((await advice.history({id:student.id},recordings[0]!.attemptId)).speakWise).toMatchObject({match_percent:100,status:'matched'});
+      }
     }
+  });
+  it('persists an immutable oral baseline and one private coaching state per retry',async()=>{
+    const account = (role: 'TEACHER'|'STUDENT') => db.user.create({ data: { name: role, role, email: randomUUID()+'@example.invalid', passwordHash: 'fixture' } });
+    const [teacher,student] = await Promise.all([account('TEACHER'),account('STUDENT')]);
+    const room=await db.speakingClass.create({data:{name:'EFL test',teacherId:teacher.id,activityCredits:6}});
+    const exam=await db.exam.create({data:{name:'EFL test',type:'TOEFL',classId:room.id}});
+    const task=await db.task.create({data:{examId:exam.id,taskType:'EXPRESS_OPINION',order:1,title:'An opinion',prompt:'Tell classmates about AI.',timing:{},content:{}}});
+    const tip={status:'ok',quote:'I think',hint_zh:'舉個例子。',hint_en:'Give an example.',cue_en:'For example',check_zh:'有例子嗎？',check_en:'Did you give an example?'};
+    const generateJson=vi.fn(async(_system:string,payload:Record<string,unknown>)=>{
+      const values=String(payload.answer).includes('finally')?[4,4,5,4]:[2,3,4,4];
+      return {model:'fixture',provider:'fixture',result:payload.focus?tip:{status:'scored',
+        assessment:Object.fromEntries(['A','B','C','D'].map((k,i)=>[k,{score:values[i],quote:'I think',why_zh:'引證',hint_zh:'提示',hint_en:'hint',example_en:'___'}]))}};
+    });
+    const model={name:'fixture',generateJson};
+    const worker=new ScoringProcessor(db,{} as never,{emitToUser:vi.fn()} as never,model as never);
+    const service=new RecordingsService(db,{} as never,{add:vi.fn()} as never);
+    const advice=new AttemptAiService(db,model as never);
+    async function submit(text:string,question=task,questionVersion='first') {
+      const session=await db.examSession.create({data:{examId:exam.id,userId:student.id,classId:room.id,mode:'PRACTICE',status:'IN_PROGRESS'}});
+      const attempt=await db.attempt.create({data:{taskId:question.id,userId:student.id,classId:room.id,mode:'PRACTICE',practiceActivityId:session.id,
+        promptSnapshot:question.prompt,assessmentSnapshot:{taskType:question.taskType,rubricVersion:'speakwise-v3',questionVersion}}});
+      const recording=await db.recording.create({data:{attemptId:attempt.id,objectKey:randomUUID(),durationMs:5000,sizeBytes:1,mimeType:'audio/webm',transcript:{create:{text,segments:[],provider:'fixture'}}}});
+      await expect(service.requestScore(student.id,recording.id,randomUUID())).rejects.toThrow('Confirm the transcript');
+      await service.requestScore(student.id,recording.id,randomUUID(),true);
+      await worker.process({data:{recordingId:recording.id}} as never);
+      const view=await advice.history({id:student.id},attempt.id);
+      const staff=await advice.history({id:teacher.id,role:'TEACHER'},attempt.id);
+      const response=await service.findOne(student.id,recording.id);
+      expect(response.practiceActivityId).toBe(session.id);
+      return {attempt,student:view.speakWise,staff:staff.speakWise,score:response.score};
+    }
+    const first=await submit('I think AI is useful.');
+    expect(first.student).toMatchObject({status:'scored',total:13,baseline:true});
+    const second=await submit('I think AI helps me.');
+    expect(second.student).toMatchObject({status:'ready',student:{cue_en:'For example'}});
+    expect(second.staff).toMatchObject({total:13,level:2,focus:'A'});
+    expect(second.score?.overall).toBeNull();
+    expect(JSON.stringify(second.score)).not.toMatch(/privateTurn|有例子嗎|evidence|scores|focus|level|action/);
+    const last=await submit('I think I finally have a good example.');
+    expect(last.student).toMatchObject({status:'independent',total:17,selfCheck:{check_zh:'有例子嗎？'}});
+    const baseline=await db.speakingBaseline.findUniqueOrThrow({where:{userId:student.id}});
+    expect(baseline).toMatchObject({attemptId:first.attempt.id,scores:{A:2,B:3,C:4,D:4}});
+    await db.classMember.create({data:{classId:room.id,userId:student.id}});
+    const next=await db.task.create({data:{examId:exam.id,taskType:'EXPRESS_OPINION',order:2,title:'School lunch',prompt:'What do you think of school lunches?',timing:{},content:{}}});
+    const preview=new PracticeScaffoldsService(db);
+    const open=(ask=false)=>preview.state(student,next.id,0,ask);
+    await expect(open(true)).rejects.toThrow('Task not found');
+    await db.examPublication.create({data:{examId:exam.id,classId:room.id,active:true}});
+    expect(await open()).toMatchObject({canPreview:true,result:null});
+    const planned=await open(true);
+    expect(planned).toMatchObject({canPreview:false,result:{status:'ready',student:{cue_en:'For example'}}});
+    expect(JSON.stringify(planned)).not.toMatch(/afterRetry|selfCheck|scores|last_score|task_key|focus|level/);
+    expect(await open()).toEqual(planned);
+    expect(await open(true)).toEqual(planned);
+    const saved=await db.speakingPreview.findMany({where:{userId:student.id,taskId:next.id}});
+    expect(saved).toHaveLength(1);
+    const retried=await submit('I think school lunches are good.',next,saved[0]!.questionVersion);
+    expect(retried.student).toMatchObject({status:'ready',round:1,selfCheck:{check_zh:'例子如何支持你的看法？'}});
+    await expect(open(true)).rejects.toThrow('cannot be previewed');
+    expect(await open()).toMatchObject({canPreview:false,result:{status:'ready',round:1}});
+  });
+
+  it('accepts an authorized ABCD review as the first baseline without overwriting the original or regrading a retry',async()=>{
+    const account = (role: 'TEACHER'|'STUDENT') => db.user.create({data:{name:role,role,email:randomUUID()+'@example.invalid',passwordHash:'fixture'}});
+    const [teacher,student,other]=await Promise.all([account('TEACHER'),account('STUDENT'),account('TEACHER')]);
+    const room=await db.speakingClass.create({data:{name:'Review',teacherId:teacher.id,activityCredits:1}});
+    const exam=await db.exam.create({data:{name:'Review',type:'TOEFL',classId:room.id}});
+    const task=await db.task.create({data:{examId:exam.id,taskType:'EXPRESS_OPINION',order:1,title:'Review',prompt:'Describe AI.',timing:{},content:{}}});
+    const attempt=await db.attempt.create({data:{taskId:task.id,userId:student.id,classId:room.id,mode:'PRACTICE',promptSnapshot:task.prompt,
+      assessmentSnapshot:{taskType:task.taskType,rubricVersion:'speakwise-v3'}}});
+    const recording=await db.recording.create({data:{attemptId:attempt.id,objectKey:randomUUID(),durationMs:5000,sizeBytes:1,mimeType:'audio/webm',
+      scoreRequestedAt:new Date(),transcript:{create:{text:'I think',segments:[],provider:'fixture'}}}});
+    const generateJson=vi.fn(async()=>({provider:'fixture',model:'fixture',result:{status:'review',reason_zh:'Please verify the recording.'}}));
+    const worker=new ScoringProcessor(db,{} as never,{emitToUser:vi.fn()} as never,{generateJson} as never);
+    const run=()=>worker.process({data:{recordingId:recording.id}} as never);
+    await run();
+    expect(await db.speakingBaseline.findUnique({where:{userId:student.id}})).toBeNull();
+    const service=new AttemptAiService(db,{} as never);
+    const body={requestId:randomUUID(),reason:'Verified against the original audio.',dimensions:{A:0,B:2,C:3,D:5}};
+    await expect(service.review(other,attempt.id,body)).rejects.toThrow();
+    await expect(service.review(student,attempt.id,body)).rejects.toThrow();
+    const approved=await service.review(teacher,attempt.id,body);
+    expect(approved.overall).toBe(10);
+    expect((await service.review(teacher,attempt.id,body)).id).toBe(approved.id);
+    await service.review(teacher,attempt.id,{...body,requestId:randomUUID(),dimensions:{A:1,B:3,C:3,D:4}});
+    expect(await db.speakingBaseline.findUnique({where:{userId:student.id}})).toMatchObject({attemptId:attempt.id,scores:body.dimensions});
+    await run();
+    expect(generateJson).toHaveBeenCalledTimes(1);
+    const raw=await db.score.findUniqueOrThrow({where:{attemptId:attempt.id}});
+    expect(raw).toMatchObject({overall:null,details:{gradedTranscript:'I think',speakWise:{status:'review'}}});
+    expect((await db.speakingClass.findUniqueOrThrow({where:{id:room.id}})).activityCredits).toBe(1);
   });
 });

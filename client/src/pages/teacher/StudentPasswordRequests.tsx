@@ -1,4 +1,3 @@
-import { useNavigate } from 'react-router-dom';
 import { PasswordRequests } from '../../../../speaking/packages/ui/src/components/PasswordRequests';
 import { authApi } from '../../api';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -28,23 +27,13 @@ async function load() {
 
 export default function StudentPasswordRequests() {
   const { interfaceLocale: locale } = useTeacherLocale();
-  const navigate = useNavigate();
   return (
     <section className="student-workspace">
-      <h1>
-        {locale === 'en'
-          ? 'Password reset requests'
-          : locale === 'vi'
-            ? 'Yêu cầu đặt lại mật khẩu'
-            : '密碼重設申請'}
-      </h1>
       <PasswordRequests
         locale={locale}
         load={load}
         resolve={(id, password) => authApi.resolveStudentResetRequest(Number(id), password)}
-        manage={(room, id) =>
-          navigate('/teacher/students' + (room && id ? '?classId=' + room + '&reset=' + id : ''))
-        }
+        title={locale === 'en' ? 'Password reset requests' : locale === 'vi' ? 'Yêu cầu đặt lại mật khẩu' : '密碼重設申請'}
       />
     </section>
   );

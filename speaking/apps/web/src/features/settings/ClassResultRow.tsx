@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { scoreLabel, speakingExamName, speakingTaskTitle, type Locale } from '@speakingwise/shared';
-import { Button } from '@speakingwise/ui';
+import { ResultActions } from '@speakingwise/ui';
 
 interface ResponseResult {
   id: string;
@@ -10,7 +10,7 @@ interface ResponseResult {
   startedAt: string | null;
   status: string;
   skipped: boolean;
-  score: { overall: number; details?: unknown } | null;
+  score: { overall: number | null; details?: unknown } | null;
 }
 
 export interface ClassRun {
@@ -21,7 +21,7 @@ export interface ClassRun {
   submittedAt: string | null;
   user: { name: string; email: string; deletedAt: string | null };
   average: number | null;
-  scale: 5 | 100 | null;
+  scale: 5 | 20 | 100 | null;
   scoredCount: number;
   questionCount: number;
   questions: ResponseResult[];
@@ -29,6 +29,8 @@ export interface ClassRun {
 
 const labels = {
   'zh-TW': {
+    actions: '更多操作',
+    detail: '查看細節',
     view: '查看考卷',
     hide: '收合考卷',
     practice: '練習',
@@ -40,6 +42,8 @@ const labels = {
     started: '開始',
   },
   en: {
+    actions: 'More actions',
+    detail: 'View details',
     view: 'View assessment',
     hide: 'Collapse assessment',
     practice: 'Practice',
@@ -51,6 +55,8 @@ const labels = {
     started: 'Started',
   },
   vi: {
+    actions: 'Thao tác khác',
+    detail: 'Xem chi tiết',
     view: 'Xem bài thi',
     hide: 'Thu gọn bài thi',
     practice: 'Luyện tập',
@@ -104,15 +110,15 @@ export function ClassResultRow({
         {question.skipped
           ? t('assessment.skipped')
           : question.score
-            ? scoreLabel(question.score)
+            ? scoreLabel(question.score, locale)
             : <span className="inline-block rounded-md bg-brand-light px-2 py-1 text-sm font-medium text-brand">
                 {statusText(question.status)}
               </span>}
       </span>
       {!question.skipped && (
-        <Button id={'attempt-' + question.id} variant="outline" onClick={() => onView(question.id)}>
-          {t('progress.view')}
-        </Button>
+        <ResultActions id={'attempt-' + question.id} label={[copy.actions, run.user.name, speakingTaskTitle(question.task.title, locale)].join(' · ')}>
+          <button type="button" onClick={() => onView(question.id)}>{copy.detail}</button>
+        </ResultActions>
       )}
     </div>
   );
@@ -151,14 +157,16 @@ export function ClassResultRow({
                 {average}
               </p>
             </div>
-            <Button
-              variant="outline"
-              aria-expanded={open}
-              aria-controls={'questions-' + run.id}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? copy.hide : copy.view}
-            </Button>
+            <ResultActions label={[copy.actions, run.user.name, speakingExamName(run.assessment, locale)].join(' · ')}>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={'questions-' + run.id}
+                onClick={() => setOpen(!open)}
+              >
+                {open ? copy.hide : copy.view}
+              </button>
+            </ResultActions>
           </div>
         )}
       </div>

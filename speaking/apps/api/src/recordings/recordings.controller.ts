@@ -53,5 +53,12 @@ export class RecordingsController {
   @Post(':id/retry')
   retry(@CurrentUser() user: { id: string }, @Param('id') id: string) { return this.recordings.retry(user.id, id); }
   @Post(':id/score')
-  score(@CurrentUser() user: { id: string }, @Param('id', new ZodValidationPipe(z.string().uuid())) id: string, @Body(new ZodValidationPipe(z.object({ requestId: z.string().uuid() }).strict())) body: { requestId: string }) { return this.recordings.requestScore(user.id, id, body.requestId); }
+  score(
+    @CurrentUser() user: { id: string },
+    @Param('id', new ZodValidationPipe(z.string().uuid())) id: string,
+    @Body(new ZodValidationPipe(z.object({ requestId: z.string().uuid(), transcriptConfirmed: z.boolean().optional() }).strict()))
+    body: { requestId: string; transcriptConfirmed?: boolean },
+  ) {
+    return this.recordings.requestScore(user.id, id, body.requestId, body.transcriptConfirmed);
+  }
 }

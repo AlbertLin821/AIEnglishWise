@@ -56,6 +56,7 @@ export interface ScoreInput {
 export interface AiGateway {
   /** 供應者名稱，合成結果為 'synthetic'。 */
   name: string;
+  generateJson?: (system: string, payload: Record<string, unknown>) => Promise<{ result: unknown; provider: string; model: string }>;
   transcribe: (input: TranscribeInput) => Promise<TranscriptResult>;
   score: (input: ScoreInput) => Promise<ScoreResult>;
 }

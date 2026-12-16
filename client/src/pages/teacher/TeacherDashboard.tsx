@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 
 import { useDrawerAlignment } from '../../../../speaking/packages/ui/src/components/useDrawerAlignment';
 import { dashboardApi, reviewApi, scoringApi, teachersApi } from '../../api';
-import { StaffWorkspace, StaffLookup } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
+import { StaffWorkspace } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
 import '../../../../speaking/packages/ui/src/staff-workspace.css';
 import { getTeacherRole } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -124,7 +124,6 @@ const DashboardOverview = () => {
         <p className="credit-chip"><span>{interfaceLocale === 'vi' ? 'Lượt AI còn lại' : locale === 'en' ? 'Remaining AI credits' : 'AI 批改與建議剩餘次數'}</span><strong>{credits}</strong></p>
       </div>
     )}
-    <StaffLookup locale={interfaceLocale} search={q=>navigate('/teacher/students?q='+encodeURIComponent(q))}/>
     <StaffOverview locale={interfaceLocale} writing={stats} initialData={dashboardApi.cachedOverview()}
       refresh={() => { dashboardApi.refresh(); fetchStats(); }}
       load={() => dashboardApi.getOverview().then(res => res.data)}

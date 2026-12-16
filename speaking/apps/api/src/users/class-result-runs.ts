@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
-import { cafpFromDetails, speakingExamName, type Locale } from '@speakingwise/shared';
-import { publicCafp } from '../common/public-score.js';
+import { speakWiseFromDetails, cafpFromDetails, speakingExamName, type Locale } from '@speakingwise/shared';
+import { gradeBookScore, latestReview, publicCafp } from '../common/public-score.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
 const pageSize = 50;
@@ -11,7 +11,7 @@ const answer = {
   ...identity, startedAt: true, taskId: true, questionIndex: true, status: true,
   task: { select: { examId: true, title: true, exam: { select: { name: true } } } },
   user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } },
-  score: { select: { overall: true, details: true } },
+  score: { select: { overall: true, details: true } }, reviews:latestReview,
 } satisfies Prisma.AttemptSelect;
 type Identity = Prisma.AttemptGetPayload<{ select: typeof identity }>;
 type Answer = Prisma.AttemptGetPayload<{ select: typeof answer }>;
@@ -38,17 +38,18 @@ async function indexRuns(db: PrismaService, where: Prisma.AttemptWhereInput) {
   return [...runs.values()];
 }
 
-function validScore(score: Answer['score']) {
+function validScore(score: {overall:number|null;details:unknown} | null) {
   if (!score || (score.details as { provider?: string } | null)?.provider === 'synthetic') return null;
   const cafp = cafpFromDetails(score.details);
-  const value = cafp?.overall ?? score.overall;
-  const scale = cafp ? 5 : 100;
-  if (!Number.isFinite(value) || value < 0 || value > scale) return null;
+  const sw = speakWiseFromDetails(score.details);
+  const value = sw?.total ?? sw?.match_percent ?? cafp?.overall ?? score.overall;
+  const scale = sw?.total !== undefined ? 20 : cafp ? 5 : 100;
+  if (score.overall == null || value == null || !Number.isFinite(value) || value < 0 || value > scale) return null;
   return {
     value, scale,
     display: {
       overall: score.overall,
-      details: cafp ? { cafp: publicCafp(cafp) } : null,
+      details: sw ? {speakWise:sw} : cafp ? { cafp: publicCafp(cafp) } : null,
     },
   };
 }
@@ -95,7 +96,7 @@ async function loadRuns(db: PrismaService, { classId, scope }: RunFilter, runs: 
       const item = tasks.get(row.taskId);
       const state = item?.state;
       const skipped = Array.isArray(state?.skipped) && state.skipped.includes(row.questionIndex);
-      const score = skipped || row.status !== 'SCORED' ? null : validScore(row.score);
+      const score = skipped || row.status !== 'SCORED' ? null : validScore(gradeBookScore(row.score,row.reviews));
       if (score) {
         scales.add(score.scale);
         scoredCount++;
@@ -104,7 +105,7 @@ async function loadRuns(db: PrismaService, { classId, scope }: RunFilter, runs: 
       return {
         order: item?.order ?? Number.MAX_SAFE_INTEGER,
         id: row.id, task: { title: state?.task?.title ?? row.task.title }, questionIndex: row.questionIndex,
-        startedAt: row.startedAt as Date | null, status: skipped ? 'SKIPPED' : row.status, skipped, score: score?.display ?? null,
+        startedAt: row.startedAt as Date | null, status: skipped ? 'SKIPPED' : row.status, skipped, score: score?.display ?? (!skipped && speakWiseFromDetails(row.score?.details) ? { overall:null, details:{speakWise:speakWiseFromDetails(row.score?.details)} } : null),
       };
     });
     for (const item of tasks.values()) {
@@ -126,7 +127,7 @@ async function loadRuns(db: PrismaService, { classId, scope }: RunFilter, runs: 
     const scale = scales.size === 1 ? [...scales][0]! : null;
     const answered = questions.filter(q => !q.skipped);
     const status = !answered.length ? (paper?.submittedAt ? 'SUBMITTED' : 'IN_PROGRESS')
-      : scoredCount === answered.length ? 'SCORED'
+      : answered.every(q => q.status === 'SCORED' && q.score) ? 'SCORED'
       : ['SCORING', 'IN_PROGRESS', 'SUBMITTED', 'FAILED'].find(value => answered.some(q => !q.score && q.status === value)) ?? 'FAILED';
     const { name, email, archivedEmail, deletedAt } = first.user;
     return [{

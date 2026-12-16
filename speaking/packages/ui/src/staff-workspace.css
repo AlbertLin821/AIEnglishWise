@@ -130,13 +130,6 @@
   border: 1px solid var(--staff-control);
   background: var(--staff-paper);
 }
-.admin-workspace .staff-lookup {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  max-width: 560px;
-}
-.staff-lookup input,
 .staff-select select,
 .admin-workspace .student-manager :is(input:not([type='checkbox']), textarea),
 .admin-workspace .student-workspace select {
@@ -148,10 +141,6 @@
   border: 1px solid var(--staff-control);
   min-height: 44px;
 }
-.staff-lookup input {
-  flex: 1;
-}
-.staff-lookup button,
 .staff-actions a,
 .staff-class-name {
   color: var(--staff-accent);
@@ -159,7 +148,6 @@
   min-height: 44px;
   cursor: pointer;
 }
-.staff-lookup button,
 .staff-actions a {
   display: inline-flex;
   align-items: center;
@@ -169,7 +157,6 @@
   border-radius: 6px;
   background: var(--staff-paper);
 }
-.staff-lookup button:hover,
 .staff-actions a:hover {
   border-color: currentColor;
 }
@@ -772,12 +759,12 @@
     white-space: normal;
     max-width: 100%;
   }
-  .admin-workspace .staff-results .table th:last-child {
-    width: 17%;
+  .admin-workspace .staff-results .table.table--auto-fit :is(col, th):last-child {
+    width: 5rem !important;
   }
-  .admin-workspace .staff-results .table td.action-cell .btn {
-    white-space: normal;
-    padding: 6px 9px;
+  .admin-workspace .staff-results .table.table--auto-fit :is(th:last-child, td.result-actions) {
+    text-align: center;
+    vertical-align: middle;
   }
 }
 @media (min-width: 641px) and (max-width: 1130px) {
@@ -990,7 +977,13 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 }
 .adaptive-writing-editor .aw-import::backdrop { background: rgb(13 30 46 / .48); }
 .adaptive-writing-editor .aw-import :is(h3, h4, p) { margin: 0; }
-.adaptive-writing-editor .aw-import .staff-filters { margin: 0; }
+.adaptive-writing-editor .aw-import .staff-filters {
+  margin: 0;
+  align-items: start;
+}
+.adaptive-writing-editor .aw-import .staff-filters > label:last-child {
+  grid-column: 1 / -1;
+}
 .adaptive-writing-editor .aw-import fieldset > button { justify-self: end; }
 .adaptive-writing-editor .aw-preview {
   padding-top: 14px;
@@ -998,3 +991,56 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 }
 .adaptive-writing-editor .aw-preview p { white-space: pre-wrap; }
 .adaptive-writing-editor .aw-preview .staff-actions { justify-content: end; }
+
+.admin-workspace #speaking-main:has([data-teaching-section="results"]) {
+  max-width: 1648px;
+}
+.result-options > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--staff-accent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.result-options > button:hover,
+.result-options [popover] button:hover {
+  background: var(--staff-line);
+}
+.result-options [popover] {
+  margin: auto;
+  padding: 4px;
+  background: var(--staff-paper);
+  color: var(--staff-accent);
+  border: 1px solid var(--staff-line);
+  border-radius: 8px;
+}
+@supports (position-area: bottom) {
+  .result-options [popover] {
+    inset: auto;
+    margin: 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+.result-options [popover] button {
+  min-height: 44px;
+  padding-inline: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ct-dialog .credit-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ct-dialog .credit-preview [aria-hidden] { font-size: 1.5rem; }
+.ct-dialog .credit-preview span:last-child { text-align: end; color: var(--staff-accent); }
+.ct-dialog .credit-cost { margin-inline-end: auto; }
+.ct-dialog fieldset:has(.credit-preview) > footer { flex-wrap: wrap; }

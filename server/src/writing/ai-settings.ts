@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 export type WritingAiSettings = {
+  levelBand?: string;
   revisionLimit: number;
   scoreLimit: number;
   revisionPrompts: string[];
@@ -15,6 +16,7 @@ export type WritingAiSettings = {
 };
 
 export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
+  levelBand: 'A2',
   revisionLimit: 1,
   revisionPrompts: ['', '', ''],
   revisionTopics: ['both', 'both', 'both'],
@@ -55,6 +57,7 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
     scaffoldThreshold: settings.scaffoldThreshold ?? 3,
+    levelBand: typeof settings.levelBand === 'string' && /^[ABC][12]$/.test(settings.levelBand) ? settings.levelBand : 'A2',
   };
 }
 

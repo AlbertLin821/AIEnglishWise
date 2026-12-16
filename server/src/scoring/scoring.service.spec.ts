@@ -93,6 +93,13 @@ describe('ScoringService', () => {
       return (service as any).parseWritingBatchResponse(raw, expected)[0].items[0];
     };
 
+    it('keeps the entire translation of long bilingual assessments without changing the score', () => {
+      const text = 'EN:\nEnglish Essay Assessment\nOverall Score: 32 / 40\n' +
+        'Supporting evidence. '.repeat(355) + '\nZH:\n英文作文評量\n總分：32 / 40\n最終學習訊息\n繼續練習。';
+      expect(text.length).toBeGreaterThan(7000);
+      expect(parse('essay_writing', text)).toMatchObject({ aiFeedback: text, aiScore: 80 });
+    });
+
     it.each([
       ['essay_writing', 'English Essay Assessment\nOverall Score: 10 / 40\nGrammar\nScore: 3 / 5', 25, 1.25],
       ['essay_writing', 'EN: English Essay Assessment Overall Score: 10 / 40', 25, 1.25],

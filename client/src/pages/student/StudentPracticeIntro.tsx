@@ -6,6 +6,7 @@ import ExamTypeInstructionsBlock from '../../components/ExamTypeInstructionsBloc
 import { examsApi, studentsApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import type { TypeInstructionsMap } from '../../utils/examTypeInstructions';
+import { isWritingQuestionType } from '../../utils/writingQuestionMeta';
 
 type PracticePreview = {
   id: number;
@@ -113,6 +114,13 @@ const StudentPracticeIntro: React.FC = () => {
           <div className="mb-lg">
             <h1 className="mb-xs">{exam.title}</h1>
             <p className="text-secondary mb-0">{t('practice.introSubtitle')}</p>
+            {!ongoing && exam.questionTypes?.some(type => isWritingQuestionType(type) && type !== 'chinese_writing') && (
+              <p className="mt-sm">
+                {locale === 'en'
+                  ? 'Complete the first English writing task on your own. On later English writing tasks, you can ask for a planning hint or write a first draft. Each completed response is locked.'
+                  : '第一道英文寫作題請獨立完成。後續英文題可先自己寫一稿，也可以先取得規劃提示。每題完成後就不能修改。'}
+              </p>
+            )}
           </div>
 
           <div className="mb-xl">

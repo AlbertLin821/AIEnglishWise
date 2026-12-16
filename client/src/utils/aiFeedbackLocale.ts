@@ -1,35 +1,22 @@
-export function getLocalizedAiFeedback(
-  feedback: string | null | undefined,
-  locale: 'zh-TW' | 'en',
-): string {
-  const original = String(feedback ?? '').trim();
-  if (/(?:^|\s)(?:EN|ZH|VI):\s*\S/i.test(original)) return sanitizeTechnicalAiFailureFeedback(original);
-  const raw = stripEmbeddedOverallFeedback(original);
-  if (!raw) return '';
-  if (/VI:\s*\S/i.test(raw)) return raw;
+export type FeedbackLanguage = 'zh-TW' | 'en' | 'vi';
 
-  const sanitized = sanitizeTechnicalAiFailureFeedback(raw);
-  if (sanitized !== raw) return sanitized;
-
-  const normalized = raw.replace(/\r\n/g, '\n');
-  const enMatch = normalized.match(/EN:\s*([\s\S]*?)(?:\s+ZH:\s*|$)/i);
-  const zhMatch = normalized.match(/ZH:\s*([\s\S]*?)$/i);
-
-  if (locale === 'en' && enMatch?.[1]?.trim()) {
-    return enMatch[1].trim();
-  }
-  if (locale !== 'en' && zhMatch?.[1]?.trim()) {
-    return zhMatch[1].trim();
-  }
-
-  if (locale === 'en' && zhMatch?.[1]?.trim() && !enMatch?.[1]?.trim()) {
-    return zhMatch[1].trim();
-  }
-  if (locale !== 'en' && enMatch?.[1]?.trim() && !zhMatch?.[1]?.trim()) {
-    return enMatch[1].trim();
-  }
-
-  return raw;
+export function feedbackVersions(feedback: string | null | undefined) {
+  const text = stripPromptPlaceholders(sanitizeTechnicalAiFailureFeedback(feedback ?? ''))
+    .replace(/\r\n?/g, '\n')
+    .replace(/^[ \t]*(?:#{1,6}\s+)?\*\*(EN|ZH|VI)([:：])\*\*/gim, '$1$2')
+    .replace(/^[ \t]*(?:#{1,6}\s+)?\*\*(EN|ZH|VI)\*\*([:：])/gim, '$1$2');
+  const versions = new Map<FeedbackLanguage, string>();
+  const markers = [...text.matchAll(/(?:^|\s)(EN|ZH|VI)[ \t]*[:：]/gi)];
+  if (markers[0]?.index !== 0) return { versions, fallback: text };
+  markers.forEach((marker, i) => {
+    const body = text.slice(marker.index + marker[0].length, markers[i + 1]?.index).trim();
+    if (!body) return;
+    const tag = marker[1].toUpperCase();
+    const lang = tag === 'ZH' ? 'zh-TW' : tag === 'VI' ? 'vi' : 'en';
+    const previous = versions.get(lang);
+    versions.set(lang, previous ? previous + '\n' + body : body);
+  });
+  return { versions, fallback: '' };
 }
 
 /** Hide OpenAI / provider technical errors that were mistakenly stored in aiFeedback. */

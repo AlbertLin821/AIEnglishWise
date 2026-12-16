@@ -47,7 +47,7 @@ const checks=[];let startCalls=0;const seen=[];
  const dl2=page.waitForEvent('download');await page.getByRole('button',{name:'匯出完整 Log CSV',exact:true}).click();await(await dl2).saveAs(path.join(out,'test-log.csv'));
  if(!seen.some(u=>u.includes('/raw-log/export?')&&u.includes('date=2026-11-15')))throw Error('CSV filter missing');
  checks.push('CSV download includes selected date');
- await page.locator('tbody .action-menu__trigger').click();await page.getByRole('button',{name:'查看細節',exact:true}).click();
+ await page.locator('tbody .action-menu__trigger').click();await page.getByRole('menuitem',{name:'查看細節',exact:true}).click();
  await expect(page).toHaveURL(/sessionId=40/);
  await expect(page.getByText('1116 碩士研究',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Task Completion (TC)',{exact:true})).toBeVisible();

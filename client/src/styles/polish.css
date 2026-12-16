@@ -24,6 +24,9 @@
 .header .header-logout { min-height: 36px; padding: 6px 14px; font-size: 14px; }
 .student-lang-btn { min-height: 34px; padding: 6px 12px; font-size: 13px; }
 .header .student-nav-toggle { display: none; }
+.header--student .header-actions { margin-inline-start: auto; gap: var(--space-md); }
+.header--student .header-nav li { display: flex; }
+.header--student .header-logout { flex: none; white-space: nowrap; }
 
 @media (max-width: 768px) {
   .header-actions { width: 100%; justify-content: space-between; gap: var(--space-sm); }
@@ -32,11 +35,15 @@
   .header .header-nav::-webkit-scrollbar { display: none; }
   .header .header-nav li { flex: 0 0 auto; }
   .header .header-nav a { padding: 6px 10px; font-size: 14px; }
+}
 
+@media (max-width: 960px) {
   .header--student { padding-block: var(--space-sm); }
   .header--student :is(.header-inner, .header-actions) { flex-wrap: nowrap; gap: var(--space-sm); }
   .header--student .header-actions { width: auto; }
-  .header--student .student-lang-btn { padding-inline: var(--space-sm); }
+  .header--student .student-lang-switch { width: 100%; }
+  .header--student .student-lang-btn { flex: 1; min-height: 44px; }
+  .header--student .header-logout { min-height: 44px; }
   .header--student .student-nav-toggle { display: inline-flex; width: 44px; height: 44px; }
   .header--student .student-nav-toggle[aria-expanded="false"] + nav { display: none; }
   .header--student .header-actions > nav {
@@ -53,7 +60,7 @@
     padding: var(--space-sm);
   }
   .header--student .header-nav { display: grid; justify-content: stretch; overflow: visible; }
-  .header--student .header-nav :is(a, .header-logout) {
+  .header--student .header-nav a {
     width: 100%;
     min-height: 44px;
     white-space: normal;
@@ -117,8 +124,6 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 }
 .admin-workspace .monitor-event > summary { padding-block: 14px; line-height: 1.85; }
 .admin-workspace .monitor-event small { display: block; margin: 4px 0 0; }
-.admin-workspace .staff-results td.action-cell { vertical-align: middle; }
-.admin-workspace .staff-results td.action-cell > .btn { margin-inline-end: 6px; }
 .admin-workspace .staff-results .badge { margin-block: 2px; }
 .admin-workspace .account-list .staff-actions { flex-wrap: wrap; gap: 8px; }
 .admin-workspace .account-list select.account-role { width: auto; min-width: 7rem; max-width: 100%; }

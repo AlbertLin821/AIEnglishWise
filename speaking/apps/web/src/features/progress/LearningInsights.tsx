@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 interface Statistics {
-  scale: 5 | 100; rubric: 'cafp' | 'legacy'; available: { cafp: number; legacy: number };
+  scale: 5 | 20 | 100; rubric: 'cafp' | 'legacy' | 'speakwise' | 'match'; available: { cafp: number; legacy: number; speakwise?: number; match?: number };
   total: number; syntheticCount: number; fixtureCount: number; minutes: number; average: number | null;
   trend: Array<{ date: string; count: number; average: number }>;
   byType: Array<{ type: string; count: number; average: number }>;
@@ -20,13 +20,13 @@ export function LearningInsights() {
   const [params, setParams] = useSearchParams();
   const page = Math.max(0, Math.floor(Number(params.get('reviewPage')) || 0));
   const setPage = (value: number) => setParams(previous => { const next = new URLSearchParams(previous); next.set('reviewPage', String(value)); return next; });
-  const rubric = ['cafp', 'legacy'].includes(params.get('rubric') ?? '') ? params.get('rubric')! : 'auto';
+  const rubric = ['speakwise', 'match', 'cafp', 'legacy'].includes(params.get('rubric') ?? '') ? params.get('rubric')! : 'auto';
   const query = useQuery({ queryKey: ['statistics', userId, rubric], queryFn: () => api.get<Statistics>(`/attempts/statistics?rubric=${rubric}`), refetchInterval: 30000 });
   if (query.isPending) return <LoadingState label={t('common.loading')} />;
   if (query.isError || !query.data) return <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />;
   const data = query.data;
   return <Panel title={t('insights.title')} headerVariant="band"><div className="flex flex-col gap-6">
-    <label className="flex flex-col gap-2 text-sm">{t('insights.scale')}<select aria-label={t('insights.scale')} className="h-11 rounded-md border border-line bg-white px-3" value={rubric} onChange={event => setParams(previous => { const next = new URLSearchParams(previous); next.set('rubric', event.target.value); next.set('reviewPage', '0'); return next; })}><option value="auto">{t('insights.autoScale')}</option><option value="cafp">{t('insights.cafpScale')} ({data.available.cafp})</option><option value="legacy">{t('insights.legacyScale')} ({data.available.legacy})</option></select></label>
+    <label className="flex flex-col gap-2 text-sm">{t('insights.scale')}<select aria-label={t('insights.scale')} className="h-11 rounded-md border border-line bg-white px-3" value={rubric} onChange={event => setParams(previous => { const next = new URLSearchParams(previous); next.set('rubric', event.target.value); next.set('reviewPage', '0'); return next; })}><option value="auto">{t('insights.autoScale')}</option><option value="speakwise">{t('sw.free')} / 20 ({data.available.speakwise ?? 0})</option><option value="match">{t('sw.match')} % ({data.available.match ?? 0})</option><option value="cafp">{t('insights.cafpScale')} ({data.available.cafp})</option><option value="legacy">{t('insights.legacyScale')} ({data.available.legacy})</option></select></label>
     <p className="text-sm text-ink-soft">{t('insights.scaleNote')}</p>
     {data.syntheticCount > 0 && <p className="text-sm text-ink-soft">{t('insights.synthetic')}</p>}
     {data.fixtureCount > 0 && <p className="text-sm text-ink-soft">{t('insights.fixture')}</p>}

@@ -28,7 +28,14 @@ async function main() {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const teacher = await login(users[0]); page = teacher;
   await page.goto(`${base}/speaking/teaching?class=${classroom.id}`); await page.getByLabel('試卷', { exact: true }).first().selectOption(exam.id); await page.getByLabel('每位學生可作答場次', { exact: true }).fill('2'); await page.getByLabel('回饋語言（不影響題目與 UI）', { exact: true }).selectOption('VI'); await page.getByRole('button', { name: '發布／更新本班測驗', exact: true }).click(); await expect(page.getByText('本班測驗設定已儲存，已開始的場次維持原設定。', { exact: true })).toBeVisible(); await capture('164-class-assessment-publication', '教師發布本班測驗：場次、題目快照及回饋語言');
-  await teacher.getByRole('button', { name: '查看作答', exact: true }).click(); await expect(teacher.getByText('77 / 100', { exact: true })).toBeVisible(); await teacher.getByRole('button', { name: '回放', exact: true }).click(); await expect.poll(() => teacher.locator('audio').evaluate(audio => audio.readyState)).toBeGreaterThan(0); page = teacher; await capture('176-teacher-class-attempt-audio', '教師查看本班作答詳情與私人錄音回放');
+  const resultList = teacher.getByRole('list', { name: '班級成績', exact: true });
+  await resultList.getByRole('button', { name: /^更多操作/ }).first().click();
+  const viewExam = resultList.getByRole('button', { name: '查看考卷', exact: true });
+  if (await viewExam.isVisible()) {
+    await viewExam.click();
+    await resultList.locator('ol button[id^="attempt-"]').first().click();
+  }
+  await resultList.getByRole('button', { name: '查看細節', exact: true }).click(); await expect(teacher.getByText('77 / 100', { exact: true })).toBeVisible(); await teacher.getByRole('button', { name: '回放', exact: true }).click(); await expect.poll(() => teacher.locator('audio').evaluate(audio => audio.readyState)).toBeGreaterThan(0); page = teacher; await capture('176-teacher-class-attempt-audio', '教師查看本班作答詳情與私人錄音回放');
   const student = await login(users[1]); page = student; await page.goto(base + '/speaking/mock'); await expect(page.getByText(exam.name, { exact: true })).toBeVisible(); await expect(page.getByText(classroom.name, { exact: true })).toBeVisible(); await capture('165-student-class-assessments', '學生僅看見所屬班級已發布的測驗');
   await page.getByRole('button', { name: '開始測驗', exact: true }).click(); await expect(page).toHaveURL(/session=/); await expect(page.getByText('The library is quiet.', { exact: true })).toBeVisible(); await capture('166-class-assessment-active', '口說測驗：本班第 1 次作答與錄音額度');
   const sessionId = new URL(page.url()).searchParams.get('session'), first = await db.examSession.findUniqueOrThrow({ where: { id: sessionId } }); assert.equal(first.classId, classroom.id); assert.equal(first.publicationSnapshot.feedbackLocale, 'VI');

@@ -123,6 +123,7 @@ model TeacherClass {
 
 // ============ 學生 ============
 model Student {
+  writingBaseline WritingBaseline?
   id            Int       @id @default(autoincrement())
   studentId     String    @map("student_id")
   accountKey    String?   @unique @map("account_key")
@@ -276,6 +277,7 @@ model QuestionLearningMaterial {
 
 // ============ 考試作答 Session ============
 model ExamSession {
+  eflTrails WritingEflTrail[]
   activityGradedAt DateTime? @map("activity_graded_at") @db.Timestamptz
   activityCharge WritingActivityCharge?
   revisionAnalyses WritingRevisionAnalysis[]
@@ -322,7 +324,29 @@ model ExamSession {
   @@map("exam_sessions")
 }
 
-/// Scores for one practice activity. The next activity's scaffolds come from the latest of these.
+model WritingBaseline {
+  studentId Int @id @map("student_id")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  scores Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("writing_baselines")
+}
+
+model WritingEflTrail {
+  sessionId Int @map("session_id")
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId Int @map("question_id")
+  status String @default("new")
+  history Json @default("[]")
+  lease String?
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  @@id([sessionId,questionId])
+  @@map("writing_efl_trails")
+}
+
+/// Pre-v2 sessions retain their original four scores and teacher-authored scaffolds.
 model PracticeActivityGrade {
   id Int @id @default(autoincrement())
   sessionId Int @map("session_id")

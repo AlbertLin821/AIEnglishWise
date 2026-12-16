@@ -47,6 +47,8 @@ type WritingExamWorkspaceProps = {
   submitting: boolean;
   placeholder: string;
   mode?: 'exam' | 'practice';
+  practiceSupport?: React.ReactNode;
+  readOnly?: boolean;
   promptZoneRef?: React.RefObject<HTMLElement | null>;
   aiBusy?: boolean;
   revisionLimit?: number;
@@ -91,6 +93,8 @@ export default function WritingExamWorkspace({
   submitting,
   placeholder,
   mode = 'exam',
+  practiceSupport,
+  readOnly = false,
   promptZoneRef,
   aiBusy = false,
   revisionLimit,
@@ -376,7 +380,7 @@ export default function WritingExamWorkspace({
           <h3 id="exam-writing-heading" className="exam-zone-header__title">
             {writingAreaLabel}
           </h3>
-          {isPractice && (
+          {isPractice && !readOnly && !practiceSupport && (
             <div className="exam-writing-toolbar">
               {hints.length > 0 ? (
                 <div className="exam-hint-buttons" role="group" aria-label={tr('practice.hintsLabel')}>
@@ -508,6 +512,7 @@ export default function WritingExamWorkspace({
           </button>
         </div>
 
+        {practiceSupport}
         <div className={`exam-writing-workbench${activeHint || aiPanel ? ' exam-writing-workbench--with-assist' : ''}`}>
           <div className="exam-writing-compose">
             <div className="exam-writing-paper-wrap">
@@ -532,7 +537,7 @@ export default function WritingExamWorkspace({
                       onCut={onCut}
                       onPaste={onPaste}
                       onContextMenu={onContextMenu}
-                      readOnly={emailToIsFixed}
+                      readOnly={readOnly || emailToIsFixed}
                       disabled={submitting || aiBusy}
                       aria-label={tr('exam.emailTo')}
                       title={emailToIsFixed ? tr('exam.emailFixedField') : undefined}
@@ -557,7 +562,7 @@ export default function WritingExamWorkspace({
                       onCut={onCut}
                       onPaste={onPaste}
                       onContextMenu={onContextMenu}
-                      readOnly={emailSubjectIsFixed}
+                      readOnly={readOnly || emailSubjectIsFixed}
                       disabled={submitting || aiBusy}
                       aria-label={tr('exam.emailSubject')}
                       title={emailSubjectIsFixed ? tr('exam.emailFixedField') : undefined}
@@ -567,6 +572,7 @@ export default function WritingExamWorkspace({
                     className="exam-writing-paper exam-writing-paper--email-body"
                     placeholder={resolvedPlaceholder}
                     value={emailParts.body}
+                    readOnly={readOnly}
                     onChange={(e) => updateEmailPart('body', e.target.value)}
                     onFocus={onFocus}
                     onBlur={onBlur}
@@ -602,6 +608,7 @@ export default function WritingExamWorkspace({
                   className="exam-writing-paper"
                   placeholder={resolvedPlaceholder}
                   value={userAnswer}
+                  readOnly={readOnly}
                   onChange={onChange}
                   onFocus={onFocus}
                   onBlur={onBlur}
@@ -632,7 +639,7 @@ export default function WritingExamWorkspace({
                   {tr('exam.suggestedWords')}：{suggestedWords} {tr('exam.wordsUnit')}
                 </span>
               ) : null}
-              {isPractice ? <span className="exam-writing-footer__hint">{tr('practice.workspaceStatus')}</span> : null}
+              {isPractice && !readOnly ? <span className="exam-writing-footer__hint">{tr('practice.workspaceStatus')}</span> : null}
             </footer>
           </div>
 

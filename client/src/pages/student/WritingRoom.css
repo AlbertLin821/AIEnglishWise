@@ -130,6 +130,48 @@
   margin-inline: 0;
 }
 
+.practice-room .practice-actions-with-notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.practice-actions-with-notice .efl-panel {
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md);
+}
+
+.practice-actions-with-notice .exam-nav-buttons {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+}
+
+.practice-actions-with-notice .exam-nav-btn {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px), (max-height: 540px) {
+  .writing-room.practice-room .exam-actions-bar.practice-actions-with-notice {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .writing-room .practice-actions-with-notice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .practice-actions-with-notice .efl-scores {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-sm);
+  }
+}
+
 .writing-room__save {
   display: flex;
   flex-wrap: wrap;

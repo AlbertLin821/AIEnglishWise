@@ -119,7 +119,7 @@ html .admin-workspace .card#writing-reviews { border: 0; border-top: 2px solid v
 
 /* Exam intro: one reading column, info as a ruled note instead of a tinted box */
 html .card:has(> .content-section) { max-width: 52rem; margin-inline: auto; }
-html .card > .content-section[style] { background: transparent !important; padding: 4px 0 4px 18px; border-left: 3px solid var(--aew-teal-bright); }
+html .card > .content-section[style] { background: transparent !important; padding: 4px 18px; border-inline: 3px solid var(--aew-teal-bright); }
 html .card > .content-section.mt-lg { padding-inline: 0; }
 html .text-danger { color: #a63a28; }
 

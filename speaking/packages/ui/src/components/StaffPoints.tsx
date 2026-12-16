@@ -36,7 +36,7 @@ export function StaffPoints({
           <circle cx="12" cy="12" r="9.5" />
           <path d="M12 5.7v12.6M15 8H10.8a2 2 0 0 0 0 4h2.4a2 2 0 0 1 0 4H9" />
         </svg>
-        {title}
+        {locale === 'en' ? 'View credits' : locale === 'vi' ? 'Xem tín dụng' : '看點數'}
       </button>
       {open && (
         <dialog
@@ -91,33 +91,31 @@ export function StaffGrant({
     locale === 'en' ? en : locale === 'vi' ? vi : zh;
   const row = rows.find((r) => r.id === id);
   const count = Number(amount);
+  const valid = Number.isSafeInteger(count) && count > 0 && count <= 2147483647;
+  const unit = t('點', 'credits', 'lượt');
   return (
     <form onSubmit={submit}>
       <fieldset disabled={busy}>
         <label>
-          {t('授課老師', 'Teacher', 'Giáo viên')}
+          {t('老師帳號', 'Teacher account', 'Tài khoản giáo viên')}
           <select value={row?.id ?? ''} onChange={(e) => select(e.target.value)} required>
-            <option value="">{t('請選擇老師', 'Choose a teacher', 'Chọn giáo viên')}</option>
+            <option value="">{t('請選擇帳號', 'Choose an account', 'Chọn tài khoản')}</option>
             {rows.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.email})
+                {r.email}
               </option>
             ))}
           </select>
         </label>
         {row && (
           <>
-            <p>{row.email}</p>
-            <p>
-              {t('目前點數', 'Current credits', 'Số lượt hiện tại')} ·{' '}
-              <strong className="text-xl tabular">{row.remaining}</strong>
-            </p>
+            <p aria-live="polite">{row.name}</p>
             <label>
-              {t('加值次數', 'Credits to add', 'Số lượt cần nạp')}
+              {t('加值', 'Credits to add', 'Số lượt cần nạp')}
               <input
                 required
                 type="number"
-                placeholder={t('輸入加值次數', 'Enter credits', 'Nhập số lượt')}
+                placeholder={t('輸入加值點數', 'Enter credits', 'Nhập số lượt')}
                 min={1}
                 step={1}
                 max={2147483647}
@@ -125,19 +123,18 @@ export function StaffGrant({
                 onChange={(e) => change(e.target.value)}
               />
             </label>
-            <p aria-live="polite">
-              {Number.isSafeInteger(count) && count > 0
-                ? row.remaining +
-                  ' + ' +
-                  count +
-                  ' → ' +
-                  (row.remaining + count) +
-                  ' · ' + t('合計', 'Total', 'Tổng') + ' NT$' +
-                  (count * price).toLocaleString()
-                : t('每次', 'Per credit', 'Mỗi lượt') + ' NT$' + price}
+            <p className="credit-preview" aria-live="polite" aria-atomic="true">
+              <span>{t('當前', 'Current', 'Hiện tại')}: <strong>{row.remaining.toLocaleString(locale)} {unit}</strong></span>
+              <span aria-hidden="true">→</span>
+              <span>{t('加值後', 'After top-up', 'Sau khi nạp')}: <strong>{(row.remaining + (valid ? count : 0)).toLocaleString(locale)} {unit}</strong></span>
             </p>
             <footer>
-              <button className="ct-add" type="submit" disabled={!Number.isSafeInteger(count) || count < 1 || count > 2147483647 || busy}>
+              <small className="credit-cost">
+                {valid
+                  ? t('合計', 'Total', 'Tổng') + ' NT$' + (count * price).toLocaleString(locale)
+                  : t('每點', 'Per credit', 'Mỗi lượt') + ' NT$' + price}
+              </small>
+              <button className="ct-add" type="submit" disabled={!valid || busy}>
                 {t('確認加值', 'Confirm top-up', 'Xác nhận nạp')}
               </button>
             </footer>

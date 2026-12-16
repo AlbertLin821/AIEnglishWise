@@ -20,6 +20,7 @@ export interface RecordingStatus {
   createdAt: string;
   scoreRequested?: boolean;
   canRequestScore?: boolean;
+  practiceActivityId?: string | null;
   transcript: {
     text: string;
     language: string;
@@ -27,7 +28,7 @@ export interface RecordingStatus {
     provider: string;
   } | null;
   score: {
-    overall: number;
+    overall: number | null;
     dimensions: Record<string, number>;
     details: unknown;
     sampleAnswer: string | null;

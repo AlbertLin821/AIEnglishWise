@@ -122,6 +122,7 @@ model SpeakingCreditUse {
 }
 
 model User {
+  speakingPreviews SpeakingPreview[]
   schoolName String @default("")
   speakingCredits Int @default(0)
   scoreReviews SpeakingScoreReview[]
@@ -233,6 +234,7 @@ model ExamSection {
 }
 
 model Task {
+  speakingPreviews SpeakingPreview[]
   aiSettings Json @default("{}")
   id          String   @id @default(uuid()) @db.Uuid
   examId      String   @db.Uuid
@@ -570,11 +572,32 @@ model Transcript {
 
 // ─────────────────────────── 評分 ───────────────────────────
 
+model SpeakingPreview {
+  userId String @db.Uuid
+  taskId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  questionIndex Int
+  questionVersion String
+  plan Json
+  createdAt DateTime @default(now())
+  @@id([userId, taskId, questionIndex, questionVersion])
+  @@map("speaking_previews")
+}
+
+model SpeakingBaseline {
+  userId String @id @db.Uuid
+  attemptId String @unique @db.Uuid
+  scores Json
+  createdAt DateTime @default(now())
+  @@map("speaking_baselines")
+}
+
 model Score {
   reviews SpeakingScoreReview[]
   id            String   @id @default(uuid()) @db.Uuid
   attemptId     String   @unique @db.Uuid
-  overall       Int // 0..100
+  overall       Int? // null when a review or a new recording is needed
   dimensions    Json // { pronunciation, fluency, grammar, vocabulary, taskResponse }
   details       Json // 各維度理由、關鍵錯誤、annotated spans
   sampleAnswer  String?

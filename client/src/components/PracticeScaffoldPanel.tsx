@@ -1,14 +1,15 @@
 import { scaffoldLabel, type ScaffoldCriterion } from '../utils/practiceScaffolds';
 import { emptyScaffoldStatus } from '../../../speaking/packages/ui/src/lib/scaffold-status';
+import type { EflActivity, EflPlan } from '../utils/efl';
 
 export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string };
-export type ActivityItem = {
+export type ActivityItem = EflActivity & {
   questionId: number;
   preTest: boolean;
   grade: { rows: ActivityRow[]; level: string } | null;
   scaffolds: { key: ScaffoldCriterion; text: string; score: number | 'NA' | 'REVIEW' | null }[];
 };
-export type ActivityState = { threshold: number; current: number; items: ActivityItem[] };
+export type ActivityState = EflPlan & { threshold: number; current: number; items: ActivityItem[] };
 
 const scoreText = (score: ActivityRow['score'] | null) => (typeof score === 'number' ? String(score) : '-');
 

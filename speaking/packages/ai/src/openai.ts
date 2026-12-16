@@ -89,6 +89,21 @@ export function createOpenAiGateway({
   }
   return {
     name: provider,
+    async generateJson(system, payload) {
+      const response = await fetch(baseUrl + '/chat/completions', {
+        method: 'POST', headers, signal: AbortSignal.timeout(55000),
+        body: JSON.stringify({
+          model, ...(provider === 'openai' ? { store: false } : {}),
+          messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(payload) }],
+          response_format: { type: 'json_object' },
+        }),
+      });
+      if (!response.ok) throw new Error('Speaking evaluation unavailable');
+      const body = await response.json() as { choices?: { finish_reason?: string; message?: { refusal?: unknown; content?: string } }[] };
+      const choice = body.choices?.[0];
+      if (!choice?.message?.content || choice.message.refusal || choice.finish_reason !== 'stop') throw new Error('Incomplete speaking evaluation');
+      return { result: JSON.parse(choice.message.content) as unknown, model, provider };
+    },
 
     async transcribe(input: TranscribeInput): Promise<TranscriptResult> {
       const recording = provider === 'nkust' ? await prepareNkustAudio(input) : input;

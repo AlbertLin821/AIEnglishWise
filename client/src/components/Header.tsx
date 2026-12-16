@@ -45,9 +45,14 @@ const Header: React.FC = () => {
   };
 
   // Signed-in students outside a running exam or practice get the full student menu.
-  const studentNav = !authSurface && studentSurface && !!localStorage.getItem('studentToken') && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
+  const signedInStudent = !authSurface && studentSurface && !!localStorage.getItem('studentToken');
+  const studentNav = signedInStudent && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
   const menuLabel = useTeacherI18n ? tTeacher('nav.menu') : '功能選單';
-  const compactStudentNav = studentNav && location.pathname.startsWith('/student/');
+  const logoutButton = (
+    <button type="button" onClick={handleLogout} className="btn btn-sm btn-secondary header-logout">
+      {vi ? 'Đăng xuất' : navI18n ? tHeader('header.logout') : '登出'}
+    </button>
+  );
   const [menuOpen, setMenuOpen] = React.useState(false);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   const navRef = React.useRef<HTMLElement>(null);
@@ -64,7 +69,7 @@ const Header: React.FC = () => {
       setMenuOpen(false);
       toggleRef.current?.focus();
     };
-    const wide = window.matchMedia('(min-width: 769px)');
+    const wide = window.matchMedia('(min-width: 961px)');
     const close = () => setMenuOpen(false);
     wide.addEventListener('change', close);
     document.addEventListener('keydown', onKeyDown);
@@ -79,8 +84,8 @@ const Header: React.FC = () => {
   }, [menuOpen]);
 
   return (
-    <header className={compactStudentNav ? 'header header--student' : authSurface ? 'header header--auth' : 'header'}>
-      <div className={`container header-inner header-inner--responsive${sidebarAvailable ? ' container--fluid' : ''}`}>
+    <header className={studentNav ? 'header header--student' : authSurface ? 'header header--auth' : 'header'}>
+      <div className={`container header-inner header-inner--responsive${sidebarAvailable || studentNav ? ' container--fluid' : ''}`}>
         <div className="header-left">
           {sidebarAvailable ? (
             <button
@@ -113,15 +118,15 @@ const Header: React.FC = () => {
           <Link to="/teacher/security">{vi?'Đổi mật khẩu của tôi':useTeacherI18n?'Change my password':'修改我的密碼'}</Link>
           <button type="button" onClick={handleLogout}>{vi?'Đăng xuất':useTeacherI18n?'Sign out':'登出'}</button>
         </StaffAccount> : <div className="header-actions">
-          {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface ? <StudentLanguageSwitch variant={authSurface ? 'select' : 'default'} /> : null}
-          {compactStudentNav && (
+          {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface && !studentNav ? <StudentLanguageSwitch variant={authSurface ? 'select' : 'default'} /> : null}
+          {studentNav && (
             <button type="button" className="header-hamburger student-nav-toggle" ref={toggleRef}
               aria-label={studentLocale === 'en' ? 'Navigation menu' : '功能選單'}
               aria-expanded={menuOpen} aria-controls="student-navigation" onClick={() => setMenuOpen(open => !open)}>
               <Menu size={22} aria-hidden="true" />
             </button>
           )}
-          <nav ref={navRef} id={compactStudentNav ? 'student-navigation' : undefined}
+          <nav ref={navRef} id={studentNav ? 'student-navigation' : undefined}
             onClick={menuOpen ? () => setMenuOpen(false) : undefined}>
             <ul className="header-nav">
               <li>
@@ -130,10 +135,10 @@ const Header: React.FC = () => {
               {studentNav ? <li><NavLink to="/student/exams">{tStudent('header.myTests')}</NavLink></li> : null}
               {studentNav ? <li><NavLink to="/student/preferences">{studentLocale === 'en' ? 'Feedback language' : '回饋語言'}</NavLink></li> : null}
               {studentNav ? <li><NavLink to="/student/change-password">{tStudent('login.changePassword')}</NavLink></li> : null}
-              {teacher || !authSurface && studentSurface && localStorage.getItem('studentToken') ? (
+              {teacher || signedInStudent ? (
                 <>
                   {teacher && <li><Link to="/teacher/dashboard">{vi?'Khu vực giáo viên':studentSurface ? (navI18n ? 'Switch to staff area' : '切換到教職員區') : (navI18n ? tHeader('header.teacherPortal') : '教職員區')} ({teacher.role === 'admin' ? (vi?'Quản trị viên':navI18n ? 'Admin' : '管理員') : (vi?'Giáo viên':navI18n ? 'Teacher' : '老師')})</Link></li>}
-                  <li><button onClick={handleLogout} className="btn btn-sm btn-secondary header-logout">{vi?'Đăng xuất':navI18n ? tHeader('header.logout') : '登出'}</button></li>
+                  <li>{studentNav ? <StudentLanguageSwitch /> : logoutButton}</li>
                 </>
               ) : (
                 <li>
@@ -142,6 +147,7 @@ const Header: React.FC = () => {
               )}
             </ul>
           </nav>
+          {studentNav && logoutButton}
         </div>}
       </div>
     </header>

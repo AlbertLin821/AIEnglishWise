@@ -3,6 +3,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { accountSchema, EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
+import { gradeBookScore, latestReview, staffScore } from '../common/public-score.js';
 import { resolveLocale } from '../common/locale.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -28,7 +29,7 @@ export const examInput = z.object({
   schoolName: z.string().trim().max(120).default(''),
   folderName: z.string().trim().max(120).default(''),
 }).strict();
-const publicationInput = z.object({ adviceLimit: z.number().int().min(1).max(3).default(3), examId: z.string().uuid(), maxRuns: z.number().int().min(1).max(100), feedbackLocale: z.enum(['ZH_TW', 'EN', 'VI']).nullable(), active: z.boolean() }).strict();
+const publicationInput = z.object({ adviceLimit: z.number().int().min(0).max(3).default(0), examId: z.string().uuid(), maxRuns: z.number().int().min(1).max(100), feedbackLocale: z.enum(['ZH_TW', 'EN', 'VI']).nullable(), active: z.boolean() }).strict();
 const timingInput = z.object({ recordingLimit: z.number().int().min(1).max(20).optional(), partTotalSec: z.number().int().min(1).max(3600).optional(), prepareSec: z.number().int().min(0).max(600).default(0), answerSec: z.number().int().min(1).max(600), materialReadSec: z.number().int().min(0).max(600).default(0), bufferSec: z.number().int().min(0).max(60).default(0), questionPlayCount: z.number().int().min(1).max(5).default(1) });
 const imageUrl = z.string().max(1000).refine((value) => !value || value.startsWith('/speaking/assets/') || /^\/speaking\/api\/task-assets\/[0-9a-f-]{36}$/.test(value) || /^https:\/\//.test(value), 'Use a speaking asset or HTTPS URL');
 const contentInput = z.object({
@@ -212,10 +213,10 @@ export class TeachingService {
     const where = await this.selectResults(classResultsWhere(scope, query), query);
     if (query.view === 'runs') return classResultRuns(this.prisma, { classId: id, scope, where }, query.page);
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.attempt.findMany({ where, take: 50, skip: query.page * 50, orderBy: { startedAt: 'desc' }, select: { id: true, questionIndex: true, status: true, startedAt: true, user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } }, task: { select: { title: true } }, score: { select: { overall: true, details: true } } } }),
+      this.prisma.attempt.findMany({ where, take: 50, skip: query.page * 50, orderBy: { startedAt: 'desc' }, select: { id: true, questionIndex: true, status: true, startedAt: true, user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } }, task: { select: { title: true } }, score: { select: { overall: true, details: true } }, reviews:latestReview } }),
       this.prisma.attempt.count({ where }),
     ]);
-    return { items: items.map(row => ({ ...row, user: { ...row.user, email: row.user.archivedEmail ?? row.user.email } })), total };
+    return { items: items.map(({ reviews, ...row }) => ({ ...row, score: staffScore(gradeBookScore(row.score,reviews)), user: { ...row.user, email: row.user.archivedEmail ?? row.user.email } })), total };
   }
   async export(user: AuthUser, id: string, query: ClassResultsQuery) {
     const classroom = await this.owned(user, id, true);
@@ -223,9 +224,9 @@ export class TeachingService {
     const where = await this.selectResults(classResultsWhere(scope, query), query);
     const locale = resolveLocale(user.locale);
     if (query.view === 'runs') return exportResultRuns(this.prisma, { classId: id, scope, where }, locale);
-    const rows = await this.prisma.attempt.findMany({ where, orderBy: { startedAt: 'desc' }, select: { id: true, sessionId: true, mode: true, startedAt: true, status: true, questionIndex: true, user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } }, task: { select: { title: true, exam: { select: { name: true } } } }, score: { select: { overall: true, details: true } } } });
+    const rows = await this.prisma.attempt.findMany({ where, orderBy: { startedAt: 'desc' }, select: { id: true, sessionId: true, mode: true, startedAt: true, status: true, questionIndex: true, user: { select: { name: true, email: true, archivedEmail: true, deletedAt: true } }, task: { select: { title: true, exam: { select: { name: true } } } }, score: { select: { overall: true, details: true } }, reviews:latestReview } });
     const cell = (value: unknown) => '"' + String(value ?? '').replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"';
-    return '\uFEFF' + [['Name', 'Email', 'Task', 'Question', 'Date (Asia/Taipei)', 'Status', 'Score', 'Rubric', 'Account deleted', 'Assessment', 'Mode', 'Run ID'], ...rows.map((row) => [row.user.name, row.user.archivedEmail ?? row.user.email, speakingTaskTitle(row.task.title, locale), row.questionIndex + 1, row.startedAt.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false }).replace(' ', 'T') + '+08:00', row.status, row.score ? scoreLabel(row.score) : '', (row.score?.details as { cafp?: { rubricVersion?: string } } | null)?.cafp?.rubricVersion ?? 'legacy', row.user.deletedAt ? 'yes' : 'no', speakingExamName(row.task.exam.name, locale), row.mode, row.sessionId ?? row.id])].map((row) => row.map(cell).join(',')).join('\r\n');
+    return '\uFEFF' + [['Name', 'Email', 'Task', 'Question', 'Date (Asia/Taipei)', 'Status', 'Score', 'Rubric', 'Account deleted', 'Assessment', 'Mode', 'Run ID'], ...rows.map((row) => [row.user.name, row.user.archivedEmail ?? row.user.email, speakingTaskTitle(row.task.title, locale), row.questionIndex + 1, row.startedAt.toLocaleString('sv-SE', { timeZone: 'Asia/Taipei', hour12: false }).replace(' ', 'T') + '+08:00', row.status, row.score ? scoreLabel(gradeBookScore(row.score,row.reviews)!,locale) : '', (row.score?.details as { speakWise?: unknown })?.speakWise ? 'speakwise-v3' : (row.score?.details as { cafp?: { rubricVersion?: string } } | null)?.cafp?.rubricVersion ?? 'legacy', row.user.deletedAt ? 'yes' : 'no', speakingExamName(row.task.exam.name, locale), row.mode, row.sessionId ?? row.id])].map((row) => row.map(cell).join(',')).join('\r\n');
   }
   async resultOptions(user: AuthUser, id: string, query: ClassResultsQuery) {
     const classroom = await this.owned(user, id, true);
@@ -279,7 +280,7 @@ export class TeachingService {
       score: { include: { feedback: { orderBy: { order: 'asc' } } } },
     } });
     if (!attempt) throw new NotFoundException('Class attempt not found');
-    return { ...attempt, user: { ...attempt.user, email: attempt.user.archivedEmail ?? attempt.user.email } };
+    return { ...attempt, score:staffScore(attempt.score), user: { ...attempt.user, email: attempt.user.archivedEmail ?? attempt.user.email } };
   }
   async classAudio(user: AuthUser, classId: string, attemptId: string, recordingId: string) {
     const attempt = await this.attemptDetail(user, classId, attemptId);
@@ -304,8 +305,9 @@ export class TeachingService {
         const units = taskUnits(task), content = task.content as { sentences?: unknown[]; audio?: Array<{ index:number; url:string }> };
         if (!units.length || (task.taskType === 'LISTEN_AND_REPEAT' && (!content.sentences?.length || units.some(unit => !content.audio?.some(audio=>audio.index===unit.index&&audio.url))))) throw new BadRequestException(`Complete question materials before publishing: ${speakingTaskTitle(task.title, resolveLocale(user.locale))}`);
       }
-      const { examId, adviceLimit, ...settings } = input;
-      const snapshot = { adviceLimit, tasks: exam.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType, prompt: task.prompt, content: task.content, teacherReference: task.teacherReference, aiSettings: { ...(task.aiSettings as object ?? {}), adviceLimit, scoreLimit: 1 }, learningMaterial: task.learningMaterial, timing: task.timing })), publishedAt: new Date().toISOString(), publishedBy: user.id, rubricVersion: 'cafp-v1' } as Prisma.InputJsonValue;
+      const { examId, adviceLimit: _legacyAdvice, ...settings } = input;
+      const adviceLimit = 0;
+      const snapshot = { adviceLimit, tasks: exam.tasks.map(task => ({ id: task.id, title: task.title, taskType: task.taskType, prompt: task.prompt, content: task.content, teacherReference: task.teacherReference, aiSettings: { ...(task.aiSettings as object ?? {}), adviceLimit, scoreLimit: 1 }, learningMaterial: task.learningMaterial, timing: task.timing })), publishedAt: new Date().toISOString(), publishedBy: user.id, rubricVersion: 'speakwise-v3' } as Prisma.InputJsonValue;
       return tx.examPublication.upsert({ where: { classId_examId: { classId, examId } }, create: { classId, examId, ...settings, snapshot }, update: { ...settings, snapshot } });
     });
   }
@@ -317,8 +319,8 @@ export class TeachingService {
   }
   async saveTask(user: AuthUser, body: z.infer<typeof taskInput>, id?: string) {
     teacher(user);
-    if (!id && ['IELTS_PART_1', 'IELTS_PART_2'].includes(body.taskType)) throw new BadRequestException('Choose one of the eight supported task types');
-    const fixedAnswer = ({ EXPRESS_OPINION: 60, IELTS_PART_1: 30, IELTS_PART_2: 60, IELTS_PART_3: 180 } as Record<string, number>)[body.taskType];
+    if (!id && ['IELTS_PART_1', 'IELTS_PART_3'].includes(body.taskType)) throw new BadRequestException('Choose one of the eight supported task types');
+    const fixedAnswer = ({ EXPRESS_OPINION: 60, IELTS_PART_1: 30, IELTS_PART_2: 180, IELTS_PART_3: 180 } as Record<string, number>)[body.taskType];
     if (fixedAnswer) body = { ...body, timing: { ...body.timing, answerSec: fixedAnswer }, content: { ...body.content, ...(body.content.questions ? { questions: body.content.questions.map(question => ({ ...question, answerSec: fixedAnswer })) } : {}) } };
     if (!taskUnits({ ...body, id: id ?? '' }).length) throw new BadRequestException('Provide complete question content before saving');
     if (new Set(body.hints.map((hint) => `${hint.locale}:${hint.level}`)).size !== body.hints.length) throw new BadRequestException('Duplicate hint locale and level');
@@ -329,7 +331,6 @@ export class TeachingService {
       if (!section) throw new BadRequestException('Exam not found');
       if (['RESPOND_QUESTIONS', 'RESPOND_USING_INFORMATION', 'TAKE_INTERVIEW', 'IELTS_PART_1'].includes(body.taskType) && !body.content.questions?.length) throw new BadRequestException('Add at least one question');
       if (body.taskType === 'LISTEN_AND_REPEAT' && !body.content.sentences?.length) throw new BadRequestException('Add repeat sentences');
-      if (body.taskType === 'IELTS_PART_2' && !body.content.card?.title) throw new BadRequestException('Add a cue card');
       if (body.taskType === 'RESPOND_USING_INFORMATION' && !body.content.material?.rows.length && !body.content.imageUrl) throw new BadRequestException('Add a question table or chart image');
       const existing = id ? await tx.task.findUnique({ where: { id } }) : null;
       if (id && !existing) throw new NotFoundException('Task not found');

@@ -68,7 +68,7 @@ export interface TaskContentProps {
  */
 export function TaskContent(props: TaskContentProps) {
   const { content, taskType } = props;
-  if (content.imageUrl && ['READ_ALOUD', 'LISTEN_AND_REPEAT', 'IELTS_PART_2', 'IELTS_PART_3'].includes(taskType)) {
+  if (content.imageUrl && ['READ_ALOUD', 'IELTS_PART_2', 'IELTS_PART_3'].includes(taskType)) {
     return <div className="flex min-w-0 flex-col gap-4">
       <TaskImage src={content.imageUrl} alt={content.imageAlt ?? ''} />
       <QuestionBody {...props} />
@@ -103,7 +103,7 @@ function QuestionBody({
               )}
             </span>
           ))}
-          {!content.chunks?.length && content.text}
+          {!content.chunks?.length && (content.text || prompt)}
         </p>
       </div>
     );
@@ -128,25 +128,7 @@ function QuestionBody({
   if (taskType === 'LISTEN_AND_REPEAT') {
     return (
       <div className={cn('flex flex-col gap-4', className)}>
-        <p className="text-xl leading-relaxed text-ink">{prompt}</p>
-
-        <div className="rounded-lg border border-line bg-white p-4">
-          <p className="text-sm text-ink-soft">{content.instruction}</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {(content.map?.landmarks ?? []).map((landmark) => (
-              <li key={landmark}>
-                <OptionChip label={landmark} />
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {content.pendingReason && (
-          <p className="rounded-md bg-slate-050 px-3 py-2 text-xs text-ink-soft">
-            {content.pendingReason}
-          </p>
-        )}
-
+        <p className="text-xl leading-relaxed text-ink">{t('sw.repeat')}</p>
         <ul className="grid grid-cols-4 justify-items-center gap-2 sm:flex sm:flex-wrap">
           {Array.from({ length: content.totalSentences ?? 0 }, (_, index) => index + 1).map(
             (number) => {
@@ -187,7 +169,7 @@ function QuestionBody({
           <span className="inline-flex h-7 items-center rounded-md bg-brand px-2.5 text-sm font-semibold text-white">
             {t('speak.cueCard')}
           </span>
-          <p className="mt-3 text-xl font-semibold text-ink">{content.card?.title}</p>
+          <p className="mt-3 text-xl font-semibold text-ink">{content.card?.title || prompt}</p>
           <ul className="mt-3 flex flex-col gap-2">
             {(content.card?.bullets ?? []).map((bullet) => (
               <li key={bullet} className="flex items-start gap-2 text-base text-ink">

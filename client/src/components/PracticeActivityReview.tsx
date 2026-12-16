@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { writingApi } from '../api';
 import { SCAFFOLD_CRITERIA, scaffoldLabel } from '../utils/practiceScaffolds';
-import type { ActivityItem } from './PracticeScaffoldPanel';
-
-type Review = { threshold: number; items: ActivityItem[] };
+import type { ActivityState } from './PracticeScaffoldPanel';
+import EflTeacherReview from './EflTeacherReview';
 
 /** Teacher table: each activity's four scores and the scaffolds the student was shown. */
-export default function PracticeActivityReview({ sessionId, en }: { sessionId: number; en: boolean }) {
-  const [review, setReview] = useState<Review | null>(null);
+export default function PracticeActivityReview({ sessionId, en, canReview, chineseQuestionIds }: {
+  sessionId: number; en: boolean; canReview: boolean; chineseQuestionIds: number[];
+}) {
+  const [review, setReview] = useState<ActivityState | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -16,6 +17,7 @@ export default function PracticeActivityReview({ sessionId, en }: { sessionId: n
   }, [sessionId]);
   if (error) return <p className="text-sm text-danger mb-lg" role="alert">{en ? 'Could not load activity scores.' : '無法載入活動分數。'}</p>;
   if (!review) return <p className="text-sm text-secondary mb-lg" role="status">{en ? 'Loading activity scores...' : '正在載入活動分數…'}</p>;
+  if (review.policy === 'efl-v2') return <EflTeacherReview review={review} sessionId={sessionId} en={en} canReview={canReview} onChange={setReview} />;
   if (!review.items.some((item) => item.grade)) return <p className="text-sm text-secondary mb-lg">{en ? 'No activity has been scored yet.' : '還沒有已評分的活動。'}</p>;
   const cell = (score: unknown) => (typeof score === 'number' ? score : '-');
   return (
@@ -32,7 +34,7 @@ export default function PracticeActivityReview({ sessionId, en }: { sessionId: n
           </tr>
         </thead>
         <tbody>
-          {review.items.map((item, index) => (
+          {review.items.map((item, index) => !chineseQuestionIds.includes(item.questionId) && (
             <tr key={item.questionId}>
               <th scope="row">{item.preTest ? (en ? 'Pre-test' : '前測') : (en ? `Activity ${index}` : `活動 ${index}`)}</th>
               {SCAFFOLD_CRITERIA.map((key) => {

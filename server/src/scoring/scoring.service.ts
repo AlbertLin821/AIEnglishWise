@@ -1,4 +1,7 @@
 import { chargeWritingActivity, checkWritingActivityCredit } from '../teachers/ai-credits';
+import { ENGLISH, eflModel, eflTask, isEfl } from '../writing/efl-model';
+import { formalFeedback, saveBaseline, type Draft } from '../writing/efl-practice';
+import { assessEfl, type Assessment } from '../writing/toolkit';
 import { NKUST_BASE_URL, writingAiFetch } from '../nkust-fetch';
 import { applyRunDefinition, applyAnswerDefinitions } from '../exams/run-definition';
 import { parseAiSettings, hasCompleteVietnameseAssessment, hasSingleLanguageFeedback, feedbackLanguageRule, localizeBuiltInPrompt, type WritingAiSettings } from '../writing/ai-settings';
@@ -72,6 +75,7 @@ type ParagraphScoringResult = {
 };
 
 type WritingAnswerForAi = {
+  diagnosticTask?: string;
   gradingTeacherId?: number | null;
   answerId: number;
   questionId: number;
@@ -96,9 +100,10 @@ type RubricSubscoresPayload = {
 };
 
 type ParsedWritingAiItem = {
+  efl?: Assessment;
   answerId: number;
   questionId: number;
-  aiScore: number;
+  aiScore: number|null;
   aiFeedback: string;
   writingScore?: number | null;
   cefrLevel?: string | null;
@@ -106,6 +111,7 @@ type ParsedWritingAiItem = {
 };
 
 type WritingSessionBatchPayload = {
+  diagnosticStudentId?: number;
   createdBy?: number;
   sessionId: number;
   aiSettings?: WritingAiSettings;
@@ -718,7 +724,11 @@ export class ScoringService implements OnModuleInit, OnModuleDestroy {
         sessionId: session.sessionId,
         feedbackLanguage: session.aiSettings?.feedbackLanguage ?? 'en-zh',
         teacherAssessmentInstructions: session.aiSettings?.scorePrompt ?? '',
-        languageRule: feedbackLanguageRule(session.aiSettings?.feedbackLanguage ?? 'en-zh'),
+        languageRule: session.aiSettings?.feedbackLanguage === 'en-vi'
+          ? 'Two complete assessments in order: EN: then VI:.'
+          : !session.aiSettings?.feedbackLanguage || session.aiSettings.feedbackLanguage === 'en-zh'
+            ? 'Two complete assessments in order: EN: then ZH:.'
+            : feedbackLanguageRule(session.aiSettings.feedbackLanguage),
         items: session.items.map((item) => ({
           answerId: item.answerId,
           questionId: item.questionId,
@@ -788,6 +798,9 @@ Output JSON shape:
 }
 
 Mandatory final language contract (overrides any earlier template language/format instructions):
+Every Evidence field must contain only a verbatim, contiguous excerpt from that item's studentAnswer in double quotes. Preserve spelling, grammar, punctuation and capitalization, even when incorrect. Copy the identical excerpt into the corresponding criterion in every language. Never translate, correct, summarize or add ellipses to an excerpt. Put interpretation in Comment only. Keep Original and Suggested correction in the original language as well.
+For en-zh, return exactly two complete aiFeedback blocks. Put EN: on its own line, then the full English report. Put ZH: on its own line, then the full Taiwan Traditional Chinese report. Preserve the same criteria, numeric scores and order. Do not alternate languages per section or include empty language blocks.
+For every language, keep titles, headings, criterion names and each labeled field on separate lines without Markdown. For general_paragraph_writing and essay_writing, use these exact labels in Traditional Chinese: 總分、表現描述、預估 CEFR 寫作水準、總體評論、分項分析、分數、CEFR 指標、證據、評論、重要語言更正、原文、問題、建議修正、簡短說明、優點、優先改進方向、最終學習訊息. Keep each criterion name immediately above its score. For paragraph_writing, email_writing and academic_discussion, keep (TC), (CC), (LR), (GRA) after the corresponding names in both the score list and the revision suggestions in all languages.
 For EVERY single-language session (en, zh-TW, vi), aiFeedback MUST start with exactly one language label (EN:, ZH:, VI: respectively) and contain the complete assessment in that language only. Do NOT follow bilingual examples for these sessions. For en use only overallFeedbackEn and set overallFeedbackZh and overallFeedbackVi to empty strings. For zh-TW use only overallFeedbackZh. For vi use only overallFeedbackVi. Empty summary fields must be "", not placeholder text. These rules apply to the whole assessment, including headings.
 For each en-vi session, aiFeedback must consist of exactly TWO complete blocks:
 EN:
@@ -1074,11 +1087,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         aiScore = Math.min(100, Math.max(0, Math.round(aiScore * 100) / 100));
         const rawFeedback = sanitizeAiFeedback(String(row.aiFeedback ?? '').trim());
         if (!rawFeedback) throw new Error('AI response is missing feedback');
-        let aiFeedback = expectedSession.aiSettings?.feedbackLanguage === 'en-vi'
-          ? rawFeedback
-          : expectedItem.type === 'essay'
-            ? rawFeedback.slice(0, 2_500)
-            : rawFeedback.slice(0, 7_000);
+        let aiFeedback = rawFeedback;
         if (expectedItem.type === 'essay') {
           const normalized = this.normalizeTwoWordSentenceAssessment(
             aiScore,
@@ -1447,15 +1456,53 @@ ${JSON.stringify(inputPayload, null, 2)}`;
   private async gradeWritingByLanguage(sessions: WritingSessionBatchPayload[]) {
     const rows: ParsedWritingAiSession[] = [];
     const models = new Map<number, string>();
+    // The queue has reserved one call. Each additional independent rubric request
+    // shares the queue's per-minute budget with legacy language batches.
+    let reserved = true;
+    const takeRequest = async () => {
+      if (reserved) {
+        reserved = false;
+        return;
+      }
+      this.resetWritingMinuteBucketIfNeeded();
+      while (this.writingRequestsStartedThisMinute >= MAX_AI_REQUESTS_PER_MINUTE) {
+        await new Promise(resolve => setTimeout(resolve, this.msUntilNextMinute()));
+        this.resetWritingMinuteBucketIfNeeded();
+      }
+      this.writingRequestsStartedThisMinute++;
+    };
+    for (const session of sessions) {
+      if (!session.diagnosticStudentId) continue;
+      const items: ParsedWritingAiItem[] = [];
+      for (const item of session.items) {
+        if (!ENGLISH.has(item.type)) continue;
+        const client = eflModel();
+        await takeRequest();
+        const result = await assessEfl('writing', item.diagnosticTask ?? '', item.studentAnswer ?? '', client.generate);
+        models.set(item.answerId, 'efl-v2:' + (result.status === 'scored' ? client.models[0] : result.status));
+        items.push({
+          answerId: item.answerId, questionId: item.questionId, efl: result,
+          aiScore: result.total === undefined ? null : result.total * 5, aiFeedback: formalFeedback(result),
+        });
+      }
+      if (items.length) rows.push({
+        sessionId: session.sessionId, items, overallFeedbackEn: '', overallFeedbackZh: '', overallFeedbackVi: '',
+      });
+    }
     for (const chinese of [false, true]) {
       const group = sessions.map(session => ({
-        ...session, aiSettings: chinese ? undefined : session.aiSettings,
+        ...session, diagnosticStudentId: undefined, aiSettings: chinese ? undefined : session.aiSettings,
         teacherAssessmentInstructions: chinese ? session.aiSettings?.chineseScorePrompt ?? '' : undefined,
-        items: session.items.filter(item => (item.type === 'chinese_writing') === chinese),
+        items: session.items.filter(item => (item.type === 'chinese_writing') === chinese && !(session.diagnosticStudentId && ENGLISH.has(item.type))),
       })).filter(session => session.items.length > 0);
       if (!group.length) continue;
+      await takeRequest();
       // Use short, unambiguous per-request IDs. Only validated rows map back to database keys.
-      const wire = group.map((session,i)=>({...session,sessionId:i+1,items:session.items.map((item,j)=>({...item,answerId:i+1+group.length*j,questionId:j+1}))}));
+      const wire = group.map(({createdBy: _owner, ...session}, i) => ({
+        ...session, sessionId:i+1,
+        items:session.items.map(({gradingTeacherId: _teacher, diagnosticTask: _task, ...item}, j) =>
+          ({...item, answerId:i+1+group.length*j, questionId:j+1})),
+      }));
       const manifest=wire.map(s=>({sessionId:s.sessionId,items:s.items.map(({answerId,questionId})=>({answerId,questionId}))}));
       const prompt = (chinese ? buildChineseBatchPrompt(wire) : this.buildWritingBatchPrompt(wire)) +
         '\nCopy these identifiers exactly for each independent response. Do not renumber or move answers between students. '+JSON.stringify(manifest);
@@ -1636,6 +1683,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     if (answer.aiModel === 'ai_queued') return true;
     if (answer.aiModel === 'ai_grading') return true;
     if (answer.aiModel === 'pending_review') return true;
+    if (answer.aiModel === 'efl-v2:review' || answer.aiModel === 'efl-v2:retest') return false;
     if (answer.aiScore === null || answer.aiScore === undefined) return true;
     return false;
   }
@@ -1794,6 +1842,11 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       if (!needs) continue;
       const existingContent = String(existing?.content ?? '').trim();
       if (!existingContent) {
+        if (session.exam.kind==='assessment' && isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)) {
+          const data={aiScore:null,aiModel:'efl-v2:retest',aiFeedback:'無作答，請補測。',writingScore:null,cefrLevel:null};
+          await tx.answer.upsert({where:{sessionId_questionId:{sessionId,questionId:question.id}},update:data,create:{...data,sessionId,questionId:question.id,content:''}});
+          continue;
+        }
         await tx.answer.upsert({
           where: { sessionId_questionId: { sessionId, questionId: question.id } },
           update: {
@@ -1863,12 +1916,25 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     });
     await applyAnswerDefinitions(this.prisma, answers);
 
+    const session = await this.prisma.examSession.findUniqueOrThrow({
+      where: { id: sessionId }, include: { exam: true },
+    });
+    await applyRunDefinition(this.prisma, session);
+    const diagnosticStudentId = session.exam.kind === 'assessment' && isEfl(session.aiSettingsSnapshot)
+      ? session.studentId : undefined;
     const writingItems: WritingAnswerForAi[] = [];
     for (const answer of answers) {
       const type = answer.question.type;
       if (!WRITING_QUESTION_TYPES.includes(type as WritingQuestionType)) continue;
       const content = String(answer.content ?? '').trim();
       if (!content) {
+        if (diagnosticStudentId && ENGLISH.has(type)) {
+          await this.prisma.answer.update({
+            where: { id: answer.id },
+            data: { aiScore: null, aiFeedback: '無作答，請補測。', aiModel: 'efl-v2:retest', writingScore: null, cefrLevel: null },
+          });
+          continue;
+        }
         await this.prisma.answer.update({
           where: { id: answer.id },
           data: {
@@ -1882,6 +1948,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         continue;
       }
       writingItems.push({
+        diagnosticTask: diagnosticStudentId && ENGLISH.has(type) ? eflTask(answer.question) : undefined,
         gradingTeacherId: answer.gradingTeacherId,
         answerId: answer.id,
         questionId: answer.questionId,
@@ -1904,11 +1971,8 @@ ${JSON.stringify(inputPayload, null, 2)}`;
       await this.finalizeSessionStatusAfterScoring(sessionId);
       return null;
     }
-    const session = await this.prisma.examSession.findUniqueOrThrow({
-      where: { id: sessionId }, include: { exam: true },
-    });
-    await applyRunDefinition(this.prisma, session);
-    return { sessionId, createdBy: session.exam.createdBy, items: writingItems, aiSettings: parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings) };
+    return { sessionId, createdBy: session.exam.createdBy, items: writingItems, diagnosticStudentId,
+      aiSettings: parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings) };
   }
 
   private async gradeWritingAnswersBatch(jobs: WritingQueueJob[]): Promise<void> {
@@ -1937,8 +2001,25 @@ ${JSON.stringify(inputPayload, null, 2)}`;
         await this.prisma.$transaction(async tx => {
           const claimed = await tx.$executeRaw`UPDATE exam_sessions SET activity_graded_at=now() WHERE id=${session.sessionId} AND activity_graded_at IS NULL`;
           if (!claimed) return;
-          await chargeWritingActivity(tx, session.sessionId, source.createdBy!);
+          if (session.items.some(item => item.aiScore !== null)) {
+            await chargeWritingActivity(tx, session.sessionId, source.createdBy!);
+          }
           for (const item of session.items) {
+            if (item.efl && source.diagnosticStudentId) {
+              const entry: Draft = {
+                ...item.efl, answer: source.items.find(x => x.answerId === item.answerId)?.studentAnswer ?? '',
+                createdAt: new Date().toISOString(), source: 'ai', models: [models.get(item.answerId)!],
+                promptVersion: 'efl-v2', reason: item.efl.reason_zh,
+                status: item.efl.status === 'scored' ? 'completed' : item.efl.status,
+              };
+              await tx.writingEflTrail.create({ data: {
+                sessionId: session.sessionId, questionId: item.questionId,
+                history: [entry] as unknown as Prisma.InputJsonValue, status: entry.status,
+              } });
+              if (item.efl.scores) {
+                await saveBaseline(tx, source.diagnosticStudentId, session.sessionId, item.questionId, item.efl.scores);
+              }
+            }
             await tx.answer.update({
               where: { id: item.answerId },
               data: {
@@ -1948,10 +2029,8 @@ ${JSON.stringify(inputPayload, null, 2)}`;
                 previousGradingModel: null,
                 writingScore: item.writingScore ?? null,
                 cefrLevel: item.cefrLevel ?? null,
-                rubricSubscores:
-                  item.rubricSubscores == null
-                    ? undefined
-                    : (item.rubricSubscores as unknown as Prisma.InputJsonValue),
+                rubricSubscores: item.efl?.scores ??
+                  (item.rubricSubscores == null ? undefined : item.rubricSubscores as unknown as Prisma.InputJsonValue),
               },
             });
           }
@@ -2244,7 +2323,7 @@ ${JSON.stringify(inputPayload, null, 2)}`;
     const { parsed, models } = await this.gradeWritingByLanguage([payload]);
     const modelUsed = models.get(answerId)!;
     const item = parsed[0]?.items[0];
-    if (!item) {
+    if (!item || item.aiScore === null) {
       throw new BadRequestException('AI 評分回應格式錯誤');
     }
     if (persist) {

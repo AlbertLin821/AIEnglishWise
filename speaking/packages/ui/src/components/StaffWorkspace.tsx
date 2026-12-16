@@ -111,26 +111,3 @@ export function StaffAccount({ name, locale, children }: { name: string; locale:
     </div>
   );
 }
-export function StaffLookup({ locale, search }: { locale: string; search: (value: string) => void }) {
-  const [value, setValue] = useState('');
-  const label = locale === 'en' ? 'Find a student' : locale === 'vi' ? 'Tìm học sinh' : '搜尋學生';
-  return (
-    <form
-      className="staff-lookup"
-      role="search"
-      onSubmit={(e) => {
-        e.preventDefault();
-        search(value.trim());
-      }}
-    >
-      <input
-        type="search"
-        placeholder={label}
-        aria-label={label}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <button type="submit">{label}</button>
-    </form>
-  );
-}

@@ -25,6 +25,10 @@ export function describeAnswerScoring(aiModel: string | null | undefined): {
   model?: string;
 } {
   const m = (aiModel || '').trim();
+  if (m === 'efl-v2:review') return { source: '待教師複核' };
+  if (m === 'efl-v2:retest') return { source: '需要補測' };
+  if (m === 'efl-v2:teacher') return { source: '教師核定' };
+  if (m.startsWith('efl-v2:')) return { source: 'EFL 四向度評分', model: m.slice('efl-v2:'.length) };
   if (!m) {
     return { source: '尚未標記' };
   }

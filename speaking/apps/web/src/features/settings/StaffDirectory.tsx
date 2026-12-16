@@ -23,9 +23,8 @@ function useLabels() {
 }
 export function StaffDirectory({
   students = false,
-  onEdit,onPoints,
+  onEdit,
 }: {
-  onPoints?:(id:string)=>void;
   students?: boolean;
   onEdit?: (email: string, role: string) => void;
 }) {
@@ -80,9 +79,6 @@ export function StaffDirectory({
                       : label('老師', 'Teacher', 'Giáo viên')}
                 </span>
                 <div className="flex flex-wrap gap-2 sm:justify-end">
-                {onPoints && row.role === 'TEACHER' && (
-                  <Button variant="outline" aria-haspopup="dialog" onClick={()=>onPoints(row.id)}>{label('點數','Credits','Tín dụng')}</Button>
-                )}
                 {onEdit && (
                   <Button variant="outline" onClick={() => onEdit(row.email, row.role)}>
                     {t('manage.edit')}

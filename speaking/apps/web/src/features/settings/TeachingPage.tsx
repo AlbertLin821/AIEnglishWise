@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next';
 import {
   StaffPoints, ClassTools, ClassViews, type ClassLayout, StudentDirectory,
   type DirectoryStudent,
-  StaffLookup,
   AdaptivePractice,
   StaffOverview,
   Button,
@@ -65,7 +64,7 @@ interface Task {
     advicePrompt: string;
     scorePrompt: string;
     advicePlan: string[];
-    scaffoldThreshold?: number;
+    levelBand?: string;
   };
   id: string;
   examId: string;
@@ -364,7 +363,6 @@ export function TeachingPage() {
           )}
         </div>
       )}
-      {overview && <StaffLookup locale={locale} search={(q) => setParams({ section: 'students', q })} />}
       {section === 'adaptive' && (
         <AdaptivePractice
           staff
@@ -414,7 +412,7 @@ export function TeachingPage() {
             <Button className="mt-3" variant="outline" onClick={() => chooseStaffTab(0)}>{t('common.cancel')}</Button>
           </>}
           {!addStaff && !editingRole && (
-            <StaffDirectory onPoints={setPoints}
+            <StaffDirectory
               onEdit={(mail, old) => {
                 setEmail(mail);
                 setRole(old);
@@ -1080,14 +1078,6 @@ function ClassResults({
 }
 
 /** A new question starts with the first question type of the assessment's exam. */
-/** Hint levels 1-4 hold the practice-set scaffold for each criterion. */
-const SCAFFOLD_LEVELS = [
-  [1, { zh: '流暢度', en: 'Fluency', vi: 'độ trôi chảy' }],
-  [2, { zh: '正確性', en: 'Accuracy', vi: 'độ chính xác' }],
-  [3, { zh: '複雜度', en: 'Complexity', vi: 'độ phức tạp' }],
-  [4, { zh: '任務完成', en: 'Task completion', vi: 'hoàn thành nhiệm vụ' }],
-] as const;
-
 const firstType = (examType?: string): Task['taskType'] =>
   AUTHORING_TASK_TYPES.find(type => TASK_TYPE_EXAM[type] === examType) ?? 'READ_ALOUD';
 const blankTask = (examId: string, examType?: string): Task => ({
@@ -1942,6 +1932,28 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                       onChange={value => setTask(current => current && current.examId === task.examId && current.id === task.id && current.taskType === task.taskType ? { ...current, content: { ...current.content, ...value } } : current)}
                       questionCount={task.content.sentences?.length ?? task.content.questions?.length ?? 1}
                     />
+                  <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4">
+                    <legend className="px-2 font-medium">{t('sw.guide')}</legend>
+                    {task.taskType === 'READ_ALOUD' || task.taskType === 'LISTEN_AND_REPEAT' ? (
+                      <p>{t('sw.matchPolicy')}</p>
+                    ) : <>
+                      <p>{t('sw.policy')}</p>
+                      <p className="text-sm text-ink-soft">{t('sw.scoreInfo')} {t('sw.taskPolicy')}</p>
+                      <label className="flex flex-wrap items-center gap-3">
+                        {t('sw.band')}
+                        <select className="min-h-11 rounded-md border border-line bg-surface px-3"
+                          value={task.aiSettings?.levelBand ?? 'A2'}
+                          onChange={event => setTask({ ...task, aiSettings: {
+                            adviceLimit: 3, scoreLimit: 1, advicePrompt: '', scorePrompt: '', advicePlan: [],
+                            ...task.aiSettings, levelBand: event.target.value,
+                          } })}>
+                          {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(band => <option key={band}>{band}</option>)}
+                        </select>
+                      </label>
+                    </>}
+                    <a className="inline-flex min-h-11 items-center self-start text-brand underline" target="_blank" rel="noopener noreferrer" href="/speaking/efl-toolkit/index.html">{t('sw.preview')}</a>
+                    <p className="text-sm text-ink-soft">{t('sw.examPolicy')}</p>
+                  </fieldset>
                   <fieldset className="min-w-0 rounded-lg border border-line p-4">
                     <legend className="px-2 font-medium">{label('示範解答', 'Model answer', 'Bài mẫu')}</legend>
                     <LearningMaterialsEditor ref={materialRef} key={editorKey} taskId={task.id} onDirty={setMaterialDirty} />
@@ -1949,120 +1961,19 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   <details className="staff-fold">
                     <summary>{label('進階設定（選填）', 'Advanced settings (optional)', 'Cài đặt nâng cao (tùy chọn)')}</summary>
                     <div className="flex min-w-0 flex-col gap-4">
-                  <p className="text-sm text-ink-soft">{label(
-                    '提示、評分參考、AI 設定和作答時間都有預設值，不填也可以使用。',
-                    'Hints, grading references, AI settings and timing all have defaults. You can leave them as they are.',
-                    'Gợi ý, tài liệu chấm, cài đặt AI và thời gian đều có mặc định. Có thể để nguyên.',
-                  )}</p>
-                  <fieldset className="flex min-w-0 flex-col gap-4 rounded-lg border border-line p-4">
-                    <legend className="px-2 font-medium">{label('練習輔助', 'Practice scaffolds', 'Hỗ trợ luyện tập')}</legend>
-                    <p className="text-sm text-ink-soft">{label(
-                      '第 1 題是前測，不給輔助。之後學生上一題某一項低於及格線，這一題才會看到那一項的輔助；留空就不提供。',
-                      'The first task is the pre-test and gets none. Later, a student sees a scaffold only when that criterion scored below the pass mark on the previous task. Leave a box empty to give nothing.',
-                      'Câu đầu tiên là bài kiểm tra đầu vào, không có hỗ trợ. Sau đó học sinh chỉ thấy hỗ trợ của tiêu chí bị điểm thấp ở câu trước. Để trống nếu không cần.',
-                    )}</p>
-                    {SCAFFOLD_LEVELS.map(([level, criterion]) => (
-                      <div key={level} className="flex flex-col gap-2">
-                        <h3 className="font-medium">{label(criterion.zh + '輔助', criterion.en + ' scaffold', 'Hỗ trợ ' + criterion.vi)}</h3>
-                        <div className="grid gap-3 md:grid-cols-3">
-                          {(['ZH_TW', 'EN', 'VI'] as const).map(language => (
-                            <label key={language} className="flex min-w-0 flex-col gap-2 text-sm">
-                              {language === 'ZH_TW' ? '繁體中文' : language === 'EN' ? 'English' : 'Tiếng Việt'}
-                              <textarea rows={2} maxLength={4000} className="rounded-md border border-line px-3 py-2"
-                                value={task.hints.find(h => h.locale === language && h.level === level)?.text ?? ''}
-                                onChange={e => setTask({ ...task, hints: [
-                                  ...task.hints.filter(h => h.locale !== language || h.level !== level),
-                                  { locale: language, level, text: e.target.value },
-                                ] })} />
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </fieldset>
                     <TeacherReferenceEditor
                       value={task.teacherReference}
                       onChange={(value) => setTask({ ...task, teacherReference: value })}
                     />
-                  <details className="staff-fold speaking-ai-options">
-                    <summary>{t('aiSettings.title')}</summary>
-                    <fieldset className="flex flex-col gap-4">
-                      <p className="text-sm text-ink-soft">{t('aiSettings.scope')}</p>
-                      <Field
-                        type="number"
-                        min={1}
-                        max={3}
-                        label={t('aiSettings.adviceLimit')}
-                        value={String(Math.min(3, task.aiSettings?.adviceLimit ?? 3))}
-                        onChange={(event) =>
-                          setTask({
-                            ...task,
-                            aiSettings: {
-                              advicePrompt: '',
-                              scorePrompt: '',
-                              advicePlan: [],
-                              ...task.aiSettings,
-                              scoreLimit: 1,
-                              adviceLimit: Number(event.target.value),
-                            },
-                          })
-                        }
-                      />
-                      <label className="flex flex-col gap-2 text-sm font-medium">
-                        {label('輔助及格線', 'Scaffold pass mark', 'Ngưỡng hỗ trợ')}
-                        <select className="min-h-11 rounded-md border border-line bg-surface px-3" value={task.aiSettings?.scaffoldThreshold ?? 3}
-                          onChange={(event) => setTask({ ...task, aiSettings: { adviceLimit: 3, advicePrompt: '', scorePrompt: '', advicePlan: [], ...task.aiSettings, scoreLimit: 1, scaffoldThreshold: Number(event.target.value) } })}>
-                          {[1, 2, 3, 4, 5].map(score => <option key={score} value={score}>{label(`低於 ${score} 分給輔助`, `Below ${score} gets support`, `Dưới ${score} điểm thì hỗ trợ`)}{score === 3 ? label('（預設）', ' (default)', ' (mặc định)') : ''}</option>)}
-                        </select>
-                        <span className="font-normal text-ink-soft">{label('流暢度、正確性、複雜度、任務完成各 0 到 5 分。', 'Fluency, accuracy, complexity and task completion are each scored 0 to 5.', 'Mỗi tiêu chí chấm từ 0 đến 5.')}</span>
-                      </label>
-                      {(['advicePrompt', 'scorePrompt'] as const).map((key) => (
-                        <label key={key} className="flex min-w-0 flex-col gap-2 text-sm">
-                          {t(`aiSettings.${key}`)}
-                          <textarea
-                            maxLength={4000}
-                            className="min-h-28 rounded-md border border-line bg-white p-3"
-                            value={task.aiSettings?.[key] ?? ''}
-                            onChange={(event) =>
-                              setTask({
-                                ...task,
-                                aiSettings: {
-                                  adviceLimit: 3,
-                                  scoreLimit: 1,
-                                  advicePrompt: '',
-                                  scorePrompt: '',
-                                  advicePlan: [],
-                                  ...task.aiSettings,
-                                  [key]: event.target.value,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                      ))}
-                      <label className="flex min-w-0 flex-col gap-2 text-sm">
-                        {t('aiSettings.plan')}
-                        <textarea
-                          maxLength={20000}
-                          className="min-h-28 rounded-md border border-line bg-white p-3"
-                          value={task.aiSettings?.advicePlan?.join('\n') ?? ''}
-                          onChange={(event) =>
-                            setTask({
-                              ...task,
-                              aiSettings: {
-                                adviceLimit: 3,
-                                scoreLimit: 1,
-                                advicePrompt: '',
-                                scorePrompt: '',
-                                ...task.aiSettings,
-                                ...{ advicePlan: event.target.value.split('\n') },
-                              },
-                            })
-                          }
-                        />
-                      </label>
-                    </fieldset>
-                  </details>
+                  <label className="flex min-w-0 flex-col gap-2 text-sm">
+                    {t('aiSettings.scorePrompt')}
+                    <textarea maxLength={4000} className="min-h-28 rounded-md border border-line bg-white p-3"
+                      value={task.aiSettings?.scorePrompt ?? ''}
+                      onChange={event => setTask({ ...task, aiSettings: {
+                        adviceLimit: 3, scoreLimit: 1, advicePrompt: '', advicePlan: [],
+                        ...task.aiSettings, scorePrompt: event.target.value,
+                      } })} />
+                  </label>
                   <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                     {(['prepareSec', 'answerSec', 'materialReadSec', 'bufferSec'] as const).map((key) => (
                       <Field

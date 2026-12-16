@@ -1,0 +1,146 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f2f5f8;
+  color: #172f49;
+  font: 16px/1.65 system-ui;
+}
+main,
+.header-content {
+  max-width: 1060px;
+  margin: auto;
+  padding: 28px 20px;
+}
+header {
+  background: #12324a;
+  color: white;
+}
+h1 {
+  margin: 5px 0;
+  font-size: clamp(24px, 4vw, 36px);
+}
+h2 {
+  font-size: 20px;
+  margin: 0 0 16px;
+}
+small {
+  font-weight: bold;
+  color: #57dec7;
+  letter-spacing: 2px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+section {
+  background: white;
+  padding: 22px;
+  border-radius: 14px;
+  margin-bottom: 18px;
+  border: 1px solid #dfe7ec;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-top: 10px;
+}
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  border-radius: 7px;
+  border: 1px solid #bdcdd6;
+  padding: 7px;
+  background: #fff;
+}
+textarea {
+  width: 100%;
+  font-size: 15px;
+}
+button {
+  cursor: pointer;
+  background: #10695e;
+  color: white;
+  padding: 8px 18px;
+}
+button:hover {
+  background: #124e47;
+}
+p {
+  margin: 8px 0;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.row label {
+  margin: 0;
+  flex: 1;
+}
+.panel {
+  background: #e6f6f2;
+  border: 1px solid #b7ded7;
+  padding: 15px;
+  margin: 14px 0;
+}
+.panel strong {
+  font-size: 21px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#note {
+  color: #566775;
+  font-size: 14px;
+}
+pre {
+  white-space: pre-wrap;
+}
+@media (max-width: 720px) {
+  .grid {
+    display: block;
+  }
+  section {
+    padding: 15px;
+  }
+}
+
+.grid > * {
+  min-width: 0;
+}
+textarea,
+select,
+button {
+  max-width: 100%;
+  min-height: 44px;
+}
+textarea {
+  resize: vertical;
+}
+.panel,
+output,
+pre {
+  overflow-wrap: anywhere;
+}
+header main {
+  padding-block: 22px;
+}
+@media (max-width: 480px) {
+  main {
+    padding: 16px 12px;
+  }
+  .row label {
+    font-size: 14px;
+  }
+  button {
+    width: 100%;
+  }
+}

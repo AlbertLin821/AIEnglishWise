@@ -1,45 +1,97 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { taskUnits } from '@speakingwise/shared';
 import { PracticeScaffoldsService } from './practice-scaffolds.module.js';
+import { speakingPreview } from './speaking-preview.js';
 
-const cafp = (scores: Record<string, number>) => ({ cafp: { rubricVersion: 'cafp-v1', scale: 5, overall: 3, dimensions: Object.entries(scores).map(([dimension, score]) => ({ dimension, score, comment: '', evidence: '' })), revisions: [] } });
-const hints = ['Keep talking with linking words.', 'Check your verb tenses.', 'Add a because clause.', 'Answer every part of the question.']
-  .map((text, i) => ({ level: i + 1, locale: 'ZH_TW', text }));
-
-function setup(order: number, previousScore: Record<string, number> | null, aiSettings = {}) {
-  const db = {
-    task: {
-      findFirst: vi.fn(async ({ where, orderBy }: { where: { id?: string }; orderBy?: unknown }) => {
-        if (where.id) return { id: 't2', examId: 'e', order, aiSettings, hints };
-        return orderBy && order > 0 ? { id: 't1', title: 'Pre-test' } : null;
-      }),
-      findUnique: vi.fn(async () => ({ examId: 'e', order })),
-    },
-    attempt: { findFirst: vi.fn(async () => (previousScore ? { score: { details: cafp(previousScore) } } : null)) },
+function setup(taskType = 'EXPRESS_OPINION') {
+  const task = {
+    id: 'task',
+    title: 'Describe',
+    prompt: 'Explain your choice',
+    content: {},
+    timing: {},
+    teacherReference: null,
+    taskType,
   };
-  return { service: new PracticeScaffoldsService(db as never), db };
+  const { prompt, content, teacherReference } = task;
+  const unit = taskUnits(task)[0];
+  const questionVersion = createHash('sha256')
+    .update(JSON.stringify({ taskType, prompt, content, teacherReference, unit }))
+    .digest('hex');
+  const db = {
+    examSession: { findFirst: vi.fn().mockResolvedValue(null) },
+    task: { findFirst: vi.fn().mockResolvedValue(task) },
+    speakingBaseline: { findUnique: vi.fn().mockResolvedValue(null) },
+    attempt: { findFirst: vi.fn().mockResolvedValue(null) },
+  };
+  return { db, questionVersion, service: new PracticeScaffoldsService(db as never) };
 }
-
-describe('speaking practice scaffolds', () => {
-  it('treats the first task as the pre-test', async () => {
-    const { service } = setup(0, null);
-    expect(await service.state({ id: 'u' }, 't2', 'zh-TW')).toEqual({ preTest: true, threshold: 3, previous: null, scaffolds: [] });
-    expect(await service.isPreTest('t2')).toBe(true);
+describe('SpeakWise practice', () => {
+  it('plans only for free tasks with a weak area and gives a single bilingual cue', () => {
+    const scores = { A: 2, B: 3, C: 4, D: 4 };
+    for (const kind of [1, 6]) expect(speakingPreview(kind, scores)).toBeNull();
+    for (const kind of [2, 3, 4, 5, 7, 8]) {
+      expect(speakingPreview(kind, { ...scores, A: 4, B: 4 })).toBeNull();
+      expect(speakingPreview(kind, { ...scores, A: 3 })).toMatchObject({
+        focus: 'A',
+        level: 1,
+        student: { cue_en: '' },
+      });
+      expect(speakingPreview(kind, scores)?.student.cue_en).toBeTruthy();
+      expect(speakingPreview(kind, { ...scores, A: 1 })?.student.cue_en).toContain('___');
+      for (const axis of ['B', 'C', 'D'])
+        expect(speakingPreview(kind, { ...scores, [axis]: 1 })).toMatchObject({ focus: axis, level: 3 });
+    }
   });
-
-  it('opens only the scaffolds below the threshold of the previous task', async () => {
-    const { service } = setup(1, { complexity: 2, accuracy: 2.5, fluency: 4, pragmaticsCohesion: 3 });
-    const state = await service.state({ id: 'u' }, 't2', 'zh-TW');
-    expect(state.preTest).toBe(false);
-    expect(state.scaffolds).toEqual([
-      { key: 'accuracy', text: 'Check your verb tenses.', score: 2.5 },
-      { key: 'complexity', text: 'Add a because clause.', score: 2 },
-    ]);
+  it('refuses previews during pretest, repeat, and active exams', async () => {
+    const actor = { role: 'STUDENT', id: 'u' };
+    const { service, db } = setup();
+    await expect(service.state(actor, 'task', 0, true)).rejects.toThrow('cannot be previewed');
+    db.examSession.findFirst.mockResolvedValue({ id: 'exam' });
+    await expect(service.state(actor, 'task', 0, true)).rejects.toThrow('Practice is unavailable');
+    const repeat = setup('READ_ALOUD');
+    repeat.db.speakingBaseline.findUnique.mockResolvedValue({ scores: { A: 1, B: 1, C: 1, D: 1 } });
+    await expect(repeat.service.state(actor, 'task', 0, true)).rejects.toThrow('cannot be previewed');
   });
-
-  it('follows the teacher threshold and gives nothing before the previous task is scored', async () => {
-    const strict = setup(1, { complexity: 4, accuracy: 4, fluency: 4, pragmaticsCohesion: 4 }, { scaffoldThreshold: 5 });
-    expect((await strict.service.state({ id: 'u' }, 't2', 'zh-TW')).scaffolds).toHaveLength(4);
-    const unscored = setup(1, null);
-    expect(await unscored.service.state({ id: 'u' }, 't2', 'zh-TW')).toMatchObject({ previous: null, scaffolds: [] });
+  it('reserves the baseline for a free response, not reading', async () => {
+    const { service } = setup();
+    expect(await service.state({ id: 'u' }, 'task')).toMatchObject({ preTest: true, scaffolds: [], result: null });
+    expect((await setup('READ_ALOUD').service.state({ id: 'u' }, 'task')).preTest).toBe(false);
+  });
+  it('rejects parallel practice for the same question during an active assessment', async () => {
+    const { service, db } = setup();
+    db.examSession.findFirst.mockResolvedValue({ id: 'exam' });
+    await expect(service.state({ id: 'u', role: 'STUDENT' }, 'task')).rejects.toThrow('Practice is unavailable');
+    expect(db.attempt.findFirst).not.toHaveBeenCalled();
+  });
+  it('uses the same question version and never returns server state or unreleased self-checks', async () => {
+    const { service, db, questionVersion } = setup();
+    db.speakingBaseline.findUnique.mockResolvedValue({ attemptId: 'base' });
+    const sw = {
+      status: 'ready',
+      version: '3.0',
+      kind: 5,
+      student: { hint_zh: '請補充理由' },
+      scores: { A: 2, B: 4, C: 4, D: 5 },
+    };
+    const attempt = {
+      id: 'a',
+      assessmentSnapshot: { questionVersion },
+      score: { details: { speakWise: sw, privateTurn: { afterRetry: 'secret' } } },
+      reviews: [],
+    };
+    db.attempt.findFirst.mockResolvedValue(attempt);
+    const result = await service.state({ id: 'u' }, 'task');
+    expect(result).toMatchObject({ preTest: false, result: { student: sw.student } });
+    expect(result.result).not.toHaveProperty('scores');
+    expect(JSON.stringify(result)).not.toContain('secret');
+    expect(db.attempt.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ taskId: 'task', questionIndex: 0, userId: 'u', mode: 'PRACTICE' }),
+      }),
+    );
+    db.attempt.findFirst.mockResolvedValue({ ...attempt, assessmentSnapshot: { questionVersion: 'old' } });
+    expect((await service.state({ id: 'u' }, 'task')).result).toBeNull();
   });
 });

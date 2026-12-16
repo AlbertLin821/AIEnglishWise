@@ -3,6 +3,38 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAiGateway, createSyntheticGateway, withFallback } from './index.js';
 import { SCORE_SCHEMA } from './schema.js';
 
+describe('SpeakWise JSON assessments', () => {
+  it('separates instructions from the transcript and tries the backup after an incomplete response', async () => {
+    const fetchMock=vi.fn()
+      .mockResolvedValueOnce(Response.json({choices:[{finish_reason:'length',message:{content:'{}'}}]}))
+      .mockResolvedValueOnce(Response.json({choices:[{finish_reason:'stop',message:{content:'{"status":"review"}'}}]}));
+    vi.stubGlobal('fetch',fetchMock);
+    try {
+      const gateway=createAiGateway({provider:'auto',nkustApiKey:'campus',openaiApiKey:'backup'});
+      const payload={answer:'sample speech'};
+      expect(await gateway.generateJson!('Return JSON',payload)).toMatchObject({provider:'openai',result:{status:'review'}});
+      expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toMatchObject({
+        store:false,response_format:{type:'json_object'},
+        messages:[{role:'system',content:'Return JSON'},{role:'user',content:JSON.stringify(payload)}],
+      });
+    } finally {vi.unstubAllGlobals();}
+  });
+  it('supports Gemini JSON without falling back to a synthetic score',async()=>{
+    const fetchMock=vi.fn()
+      .mockResolvedValueOnce(Response.json({candidates:[{content:{parts:[{text:'{"status":"retest"}'}]}}]}))
+      .mockResolvedValueOnce(Response.json({candidates:[]}));
+    vi.stubGlobal('fetch',fetchMock);
+    try {
+      const gateway=createAiGateway({provider:'gemini',geminiApiKey:'test'});
+      expect(await gateway.generateJson!('Return JSON',{})).toMatchObject({provider:'gemini',result:{status:'retest'}});
+      expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+        systemInstruction:{parts:[{text:'Return JSON'}]},generationConfig:{responseMimeType:'application/json'},
+      });
+      await expect(gateway.generateJson!('Return JSON',{})).rejects.toThrow();
+    } finally {vi.unstubAllGlobals();}
+  });
+});
+
 describe('評分 schema', () => {
   it('OpenAI strict 模式要求 required 涵蓋所有 properties', () => {
     const properties = Object.keys(SCORE_SCHEMA.properties);

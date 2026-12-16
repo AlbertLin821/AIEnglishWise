@@ -22,6 +22,6 @@ export function AuthRoute({ children }: { children: ReactNode }) {
   const staff = role === 'ADMIN' || role === 'TEACHER';
   const studentPage = location.pathname === '/' || /^\/(practice|mock|progress)(?:\/|$)/.test(location.pathname);
   if (staff && studentPage) return <Navigate to="/teaching" replace />;
-  if (!staff && /^\/teaching(?:\/|$)/.test(location.pathname)) return <Navigate to="/" replace />;
+  if (!staff && /^\/(teaching|materials)(?:\/|$)/.test(location.pathname)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }

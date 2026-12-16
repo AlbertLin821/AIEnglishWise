@@ -60,7 +60,7 @@ export function hasCompleteScores(
 ): boolean {
   return Boolean(
     answers?.length &&
-      answers.every((a) => a.aiScore !== null && a.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading'].includes(a.aiModel ?? '')),
+      answers.every((a) => a.aiScore !== null && a.aiScore !== undefined && !['pending_review', 'ai_queued', 'ai_grading', 'efl-v2:review', 'efl-v2:retest'].includes(a.aiModel ?? '')),
   );
 }
 

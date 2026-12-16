@@ -1,3 +1,4 @@
+import { speakWise } from '../speakWise.js';
 import type { Dictionary } from './zh-TW.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
@@ -5,6 +6,7 @@ import { recording } from '../recording.js';
 import { material } from '../material.js';
 
 export const en: Dictionary = {
+  ...speakWise['en'],
   ...assessment.en,
   ...security.en,
   ...recording.en,
@@ -12,7 +14,7 @@ export const en: Dictionary = {
   'credits.title': 'Speaking assessment credits',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
-  'credits.rule': 'NT$15 per student per activity. The first successful advice or assessment uses one credit for the entire paper.',
+  'credits.rule': 'NT$15 per student per speaking activity. A successful assessment uses one credit for the whole activity. Recording another round starts a new activity.',
   'credits.remaining': '{count} credits remaining',
   'credits.choose': 'Choose a teacher',
   'credits.amount': 'Credits to add',

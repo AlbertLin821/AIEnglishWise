@@ -2143,6 +2143,10 @@ body.table-resizing {
   padding: 0 var(--space-md) var(--space-md);
 }
 
+.exam-writing-zone > :has(> .efl-panel) + .exam-writing-workbench .exam-writing-paper-wrap {
+  padding-top: var(--space-md);
+}
+
 .exam-writing-workbench {
   display: grid;
   min-width: 0;
@@ -4515,14 +4519,16 @@ a.btn svg {
 }
 
 .writing-student-welcome dl {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
   gap: var(--space-sm);
   margin: 0;
 }
 
 .writing-student-welcome dl div {
-  flex: 1 1 auto;
+  display: grid;
+  grid-template-rows: 1fr auto;
   padding: .5rem .875rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -4709,6 +4715,9 @@ a.btn svg {
 .admin-workspace .teacher-layout--pinned .teacher-layout__main {
   max-width: 1168px;
   padding: 28px 24px;
+}
+.admin-workspace .teacher-layout__main:has(.staff-results) {
+  max-width: 1648px;
 }
 .teacher-sidebar .teacher-sidebar__header {
   position: sticky;

@@ -1,0 +1,48 @@
+.efl-panel {
+  padding: var(--space-md);
+  background: var(--color-bg-alt);
+  border-bottom: 1px solid var(--color-border);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.efl-panel h4,
+.efl-panel p,
+.efl-review p,
+.efl-panel blockquote,
+.efl-review blockquote { margin: 0; }
+.efl-panel > * + *,
+.efl-check p,
+.efl-review p + p { margin-top: var(--space-xs); }
+.efl-panel h4 { font-size: var(--font-size-base); }
+.efl-review-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: center;
+  gap: var(--space-md);
+}
+.efl-review-row .efl-review-status { min-width: 0; margin: 0; }
+.efl-panel .efl-cue { color: var(--color-primary); font-weight: 600; }
+.efl-panel blockquote, .efl-review blockquote {
+  white-space: pre-wrap;
+  background: var(--color-bg-card);
+  padding: var(--space-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+}
+.efl-panel button, .efl-review button { min-height: 2.75rem; white-space: normal; }
+.efl-check { margin-top: var(--space-sm); border-top: 1px solid var(--color-border); padding-top: var(--space-sm); }
+.efl-scores { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-lg); margin: var(--space-sm) 0; }
+.efl-scores dt { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.efl-scores dd { font-variant-numeric: tabular-nums; margin: 0; font-weight: 600; }
+.efl-scores div:last-child dd { color: var(--color-primary); }
+.efl-review { margin-block: var(--space-lg); overflow-wrap: anywhere; }
+.efl-review details { padding-block: var(--space-sm); border-top: 1px solid var(--color-border); }
+.efl-review summary { padding-block: var(--space-sm); cursor: pointer; font-weight: 600; }
+.efl-review article { margin-bottom: var(--space-md); }
+.efl-review form { padding: var(--space-md); border-radius: var(--radius-md); background: var(--color-bg-alt); }
+.efl-review form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: var(--space-sm); padding: 0; border: 0; margin: var(--space-sm) 0; }
+.efl-review form :is(input, select) { min-height: 2.75rem; }
+.efl-review :is(button, input, select, textarea) { max-width: 100%; }
+.efl-review label { display: flex; flex-direction: column; gap: var(--space-xs); }
+.efl-review form :is(textarea, fieldset) { margin-bottom: var(--space-sm); }
+.efl-review .efl-caption { font-size: var(--font-size-sm); color: var(--color-text-secondary); margin: var(--space-sm) 0; }

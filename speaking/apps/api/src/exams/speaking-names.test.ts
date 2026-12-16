@@ -19,7 +19,9 @@ describe('speaking assessment labels', () => {
       hints: [{ level: 1, text: 'Try again', locale: 'EN' }, { level: 4, text: 'Give an example', locale: 'EN' }],
     }]);
     const service = new ExamsService({ task: { findMany } } as never);
-    expect(await service.materials('en')).toEqual([{
+    expect(await service.materials('en')).toEqual([]);
+    expect(await service.materials('en',{id:'s',role:'STUDENT'})).toEqual([]);
+    expect(await service.materials('en',{id:'t',role:'TEACHER'})).toEqual([{
       id: 'a', taskType: 'TAKE_INTERVIEW', title: 'Contextual Interviews', exam: 'Week 1',
       hints: [{ level: 1, text: 'Try again', locale: 'en' }, { level: 4, text: 'Give an example', locale: 'en' }],
     }]);

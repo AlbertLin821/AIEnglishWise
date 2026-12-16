@@ -1,3 +1,4 @@
+import { speakWise } from '../speakWise.js';
 import type { Dictionary } from './zh-TW.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
@@ -5,6 +6,7 @@ import { recording } from '../recording.js';
 import { material } from '../material.js';
 
 export const vi: Dictionary = {
+  ...speakWise['vi'],
   ...assessment.vi,
   ...security.vi,
   ...recording.vi,
@@ -12,7 +14,7 @@ export const vi: Dictionary = {
   'credits.title': 'Lượt chấm nói',
   'auth.showPassword': 'Hiện mật khẩu',
   'auth.hidePassword': 'Ẩn mật khẩu',
-  'credits.rule': 'NT$15 cho mỗi học sinh mỗi hoạt động. Chỉ trừ một lượt cho cả bài khi nhận gợi ý hoặc điểm lần đầu.',
+  'credits.rule': 'NT$15 cho mỗi học sinh mỗi hoạt động nói. Chấm điểm hợp lệ sẽ trừ một lượt cho cả hoạt động. Ghi âm lại sẽ bắt đầu hoạt động mới.',
   'credits.remaining': 'Còn {count} lượt',
   'credits.choose': 'Chọn giáo viên',
   'credits.amount': 'Số lượt cần thêm',

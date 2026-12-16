@@ -28,6 +28,14 @@ export async function requireTaskEditor(db: Store, actor: BankActor, taskId: str
   if (!task) throw new NotFoundException('Question not found');
   return requireBankEditor(db, actor, task.examId);
 }
+/** A simultaneous practice request for the same question cannot unlock exam hints. */
+export async function requirePracticeWindow(db: Pick<Prisma.TransactionClient,'examSession'>, userId: string, taskId: string) {
+  const active = await db.examSession.findFirst({
+    where:{userId,mode:'EXAM',status:'IN_PROGRESS',items:{some:{taskId}},OR:[{endsAt:null},{endsAt:{gt:new Date()}}]},
+    select:{id:true},
+  });
+  if (active) throw new ForbiddenException('Practice is unavailable during this assessment');
+}
 export async function requireStudentBank(db: Store, userId: string, examId: string) {
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
   if (user?.role !== 'STUDENT') throw new ForbiddenException('Student access required');

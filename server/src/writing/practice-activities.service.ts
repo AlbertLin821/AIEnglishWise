@@ -6,6 +6,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ensureSessionAccess } from '../auth/session-access';
 import type { TeacherActor } from '../auth/access';
 import { parseAiSettings } from './ai-settings';
+import { isEfl } from './efl-model';
+import { eflSubmit, eflView, teacherDecision, formalDecision } from './efl-practice';
+import type { Scores } from './toolkit';
 import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Criterion } from './practice-scaffolds';
 
 const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
@@ -53,8 +56,8 @@ export class PracticeActivitiesService {
     if (session.exam.kind !== 'practice') throw new BadRequestException('僅練習卷有活動流程');
     const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } })) as ActivityQuestion[];
     const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId } });
-    const threshold = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings).scaffoldThreshold ?? 3;
-    return { session, questions, grades, threshold };
+    const settings = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings);
+    return { session, questions, grades, threshold: settings.scaffoldThreshold ?? 3, levelBand: settings.levelBand };
   }
 
   private view(questions: ActivityQuestion[], grades: { questionId: number; rows: Prisma.JsonValue; level: string }[], threshold: number) {
@@ -76,7 +79,9 @@ export class PracticeActivitiesService {
   }
 
   async activities(sessionId: number, studentId: number) {
-    const { questions, grades, threshold } = await this.load(sessionId, studentId);
+    const ctx = await this.load(sessionId, studentId);
+    if (isEfl(ctx.session.aiSettingsSnapshot)) return eflView(this.prisma, ctx);
+    const { questions, grades, threshold } = ctx;
     const items = this.view(questions, grades, threshold);
     const current = items.findIndex((item) => !item.grade);
     return { threshold, current: current < 0 ? items.length : current, items };
@@ -85,7 +90,9 @@ export class PracticeActivitiesService {
   async complete(sessionId: number, studentId: number, questionId: number, content: string) {
     const answer = content.trim();
     if (!answer) throw new BadRequestException('請先完成作答再送出這個活動。');
-    const { session, questions, grades, threshold } = await this.load(sessionId, studentId);
+    const ctx = await this.load(sessionId, studentId);
+    if (isEfl(ctx.session.aiSettingsSnapshot)) return eflSubmit(this.prisma,ctx,questionId,content);
+    const { session, questions, grades, threshold } = ctx;
     if (session.status !== 'in_progress') throw new BadRequestException('練習已結束，請重新開始');
     const index = questions.findIndex((question) => question.id === questionId);
     if (index < 0) throw new BadRequestException('題目不屬於此練習卷');
@@ -115,7 +122,25 @@ export class PracticeActivitiesService {
   /** Teacher view of one student's practice set: each activity's scores and the scaffolds it showed. */
   async review(sessionId: number, actor: TeacherActor) {
     await ensureSessionAccess(this.prisma, actor, sessionId);
-    const { questions, grades, threshold } = await this.load(sessionId, null);
+    const ctx = await this.load(sessionId, null);
+    if (isEfl(ctx.session.aiSettingsSnapshot)) return eflView(this.prisma,ctx,true);
+    const { questions, grades, threshold } = ctx;
     return { threshold, items: this.view(questions, grades, threshold) };
+  }
+
+  async preview(sessionId:number,studentId:number,questionId:number) {
+    const ctx=await this.load(sessionId,studentId);
+    if(!isEfl(ctx.session.aiSettingsSnapshot)) throw new BadRequestException('舊版場次不支援提示規劃。');
+    return eflSubmit(this.prisma,ctx,questionId,'',true);
+  }
+
+  async decide(sessionId:number,actor:TeacherActor,questionId:number,reason:string,scores?:Scores) {
+    await ensureSessionAccess(this.prisma,actor,sessionId);
+    const session=await this.prisma.examSession.findUnique({where:{id:sessionId}, include:{exam:true}});
+    await applyRunDefinition(this.prisma,session);
+    if(!session||!isEfl(session.aiSettingsSnapshot)) throw new BadRequestException('此場次不支援適性複核。');
+    if(session.exam.kind==='assessment') return formalDecision(this.prisma,session,questionId,actor.id,reason,scores);
+    const ctx=await this.load(sessionId,null);
+    return teacherDecision(this.prisma,ctx,questionId,actor.id,reason,scores);
   }
 }
