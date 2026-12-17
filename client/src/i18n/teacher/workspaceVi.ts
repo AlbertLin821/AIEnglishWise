@@ -27,7 +27,7 @@ export const workspaceVi: Record<string, Record<string, string>> = {
     copyTitle: 'Sao chép bài thi',
     copyMessage: 'Tạo bản nháp gồm câu hỏi, hình ảnh và lớp học của bài thi này?',
     copyConfirm: 'Sao chép',
-    unpublishMessage: 'Chuyển bài thi về bản nháp và ẩn khỏi học sinh? Chỉ thực hiện được khi chưa có ai vào thi.',
+    unpublishMessage: 'Chuyển bài thi về bản nháp và ẩn khỏi học sinh? Bài đã nộp và điểm sẽ được giữ lại. Nếu có học sinh đang làm bài hoặc tạm dừng, hãy đợi đến khi các em nộp bài hoặc hết giờ.',
     unpublishConfirm: 'Hủy công bố',
     newExamTitle: 'Tạo bài thi',
     editExamTitle: 'Thiết lập bài thi',

@@ -416,21 +416,34 @@ export class ExamsService {
     });
   }
 
-  /** 將已發放考卷改回草稿；僅在尚無任何學生考試紀錄時允許，避免影響已進入或已交卷資料 */
   async unpublish(id: number, actor: TeacherActor) {
-    await ensureExamManageAccess(this.prisma, actor, id);
-    const exam = await this.prisma.exam.findFirst({ where: { id, deletedAt: null } });
-    if (!exam) throw new NotFoundException('考卷不存在或已移除');
-    if (exam.status !== 'published') {
-      throw new BadRequestException('僅已發放之考卷可取消發放');
-    }
-    const sessionCount = await this.prisma.examSession.count({ where: { examId: id } });
-    if (sessionCount > 0) {
-      throw new BadRequestException('已有學生產生考試紀錄，無法取消發放');
-    }
-    return this.prisma.exam.update({
-      where: { id },
-      data: { status: 'draft' },
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${id} FOR UPDATE`;
+      await ensureExamManageAccess(tx, actor, id);
+      const exam = await tx.exam.findFirst({ where: { id, deletedAt: null } });
+      if (!exam) throw new NotFoundException('考卷不存在或已移除');
+      if (exam.status !== 'published') {
+        throw new BadRequestException('僅已發放之考卷可取消發放');
+      }
+
+      const runs = await tx.examSession.findMany({
+        where: { examId: id, status: { in: ['in_progress', 'paused'] }, submittedAt: null },
+        select: { startedAt: true, definition: { select: { content: true } } },
+      });
+      const now = new Date();
+      const active = runs.some(run => {
+        // Use the student's published limits even if the teacher has since edited the exam.
+        const saved = run.definition?.content as { exam?: { kind?: string; timeLimit?: number; endTime?: string } } | undefined;
+        const limits = saved?.exam;
+        if ((limits?.kind ?? exam.kind) === 'practice') return true;
+        return computeTimeRemainingSeconds(
+          run.startedAt, limits?.timeLimit ?? exam.timeLimit, now, limits?.endTime ?? exam.endTime,
+        ) > 0;
+      });
+      if (active) {
+        throw new BadRequestException('仍有學生作答中或暫停中，請等學生交卷或作答時間結束後再取消發放。');
+      }
+      return tx.exam.update({ where: { id }, data: { status: 'draft' } });
     });
   }
 
@@ -473,6 +486,11 @@ export class ExamsService {
 
     const session = await this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'writing-run:' + studentId + ':' + examId}))`;
+      // Allow concurrent starts but serialize them with unpublish and republish.
+      const current = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM exams WHERE id = ${examId} AND status = 'published'
+          AND deleted_at IS NULL AND published_version = ${liveExam.publishedVersion} FOR SHARE`;
+      if (!current.length) throw new ConflictException('考卷已停止發放或版本已更新，請重新整理');
       if (requestId) {
         const previous = await tx.examSession.findUnique({ where: { startRequestId: requestId }, include: { exam: true, answers: true } });
         if (previous) {

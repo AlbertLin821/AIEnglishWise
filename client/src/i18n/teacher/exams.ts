@@ -44,7 +44,7 @@ export const examMessages = {
     copyMessage: '確認複製此考卷？系統會建立一份草稿，包含原考卷題目、圖片與適用班級。',
     copyConfirm: '複製',
     unpublishMessage:
-      '確定取消發放？考卷將變回草稿，學生端將不顯示此測驗。僅在尚無任何學生進入考試時可執行。',
+      '確定取消發放？考卷將回到草稿，學生將無法再進入，已提交的作答與成績會保留。若有學生正在作答或暫停中，請等他們交卷或作答時間結束。',
     unpublishConfirm: '取消發放',
     newExamTitle: '建立新考卷',
     editExamTitle: '設定考卷',
@@ -146,7 +146,7 @@ export const examMessages = {
     copyMessage: 'Copy this exam? A draft is created with the original questions, images, and classes.',
     copyConfirm: 'Copy',
     unpublishMessage:
-      'Unpublish this exam? It returns to draft and disappears for students. Only possible while no student has entered the exam.',
+      'Unpublish this exam? It will return to draft and students will lose access. Submitted work and scores will be kept. Wait for active or paused attempts to finish or time out.',
     unpublishConfirm: 'Unpublish',
     newExamTitle: 'New exam',
     editExamTitle: 'Exam settings',
