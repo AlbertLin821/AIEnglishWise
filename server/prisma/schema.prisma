@@ -351,8 +351,10 @@ model PracticeActivityGrade {
   id Int @id @default(autoincrement())
   sessionId Int @map("session_id")
   questionId Int @map("question_id")
-  /// [{ key: fluency|accuracy|complexity|task, score, zh, en }]
+  /// [{ key: task|complexity|accuracy|pragmatics, score, zh, en, support? }]
   rows Json
+  /// Scaffolds (0-4) the student had while doing this activity; the learning-history trend reads it.
+  scaffoldCount Int @default(0) @map("scaffold_count")
   level String
   model String
   promptVersion String @map("prompt_version")

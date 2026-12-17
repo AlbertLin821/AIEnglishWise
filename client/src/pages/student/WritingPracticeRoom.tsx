@@ -612,20 +612,16 @@ const WritingPracticeRoom: React.FC = () => {
               onClick={() => void afterSaving()}>{t('practice.retrySave')}</button>
           </div>}
           {activityError ? <p role="alert" className="practice-scaffolds__error">{activityError}</p> : null}
-          {!toolkit && q.type !== 'chinese_writing' && activities?.items[currentIdx] ? (
-            <PracticeScaffoldPanel
-              item={activities.items[currentIdx]!}
-              previous={activities.items[currentIdx - 1]}
-              threshold={activities.threshold}
-              en={locale === 'en'}
-            />
-          ) : null}
           {isWriting ? (
             <WritingExamWorkspace
               key={q.id}
               readOnly={locked}
               practiceSupport={locked ? null : support}
               question={{ ...q, contentJson: withoutHints(q.contentJson) }}
+              scaffoldPanel={!toolkit && q.type !== 'chinese_writing' && item ? (
+                <PracticeScaffoldPanel item={item} previous={activities?.items[currentIdx - 1]} threshold={activities?.threshold ?? 4} en={en} />
+              ) : null}
+              onAiScore={!toolkit && item && !locked ? () => void afterSaving(async () => { await gradeActivity(); }) : undefined}
               questionIndex={currentIdx}
               totalQuestions={questions.length}
               userAnswer={userAnswer}
@@ -641,9 +637,9 @@ const WritingPracticeRoom: React.FC = () => {
               )}
               revisionLimit={locked || efl || item?.preTest ? 0 : revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
               revisionUsed={revisionState?.used ?? 0}
-              scoreLimit={revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
-              scoreUsed={revisionState?.scoreUsed ?? 0}
-              scoreUnavailable={!revisionState || revisionState.scorePending}
+              scoreLimit={!toolkit && item ? 1 : revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
+              scoreUsed={!toolkit && item ? (item.grade ? 1 : 0) : revisionState?.scoreUsed ?? 0}
+              scoreUnavailable={!toolkit && item ? !item.grade && activities?.current !== currentIdx : !revisionState || revisionState.scorePending}
               revisionUnavailable={!revisionState || revisionState.pending}
               revisionHistory={revisionState?.history ?? []}
               revisionFeedback={revisionFeedback}

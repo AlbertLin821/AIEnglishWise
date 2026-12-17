@@ -200,7 +200,7 @@ async function validateImages(images: string[], signal?: AbortSignal) {
 }
 
 export const draftHintInstructions =
-  'Also include hints, an array of exactly four distinct, brief, task-specific scaffolds in this order. A student sees one only after scoring low on that criterion. First fluency: how to keep ideas flowing and link sentences. Second accuracy: grammar and word forms to check for this task. Third complexity: a richer structure or vocabulary to try. Fourth task: what the response must include to complete the task.';
+  'Also include hints, an array of exactly four distinct, brief, task-specific scaffolds in this order. A student sees one only after scoring low on that criterion. First content development: ideas, angles or background knowledge for this task. Second language complexity: advanced vocabulary and a varied sentence pattern to try. Third language accuracy: grammar and word choices to check for this task. Fourth pragmatic appropriateness: tone, politeness and audience awareness for this situation.';
 
 function practiceInstructions(type: Kind) {
   const task = tasks[type];

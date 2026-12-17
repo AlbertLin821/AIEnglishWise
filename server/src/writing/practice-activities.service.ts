@@ -1,24 +1,26 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { assess } from '../adaptive';
+import { assess, type Advice } from '../adaptive';
 import { applyRunDefinition, runQuestions } from '../exams/run-definition';
 import { PrismaService } from '../prisma/prisma.service';
 import { ensureSessionAccess } from '../auth/session-access';
+import { ensureStudentAccess } from '../auth/access';
 import type { TeacherActor } from '../auth/access';
 import { parseAiSettings } from './ai-settings';
 import { isEfl } from './efl-model';
 import { eflSubmit, eflView, teacherDecision, formalDecision } from './efl-practice';
 import type { Scores } from './toolkit';
+import { writeSupport, type SupportWriter } from './practice-support';
 import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Criterion } from './practice-scaffolds';
 
 const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
 const plain = (html: string | null | undefined) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-export type Grader = (prompt: string, answer: string) => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string }>;
+export type Grader = (prompt: string, answer: string) => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string; corrections?: Advice[] }>;
 /** Scores one activity on the four practice criteria with the adaptive writing rubric. */
 export const gradeWithAi: Grader = async (prompt, answer) => {
   const result = await assess(prompt, answer, false, false, null);
-  return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion };
+  return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion, corrections: result.corrections };
 };
 
 type ActivityQuestion = {
@@ -46,6 +48,7 @@ function activityPrompt(question: ActivityQuestion) {
 @Injectable()
 export class PracticeActivitiesService {
   grade: Grader = gradeWithAi;
+  support: SupportWriter = writeSupport;
   constructor(private prisma: PrismaService) {}
 
   private async load(sessionId: number, studentId: number | null) {
@@ -57,7 +60,7 @@ export class PracticeActivitiesService {
     const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } })) as ActivityQuestion[];
     const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId } });
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings);
-    return { session, questions, grades, threshold: settings.scaffoldThreshold ?? 3, levelBand: settings.levelBand };
+    return { session, questions, grades, threshold: settings.scaffoldThreshold ?? 4, levelBand: settings.levelBand };
   }
 
   private view(questions: ActivityQuestion[], grades: { questionId: number; rows: Prisma.JsonValue; level: string }[], threshold: number) {
@@ -71,7 +74,12 @@ export class PracticeActivitiesService {
         preTest: index === 0,
         grade: grade ? { rows: grade.rows as unknown as ActivityRow[], level: grade.level } : null,
         // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
-        scaffolds: open.flatMap((key) => texts[key] ? [{ key, text: texts[key]!, score: previous?.find((row) => row.key === key)?.score ?? null }] : []),
+        // Personalized AI support comes first, then the teacher's scaffold, then the grader's short pointer.
+        scaffolds: open.flatMap((key) => {
+          const row = previous?.find((item) => item.key === key);
+          const text = row?.support || texts[key] || row?.focus;
+          return text ? [{ key, text, score: row?.score ?? null }] : [];
+        }),
       };
       previous = grade?.rows as unknown as ActivityRow[] | undefined;
       return item;
@@ -103,13 +111,66 @@ export class PracticeActivitiesService {
     const graded = WRITING_TYPES.has(question.type)
       ? await this.grade(activityPrompt(question), answer)
       : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
+    const next = questions[index + 1];
+    const weak = graded.rows.filter((row) => openScaffolds([row], threshold).length);
+    if (next && WRITING_TYPES.has(question.type) && weak.length) {
+      // The scaffold is written now, for the next task, from this answer. A failure falls back to the teacher's text.
+      const texts = await this.support({ previousTask: activityPrompt(question), answer, nextTask: activityPrompt(next), weak, corrections: graded.corrections ?? [] }).catch(() => ({}));
+      graded.rows = graded.rows.map((row) => (texts as Record<string, string>)[row.key] ? { ...row, support: (texts as Record<string, string>)[row.key] } : row);
+    }
+    // Record how much support this activity had, so the learning history can show it shrinking.
+    const scaffoldCount = this.view(questions, grades, threshold)[index]?.scaffolds.length ?? 0;
     try {
-      await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });
+      await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, scaffoldCount, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });
     } catch (error) {
       if ((error as { code?: string }).code === 'P2002') throw new ConflictException('這個活動已經評分。');
       throw error;
     }
     return this.activities(sessionId, studentId).then((state) => ({ ...state, threshold }));
+  }
+
+  /**
+   * Every graded practice activity of one student, oldest first, with the number of scaffolds it had.
+   * Fewer scaffolds over time is the learning signal; the pre-tests are listed but not counted.
+   */
+  async scaffoldHistory(studentId: number) {
+    const grades = await this.prisma.practiceActivityGrade.findMany({
+      where: { session: { studentId, exam: { kind: 'practice' } } },
+      orderBy: { createdAt: 'asc' },
+      select: { sessionId: true, questionId: true, scaffoldCount: true, rows: true, createdAt: true, session: { select: { attemptNo: true, exam: { select: { title: true } } } } },
+    });
+    const firsts = new Map<number, number>();
+    for (const grade of grades) if (!firsts.has(grade.sessionId)) firsts.set(grade.sessionId, grade.questionId);
+    const items = grades.map((grade) => ({
+      sessionId: grade.sessionId,
+      questionId: grade.questionId,
+      examTitle: grade.session.exam.title,
+      attemptNo: grade.session.attemptNo,
+      createdAt: grade.createdAt,
+      preTest: firsts.get(grade.sessionId) === grade.questionId,
+      scaffoldCount: grade.scaffoldCount,
+      scores: (grade.rows as unknown as ActivityRow[]).map((row) => ({ key: row.key, score: row.score })),
+    }));
+    const counted = items.filter((item) => !item.preTest).map((item) => item.scaffoldCount);
+    const half = Math.max(1, Math.floor(counted.length / 2));
+    const avg = (list: number[]) => (list.length ? list.reduce((sum, n) => sum + n, 0) / list.length : null);
+    const early = counted.length >= 2 ? avg(counted.slice(0, half)) : null;
+    const late = counted.length >= 2 ? avg(counted.slice(-half)) : null;
+    return {
+      items,
+      summary: {
+        activities: counted.length,
+        early,
+        late,
+        // Percent change in scaffolds per activity, early half against late half. Negative means less support.
+        change: early !== null && late !== null && early > 0 ? Math.round(((late - early) / early) * 100) : null,
+      },
+    };
+  }
+
+  async teacherScaffoldHistory(actor: TeacherActor, studentId: number) {
+    await ensureStudentAccess(this.prisma, actor, studentId);
+    return this.scaffoldHistory(studentId);
   }
 
   /** The first question of a practice set is the pre-test: no hints and no AI advice. */

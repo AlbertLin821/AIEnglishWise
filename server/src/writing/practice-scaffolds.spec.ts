@@ -5,23 +5,23 @@ const row = (key: string, score: number | 'NA' | 'REVIEW') => ({ key, score, zh:
 describe('practice scaffolds', () => {
   it('opens a scaffold for each criterion below the threshold', () => {
     const rows = activityRows([row('fluency', 4), row('accuracy', 2), row('complexity', 2), row('task', 2), row('pragmatics', 1)]);
-    expect(rows.map((r) => r.key)).toEqual(['fluency', 'accuracy', 'complexity', 'task']);
-    expect(openScaffolds(rows, 3)).toEqual(['accuracy', 'complexity', 'task']);
+    expect(rows.map((r) => r.key)).toEqual(['task', 'complexity', 'accuracy', 'pragmatics']);
+    expect(openScaffolds(rows, 3)).toEqual(['task', 'complexity', 'accuracy', 'pragmatics']);
   });
 
   it('opens none when every criterion meets the threshold, all four when none do', () => {
-    expect(openScaffolds(activityRows([row('fluency', 3), row('accuracy', 4), row('complexity', 5), row('task', 3)]), 3)).toEqual([]);
-    expect(openScaffolds(activityRows([row('fluency', 1), row('accuracy', 2), row('complexity', 0), row('task', 2.5)]), 3)).toHaveLength(4);
+    expect(openScaffolds(activityRows([row('pragmatics', 3), row('accuracy', 4), row('complexity', 5), row('task', 3)]), 3)).toEqual([]);
+    expect(openScaffolds(activityRows([row('pragmatics', 1), row('accuracy', 2), row('complexity', 0), row('task', 2.5)]), 3)).toHaveLength(4);
   });
 
   it('follows the teacher threshold and skips criteria without a number', () => {
-    const rows = activityRows([row('fluency', 'REVIEW'), row('accuracy', 3), row('complexity', 'NA'), row('task', 4)]);
+    const rows = activityRows([row('pragmatics', 'REVIEW'), row('accuracy', 3), row('complexity', 'NA'), row('task', 4)]);
     expect(openScaffolds(rows, 4)).toEqual(['accuracy']);
     expect(openScaffolds(undefined, 3)).toEqual([]);
   });
 
   it('reads only text scaffolds', () => {
-    expect(readScaffolds({ scaffolds: { fluency: ' Use linking words. ', accuracy: '', task: 3 } })).toEqual({ fluency: 'Use linking words.' });
+    expect(readScaffolds({ scaffolds: { pragmatics: ' Be polite. ', accuracy: '', task: 3 } })).toEqual({ pragmatics: 'Be polite.' });
     expect(readScaffolds(null)).toEqual({});
   });
 });

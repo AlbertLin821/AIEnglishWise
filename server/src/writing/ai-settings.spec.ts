@@ -37,11 +37,11 @@ describe('activity AI settings', () => {
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 0 }).revisionLimit).toBe(0);
   });
 
-  it('gives pre/post tests no advice and practice one to three rounds', () => {
+  it('gives pre/post tests no advice and practice zero to two rounds', () => {
     expect(adviceLimitFor('assessment', { revisionLimit: 3 })).toBe(0);
-    expect(adviceLimitFor('practice', { revisionLimit: 0 })).toBe(1);
+    expect(adviceLimitFor('practice', { revisionLimit: 0 })).toBe(0);
     expect(adviceLimitFor('practice', { revisionLimit: 2 })).toBe(2);
-    expect(adviceLimitFor('practice', { revisionLimit: 9 })).toBe(3);
+    expect(adviceLimitFor('practice', { revisionLimit: 9 })).toBe(2);
   });
 
   it('uses the selected teacher prompt and supplies prior work without changing JSON requirements', () => {

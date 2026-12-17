@@ -493,7 +493,8 @@ export class ExamsService {
       const classId = selectedClassId ?? eligibleClasses[0];
       const aiSettingsSnapshot = {
         ...resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage),
-        ...(exam.questions.some(q => ENGLISH.has(q.type)) ? { policy: 'efl-v2' } : {}),
+        // Practice sets use per-criterion scaffolds with AI advice; the EFL flow stays on pre/post tests.
+        ...(exam.kind !== 'practice' && exam.questions.some(q => ENGLISH.has(q.type)) ? { policy: 'efl-v2' } : {}),
       };
       if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot, ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
       const count = await tx.examSession.count({ where: { studentId, examId } });

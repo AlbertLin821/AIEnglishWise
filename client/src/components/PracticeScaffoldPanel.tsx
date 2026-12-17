@@ -1,5 +1,4 @@
-import { scaffoldLabel, type ScaffoldCriterion } from '../utils/practiceScaffolds';
-import { emptyScaffoldStatus } from '../../../speaking/packages/ui/src/lib/scaffold-status';
+import { SCAFFOLD_CRITERIA, scaffoldLabel, type ScaffoldCriterion } from '../utils/practiceScaffolds';
 import type { EflActivity, EflPlan } from '../utils/efl';
 
 export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string };
@@ -11,59 +10,75 @@ export type ActivityItem = EflActivity & {
 };
 export type ActivityState = EflPlan & { threshold: number; current: number; items: ActivityItem[] };
 
-const scoreText = (score: ActivityRow['score'] | null) => (typeof score === 'number' ? String(score) : '-');
+const scoreText = (score: ActivityRow['score'] | null | undefined) => (typeof score === 'number' ? String(score) : '-');
 
-function supportNote(previous: ActivityItem | undefined, threshold: number, en: boolean) {
-  switch (emptyScaffoldStatus(previous?.grade?.rows, threshold)) {
-    case 'waiting':
-      return en ? 'Complete the previous activity to check for hints.' : '請先完成上一題，評分後再查看輔助。';
-    case 'incomplete':
-      return en ? 'Some scores are unavailable for the previous activity. There are no hints for this one.' : '上一題的評分不完整，這一題暫無輔助。';
-    case 'unavailable':
-      return en ? 'Some scores were below the pass mark. This activity has no matching hints.' : '上一題有項目未達及格線，這一題未提供對應的輔助。';
-    case 'passed':
-      return en ? `You scored at least ${threshold} on all four criteria in the previous activity.` : `上一題四項分數都達到 ${threshold} 分，這一題不需要輔助。`;
-  }
-}
-
-/** Shows the pre-test note, the scaffolds this student earned and why, and this activity's scores once graded. */
+/**
+ * Dynamic-assessment support beside the prompt: one card per criterion. Criteria that scored below the
+ * pass mark on the previous activity are listed first and open on click; the rest show why none is given.
+ */
 export default function PracticeScaffoldPanel({ item, previous, threshold, en }: {
   item: ActivityItem;
   previous?: ActivityItem;
   threshold: number;
   en: boolean;
 }) {
+  const earned = new Map(item.scaffolds.map((scaffold) => [scaffold.key, scaffold]));
+  const lastScore = (key: ScaffoldCriterion) => previous?.grade?.rows.find((row) => row.key === key)?.score;
+  const needed = SCAFFOLD_CRITERIA.filter((key) => earned.has(key));
+  const order = [...needed, ...SCAFFOLD_CRITERIA.filter((key) => !earned.has(key))];
+  const low = SCAFFOLD_CRITERIA.filter((key) => { const s = lastScore(key); return typeof s === 'number' && s < threshold; });
+  const summary = item.preTest
+    ? (en ? 'Pre-test: no support or AI advice. Your AI score here decides the support for the next activity.' : '前測：這題不給輔助，也不給 AI 建議。這題的 AI 評分會決定下一題給你哪些輔助。')
+    : !previous?.grade
+      ? (en ? 'Support appears after the previous activity is scored.' : '上一題完成 AI 評分後，這裡會出現你的輔助。')
+      : previous.grade.rows.some((row) => typeof row.score !== 'number') && !low.length
+        ? (en ? 'The previous score is incomplete, so no support can be chosen yet.' : '上一題的評分不完整，暫時無法判斷要給哪些輔助。')
+      : needed.length
+        ? (en ? `Based on the AI score of the previous activity, you get ${needed.length} kind(s) of support. Open each one when you need it.` : `依上一題的 AI 評分，你這題有 ${needed.length} 種輔助，需要時點開來看。`)
+        : low.length
+          ? (en ? 'Some criteria scored low, but the teacher wrote no scaffold for them.' : '上一題有項目低於及格線，但老師沒有提供這幾項的輔助。')
+          : (en ? `Every criterion reached ${threshold} last time, so this activity needs no support.` : `上一題四項都達到 ${threshold} 分，這題不需要輔助。`);
+
   return (
-    <section className="practice-scaffolds" aria-label={en ? 'System support' : '系統輔助'}>
-      {item.preTest ? (
-        <p className="practice-scaffolds__note">
-          <strong>{en ? 'Pre-test' : '前測'}</strong>
-          {en ? ' No hints or AI advice here. Answer on your own; your scores decide the support you get next.' : '：這題不提供提示和 AI 建議，請自己作答。分數會決定下一題給你哪些輔助。'}
-        </p>
-      ) : item.scaffolds.length ? (
-        <>
-          <h3 className="practice-scaffolds__title">{en ? 'Support for this activity' : '這一題的輔助'}</h3>
-          <ul className="practice-scaffolds__list">
-            {item.scaffolds.map((scaffold) => (
-              <li key={scaffold.key}>
-                <span className="practice-scaffolds__reason">
-                  {en
-                    ? `${scaffoldLabel(scaffold.key, true)}: last score ${scoreText(scaffold.score)}, below ${threshold}`
-                    : `${scaffoldLabel(scaffold.key, false)}：上一題 ${scoreText(scaffold.score)} 分，低於 ${threshold} 分`}
-                </span>
-                <p>{scaffold.text}</p>
+    <section className="practice-scaffolds" aria-labelledby={`scaffolds-${item.questionId}`}>
+      <h4 id={`scaffolds-${item.questionId}`} className="practice-scaffolds__title">{en ? 'Dynamic assessment support' : '動態評量輔助'}</h4>
+      <p className="practice-scaffolds__note">{summary}</p>
+      <ul className="practice-scaffolds__list">
+        {order.map((key) => {
+          const scaffold = earned.get(key);
+          const label = scaffoldLabel(key, en);
+          if (scaffold) {
+            return (
+              <li key={key} className="practice-scaffolds__card is-needed">
+                <details>
+                  <summary>
+                    <span className="practice-scaffolds__name">{label}</span>
+                    <span className="practice-scaffolds__reason">
+                      {en ? `Needs support · ${scoreText(scaffold.score)}/${threshold}` : `需要輔助 · ${scoreText(scaffold.score)}/${threshold}`}
+                    </span>
+                  </summary>
+                  <p>{scaffold.text}</p>
+                </details>
               </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="practice-scaffolds__note">
-          {supportNote(previous, threshold, en)}
-        </p>
-      )}
+            );
+          }
+          const score = lastScore(key);
+          const reason = item.preTest || !previous?.grade
+            ? (en ? 'Decided after scoring' : '評分後決定')
+            : typeof score === 'number' && score < threshold
+              ? (en ? 'No scaffold written for this criterion' : '老師未提供這項輔助')
+              : (en ? `Reached · ${scoreText(score)}/${threshold}` : `已達標 · ${scoreText(score)}/${threshold}`);
+          return (
+            <li key={key} className="practice-scaffolds__card is-idle">
+              <span className="practice-scaffolds__name">{label}</span>
+              <span className="practice-scaffolds__reason">{reason}</span>
+            </li>
+          );
+        })}
+      </ul>
       {item.grade ? (
         <div className="practice-scaffolds__scores">
-          <h3 className="practice-scaffolds__title">{en ? 'Scores for this activity' : '這一題的分數'}</h3>
+          <h4 className="practice-scaffolds__title">{en ? 'AI score for this activity' : '這一題的 AI 評分'}</h4>
           <dl>
             {item.grade.rows.map((row) => (
               <div key={row.key} className={typeof row.score === 'number' && row.score < threshold ? 'is-low' : undefined}>
@@ -72,6 +87,9 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
               </div>
             ))}
           </dl>
+          <p className="practice-scaffolds__note">
+            {en ? `Criteria below ${threshold} (in red) get support in the next activity.` : `紅色是低於 ${threshold} 分的項目，下一題會給這幾項輔助。`}
+          </p>
         </div>
       ) : null}
     </section>

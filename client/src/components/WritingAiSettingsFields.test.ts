@@ -26,23 +26,21 @@ describe('AI settings and bilingual display', () => {
   it('only shows the configured number of prompt editors and keeps scoring separate', () => {
     const render = (revisionLimit: number) => renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
       value: { ...defaultWritingAiSettings, revisionLimit }, practice: true, onChange: () => undefined }));
+    expect(render(0)).not.toContain('ai-revision-topic-0');
     expect(render(1)).toContain('chinese-ai-revision-0');
+    expect(render(1)).toContain('ai-revision-topic-0');
     expect(render(1)).not.toContain('chinese-ai-revision-1');
     expect(render(2)).toContain('chinese-ai-revision-1');
     expect(render(2)).toContain('ai-score-prompt');
-    expect(render(3)).toContain('chinese-ai-revision-2');
-    expect(render(4)).not.toContain('chinese-ai-revision-3');
-    expect(render(4)).toContain('id="ai-revision-limit" class="form-input" type="number"');
-    expect(render(3)).not.toContain('ai-score-limit');
-    expect(render(3)).not.toContain('ai-scaffold-threshold');
-    expect(render(3)).not.toContain('ai-revision-topic');
+    // Legacy three- and four-round sets are capped at two.
+    expect(render(4)).not.toContain('chinese-ai-revision-2');
+    expect(render(2)).toContain('<option value="grammar">文法</option>');
+    expect(render(2)).toContain('<option value="both" selected="">文法＋內容</option>');
+    expect(render(2)).toContain('id="ai-scaffold-threshold"');
+    expect(render(2)).toContain('內容發展、語言複雜度、語言準確度、語用適切性');
     expect(render(2)).toContain('英文＋越南語');
-    expect(render(2)).toContain('id="efl-band"');
-    expect(render(2)).toContain('value="A2" selected');
-    expect(render(2)).toContain('href="/efl-toolkit/index.html"');
     const exam = renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
       value: defaultWritingAiSettings, practice: false, onChange: () => undefined }));
-    expect(exam).not.toContain('efl-band');
     expect(exam).not.toContain('ai-revision-limit');
     expect(exam).toContain('合計 20 分');
     expect(render(2)).toContain('評分補充事項');

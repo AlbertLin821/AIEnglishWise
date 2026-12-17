@@ -492,6 +492,8 @@ export const scoringApi = {
 export const writingApi = {
   activities: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities`),
   activityReview: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities/review`),
+  myScaffoldHistory: () => api.get('/writing/practice/scaffold-history'),
+  studentScaffoldHistory: (studentId: number) => api.get(`/writing/students/${studentId}/scaffold-history`),
   reviewActivity: (sessionId: number, questionId: number, decision: { reason: string; scores?: Scores }) =>
     api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity/review`, decision).then(response => {
       invalidateGetCache(['/students', '/exams/results']);

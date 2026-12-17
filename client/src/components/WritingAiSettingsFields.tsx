@@ -47,22 +47,50 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
   hideHeading?: boolean;
   onChange: (settings: WritingAiSettings) => void;
 }) {
-  const rounds = practice ? Math.min(3, Math.max(1, Number.isInteger(value.revisionLimit) ? value.revisionLimit : 1)) : 0;
+  // Practice sets give 0 to 2 AI advice rounds for the whole set; pre/post tests give none.
+  const rounds = practice ? Math.min(2, Math.max(0, Number.isInteger(value.revisionLimit) ? value.revisionLimit : 1)) : 0;
+  const setTopic = (index: number, topic: WritingAiSettings['revisionTopics'][number]) => {
+    const revisionTopics = [...(value.revisionTopics ?? ['both', 'both', 'both'])];
+    revisionTopics[index] = topic;
+    onChange({ ...value, revisionTopics });
+  };
   return <fieldset className="form-group writing-ai-settings">
     <legend className={hideHeading ? 'exam-setup-sr-only' : 'form-label'}>AI 回饋設定 {!hideHeading && <Help id="ai-settings-help">學生開始練習時會保存設定，之後修改不影響已開始的練習。</Help>}</legend>
-    <p>英文寫作依 A 內容發展、B 語言複雜度、C 語言準確度、D 語用適切性評量，各 0 至 5 分，合計 20 分。</p>
     {practice ? <>
-      <p className="text-sm text-secondary">第一道英文寫作題是獨立前測。若要練習逐稿修改，請再安排至少一道英文寫作題。系統保留學生最早的有效前測分數，每輪只給一個雙語提示。四項都達 4 分即可完成練習題，第 3 稿仍需協助時交由老師複核。交卷後另依題型計算整卷成績。</p>
-      <div className="writing-ai-settings__label mt-md">
-        <label className="form-label" htmlFor="efl-band">提示英文難度</label>
-        <Help id="efl-band-help">這是引導問題、關鍵詞和句框使用的英文程度，不影響四項評分。</Help>
-      </div>
-      <select id="efl-band" className="form-input" value={value.levelBand ?? 'A2'}
-        onChange={event => onChange({ ...value, levelBand: event.target.value as WritingAiSettings['levelBand'] })}>
-        {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(band => <option key={band} value={band}>{band}{band === 'A2' ? '（預設）' : ''}</option>)}
+      <p className="text-sm text-secondary">第 1 題是前測：不給輔助，也不給 AI 建議。每題完成後，AI 依內容發展、語言複雜度、語言準確度、語用適切性四個向度各給 0 至 5 分，低於及格線的向度，下一題會出現對應的輔助（0 至 4 種）。</p>
+      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-scaffold-threshold">輔助及格線</label><Help id="ai-scaffold-threshold-help">某個向度的 AI 評分低於這個分數，下一題就給這個向度的輔助。</Help></div>
+      <select id="ai-scaffold-threshold" className="form-input" value={value.scaffoldThreshold ?? 4}
+        onChange={(event) => onChange({ ...value, scaffoldThreshold: Number(event.target.value) })}>
+        {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>低於 {score} 分給輔助{score === 4 ? '（預設）' : ''}</option>)}
       </select>
-      <p className="text-sm mt-sm"><a href="/efl-toolkit/index.html" target="_blank" rel="noopener noreferrer">提示試算（另開視窗）</a></p>
-    </> : <p className="text-sm text-secondary">前後測不提供提示和 AI 建議，交卷後依各題配分換算成績。英文寫作固定使用四向度評分與中文說明，下方的評語語言及補充事項不適用於英文寫作前後測。</p>}
+      <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-revision-limit">AI 建議次數</label><Help id="ai-revision-limit-help">整份練習卷可使用的 AI 建議次數，0 至 2 次。選 0 次就不提供 AI 建議。前測不提供。</Help></div>
+      <select id="ai-revision-limit" className="form-input" value={rounds}
+        onChange={(event) => onChange({ ...value, revisionLimit: Number(event.target.value) })}>
+        {[0, 1, 2].map((n) => <option key={n} value={n}>{n} 次{n === 0 ? '（不提供 AI 建議）' : ''}</option>)}
+      </select>
+      {Array.from({ length: rounds }, (_, index) => <div className="mt-md" key={index}>
+        <div className="writing-ai-settings__label"><label className="form-label" htmlFor={`ai-revision-topic-${index}`}>第 {index + 1} 次建議重點</label><Help id={`ai-topic-help-${index}`}>選擇這次 AI 建議要看文法、內容，或兩者一起。下方可再補充這次的重點。</Help></div>
+        <select id={`ai-revision-topic-${index}`} className="form-input"
+          value={value.revisionTopics?.[index] ?? (value.revisionPrompts[index]?.trim() ? 'custom' : 'both')}
+          onChange={(event) => setTopic(index, event.target.value as WritingAiSettings['revisionTopics'][number])}>
+          <option value="grammar">文法</option>
+          <option value="structure">內容</option>
+          <option value="both">文法＋內容</option>
+          <option value="custom">自行撰寫重點</option>
+        </select>
+        <textarea id={`ai-revision-prompt-${index}`} aria-label={`第 ${index + 1} 次建議重點補充`} className="form-input mt-sm" rows={3} maxLength={12000}
+          placeholder="選填：例如「請著重過去式和主詞動詞一致」或「請檢查是否回答了題目的每個問題」"
+          value={value.revisionPrompts[index] ?? ''} onChange={(event) => {
+            const revisionPrompts = [...value.revisionPrompts];
+            revisionPrompts[index] = event.target.value;
+            onChange({ ...value, revisionPrompts });
+          }} />
+      </div>)}
+      <p className="text-sm text-secondary mt-md mb-md">AI 評分：學生每題可按一次「AI 評分與回饋」，依上述四個向度評分，結果決定下一題的輔助。</p>
+    </> : <>
+      <p>英文寫作依 A 內容發展、B 語言複雜度、C 語言準確度、D 語用適切性評量，各 0 至 5 分，合計 20 分。</p>
+      <p className="text-sm text-secondary">前後測不提供提示和 AI 建議，交卷後依各題配分換算成績。</p>
+    </>}
     <div className="writing-ai-settings__label"><label className="form-label" htmlFor="ai-feedback-language">評語語言</label><Help id="ai-language-help">選擇語言即可；只需填教學重點，題目、學生文章、輸出語言與必要格式由系統處理。</Help></div>
     <select id="ai-feedback-language" className="form-input" value={value.feedbackLanguagePolicy === 'student' ? 'student' : value.feedbackLanguage}
       onChange={(event) => onChange(event.target.value === 'student' ? { ...value, feedbackLanguagePolicy: 'student' } : { ...value, feedbackLanguagePolicy: 'teacher', feedbackLanguage: event.target.value as WritingAiSettings['feedbackLanguage'] })}>
@@ -73,7 +101,7 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
       <option value="en">English</option>
       <option value="vi">Tiếng Việt</option>
     </select>
-    <p>整份考卷交卷評分一次。首次成功取得建議或批改時使用 1 個寫作 credit。</p>
+    {!practice && <p>整份考卷交卷評分一次。首次成功取得建議或批改時使用 1 個寫作 credit。</p>}
 
     <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-score-prompt">評分補充事項</label><Help id="ai-score-prompt-help">選填。可補充交卷後批改的教學重點。</Help></div>
     <textarea id="ai-score-prompt" className="form-input" rows={4} maxLength={12000}
@@ -81,12 +109,7 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
       value={value.scorePrompt} onChange={(event) => onChange({ ...value, scorePrompt: event.target.value })} />
     <details className="mt-md">
       <summary className="form-label">中文寫作專用設定</summary>
-      <p className="text-sm text-secondary">中文寫作使用獨立規準，建議與評分以繁體中文回覆。</p>
-      {practice && <>
-        <label className="form-label" htmlFor="ai-revision-limit">中文寫作建議次數（全卷共用）</label>
-        <input id="ai-revision-limit" className="form-input" type="number" min={1} max={3} step={1} required
-          value={rounds} onChange={event => onChange({ ...value, revisionLimit: Number(event.target.value) })} />
-      </>}
+      <p className="text-sm text-secondary">中文寫作使用獨立規準，建議與評分以繁體中文回覆，建議次數與上方共用。</p>
       {Array.from({ length: rounds }, (_, index) => <div className="form-group mt-md" key={index}>
         <label className="form-label" htmlFor={`chinese-ai-revision-${index}`}>中文第 {index + 1} 次 AI 建議重點</label>
         <textarea id={`chinese-ai-revision-${index}`} className="form-input" rows={4} maxLength={12000}

@@ -71,6 +71,8 @@ type WritingExamWorkspaceProps = {
   onHintClose?: () => void;
   onAiRevision?: () => void;
   onAiScore?: () => void;
+  /** Practice-set support rendered under the prompt. */
+  scaffoldPanel?: React.ReactNode;
   onAdoptRevision?: (usageLogId: number) => void;
   onFeedbackPanelOpen?: (kind: 'revision' | 'score', aiUsageLogId?: number) => void;
   onFeedbackPanelClose?: (kind: 'revision' | 'score') => void;
@@ -117,6 +119,7 @@ export default function WritingExamWorkspace({
   onHintClose,
   onAiRevision,
   onAiScore,
+  scaffoldPanel,
   onAdoptRevision,
   onFeedbackPanelOpen,
   onFeedbackPanelClose,
@@ -371,6 +374,7 @@ export default function WritingExamWorkspace({
                 />
               </section>
             ) : null}
+            {scaffoldPanel}
           </div>
         </div>
       </section>

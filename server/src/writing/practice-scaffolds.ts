@@ -1,16 +1,20 @@
 import type { Row } from '../adaptive';
 
-/** The four criteria of an adaptive practice set, in the order teachers write their scaffolds. */
-export const CRITERIA = ['fluency', 'accuracy', 'complexity', 'task'] as const;
+/**
+ * The four criteria of a practice set, in the order teachers write their scaffolds:
+ * content development (the rubric's task row), language complexity, language accuracy, pragmatic appropriateness.
+ */
+export const CRITERIA = ['task', 'complexity', 'accuracy', 'pragmatics'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 export type Scaffolds = Partial<Record<Criterion, string>>;
-export type ActivityRow = { key: Criterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string };
+/** support is the personalized scaffold for the next activity; focus is the grader's own short pointer. */
+export type ActivityRow = { key: Criterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string; focus?: string; support?: string };
 
 /** Keeps the four practice criteria from a five-criterion grade. */
 export function activityRows(rows: Row[]): ActivityRow[] {
   return CRITERIA.map((key) => {
     const row = rows.find((item) => item.key === key);
-    return { key, score: row?.score ?? 'NA', zh: row?.zh ?? '', en: row?.en ?? '' };
+    return { key, score: row?.score ?? 'NA', zh: row?.zh ?? '', en: row?.en ?? '', ...(row?.focusZh ? { focus: row.focusZh } : {}) };
   });
 }
 

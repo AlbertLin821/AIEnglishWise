@@ -1,13 +1,16 @@
-/** The four criteria of a practice set, in the order teachers write their scaffolds. */
-export const SCAFFOLD_CRITERIA = ['fluency', 'accuracy', 'complexity', 'task'] as const;
+/**
+ * The four criteria of a practice set, in the order teachers write their scaffolds.
+ * The key task is the rubric's content development row.
+ */
+export const SCAFFOLD_CRITERIA = ['task', 'complexity', 'accuracy', 'pragmatics'] as const;
 export type ScaffoldCriterion = (typeof SCAFFOLD_CRITERIA)[number];
 export type Scaffolds = Partial<Record<ScaffoldCriterion, string>>;
 
 const LABELS: Record<ScaffoldCriterion, { zh: string; en: string; zhHelp: string; enHelp: string }> = {
-  fluency: { zh: '流暢度', en: 'Fluency', zhHelp: '例：用 first、because、so 把想法連起來，一句接一句寫下去。', enHelp: 'Example: link ideas with first, because and so, and keep writing.' },
-  accuracy: { zh: '正確性', en: 'Accuracy', zhHelp: '例：檢查主詞動詞一致和過去式。', enHelp: 'Example: check subject-verb agreement and past tense.' },
-  complexity: { zh: '複雜度', en: 'Complexity', zhHelp: '例：試著用 although 或 which 寫一個較長的句子。', enHelp: 'Example: try one longer sentence with although or which.' },
-  task: { zh: '任務完成', en: 'Task completion', zhHelp: '例：寫出時間、地點和一個理由。', enHelp: 'Example: include when, where and one reason.' },
+  task: { zh: '內容發展', en: 'Content development', zhHelp: '例：提供構思方向、可以寫的想法或背景知識。', enHelp: 'Example: ideas, angles or background knowledge to plan with.' },
+  complexity: { zh: '語言複雜度', en: 'Language complexity', zhHelp: '例：提供進階詞彙和一個可以套用的句型。', enHelp: 'Example: advanced words and one sentence pattern to try.' },
+  accuracy: { zh: '語言準確度', en: 'Language accuracy', zhHelp: '例：提醒要檢查的文法和用字，引導學生自己修正。', enHelp: 'Example: grammar and word choices to check and correct.' },
+  pragmatics: { zh: '語用適切性', en: 'Pragmatic appropriateness', zhHelp: '例：提醒語氣、禮貌、寫給誰和情境資訊。', enHelp: 'Example: tone, politeness, audience and situation.' },
 };
 
 export function scaffoldLabel(key: ScaffoldCriterion, en: boolean) {

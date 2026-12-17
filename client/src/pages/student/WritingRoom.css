@@ -293,22 +293,28 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* Practice-set support: pre-test note, earned scaffolds and the activity's scores. */
+/* Practice-set dynamic assessment support, shown under the prompt. */
 .practice-scaffolds {
-  margin-bottom: var(--space-md);
+  margin-top: var(--space-md);
   padding: var(--space-md);
-  border: 1px solid var(--color-border);
+  border: 2px solid var(--color-primary);
   border-radius: var(--radius-md);
   background: var(--color-bg-card);
 }
-.practice-scaffolds__title { margin: 0 0 var(--space-sm); font-size: var(--font-size-base); }
-.practice-scaffolds__note { margin: 0; color: var(--color-text-secondary); }
-.practice-scaffolds__list { display: grid; gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
-.practice-scaffolds__list li { padding-left: var(--space-sm); border-left: 3px solid var(--color-primary); }
-.practice-scaffolds__list p { margin: var(--space-xs) 0 0; white-space: pre-line; }
+.practice-scaffolds__title { margin: 0 0 var(--space-xs); font-size: var(--font-size-base); }
+.practice-scaffolds__note { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.practice-scaffolds__list { display: grid; gap: var(--space-sm); margin: var(--space-sm) 0 0; padding: 0; list-style: none; }
+.practice-scaffolds__card { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.practice-scaffolds__card.is-idle { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs); padding: var(--space-sm); background: var(--color-bg-alt); }
+.practice-scaffolds__card.is-idle .practice-scaffolds__name { color: var(--color-text-secondary); }
+.practice-scaffolds__card.is-needed { border-color: var(--color-primary); border-left-width: 4px; }
+.practice-scaffolds__card summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs); padding: var(--space-sm); cursor: pointer; min-height: 44px; align-items: center; }
+.practice-scaffolds__card summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.practice-scaffolds__card details p { margin: 0; padding: 0 var(--space-sm) var(--space-sm); white-space: pre-line; }
+.practice-scaffolds__name { font-weight: 600; flex: 1; text-align: left; }
 .practice-scaffolds__reason { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .practice-scaffolds__scores { margin-top: var(--space-md); }
-.practice-scaffolds__scores dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-sm); margin: 0; }
+.practice-scaffolds__scores dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-sm); margin: 0 0 var(--space-xs); }
 .practice-scaffolds__scores dl > div { padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .practice-scaffolds__scores dt { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .practice-scaffolds__scores dd { margin: 0; font-weight: 600; }

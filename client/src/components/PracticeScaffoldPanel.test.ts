@@ -17,15 +17,18 @@ function panel(taskScore: ActivityRow['score'], scaffolds: ActivityItem['scaffol
 }
 
 it('only reports success for four passing scores, even on a question with no configured hints', () => {
-  expect(panel(3)).toContain('四項分數都達到 3 分');
-  expect(panel(1)).toContain('這一題未提供對應的輔助');
+  expect(panel(3)).toContain('上一題四項都達到 3 分');
+  expect(panel(1)).toContain('老師未提供這項輔助');
+  expect(panel(1)).not.toContain('四項都達到');
   expect(panel('NA')).toContain('上一題的評分不完整');
   expect(panel('REVIEW')).toContain('上一題的評分不完整');
 });
 
 it('shows the matching hint and previous score when the teacher supplied one', () => {
   const html = panel(1, [{ key: 'task', score: 1, text: '請寫出具體的例子。' }]);
-  expect(html).toContain('任務完成：上一題 1 分，低於 3 分');
+  expect(html).toContain('需要輔助 · 1/3');
+  expect(panel(3)).toContain('已達標 · 3/3');
   expect(html).toContain('請寫出具體的例子。');
+  expect(html).toContain('<details>');
   expect(html).not.toContain('未提供');
 });

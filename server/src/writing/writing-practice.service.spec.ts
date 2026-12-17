@@ -65,13 +65,13 @@ describe('AI revision quota and recovery', () => {
     expect(ai.scoreAI).toHaveBeenCalledTimes(1);
   });
 
-  it('caps a legacy four-round setting at three', async () => {
+  it('caps a legacy four-round setting at two', async () => {
     const { service, ai } = setup(4);
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= 2; round++) {
       await service.aiRevision(1, 10, 30, `Draft ${round}`, `request-${round}`);
     }
     await expect(service.aiRevision(1, 10, 30, 'Extra draft', 'request-5')).rejects.toThrow('次數已用完');
-    expect(ai.scoreAI).toHaveBeenCalledTimes(3);
+    expect(ai.scoreAI).toHaveBeenCalledTimes(2);
   });
 
   it('does not charge failures and allows a new request to retry the same round', async () => {

@@ -6,6 +6,7 @@ import api, { getServerOrigin, announcementsApi, studentsApi } from '../../api';
 import { PortfolioExport } from '../../../../speaking/packages/ui/src/components/PortfolioExport';
 import type { PortfolioData } from '../../../../speaking/packages/shared/src/portfolio';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
+import ScaffoldTrend from '../../components/ScaffoldTrend';
 import { getStudentString } from '../../i18n/studentMessages';
 
 interface Exam {
@@ -344,6 +345,7 @@ const StudentExams: React.FC = () => {
           </div>
 
           <div id={`student-zone-panel-${activeTab}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab}`} tabIndex={0}>
+          {activeTab === 'practice' && <ScaffoldTrend en={locale === 'en'} />}
           {visibleExams.length === 0 ? (
             <div className="card text-center py-3xl">
               <p className="text-secondary">

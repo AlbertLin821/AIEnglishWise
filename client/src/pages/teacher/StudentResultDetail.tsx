@@ -1,5 +1,6 @@
 import { selectResultSessions, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
 import PracticeActivityReview from '../../components/PracticeActivityReview';
+import ScaffoldTrend from '../../components/ScaffoldTrend';
 import { TeacherDecision } from '../../components/EflTeacherReview';
 import { EflScores } from '../../components/EflPracticePanel';
 import { eflHold, isEflGrade, readEflScores } from '../../utils/efl';
@@ -449,6 +450,7 @@ const StudentResultDetail: React.FC = () => {
       </div>
 
       <PortfolioExport identifier={student.studentId} assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
+      <ScaffoldTrend studentId={Number(studentId)} en={locale === 'en'} />
       {sortedSessions.length === 0 ? (
         <div className="card text-center py-3xl text-secondary">{t('studentResult.noSessions')}</div>
       ) : (

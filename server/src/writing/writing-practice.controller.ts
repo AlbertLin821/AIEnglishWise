@@ -34,6 +34,22 @@ export class WritingPracticeController {
     return this.activities.activities(sessionId, req.user.id);
   }
 
+  @Get('practice/scaffold-history')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('student')
+  myScaffoldHistory(@Request() req: any) {
+    return this.activities.scaffoldHistory(req.user.id);
+  }
+
+  @Get('students/:studentId/scaffold-history')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  studentScaffoldHistory(@Param('studentId', ParseIntPipe) studentId: number, @Request() req: any) {
+    return this.activities.teacherScaffoldHistory(req.user, studentId);
+  }
+
   @Get('sessions/:sessionId/activities/review')
   @Header('Cache-Control', 'private, no-store')
   @UseGuards(JwtAuthGuard, RolesGuard)

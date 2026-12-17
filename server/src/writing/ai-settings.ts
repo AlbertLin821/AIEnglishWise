@@ -24,7 +24,7 @@ export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
   scorePrompt: '',
   feedbackLanguage: 'en-zh',
   feedbackLanguagePolicy: 'student',
-  scaffoldThreshold: 3,
+  scaffoldThreshold: 4,
 };
 
 export function parseAiSettings(value: unknown): WritingAiSettings {
@@ -56,14 +56,14 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
     chineseScorePrompt: settings.chineseScorePrompt?.trim() ?? '',
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
-    scaffoldThreshold: settings.scaffoldThreshold ?? 3,
+    scaffoldThreshold: settings.scaffoldThreshold ?? 4,
     levelBand: typeof settings.levelBand === 'string' && /^[ABC][12]$/.test(settings.levelBand) ? settings.levelBand : 'A2',
   };
 }
 
-/** Pre/post tests give no AI advice; practice gives 1 to 3 rounds. */
+/** Pre/post tests give no AI advice; practice gives 0 to 2 rounds per question, as the teacher sets. */
 export function adviceLimitFor(kind: string | null | undefined, settings: Pick<WritingAiSettings, 'revisionLimit'>): number {
-  return kind === 'practice' ? Math.min(3, Math.max(1, settings.revisionLimit)) : 0;
+  return kind === 'practice' ? Math.min(2, Math.max(0, settings.revisionLimit)) : 0;
 }
 
 export function resolveRunAiSettings(value: unknown, studentPreference: string | undefined): WritingAiSettings {

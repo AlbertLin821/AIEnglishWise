@@ -1,0 +1,14 @@
+.scaffold-trend { margin-bottom: var(--space-lg); }
+.scaffold-trend__title { margin: 0 0 var(--space-md); font-size: var(--font-size-lg); }
+.scaffold-trend__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-md); }
+.scaffold-trend__stats > div { display: flex; flex-direction: column; gap: 2px; padding: var(--space-md); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.scaffold-trend__label, .scaffold-trend__verdict, .scaffold-trend__note { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.scaffold-trend__stats strong { font-size: 1.75rem; line-height: 1.2; }
+.scaffold-trend__change.is-down { color: var(--color-success); }
+.scaffold-trend__change.is-up { color: var(--color-danger); }
+.scaffold-trend__bars { display: flex; align-items: flex-end; gap: var(--space-xs); height: 9rem; margin: var(--space-lg) 0 var(--space-sm); padding: 0 0 2.5rem; list-style: none; overflow-x: auto; }
+.scaffold-trend__bars li { position: relative; flex: 0 0 2rem; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--color-border); }
+.scaffold-trend__bar { width: 100%; min-height: 2px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--color-primary); }
+.scaffold-trend__count { position: absolute; bottom: -1.3rem; font-weight: 600; font-size: var(--font-size-sm); }
+.scaffold-trend__index { position: absolute; bottom: -2.4rem; font-size: 0.75rem; color: var(--color-text-secondary); }
+.scaffold-trend__note { margin: 0; }
