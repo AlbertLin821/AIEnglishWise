@@ -16,10 +16,10 @@ import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Crit
 const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
 const plain = (html: string | null | undefined) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-export type Grader = (prompt: string, answer: string) => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string; corrections?: Advice[] }>;
+export type Grader = (prompt: string, answer: string, language?: 'english' | 'chinese') => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string; corrections?: Advice[] }>;
 /** Scores one activity on the four practice criteria with the adaptive writing rubric. */
-export const gradeWithAi: Grader = async (prompt, answer) => {
-  const result = await assess(prompt, answer, false, false, null);
+export const gradeWithAi: Grader = async (prompt, answer, language = 'english') => {
+  const result = await assess(prompt, answer, false, false, null, undefined, language === 'english' ? 'practice-cefr' : undefined);
   return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion, corrections: result.corrections };
 };
 
@@ -109,7 +109,7 @@ export class PracticeActivitiesService {
     if (index !== firstOpen) throw new BadRequestException('請依序完成活動。');
     const question = questions[index]!;
     const graded = WRITING_TYPES.has(question.type)
-      ? await this.grade(activityPrompt(question), answer)
+      ? await this.grade(activityPrompt(question), answer, question.type === 'chinese_writing' ? 'chinese' : 'english')
       : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
     const next = questions[index + 1];
     const weak = graded.rows.filter((row) => openScaffolds([row], threshold).length);

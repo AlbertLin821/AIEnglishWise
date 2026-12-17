@@ -8,13 +8,13 @@ export const CRITERIA = ['task', 'complexity', 'accuracy', 'pragmatics'] as cons
 export type Criterion = (typeof CRITERIA)[number];
 export type Scaffolds = Partial<Record<Criterion, string>>;
 /** support is the personalized scaffold for the next activity; focus is the grader's own short pointer. */
-export type ActivityRow = { key: Criterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string; focus?: string; support?: string };
+export type ActivityRow = { key: Criterion; quote?: string; score: number | 'NA' | 'REVIEW'; zh: string; en: string; focus?: string; support?: string };
 
-/** Keeps the four practice criteria from a five-criterion grade. */
+/** Keeps the four practice criteria from current and legacy grades. */
 export function activityRows(rows: Row[]): ActivityRow[] {
   return CRITERIA.map((key) => {
     const row = rows.find((item) => item.key === key);
-    return { key, score: row?.score ?? 'NA', zh: row?.zh ?? '', en: row?.en ?? '', ...(row?.focusZh ? { focus: row.focusZh } : {}) };
+    return { key, score: row?.score ?? 'NA', zh: row?.zh ?? '', en: row?.en ?? '', ...(row?.quote ? { quote: row.quote } : {}), ...(row?.focusZh ? { focus: row.focusZh } : {}) };
   });
 }
 

@@ -53,7 +53,7 @@ describe('PracticeActivitiesService', () => {
     await service.complete(9, 5, 1, 'My answer');
     expect(service.grade).toHaveBeenCalledWith(
       'Describe the scene.\nWrite one sentence.\nRequired words: push, wheelchair\nImage description: A hospital corridor',
-      'My answer',
+      'My answer', 'english',
     );
   });
 
