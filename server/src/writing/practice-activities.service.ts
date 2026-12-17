@@ -74,10 +74,10 @@ export class PracticeActivitiesService {
         preTest: index === 0,
         grade: grade ? { rows: grade.rows as unknown as ActivityRow[], level: grade.level } : null,
         // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
-        // Personalized AI support comes first, then the teacher's scaffold, then the grader's short pointer.
+        // Personalized AI support comes first, then the teacher's scaffold.
         scaffolds: open.flatMap((key) => {
           const row = previous?.find((item) => item.key === key);
-          const text = row?.support || texts[key] || row?.focus;
+          const text = row?.support || texts[key];
           return text ? [{ key, text, score: row?.score ?? null }] : [];
         }),
       };
