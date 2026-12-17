@@ -314,7 +314,9 @@
 .practice-scaffolds__name { font-weight: 600; flex: 1; text-align: left; }
 .practice-scaffolds__reason { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .practice-scaffolds__scores { margin-top: var(--space-md); }
-.practice-scaffolds__scores dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-sm); margin: 0 0 var(--space-xs); }
+.practice-scaffolds p { overflow-wrap: anywhere; line-height: 1.65; }
+.practice-scaffolds__scores dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: var(--space-sm); margin: 0 0 var(--space-xs); }
+.practice-scaffolds__scores dd p { font-weight: normal; margin: var(--space-xs) 0 0; }
 .practice-scaffolds__scores dl > div { padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .practice-scaffolds__scores dt { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .practice-scaffolds__scores dd { margin: 0; font-weight: 600; }

@@ -28,19 +28,19 @@ function setup(threshold?: number) {
 
 describe('PracticeActivitiesService', () => {
   it('gives no scaffolds on the pre-test, then only those below the threshold', async () => {
-    const { service } = setup();
+    const { service } = setup(3);
     let state = await service.activities(9, 5);
     expect(state.current).toBe(0);
     expect(state.items[0]).toMatchObject({ preTest: true, scaffolds: [] });
     state = await service.complete(9, 5, 1, 'My pre-test answer.');
     expect(state.current).toBe(1);
     expect(state.items[1]!.scaffolds.map((s) => s.key)).toEqual(['task', 'complexity', 'accuracy']);
-    expect(state.items[1]!.scaffolds[2]).toEqual({ key: 'accuracy', text: 'A hint', score: 2 });
+    expect(state.items[1]!.scaffolds[2]).toEqual({ key: 'accuracy', text: expect.stringMatching(/^A hint\n.*例如/), score: 2 });
     expect(state.items[2]!.scaffolds).toEqual([]);
     expect((await service.activities(9, 5)).items[2]!.scaffolds).toEqual([]);
     state = await service.complete(9, 5, 2, 'Second answer.');
     // Accuracy and complexity reached 3, so only task stays open.
-    expect(state.items[2]!.scaffolds).toEqual([{ key: 'task', text: 'T3', score: 2 }]);
+    expect(state.items[2]!.scaffolds).toEqual([{ key: 'task', text: expect.stringMatching(/^T3\n.*例如/), score: 2 }]);
   });
 
   it('grades against the required words and directions without sending hidden scaffolds', async () => {
@@ -65,8 +65,8 @@ describe('PracticeActivitiesService', () => {
       return { accuracy: '你寫了 "he go"，想想過去式要怎麼改。' };
     });
     const state = await service.complete(9, 5, 1, 'Yesterday he go home.');
-    expect(state.items[1]!.scaffolds.find((s) => s.key === 'accuracy')!.text).toBe('你寫了 "he go"，想想過去式要怎麼改。');
-    expect(state.items[1]!.scaffolds.find((s) => s.key === 'task')!.text).toBe('T hint');
+    expect(state.items[1]!.scaffolds.find((s) => s.key === 'accuracy')!.text).toContain('你寫了 "he go"，想想過去式要怎麼改。');
+    expect(state.items[1]!.scaffolds.find((s) => s.key === 'task')!.text).toContain('T hint');
   });
 
   it('uses the teacher threshold', async () => {
@@ -89,13 +89,17 @@ describe('PracticeActivitiesService', () => {
     await service.complete(9, 5, 1, 'Pre-test answer');
     await service.complete(9, 5, 2, 'Second answer');
     await service.complete(9, 5, 3, 'Third answer');
-    expect(grades.map((g) => g.scaffoldCount)).toEqual([0, 3, 1]);
+    // At the default threshold of four, complexity (3) still needs a guide
+    // even with no teacher text and the AI writer offline.
+    const third = (await service.activities(9, 5)).items[2]!;
+    expect(third.scaffolds.find(s => s.key === 'complexity')?.text).toContain('Although');
+    expect(grades.map((g) => g.scaffoldCount)).toEqual([0, 3, 2]);
     db.practiceActivityGrade.findMany.mockResolvedValue(grades.map((g, i) => ({
       ...g, createdAt: new Date(2026, 11, 17, 0, i), session: { attemptNo: 1, exam: { title: 'Set' } },
     })));
     const history = await service.scaffoldHistory(5);
-    expect(history.items.map((i) => [i.preTest, i.scaffoldCount])).toEqual([[true, 0], [false, 3], [false, 1]]);
-    expect(history.summary).toEqual({ activities: 2, early: 3, late: 1, change: -67 });
+    expect(history.items.map((i) => [i.preTest, i.scaffoldCount])).toEqual([[true, 0], [false, 3], [false, 2]]);
+    expect(history.summary).toEqual({ activities: 2, early: 3, late: 2, change: -33 });
   });
 
   it('refuses another student', async () => {

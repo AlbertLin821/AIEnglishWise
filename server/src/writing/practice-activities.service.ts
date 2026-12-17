@@ -10,7 +10,7 @@ import { parseAiSettings } from './ai-settings';
 import { isEfl } from './efl-model';
 import { eflSubmit, eflView, teacherDecision, formalDecision } from './efl-practice';
 import type { Scores } from './toolkit';
-import { writeSupport, type SupportWriter } from './practice-support';
+import { scaffoldForDisplay, writeSupport, type SupportWriter } from './practice-support';
 import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Criterion } from './practice-scaffolds';
 
 const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
@@ -75,10 +75,10 @@ export class PracticeActivitiesService {
         grade: grade ? { rows: grade.rows as unknown as ActivityRow[], level: grade.level } : null,
         // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
         // Personalized AI support comes first, then the teacher's scaffold.
-        scaffolds: open.flatMap((key) => {
+        scaffolds: open.map((key) => {
           const row = previous?.find((item) => item.key === key);
-          const text = row?.support || texts[key];
-          return text ? [{ key, text, score: row?.score ?? null }] : [];
+          const text = scaffoldForDisplay(key, row?.support?.trim() || texts[key]);
+          return { key, text, score: row?.score ?? null };
         }),
       };
       previous = grade?.rows as unknown as ActivityRow[] | undefined;

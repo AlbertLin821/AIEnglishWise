@@ -6,7 +6,7 @@ import PracticeScaffoldPanel, { type ActivityItem, type ActivityRow } from './Pr
 
 function panel(taskScore: ActivityRow['score'], scaffolds: ActivityItem['scaffolds'] = []) {
   const rows = SCAFFOLD_CRITERIA.map(key => ({
-    key, score: key === 'task' ? taskScore : 3, zh: '', en: '',
+    key, score: key === 'task' ? taskScore : 3, zh: key === 'task' ? '理由需要補充' : '其他評語', en: '', quote: 'I like it.',
   }));
   return renderToStaticMarkup(createElement(PracticeScaffoldPanel, {
     previous: { questionId: 1, preTest: true, grade: { rows, level: 'A1' }, scaffolds: [] },
@@ -29,6 +29,10 @@ it('shows the matching hint and previous score when the teacher supplied one', (
   expect(html).toContain('需要輔助 · 1/3');
   expect(panel(3)).toContain('已達標 · 3/3');
   expect(html).toContain('請寫出具體的例子。');
+  expect(html).toContain('I like it.');
+  expect(html).toContain('理由需要補充');
+  expect(html).not.toContain('其他評語');
+  expect(html.indexOf('理由需要補充')).toBeLessThan(html.indexOf('這一題怎麼改'));
   expect(html).toContain('<details>');
   expect(html).not.toContain('未提供');
 });

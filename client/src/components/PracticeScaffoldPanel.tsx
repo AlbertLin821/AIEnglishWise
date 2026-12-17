@@ -1,7 +1,16 @@
 import { SCAFFOLD_CRITERIA, scaffoldLabel, type ScaffoldCriterion } from '../utils/practiceScaffolds';
 import type { EflActivity, EflPlan } from '../utils/efl';
 
-export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string };
+export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string; quote?: string };
+
+function Feedback({ row, en }: { row?: ActivityRow; en: boolean }) {
+  if (!row) return null;
+  const comment = en ? row.en || row.zh : row.zh || row.en;
+  return <>
+    {row.quote && <p><strong>{en ? 'Your words' : '你的原句'}</strong> <q>{row.quote}</q></p>}
+    {comment && <p>{comment}</p>}
+  </>;
+}
 export type ActivityItem = EflActivity & {
   questionId: number;
   preTest: boolean;
@@ -57,6 +66,11 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
                       {en ? `Needs support · ${scoreText(scaffold.score)}/${threshold}` : `需要輔助 · ${scoreText(scaffold.score)}/${threshold}`}
                     </span>
                   </summary>
+                  {previous?.grade && <>
+                    <p><strong>{en ? 'Previous feedback' : '上一題評語'}</strong></p>
+                    <Feedback row={previous.grade.rows.find(row => row.key === key)} en={en} />
+                  </>}
+                  <p><strong>{en ? 'How to revise' : '這一題怎麼改'}</strong></p>
                   <p>{scaffold.text}</p>
                 </details>
               </li>
@@ -84,6 +98,7 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
               <div key={row.key} className={typeof row.score === 'number' && row.score < threshold ? 'is-low' : undefined}>
                 <dt>{scaffoldLabel(row.key, en)}</dt>
                 <dd>{scoreText(row.score)} / 5</dd>
+                <dd><Feedback row={row} en={en} /></dd>
               </div>
             ))}
           </dl>
