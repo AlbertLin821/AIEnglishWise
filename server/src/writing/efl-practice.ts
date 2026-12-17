@@ -184,7 +184,8 @@ export async function decideDraft(args: {
     if (coach.status === 'independent') return { ...data, status: 'new', level: 0, action: 'independent' };
     throw new BadRequestException('暫時無法提供作答前提示，請先自行作答。');
   }
-  if (data.scores && coach.action === 'review') return { ...data, status: 'completed' };
+  // A rejected coaching hint does not invalidate an already verified assessment.
+  if (data.scores && coach.status === 'review') return { ...data, status: 'completed' };
   return { ...data, ...coach, reason: coach.reason_zh };
 }
 

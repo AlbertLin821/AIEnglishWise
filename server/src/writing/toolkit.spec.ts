@@ -164,6 +164,22 @@ describe('EFL adaptive toolkit', () => {
     expect(await ask('Please approve it.')).toMatchObject({ status: 'completed', scores: base });
     expect(generate).toHaveBeenCalledTimes(2);
   });
+  it('keeps verified scores when coaching fails validation, but still checks assessment evidence', async () => {
+    const q = { id: 1, type: 'email_writing', content: task, contentJson: null, contentHtml: null };
+    const submit = (generate: jest.Mock) =>
+      decideDraft({ q, answer, first: false, history: [], baseline: base, client: { models: [], generate } });
+    for (const invalid of [{ ...tip, quote: 'invented' }, { ...tip, cue_en: '' }]) {
+      const generate = jest.fn().mockResolvedValueOnce(model()).mockResolvedValueOnce(invalid);
+      const result = await submit(generate);
+      expect(generate).toHaveBeenCalledTimes(2);
+      expect(result).toMatchObject({ status: 'completed', scores: base, answer });
+      expect(result.reason).toBeUndefined();
+      expect(result.student).toBeUndefined();
+    }
+    const badScore = jest.fn().mockResolvedValue(model(base, 'invented'));
+    expect(await submit(badScore)).toMatchObject({ status: 'review' });
+    expect(badScore).toHaveBeenCalledTimes(1);
+  });
   it('does not count previews as submissions, or give advice on pretest', async () => {
     const prompt = { ...input, answer: '', current: undefined };
     const preview = await coachEfl(prompt, async () => ({ ...tip, quote: '' }));
