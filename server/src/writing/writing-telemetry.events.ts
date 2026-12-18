@@ -14,6 +14,9 @@ export const WRITING_TASK_EVENTS = {
   AI_SCORE_SUBMIT: 'ai_score_submit',
   FINAL_FEEDBACK_OPEN: 'final_feedback_open',
   FINAL_FEEDBACK_CLOSE: 'final_feedback_close',
+  CORPUS_OPEN: 'corpus_open',
+  CORPUS_CLOSE: 'corpus_close',
+  CORPUS_SEARCH: 'corpus_search',
 } as const;
 
 export const AI_USAGE_FEATURES = {

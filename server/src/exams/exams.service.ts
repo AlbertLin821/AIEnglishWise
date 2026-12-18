@@ -11,6 +11,7 @@ import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScoringService } from '../scoring/scoring.service';
+import { corpusAvailable } from '../writing/corpus/corpus-access';
 import { computeTimeRemainingSeconds } from './exam-time.util';
 import { questionDeadline, questionStartsAt } from './question-time.util';
 import { mapSessionsWithReviewFlags } from './sessionReviewFlags';
@@ -539,7 +540,7 @@ export class ExamsService {
       throw new BadRequestException('作答時間已結束，系統已自動交卷');
     }
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
-    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
+    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage, corpusAvailable: await corpusAvailable(this.prisma, session) } };
     // Teacher scaffolds are released one activity at a time by /writing/sessions/:id/activities, never in bulk.
     const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) =>
       withoutScaffolds(question, isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)));

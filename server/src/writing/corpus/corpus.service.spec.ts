@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CorpusService } from './corpus.service';
 
 function setup() {
@@ -96,5 +96,67 @@ describe('CorpusService teacherSearch', () => {
     const { service, db } = setup();
     await expect(service.teacherSearch(teacher, '道歉')).rejects.toBeInstanceOf(BadRequestException);
     expect(db.corpusSentence.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('CorpusService studentSearch', () => {
+  function student(over: any = {}) {
+    const events: any[] = [];
+    const session = { id: 9, studentId: 5, examId: 4, classId: 3, status: 'in_progress', aiSettingsSnapshot: null,
+      exam: { id: 4, kind: 'practice', createdBy: 1, aiSettings: null }, ...over.session };
+    const db: any = {
+      examSession: { findUnique: jest.fn(async () => (over.missing ? null : session)) },
+      question: { findFirst: jest.fn(async () => (over.question === null ? null : { id: 22, type: 'email_writing', ...over.question })) },
+      teacherClass: { findMany: jest.fn(async () => [{ teacherId: 7 }]) },
+      corpusDocument: { count: jest.fn(async () => over.documents ?? 1) },
+      corpusSentence: { findMany: jest.fn(async () => [{ text: 'We apologize for the delay.', stems: ['we', 'apologiz', 'for', 'the', 'delai'], document: { title: 'Emails' } }]) },
+      writingEvent: { create: jest.fn(async ({ data }: any) => { events.push(data); }) },
+    };
+    const isPreTest = jest.fn(async () => over.preTest ?? false);
+    return { service: new CorpusService(db, { isPreTest } as any), db, events, isPreTest };
+  }
+
+  it('searches the class teachers\u2019 and the creator\u2019s documents and logs the search', async () => {
+    const { service, db, events, isPreTest } = student();
+    const result = await service.studentSearch(9, 5, 22, 'apologize');
+    expect(result.total).toBe(1);
+    expect(db.corpusSentence.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { document: { teacherId: { in: [7, 1] } }, stems: { hasEvery: ['apologiz'] } },
+    }));
+    expect(isPreTest).toHaveBeenCalledWith(9, 4, 22);
+    expect(db.question.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 22, examId: 4 } }));
+    expect(events).toEqual([{ sessionId: 9, questionId: 22, eventType: 'corpus_search', payload: { query: 'apologize', matches: 1, capped: false } }]);
+  });
+
+  it('answers 404 for an unknown attempt', async () => {
+    await expect(student({ missing: true }).service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it.each([
+    ['another student\u2019s attempt', { session: { studentId: 6 } }],
+    ['an assessment', { session: { exam: { id: 4, kind: 'assessment', createdBy: 1, aiSettings: null } } }],
+    ['an attempt that is not in progress', { session: { status: 'submitted' } }],
+    ['a question from another set', { question: null }],
+    ['a Chinese writing question', { question: { type: 'chinese_writing' } }],
+    ['the pre-test activity', { preTest: true }],
+    ['a set with the corpus switched off', { session: { aiSettingsSnapshot: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: [''], scorePrompt: '', feedbackLanguage: 'en-zh', corpusEnabled: false } } }],
+    ['owners with no document', { documents: 0 }],
+  ])('refuses %s with 403 and logs nothing', async (_name, over) => {
+    const { service, db, events } = student(over);
+    await expect(service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(db.corpusSentence.findMany).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
+  it('answers 400 for an invalid query and logs nothing', async () => {
+    const { service, events } = student();
+    await expect(service.studentSearch(9, 5, 22, 'sorry 4 u')).rejects.toBeInstanceOf(BadRequestException);
+    expect(events).toEqual([]);
+  });
+
+  it('still returns the result when the log cannot be written', async () => {
+    const { service, db } = student();
+    db.writingEvent.create.mockRejectedValue(new Error('db down'));
+    expect((await service.studentSearch(9, 5, 22, 'apologize')).total).toBe(1);
   });
 });

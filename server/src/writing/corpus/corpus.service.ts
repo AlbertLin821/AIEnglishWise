@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { TeacherActor } from '../../auth/access';
 import { PracticeActivitiesService } from '../practice-activities.service';
 import { CORPUS_LIMITS, parseCorpusQuery, splitSentences, stemsOf, tokenizeWords } from './corpus-text';
+import { WRITING_TASK_EVENTS } from '../writing-telemetry.events';
+import { corpusAvailable, corpusOwnerIds } from './corpus-access';
 import { searchRows, type CorpusSearchResult } from './corpus-search';
 
 export type CorpusDocumentSummary = { id: number; title: string; category: string; wordCount: number; sentenceCount: number; updatedAt: Date };
@@ -19,7 +21,8 @@ const summaryOf = (d: any): CorpusDocumentSummary => ({
 
 @Injectable()
 export class CorpusService {
-  // `activities` is used by the student search added in a later task.
+  private readonly logger = new Logger(CorpusService.name);
+
   constructor(private prisma: PrismaService, private activities: PracticeActivitiesService) {}
 
   /** Validates and splits one document before anything is written. */
@@ -95,6 +98,29 @@ export class CorpusService {
 
   teacherSearch(actor: TeacherActor, q: string): Promise<CorpusSearchResult> {
     return this.searchOwners([actor.id], q);
+  }
+
+  /** Student lookup from the writing room; every rule that can switch the corpus off is checked here, not in the client. */
+  async studentSearch(sessionId: number, studentId: number, questionId: number, q: string): Promise<CorpusSearchResult> {
+    const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, include: { exam: true } });
+    if (!session) throw new NotFoundException('找不到這份作答');
+    if (session.studentId !== studentId) throw new ForbiddenException('不能使用別人的作答');
+    if (session.exam.kind !== 'practice') throw new ForbiddenException('測驗不能使用語料庫');
+    if (session.status !== 'in_progress') throw new ForbiddenException('作答已結束，不能使用語料庫');
+    const question = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId }, select: { id: true, type: true } });
+    if (!question) throw new ForbiddenException('這一題不屬於這份練習卷');
+    if (question.type === 'chinese_writing') throw new ForbiddenException('中文寫作題不能使用語料庫');
+    if (await this.activities.isPreTest(sessionId, session.examId, questionId)) throw new ForbiddenException('前測不能使用語料庫');
+    if (!(await corpusAvailable(this.prisma, session))) throw new ForbiddenException('這份練習卷沒有開放語料庫');
+    const result = await this.searchOwners(await corpusOwnerIds(this.prisma, session), q);
+    try {
+      await this.prisma.writingEvent.create({
+        data: { sessionId, questionId, eventType: WRITING_TASK_EVENTS.CORPUS_SEARCH, payload: { query: result.query, matches: result.total, capped: result.capped } },
+      });
+    } catch (error) {
+      this.logger.warn(`Could not log corpus search for session ${sessionId}: ${error instanceof Error ? error.message : error}`);
+    }
+    return result;
   }
 
   async searchOwners(ownerIds: number[], q: string): Promise<CorpusSearchResult> {

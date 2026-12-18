@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, Param, ParseIntPipe, Post, Put, 
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { JwtAuthGuard, RolesGuard, Roles } from '../../auth/guards';
 import { CorpusService } from './corpus.service';
+import { SessionClassOpenGuard } from '../../identity/class-platform';
 import { CORPUS_LIMITS } from './corpus-text';
 
 class CorpusDocumentBodyDto {
@@ -52,5 +53,24 @@ export class CorpusController {
   @Header('Cache-Control', 'private, no-store')
   remove(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.corpus.remove(req.user, id);
+  }
+}
+
+/** Student side: look a word up from the writing room of one attempt. */
+@Controller('api/writing')
+export class CorpusStudentController {
+  constructor(private corpus: CorpusService) {}
+
+  @Get('sessions/:sessionId/corpus/search')
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
+  @Roles('student')
+  @Header('Cache-Control', 'private, no-store')
+  search(
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @Query('questionId', ParseIntPipe) questionId: number,
+    @Query('q') q: string | undefined,
+    @Request() req: any,
+  ) {
+    return this.corpus.studentSearch(sessionId, req.user.id, questionId, q ?? '');
   }
 }
