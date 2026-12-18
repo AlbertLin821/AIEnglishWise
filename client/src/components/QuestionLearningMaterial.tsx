@@ -26,6 +26,7 @@ export default function QuestionLearningMaterial({ questionId, sessionId, locale
     try { const res = await api.put<Material>(`/question-materials/${questionId}`, { exampleZh: value.exampleZh, explanations: value.explanations, version: value.version }); setValue(res.data); setSaved(true); }
     catch { setError(text.error); } finally { setBusy(false); }
   }
+  if (!editable && !loading && !error && !value.exampleZh.trim() && value.explanations.length === 0) return null;
   return <section className="content-section question-learning-material" aria-label={text.title}>
     <h3 className="mb-md">{text.title}</h3>
     {loading ? <p role="status" className="text-secondary">{text.loading}</p> : editable ? <fieldset disabled={busy} className="flex flex-col gap-md">
@@ -37,7 +38,7 @@ export default function QuestionLearningMaterial({ questionId, sessionId, locale
         <label className="form-group">{text.explanation} {i + 1}<textarea rows={3} maxLength={4000} className="form-input" value={row.explanation} onChange={e => setValue({ ...value, explanations: value.explanations.map((r, j) => i === j ? { ...r, explanation: e.target.value } : r) })} /></label>
         <button type="button" className="btn btn-secondary" onClick={() => setValue({ ...value, explanations: value.explanations.filter((_, j) => i !== j) })}>{text.remove}</button>
       </div>)}
-      <div className="flex flex-wrap gap-sm"><button type="button" className="btn btn-secondary" disabled={value.explanations.length >= 100} onClick={() => setValue({ ...value, explanations: [...value.explanations, { sentence: '', explanation: '' }] })}>{text.add}</button><button type="button" className="btn btn-primary" onClick={() => void save()}>{text.save}</button></div>
+      <div className="material-actions"><button type="button" className="btn btn-secondary" disabled={value.explanations.length >= 100} onClick={() => setValue({ ...value, explanations: [...value.explanations, { sentence: '', explanation: '' }] })}>{text.add}</button><button type="button" className="btn btn-primary" onClick={() => void save()}>{text.save}</button><button type="button" className="btn btn-secondary" disabled={loading || busy} onClick={() => void load()}>{text.reload}</button></div>
     </fieldset> : !error && <>
       {!value.exampleZh && !value.explanations.length && <p className="text-secondary">{text.empty}</p>}
       {value.exampleZh && <section className="exam-result-block"><h4 className="mb-sm">{text.example}</h4><p className="whitespace-pre-wrap break-words leading-relaxed">{value.exampleZh}</p></section>}
@@ -45,6 +46,6 @@ export default function QuestionLearningMaterial({ questionId, sessionId, locale
     </>}
     {saved && <p role="status" className="mt-sm">{text.saved}</p>}
     {error && <p role="alert" className="mt-sm text-danger">{error}</p>}
-    {(editable || error) && <button type="button" className="btn btn-secondary mt-sm" disabled={loading || busy} onClick={() => void load()}>{text.reload}</button>}
+    {error && !(editable && !loading) && <button type="button" className="btn btn-secondary mt-sm" disabled={loading || busy} onClick={() => void load()}>{text.reload}</button>}
   </section>;
 }

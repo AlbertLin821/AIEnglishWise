@@ -1,4 +1,4 @@
-import { parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment, feedbackLanguageRule, hasSingleLanguageFeedback } from './ai-settings';
+import { adviceLimitFor, parseAiSettings, DEFAULT_AI_SETTINGS, hasCompleteVietnameseAssessment, feedbackLanguageRule, hasSingleLanguageFeedback } from './ai-settings';
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 
 describe('activity AI settings', () => {
@@ -29,11 +29,19 @@ describe('activity AI settings', () => {
   it('defaults legacy activities to one round and validates all editable fields', () => {
     expect(parseAiSettings(null)).toEqual(DEFAULT_AI_SETTINGS);
     for (const change of [
-      { revisionLimit: 0 }, { revisionLimit: 100 }, { revisionLimit: 2.5 }, { revisionLimit: '2' }, { scoreLimit: 0 }, { scoreLimit: 100 }, { scoreLimit: 2.5 }, { scoreLimit: '4' }, { revisionPrompts: [] },
+      { revisionLimit: -1 }, { revisionLimit: 100 }, { revisionLimit: 2.5 }, { revisionLimit: '2' }, { scoreLimit: 0 }, { scoreLimit: 100 }, { scoreLimit: 2.5 }, { scoreLimit: '4' }, { revisionPrompts: [] },
       { revisionPrompts: ['', 1] }, { feedbackLanguage: 'fr' }, { scorePrompt: 'x'.repeat(12001) },
     ]) expect(() => parseAiSettings({ ...DEFAULT_AI_SETTINGS, ...change })).toThrow();
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, scoreLimit: 4 }).scoreLimit).toBe(1);
     expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 4 }).revisionTopics).toHaveLength(3);
+    expect(parseAiSettings({ ...DEFAULT_AI_SETTINGS, revisionLimit: 0 }).revisionLimit).toBe(0);
+  });
+
+  it('gives pre/post tests no advice and practice zero to two rounds', () => {
+    expect(adviceLimitFor('assessment', { revisionLimit: 3 })).toBe(0);
+    expect(adviceLimitFor('practice', { revisionLimit: 0 })).toBe(0);
+    expect(adviceLimitFor('practice', { revisionLimit: 2 })).toBe(2);
+    expect(adviceLimitFor('practice', { revisionLimit: 9 })).toBe(2);
   });
 
   it('uses the selected teacher prompt and supplies prior work without changing JSON requirements', () => {

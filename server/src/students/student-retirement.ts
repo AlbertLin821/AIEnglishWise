@@ -9,16 +9,3 @@ export async function withStudentTransaction<T>(prisma: PrismaService, work: (tx
   }
   throw new ConflictException('資料同時被修改，請重新整理後重試');
 }
-
-export async function retireStudentAccounts(tx: Prisma.TransactionClient, ids: number[], actorId: number) {
-  if (!ids.length) return 0;
-  const now = new Date();
-  const result = await tx.student.updateMany({ where: { id: { in: ids }, deletedAt: null }, data: {
-    deletedAt: now, accountKey: null, passwordHash: null, authVersion: { increment: 1 }, loginAttempts: 0, lockedUntil: null,
-  } });
-  await tx.studentClass.updateMany({ where: { studentId: { in: ids }, removedAt: null }, data: { removedAt: now } });
-  await tx.examSession.updateMany({ where: { studentId: { in: ids }, status: { in: ['pending','in_progress','paused'] } }, data: { status: 'cancelled', resultFlag: 'student_deleted' } });
-  await tx.studentPasswordResetRequest.updateMany({ where: { studentId: { in: ids }, status: 'pending' },
-    data: { status: 'cancelled', handledAt: now, handledBy: actorId } });
-  return result.count;
-}

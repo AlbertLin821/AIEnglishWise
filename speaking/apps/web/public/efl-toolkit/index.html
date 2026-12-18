@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SpeakWise 口說練習室</title>
+
+    <link rel="stylesheet" href="demo.css" />
+  </head>
+  <body>
+    <header>
+      <div class="header-content">
+        <small>SPEAKWISE　 /　 SPEAKING LAB　03</small>
+        <h1>口說前測與鷹架練習室</h1>
+        教師離線示範　｜　八種口說任務・雙語提示・錄音分析
+      </div>
+    </header>
+    <main>
+      <div class="grid">
+        <section>
+          <h2>01　選擇口說任務</h2>
+          <select id="kind" aria-label="任務"></select>
+          <label for="task">題目或參照原文</label><textarea rows="5" id="task"></textarea>
+          <label for="answer">學生逐字稿</label><textarea rows="5" id="answer"></textarea>
+          <p id="note">請以自己的題目及核對過的逐字稿取代示例。前測期間請勿向學生展示此頁。</p>
+        </section>
+        <section>
+          <h2>02　試算本輪提示</h2>
+          <div id="free">
+            <label for="band"
+              >英文提示難度　<select id="band">
+                <option>A1</option>
+                <option selected>A2</option>
+                <option>B1</option>
+                <option>B2</option>
+                <option>C1</option>
+                <option>C2</option>
+              </select></label
+            >
+            <p>手動輸入分數。本次未評分時可清空逐字稿，先依前測規劃。</p>
+            <div class="row"><b>向度</b><span>前測　 本次</span></div>
+            <div id="scores"></div>
+          </div>
+          <div class="panel"><strong id="target"></strong><output id="view"></output></div>
+          <p id="desc"></p>
+        </section>
+      </div>
+      <section>
+        <h2>03　回聽與流暢度觀察</h2>
+        <p>
+          請選擇只有學生發言的錄音，並確認上方逐字稿屬於這段錄音。檔案留在瀏覽器，未提供逐字稿時只估算停頓。建議使用
+          WAV。
+        </p>
+        <input id="file" aria-label="選擇錄音檔" type="file" accept="audio/*" /><button id="analyze">
+          分析錄音</button
+        ><br /><audio controls id="player" style="width: 100%"></audio
+        ><output id="metrics" aria-live="polite"></output>
+      </section>
+      <section>
+        <h2>04　帶回教學平台</h2>
+        <p id="explain"></p>
+        <textarea readonly id="out" rows="6" aria-label="指令或資料"></textarea
+        ><button id="copy">複製上方內容</button><button id="save">下載 API 輸入 JSON</button
+        ><span id="msg" role="status"></span>
+      </section>
+      <section>
+        <details>
+          <summary>八種題型的三層練習示例</summary>
+          <div id="all"></div>
+        </details>
+      </section>
+    </main>
+    <script src="demo.js" defer></script>
+  </body>
+</html>

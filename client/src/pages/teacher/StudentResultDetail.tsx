@@ -1,4 +1,9 @@
 import { selectResultSessions, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
+import PracticeActivityReview from '../../components/PracticeActivityReview';
+import ScaffoldTrend from '../../components/ScaffoldTrend';
+import { TeacherDecision } from '../../components/EflTeacherReview';
+import { EflScores } from '../../components/EflPracticePanel';
+import { eflHold, isEflGrade, readEflScores } from '../../utils/efl';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { getServerOrigin, studentsApi, scoringApi, reviewApi } from '../../api';
@@ -72,6 +77,9 @@ const AnswerCard: React.FC<{
   const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
   const pending = ans.aiModel === 'pending_review';
+  const efl = isEflGrade(ans.aiModel);
+  const hold = eflHold(ans.aiModel, locale === 'en');
+  const subscores = efl && !hold && readEflScores(ans.rubricSubscores);
   const aiQueued = ans.aiModel === 'ai_queued';
   const aiGrading = ans.aiModel === 'ai_grading';
   const teacherManual = ans.aiModel === 'teacher_manual';
@@ -85,7 +93,7 @@ const AnswerCard: React.FC<{
     setFbIn(ans.aiFeedback ? String(ans.aiFeedback) : '');
   }, [ans.id, ans.aiScore, ans.aiFeedback, ans.aiModel]);
 
-  const hasScore = ans.aiScore !== null && ans.aiScore !== undefined;
+  const hasScore = hasCompleteScores([ans]);
   const maxPts = Math.max(1, Number(ans.question?.maxPoints) || 100);
   const qn = ans.question?.orderNum ?? idx + 1;
   const qType = questionTypeLabel(ans.question?.type);
@@ -138,7 +146,8 @@ const AnswerCard: React.FC<{
           {pending && <span className="badge badge-warning">{t('studentResult.pendingReview')}</span>}
           {aiQueued && <span className="badge badge-secondary">{t('studentResult.queued')}</span>}
           {aiGrading && <span className="badge badge-warning">{t('studentResult.grading')}</span>}
-          {!hasScore && !pending && !aiQueued && !aiGrading && <span className="badge badge-secondary">{t('studentResult.notGraded')}</span>}
+          {hold && <span className="badge badge-warning">{hold}</span>}
+          {!hold && !hasScore && !pending && !aiQueued && !aiGrading && <span className="badge badge-secondary">{t('studentResult.notGraded')}</span>}
         </div>
       </header>
 
@@ -243,7 +252,7 @@ const AnswerCard: React.FC<{
               </span>
               {Number(ans.wordCount) || 0}
             </span>
-            {['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(String(ans.question?.type)) && (
+            {!efl && (ans.cefrLevel || ans.writingScore != null) && ['general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(String(ans.question?.type)) && (
               <>
                 {ans.question?.type !== 'chinese_writing' && <span>
                   <span className="font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -264,7 +273,8 @@ const AnswerCard: React.FC<{
           </div>
         )}
 
-        {!pending && !aiQueued && !aiGrading && ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(ans.question?.type) && (
+        {subscores && <EflScores scores={subscores} en={locale === 'en'} />}
+        {!efl && ans.rubricSubscores && !pending && !aiQueued && !aiGrading && ['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing'].includes(ans.question?.type) && (
           <dl className="form-grid mb-md" aria-label="Writing rubric">
             {RUBRIC_COLUMNS.map(([key, label], index) => (
               <div key={key}><dt className="text-sm text-secondary">{ans.question?.type === 'chinese_writing' ? chineseRubric[index] : label}</dt>
@@ -429,7 +439,7 @@ const StudentResultDetail: React.FC = () => {
     <div className="fade-in">
       <div className="page-header mb-xl">
         <div>
-          <h3 className="mb-xs">{student.name}</h3>
+          <h1 className="mb-xs">{student.name}</h1>
           <p className="text-secondary text-sm mb-0">
             {t('studentResult.subtitle', { studentId: student.studentId })}
           </p>
@@ -439,21 +449,26 @@ const StudentResultDetail: React.FC = () => {
         </button>
       </div>
 
-      <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
-      {student.sessions.length === 0 ? (
+      <PortfolioExport identifier={student.studentId} assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${Number(studentId)}/portfolio?${query}`).then(response => response.data)} />
+      <ScaffoldTrend studentId={Number(studentId)} en={locale === 'en'} />
+      {sortedSessions.length === 0 ? (
         <div className="card text-center py-3xl text-secondary">{t('studentResult.noSessions')}</div>
       ) : (
         <div className="flex flex-col gap-xl">
+          {sortedSessions.length>1&&<nav className="staff-actions" aria-label={locale==='en'?'Attempts':'作答場次'}>
+            {sortedSessions.map((s:any,i:number)=><a key={s.id} href={'#session-'+s.id}>{i+1} · {s.exam?.title??t('studentResult.removedExam')}</a>)}
+          </nav>}
           {sortedSessions.map((session: any) => {
             const answersSorted = sortSessionAnswers(session.answers);
             const showWeightedBlock =
               (session.status === 'graded' || session.status === 'submitted') &&
               answersSorted.length > 0;
             const completeScores = hasCompleteScores(answersSorted);
+            const heldAnswer = answersSorted.find(answer => eflHold(answer.aiModel, locale === 'en'));
             const resultFlagBadge = sessionResultFlagBadge(session, t);
 
             return (
-              <div key={session.id} className="card">
+              <div key={session.id} tabIndex={-1} id={"session-"+session.id} className="card staff-session">
                 <div className="flex flex-col gap-md lg:flex-row lg:justify-between lg:items-start mb-lg">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-sm mb-xs">
@@ -486,7 +501,7 @@ const StudentResultDetail: React.FC = () => {
                     <span
                       className={`badge ${session.status === 'graded' ? 'badge-success' : 'badge-warning'}`}
                     >
-                      {answersSorted.some(answer => answer.aiModel === 'pending_review') ? (locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱') : session.status === 'graded' ? t('studentResult.graded') : t('studentResult.pending')}
+                      {heldAnswer ? eflHold(heldAnswer.aiModel, locale === 'en') : answersSorted.some(answer => answer.aiModel === 'pending_review') ? (locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱') : session.status === 'graded' ? t('studentResult.graded') : t('studentResult.pending')}
                     </span>
                     {resultFlagBadge && (
                       <span className={`badge ${resultFlagBadge.className}`}>
@@ -506,8 +521,10 @@ const StudentResultDetail: React.FC = () => {
                   </div>
                 </div>
 
+                {session.exam?.kind === 'practice' && <PracticeActivityReview sessionId={session.id} en={locale === 'en'} canReview={canRegrade}
+                  chineseQuestionIds={answersSorted.filter(a => a.question?.type === 'chinese_writing').map(a => a.questionId)} />}
                 {showWeightedBlock && (
-                  <ResizableTableContainer className="mb-lg" storageKey="student-result-summary-v2">
+                  <ResizableTableContainer className="mb-lg staff-score-summary" storageKey="student-result-summary-v2">
                     <table className="table table--compact" style={{ fontSize: 'var(--font-size-sm)' }}>
                       <thead>
                         <tr>
@@ -521,13 +538,16 @@ const StudentResultDetail: React.FC = () => {
                         {answersSorted.map((ans: any, idx: number) => {
                           const qn = ans.question?.orderNum ?? idx + 1;
                           const maxPts = Math.max(1, Number(ans.question?.maxPoints) || 100);
-                          const hasScore = ans.aiScore !== null && ans.aiScore !== undefined;
+                          const hasScore = hasCompleteScores([ans]);
                           const earned = hasScore
                             ? earnedPointsOnQuestion(ans.aiScore, ans.question?.maxPoints)
                             : null;
                           return (
                             <tr key={`sum-${ans.id}`}>
-                              <td className="font-medium">{t('studentResult.questionNumber', { n: qn })}</td>
+                              <td className="font-medium"><button type="button" className="staff-jump" onClick={()=>{
+                                const answer=document.getElementById('answer-'+ans.id) as HTMLDetailsElement|null;
+                                if(answer){answer.open=true;answer.querySelector('summary')?.focus();answer.scrollIntoView({block:'start'})}
+                              }}>{t('studentResult.questionNumber', { n: qn })}</button></td>
                               <td className="text-secondary">{questionTypeLabel(ans.question?.type)}</td>
                               <td className="text-secondary">{maxPts}</td>
                               <td>
@@ -574,8 +594,11 @@ const StudentResultDetail: React.FC = () => {
 
                 <div className="flex flex-col gap-lg">
                   {answersSorted.map((ans: any, idx: number) => (
+                    <details key={ans.id} className="staff-fold" id={'answer-'+ans.id} open={idx===0||ans.aiModel==='pending_review'||Boolean(eflHold(ans.aiModel, false))}>
+                    <summary>{t('studentResult.questionNumber',{n:ans.question?.orderNum??idx+1})} · {questionTypeLabel(ans.question?.type)}{ans.aiModel==='pending_review'?' · '+t('studentResult.pending'):''}
+                      {eflHold(ans.aiModel, locale === 'en') && ' · ' + eflHold(ans.aiModel, locale === 'en')}
+                    </summary>
                     <AnswerCard
-                      key={ans.id}
                       ans={ans}
                       idx={idx}
                       isViewer={isViewer}
@@ -595,6 +618,13 @@ const StudentResultDetail: React.FC = () => {
                         }
                       }}
                     />
+                    {canRegrade && session.exam?.kind !== 'practice' && eflHold(ans.aiModel, false) && <div className="efl-review">
+                      {ans.content?.trim()
+                        ? <TeacherDecision formal questionId={ans.questionId} sessionId={session.id} en={locale === 'en'} onChange={reloadStudent} />
+                        : <p>{locale === 'en' ? 'No response. Please arrange a separate retest.' : '本題未作答，請另行安排補測。'}</p>}
+                    </div>}
+                    <a className="staff-jump" href={'#session-'+session.id}>{locale==='en'?'Back to attempt':'返回場次摘要'}</a>
+                    </details>
                   ))}
                 </div>
               </div>

@@ -1,18 +1,22 @@
+import { speakWise } from '../speakWise.js';
 import type { Dictionary } from './zh-TW.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 
 export const en: Dictionary = {
+  ...speakWise['en'],
   ...assessment.en,
   ...security.en,
   ...recording.en,
   ...material.en,
+  ...roster.en,
   'credits.title': 'Speaking assessment credits',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
-  'credits.rule': 'NT$15 per student per activity. The first successful advice or assessment uses one credit for the entire paper.',
+  'credits.rule': 'NT$15 per student per speaking activity. A successful assessment uses one credit for the whole activity. Recording another round starts a new activity.',
   'credits.remaining': '{count} credits remaining',
   'credits.choose': 'Choose a teacher',
   'credits.amount': 'Credits to add',
@@ -54,8 +58,8 @@ export const en: Dictionary = {
   'credit.retryScore': 'Retry scoring this recording',
   'manage.readAloudText': 'English passage for students to read aloud',
   'manage.createTask': 'Add question',
-  'auth.writingAccountHint': 'Students: enter your student ID. Teachers and administrators: enter your email. Your role is identified automatically.',
-  'auth.speakingAccountHint': 'Sign in with your email account. Your role is identified automatically.',
+  'auth.writingAccountHint': 'Students use their student ID. Teachers and administrators use their email.',
+  'auth.speakingAccountHint': 'Enter the email address you use for Speaking.',
   'auth.studentPasswordHelp': 'Student password help',
   'auth.staffPasswordHelp': 'Teacher / administrator password help',
   'auth.password': 'Password',
@@ -63,7 +67,7 @@ export const en: Dictionary = {
   'auth.login': 'Sign in',
   'auth.register': 'Create account',
   'auth.logout': 'Sign out',
-  'auth.loginTitle': 'Sign in to Speaking',
+  'auth.loginTitle': 'Sign in to AIEnglishWise',
   'auth.registerTitle': 'Create your Speaking account',
   'auth.subtitle': 'Use your account to start practising English speaking.',
   'auth.haveAccount': 'Already have an account?',
@@ -73,6 +77,22 @@ export const en: Dictionary = {
   'auth.enterValidEmail': 'Enter a valid email address.',
   'auth.enterPassword': 'Enter your password.',
   'auth.failed': 'We could not sign you in. Check the details and try again.',
+  'auth.accountHint': 'Staff sign in with their email or the login name they chose. Students use school code and student number, for example KS-1301.',
+  'auth.newPasswordTitle': 'Choose your new password',
+  'auth.newPasswordIntro': '{account} still has the default password. Choose one only you know. You will sign in with it from now on.',
+  'auth.newPasswordRule': 'At least {min} characters, and not the default password.',
+  'auth.newPasswordTooShort': 'The new password needs at least {min} characters.',
+  'auth.newPasswordIsDefault': 'The new password cannot be the default one.',
+  'auth.saveNewPassword': 'Save and sign in',
+  'auth.backToLogin': 'Back to sign in',
+  'auth.platformNotEnabled': 'Your class has not enabled {{platform}} yet',
+  'auth.noPlatform': 'This account has no platform available yet. Please contact your teacher or administrator.',
+  'platform.speaking': 'Speaking',
+  'platform.writing': 'Writing',
+  'platform.switchLabel': 'Switch platform',
+  'platform.switchFailed': 'Could not switch platform. Please try again.',
+  'platform.readOnlyNotice': 'This platform is view only for you now. You can see past answers and scores, but you cannot start new practice or tests.',
+  'platform.historyOnly': 'View records only',
   'auth.passwordHint': 'Use at least 8 characters.',
 
   'home.title': 'Which task will you practise today?',
@@ -86,9 +106,6 @@ export const en: Dictionary = {
 
   'practice.title': 'Speaking practice',
   'practice.subtitle': 'Choose an exam, then choose a task.',
-  'practice.exam.toeic': 'TOEIC Speaking',
-  'practice.exam.toefl': 'TOEFL iBT Speaking',
-  'practice.exam.ielts': 'IELTS Speaking',
   'practice.taskCount': '{count} task types',
 
   'mock.title': 'Mock exam',

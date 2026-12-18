@@ -6,8 +6,11 @@ import { cheatSocketStatusMessage, useCheatSocketStatus } from '../../hooks/useC
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 
+import { useConfirm } from '../../components/ConfirmProvider';
+
 const AntiCheatMonitor: React.FC = () => {
   const { locale, t } = useTeacherLocale();
+  const confirm=useConfirm();
   const { notify } = useToast();
   const [alerts, setAlerts] = useState<any[]>([]);
   const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
@@ -82,6 +85,9 @@ const AntiCheatMonitor: React.FC = () => {
 
   const handleResolve = async (logId: number, type: 'unlock' | 'terminate') => {
     if (resolvingIds.has(logId)) return;
+    const row=alerts.find(item=>item.id===logId);
+    const label=t(type==='unlock'?'cheat.unlock':'cheat.terminate');
+    if(!row||!await confirm({title:label,message:[row.session.student.name,row.session.student.studentId,row.session.exam.title,label].join(' · '),confirmLabel:label}))return;
     setResolvingIds((prev) => new Set(prev).add(logId));
     try {
       if (type === 'unlock') {
@@ -136,7 +142,7 @@ const AntiCheatMonitor: React.FC = () => {
         {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
       </div>
       <div className="mb-lg">
-        <h1>{t('cheat.title')}</h1>
+        <h1>{locale==='en'?'Exam incidents':'考場異常'}</h1>
         {totalAlerts > alerts.length ? (
           <p className="text-secondary text-xs mt-xs">
             {t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts })}
@@ -154,17 +160,12 @@ const AntiCheatMonitor: React.FC = () => {
       ) : (
         <div className="flex flex-col gap-md">
           {alerts.map((alert) => (
-            <div key={alert.id} className="card" style={{ borderColor: 'var(--color-danger)' }}>
-              <div className="flex justify-between items-start flex-wrap gap-md">
-                <div className="min-w-0">
-                  <div className="action-group mb-sm">
-                    <span className="badge badge-danger">{t('cheat.abnormalPrefix')}: {formatEventType(alert.eventType)}</span>
-                    <span className="text-xs text-secondary">{new Date(alert.createdAt).toLocaleTimeString()}</span>
-                  </div>
-                  <h2 className="mb-xs">{alert.session.student.name} ({alert.session.student.studentId})</h2>
-                  <p className="text-sm text-secondary">{t('cheat.exam')}: {alert.session.exam.title}</p>
-                </div>
-                <div className="card-actions">
+            <details key={alert.id} className="staff-fold monitor-event">
+              <summary>{alert.session.student.name} ({alert.session.student.studentId}) · {alert.session.exam.title}
+                <span className="badge badge-danger ml-xs">{formatEventType(alert.eventType)}</span>
+                <small className="ml-xs">{new Date(alert.createdAt).toLocaleString()}</small>
+              </summary>
+              <div className="staff-actions">
                   <button
                     className="btn btn-secondary btn-sm"
                     disabled={resolvingIds.has(alert.id)}
@@ -175,21 +176,20 @@ const AntiCheatMonitor: React.FC = () => {
                     disabled={resolvingIds.has(alert.id)}
                     onClick={() => handleResolve(alert.id, 'terminate')}
                   >{t('cheat.terminate')}</button>
-                </div>
               </div>
-            </div>
+            </details>
           ))}
         </div>
       )}
 
-      <div className="action-group mt-md" aria-label="待處理紀錄分頁">
+      {(totalAlerts > 10 || page > 1) && <div className="action-group mt-md" aria-label="待處理紀錄分頁">
         <button className="btn btn-secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</button>
         <span>第 {page} / {Math.max(1, Math.ceil(totalAlerts / 10))} 頁</span>
         <button className="btn btn-secondary" disabled={page * 10 >= totalAlerts} onClick={() => setPage(p => p + 1)}>下一頁</button>
-      </div>
-      <div className="mt-xl">
+      </div>}
+      <details className="mt-xl staff-fold">
+        <summary>{t('cheat.recentTitle')} ({recentTotal})</summary>
         <div className="mb-md">
-          <h2>{t('cheat.recentTitle')}</h2>
           <p className="text-secondary text-sm">{t('cheat.recentHint')}</p>
         </div>
         {recentAlerts.length === 0 ? (
@@ -223,12 +223,12 @@ const AntiCheatMonitor: React.FC = () => {
             })}
           </div>
         )}
-        <div className="action-group mt-md" aria-label="已處理紀錄分頁">
+        {(recentTotal > 10 || recentPage > 1) && <div className="action-group mt-md" aria-label="已處理紀錄分頁">
           <button className="btn btn-secondary" disabled={recentPage === 1} onClick={() => setRecentPage(p => p - 1)}>上一頁</button>
           <span>第 {recentPage} / {Math.max(1, Math.ceil(recentTotal / 10))} 頁</span>
           <button className="btn btn-secondary" disabled={recentPage * 10 >= recentTotal} onClick={() => setRecentPage(p => p + 1)}>下一頁</button>
-        </div>
-      </div>
+        </div>}
+      </details>
     </div>
   );
 };

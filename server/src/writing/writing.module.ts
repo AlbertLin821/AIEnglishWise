@@ -1,3 +1,4 @@
+import { PracticeActivitiesService } from './practice-activities.service';
 import { Module, forwardRef } from '@nestjs/common';
 import { WritingPracticeController } from './writing-practice.controller';
 import { WritingPracticeService } from './writing-practice.service';
@@ -5,11 +6,13 @@ import { ScoringModule } from '../scoring/scoring.module';
 import { RevisionAnalysisController } from './revision-analysis.controller';
 import { RevisionAnalysisService } from './revision-analysis.service';
 import { RevisionAnalysisProvider } from './revision-analysis.provider';
+import { OutcomesController } from './outcomes.controller';
+import { OutcomesService } from './outcomes.service';
 
 @Module({
   imports: [forwardRef(() => ScoringModule)],
-  controllers: [WritingPracticeController, RevisionAnalysisController],
-  providers: [WritingPracticeService, RevisionAnalysisService, RevisionAnalysisProvider],
+  controllers: [WritingPracticeController, RevisionAnalysisController, OutcomesController],
+  providers: [WritingPracticeService, PracticeActivitiesService, RevisionAnalysisService, RevisionAnalysisProvider, OutcomesService],
   exports: [WritingPracticeService],
 })
 export class WritingModule {}

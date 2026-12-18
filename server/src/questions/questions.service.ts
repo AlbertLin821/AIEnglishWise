@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile, unlink } from 'fs/promises';
 import { extname, join } from 'path';
@@ -7,10 +7,25 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ensureExamAccess, ensureExamManageAccess, ensureQuestionAccess, type TeacherActor } from '../auth/access';
 import { normalizeQuestionContent } from './question-content.util';
 import { validateQuestionImage } from './image-probe';
+import { PracticeDraftGenerator, type DraftInput } from './practice-question-draft';
 
 @Injectable()
 export class QuestionsService {
   constructor(private prisma: PrismaService) {}
+
+  private readonly practiceDrafts = new PracticeDraftGenerator();
+
+  async generatePracticeDraft(examId: number, input: DraftInput, actor: TeacherActor, signal?: AbortSignal) {
+    if (actor.role !== 'teacher' && actor.role !== 'admin') throw new ForbiddenException();
+    if (!Number.isSafeInteger(examId) || examId < 1 || examId > 2147483647) throw new BadRequestException();
+    await ensureExamManageAccess(this.prisma, actor, examId);
+    const exam = await this.prisma.exam.findUnique({ where: { id: examId, deletedAt: null }, select: { kind: true } });
+    if (!exam) throw new NotFoundException('考卷不存在或已移除');
+    if (exam.kind !== 'practice') {
+      throw new BadRequestException({ code: 'PRACTICE_ONLY', message: '僅能為練習卷產生題目草稿。' });
+    }
+    return this.practiceDrafts.generate(actor.id, input, signal);
+  }
 
   private async validateImageReferences(examId: number, actor: TeacherActor, value: unknown) {
     if (actor.role === 'admin') return;

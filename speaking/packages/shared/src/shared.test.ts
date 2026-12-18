@@ -57,7 +57,9 @@ describe('語言', () => {
 it('new authoring offers exactly eight types and preserves the requested durations', () => {
   expect(AUTHORING_TASK_TYPES).toHaveLength(8);
   expect(AUTHORING_TASK_TYPES).not.toContain('IELTS_PART_1');
-  expect(AUTHORING_TASK_TYPES).not.toContain('IELTS_PART_2');
+  expect(AUTHORING_TASK_TYPES).not.toContain('IELTS_PART_3');
+  expect(AUTHORING_TASK_TYPES).toContain('IELTS_PART_2');
+  expect(DEFAULT_TIMING.IELTS_PART_2.answerSec).toBe(180);
   expect(DEFAULT_TIMING.EXPRESS_OPINION.answerSec).toBe(60);
   expect(DEFAULT_TIMING.IELTS_PART_3.answerSec).toBe(180);
 });

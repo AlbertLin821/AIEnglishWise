@@ -132,7 +132,7 @@ async function main() {
 
     const studentContext = await browser.newContext(pageOptions);
     const studentPage = await studentContext.newPage();
-    const login = await studentContext.request.post(origin + '/api/auth/sign-in', { data: { account: 'OW1001', password: 'Aa12345!' } });
+    const login = await studentContext.request.post(origin + '/api/auth/sign-in', { data: { account: 'OW1001', password: process.env.E2E_STUDENT_PASSWORD } });
     if (!login.ok()) throw new Error('Writing demo student login failed');
     const session = await login.json();
     await studentContext.addInitScript(value => { localStorage.setItem('student', JSON.stringify(value.student)); localStorage.setItem('studentToken', value.accessToken); }, session);

@@ -68,6 +68,8 @@ export function extractSuggestedWordCount(
   const rangeMatch = text.match(
     /(?:字數建議|建議字數|Suggested(?:\s+word\s+count)?)[：:\s]*(\d+)\s*[–\-~～]\s*(\d+)/i,
   );
+  const explicit = text.match(/\b(\d{1,4})\s*[–\-~～]\s*(\d{1,4})\s+words\b/i);
+  if (explicit) return explicit[1] + '–' + explicit[2];
   if (rangeMatch) return `${rangeMatch[1]}–${rangeMatch[2]}`;
 
   const singleMatch = text.match(/(?:字數建議|建議字數|about|approximately)\s*[：:\s]*(\d+)/i);

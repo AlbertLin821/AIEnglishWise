@@ -6,7 +6,11 @@ import api, { getServerOrigin, announcementsApi, studentsApi } from '../../api';
 import { PortfolioExport } from '../../../../speaking/packages/ui/src/components/PortfolioExport';
 import type { PortfolioData } from '../../../../speaking/packages/shared/src/portfolio';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
+import ScaffoldTrend from '../../components/ScaffoldTrend';
 import { getStudentString } from '../../i18n/studentMessages';
+import { useAccountPlatforms } from '../../components/PlatformSwitch';
+import { isWritingReadOnly } from '../../readOnly';
+import { ExamCardActions } from './ExamCardActions';
 
 interface Exam {
   id: number;
@@ -48,6 +52,7 @@ const StudentExams: React.FC = () => {
   const tabRefs = useRef<Partial<Record<ExamZoneTab, HTMLButtonElement | null>>>({});
   const navigate = useNavigate();
   const { t, locale } = useStudentLocale();
+  const readOnly = isWritingReadOnly(useAccountPlatforms());
 
   const studentData = localStorage.getItem('student');
   const student = useMemo(() => {
@@ -172,7 +177,7 @@ const StudentExams: React.FC = () => {
              exam.difficulty === 'medium' ? t('exams.diffMedium') : t('exams.diffEasy')}
           </span>
           <span className="text-xs text-secondary">
-            {exam.questionCount} {t('exams.questions')}
+            {exam.questionCount} {locale === 'en' && exam.questionCount === 1 ? 'question' : t('exams.questions')}
             {exam.kind !== 'practice' ? ` | ${exam.timeLimit} ${t('exams.minutes')}` : ''}
           </span>
         </div>
@@ -190,30 +195,16 @@ const StudentExams: React.FC = () => {
 
       <div className="mt-xl">
         {exam.maxRuns && exam.maxRuns > 1 ? <p className="mb-sm text-sm text-secondary">{locale === 'en' ? 'Sessions' : '作答場次'}: {exam.usedRuns ?? 0} / {exam.maxRuns}</p> : null}
-        {exam.kind === 'practice' ? (
-          exam.sessionStatus === 'submitted' || exam.sessionStatus === 'graded' ? (
-            <button className="btn btn-secondary w-full" onClick={() => handleViewResult(exam.id)}>
-              {t('exams.done')}
-            </button>
-          ) : (
-            <button
-              className="btn btn-primary w-full"
-              onClick={() => handleStartPractice(exam.id, exam.sessionStatus)}
-            >
-              {exam.sessionStatus === 'in_progress' ? t('practice.continue') : t('practice.enter')}
-            </button>
-          )
-        ) : exam.sessionStatus === 'submitted' || exam.sessionStatus === 'graded' ? (
-          <button className="btn btn-secondary w-full" onClick={() => handleViewResult(exam.id)}>{t('exams.done')}</button>
-        ) : (
-          <button
-            className="btn btn-primary w-full"
-            onClick={() => handleStartExam(exam.id, exam.sessionStatus)}
-          >
-            {exam.sessionStatus === 'in_progress' ? t('exams.continue') : t('exams.readFirst')}
-          </button>
-        )}
-        {['submitted', 'graded'].includes(exam.sessionStatus) && exam.canStartNewRun && <button className="btn btn-primary w-full mt-sm" onClick={() => navigate(`/student/${exam.kind === 'practice' ? 'practice' : 'exam'}/${exam.id}/intro?newRun=${crypto.randomUUID()}`)}>{locale === 'en' ? 'Start another session' : '再作答一次'}</button>}
+        <ExamCardActions
+          exam={exam}
+          readOnly={readOnly}
+          t={t}
+          locale={locale}
+          onStartExam={handleStartExam}
+          onStartPractice={handleStartPractice}
+          onViewResult={handleViewResult}
+          onNewRun={(item) => navigate(`/student/${item.kind === 'practice' ? 'practice' : 'exam'}/${item.id}/intro?newRun=${crypto.randomUUID()}`)}
+        />
       </div>
     </div>
   );
@@ -237,7 +228,10 @@ const StudentExams: React.FC = () => {
         </div>
         {!loading && !error && <dl>
           <div><dt>{t('exams.zoneAssessment')}</dt><dd>{assessmentExams.length}</dd></div>
-          <div><dt>{t('exams.zonePractice')}</dt><dd>{practiceExams.length}</dd></div>
+          <div>
+            <dt>{t('exams.zonePractice')}</dt>
+            <dd>{practiceExams.length}</dd>
+          </div>
         </dl>}
       </header>
 
@@ -304,9 +298,7 @@ const StudentExams: React.FC = () => {
       ) : error ? (
         <div className="alert alert-danger" role="alert"><p>{error}</p><button type="button" className="btn btn-secondary" onClick={() => setRetry(value => value + 1)}>{locale === 'en' ? 'Retry' : '重新載入'}</button></div>
       ) : exams.length === 0 ? (
-        <div className="card text-center py-3xl">
-          <p className="text-secondary">{t('exams.empty')}</p>
-        </div>
+        <div className="card text-center py-3xl"><p className="text-secondary">{locale === 'en' ? 'No assessments or practice sets yet.' : '目前沒有測驗或練習卷。'}</p></div>
       ) : (
         <>
           <div className="exam-zone-tabs mb-lg" role="tablist" aria-label={locale === 'en' ? 'Exam zones' : '考卷分區'}>
@@ -343,22 +335,26 @@ const StudentExams: React.FC = () => {
           </div>
 
           <div id={`student-zone-panel-${activeTab}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab}`} tabIndex={0}>
+          {activeTab === 'practice' && <ScaffoldTrend en={locale === 'en'} />}
           {visibleExams.length === 0 ? (
             <div className="card text-center py-3xl">
               <p className="text-secondary">
-                {activeTab === 'assessment' ? t('exams.emptyAssessment') : t('exams.emptyPractice')}
+                {activeTab === 'assessment' ? t('exams.emptyAssessment') : locale === 'en' ? 'No practice sets yet.' : '目前沒有練習卷。'}
               </p>
             </div>
           ) : (
-            <div className="exam-card-grid">
-              {visibleExams.map(renderExamCard)}
-            </div>
+            <section aria-label={activeTab === 'assessment' ? t('exams.zoneAssessment') : t('exams.zonePractice')}>
+              {activeTab === 'practice' && <h2 className="mt-lg mb-md">{locale === 'en' ? 'Standalone practice' : '單次練習'}</h2>}
+              <div className="exam-card-grid">
+                {visibleExams.map(renderExamCard)}
+              </div>
+            </section>
           )}
           </div>
           <div id={`student-zone-panel-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} role="tabpanel" aria-labelledby={`student-zone-${activeTab === 'assessment' ? 'practice' : 'assessment'}`} hidden />
         </>
       )}
-      {student && <PortfolioExport assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
+      {student && <PortfolioExport identifier={student.studentId} assetBase={getServerOrigin()} locale={locale} load={query => api.get<PortfolioData>(`/students/${student.id}/portfolio?${query}`).then(response => response.data)} />}
     </Layout>
   );
 };

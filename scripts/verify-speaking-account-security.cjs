@@ -93,17 +93,20 @@ async function main() {
   const studentEmail = `${tag}-student@example.com`;
   await teacherPage.locator('#new-account-email').fill(studentEmail);
   await teacherPage.locator('#new-account-name').fill('口說驗收學生');
+  const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+  await teacherPage.locator('#new-student-password').fill(initialPassword);
+  await teacherPage.locator('#new-student-confirm').fill(initialPassword);
   await teacherPage.locator('#new-account-class').selectOption(classroom.id);
   await teacherPage.getByRole('button', { name: '建立口說帳號', exact: true }).click();
   await expect(teacherPage.getByText('帳號已建立。', { exact: true })).toBeVisible();
   const student = await db.user.findUniqueOrThrow({ where: { email: studentEmail } }); userIds.push(student.id);
   checks.push('Administrator created a teacher and assigned a class; teacher created a student through real UI');
 
-  const studentPage = await newPage(); await signIn(studentPage, studentEmail, 'Aa12345!');
+  const studentPage = await newPage(); await signIn(studentPage, studentEmail, initialPassword);
   await studentPage.goto(`${base}/speaking/account-security`);
   await expect(studentPage.getByRole('heading', { name: '建立口說帳號' })).toHaveCount(0);
   await capture(studentPage, '121-speaking-student-password', '口說學生登入後修改密碼');
-  await studentPage.locator('#security-current').fill('Aa12345!');
+  await studentPage.locator('#security-current').fill(initialPassword);
   await studentPage.locator('#security-next').fill('ChangedStudent123!');
   await studentPage.locator('#security-confirm').fill('MismatchStudent123!');
   await studentPage.getByRole('button', { name: '儲存新密碼', exact: true }).click();
@@ -121,15 +124,19 @@ async function main() {
   const requestRow = teacherPage.getByRole('listitem').filter({ hasText: studentEmail });
   await expect(requestRow).toBeVisible();
   await capture(teacherPage, '122-speaking-teacher-accounts', '口說老師的重設待辦與學生開通');
-  await requestRow.getByRole('button', { name: '重設為預設密碼', exact: true }).click();
+  await requestRow.getByRole('button', { name: '重設密碼', exact: true }).click();
   await capture(teacherPage, '123-speaking-reset-confirm', '口說老師確認重設學生密碼');
-  await requestRow.getByRole('button', { name: '取消', exact: true }).click();
-  await requestRow.getByRole('button', { name: '重設為預設密碼', exact: true }).click();
-  await requestRow.getByRole('button', { name: '重設為預設密碼', exact: true }).click();
-  await expect(teacherPage.getByText('密碼已重設，請通知學生使用預設密碼登入。', { exact: true })).toBeVisible();
+  await teacherPage.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click();
+  await requestRow.getByRole('button', { name: '重設密碼', exact: true }).click();
+  const newPassword = require('node:crypto').randomBytes(18).toString('base64url');
+  const resetDialog = teacherPage.getByRole('dialog');
+  await resetDialog.getByLabel('新密碼', { exact: true }).fill(newPassword);
+  await resetDialog.getByLabel('確認密碼', { exact: true }).fill(newPassword);
+  await resetDialog.getByRole('button', { name: '重設密碼', exact: true }).click();
+  await expect(teacherPage.getByText(/已重設密碼/)).toBeVisible();
   await studentPage.goto(`${base}/speaking/account-security`);
   await studentPage.waitForURL(/\/speaking\/login/);
-  await signIn(studentPage, studentEmail, 'Aa12345!');
+  await signIn(studentPage, studentEmail, newPassword);
   checks.push('Student changed password, requested a reset; teacher cancelled then confirmed it; old session was revoked');
 
   await studentPage.goto(`${base}/speaking/settings`);

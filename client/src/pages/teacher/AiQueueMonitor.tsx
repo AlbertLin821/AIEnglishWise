@@ -2,7 +2,7 @@ import React from 'react';
 import { scoringApi } from '../../api';
 import { canViewAiQueue } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
-import ResizableTableContainer from '../../components/ResizableTableContainer';
+import { Link } from 'react-router-dom';
 
 function formatWait(seconds: number | null | undefined, minutesUnit: string): string {
   if (seconds === null || seconds === undefined) return '—';
@@ -11,7 +11,13 @@ function formatWait(seconds: number | null | undefined, minutesUnit: string): st
 }
 
 const AiQueueMonitor: React.FC = () => {
-  const { t } = useTeacherLocale();
+  const { t, locale } = useTeacherLocale();
+  const [term, setTerm] = React.useState('');
+  const matches = (row: any) =>
+    [row.student?.name, row.student?.studentId, row.exam?.title, ...(row.classes ?? []).map((c: any) => c.name)]
+      .join(' ')
+      .toLowerCase()
+      .includes(term.trim().toLowerCase());
   const [data, setData] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
   const [failed, setFailed] = React.useState(false);
@@ -19,8 +25,12 @@ const AiQueueMonitor: React.FC = () => {
   React.useEffect(() => {
     if (!canViewAiQueue()) return;
     const load = () => {
-      scoringApi.getQueueOverview()
-        .then((res) => { setData(res.data); setFailed(false); })
+      scoringApi
+        .getQueueOverview()
+        .then((res) => {
+          setData(res.data);
+          setFailed(false);
+        })
         .catch((err) => {
           console.error(err);
           setFailed(true);
@@ -33,7 +43,12 @@ const AiQueueMonitor: React.FC = () => {
   }, []);
 
   if (!canViewAiQueue()) {
-    return <div className="card" role="status"><h1>{t('aiQueue.title')}</h1><p className="mt-md">此帳號沒有 AI 評分佇列的檢視權限。</p></div>;
+    return (
+      <div className="card" role="status">
+        <h1>{t('aiQueue.title')}</h1>
+        <p className="mt-md">此帳號沒有 AI 評分佇列的檢視權限。</p>
+      </div>
+    );
   }
 
   return (
@@ -45,66 +60,85 @@ const AiQueueMonitor: React.FC = () => {
         </div>
       </div>
 
-      <div className="dashboard-grid mb-lg">
-        <div className="card">
-          <h2 className="text-secondary">{t('aiQueue.total')}</h2>
-          <div className="numeric-display">{data?.total ?? '…'}</div>
-        </div>
-        <div className="card">
-          <h2 className="text-secondary">{t('aiQueue.queued')}</h2>
-          <div className="numeric-display">{data?.queued ?? '…'}</div>
-        </div>
-        <div className="card">
-          <h2 className="text-secondary">{t('aiQueue.grading')}</h2>
-          <div className="numeric-display text-warning">{data?.grading ?? '…'}</div>
-        </div>
-      </div>
-
-      <div className="card table-card">
-        {loading ? <div className="spinner" /> : (
-          <ResizableTableContainer className="scroll-region-y" storageKey="ai-queue-monitor">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t('aiQueue.statusLabel')}</th>
-                  <th>{t('aiQueue.position')}</th>
-                  <th>{t('aiQueue.estimatedWait')}</th>
-                  <th>{t('aiQueue.class')}</th>
-                  <th>{t('aiQueue.studentId')}</th>
-                  <th>{t('aiQueue.student')}</th>
-                  <th>{t('aiQueue.exam')}</th>
-                  <th>{t('aiQueue.question')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data?.items ?? []).map((item: any) => (
-                  <tr key={item.sessionId}>
-                    <td className="cell-nowrap">{t(`aiQueue.state.${item.state === 'grading' ? 'grading' : item.state === 'queued' ? 'queued' : 'idle'}`)}</td>
-                    <td className="cell-nowrap">
-                      {item.position ? `${item.position} / ${item.totalInMemoryQueue || item.position}` : '—'}
-                    </td>
-                    <td className="cell-nowrap">{formatWait(item.estimatedWaitSeconds, t('aiQueue.waitMinutes'))}</td>
-                    <td className="cell-nowrap">
-                      {item.classes?.map((row: any) => row.name).join('、') || '—'}
-                    </td>
-                    <td className="cell-student-id">{item.student?.studentId}</td>
-                    <td className="cell-nowrap">{item.student?.name}</td>
-                    <td className="cell-nowrap">{item.exam?.title}</td>
-                    <td className="cell-wrap-sm">
-                      {(item.answers?.map((answer: any) => t('aiQueue.questionNumber', { n: answer.question?.orderNum ?? '?' })).join('、')) || '—'}
-                    </td>
-                  </tr>
-                ))}
-                {data && (data.items ?? []).length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="text-center text-secondary py-lg">{t('aiQueue.empty')}</td>
-                  </tr>
+      <label className="staff-select queue-search">
+        {locale === 'en' ? 'Search class, assessment or student' : '搜尋班級、考卷或學生'}
+        <input type="search" className="form-input" value={term} onChange={(e) => setTerm(e.target.value)} />
+      </label>
+      {!!data?.reviews?.filter(matches).length && (
+        <>
+          <h2>{locale === 'en' ? 'Needs review (latest 100)' : '需人工複閱（最近 100 筆）'}</h2>
+          <ul className="staff-list">
+            {data.reviews.filter(matches).map((r: any) => (
+              <li key={r.sessionId}>
+                <div>
+                  <strong>
+                    {r.student.name} · {r.exam.title}
+                  </strong>
+                  <small>
+                    {r.student.studentId} · {r.classes.map((c: any) => c.name).join('、')}
+                  </small>
+                </div>
+                <div className="staff-actions">
+                  <Link
+                    to={'/teacher/result/' + r.student.id + '?examId=' + r.exam.id + '&sessionId=' + r.sessionId}
+                  >
+                    {t('results.viewDetail')}
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="my-lg">
+        {t('aiQueue.total')} {data?.total ?? '…'} · {t('aiQueue.queued')} {data?.queued ?? '…'} ·{' '}
+        {t('aiQueue.grading')} {data?.grading ?? '…'}
+      </p>
+      {loading ? (
+        <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading queue' : '正在載入評分佇列'} />
+      ) : !data?.items?.filter(matches).length ? (
+        !failed && <p className="card" role="status">{term.trim() ? (locale === 'en' ? 'No matching jobs in the queue.' : '佇列中沒有符合搜尋條件的工作。') : t('aiQueue.empty')}</p>
+      ) : (
+        <ul className="staff-list">
+          {data.items.filter(matches).map((item: any) => (
+            <li key={item.sessionId}>
+              <div>
+                <strong>
+                  {item.student?.name} · {item.exam?.title}
+                </strong>
+                <small>
+                  {[
+                    item.student?.studentId,
+                    item.classes?.map((c: any) => c.name).join('、'),
+                    item.answers
+                      ?.map((a: any) => t('aiQueue.questionNumber', { n: a.question?.orderNum ?? '?' }))
+                      .join('、'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
+              </div>
+              <div>
+                {item.state === 'grading'
+                  ? t('aiQueue.state.grading')
+                  : item.state === 'queued'
+                    ? t('aiQueue.state.queued')
+                    : t('aiQueue.state.idle')}
+                {item.position > 0 && (
+                  <small>
+                    {t('aiQueue.position')} {item.position} / {item.totalInMemoryQueue || item.position}
+                  </small>
                 )}
-              </tbody>
-            </table>
-          </ResizableTableContainer>
-        )}
-      </div>
+                {item.estimatedWaitSeconds != null && (
+                  <small>
+                    {t('aiQueue.estimatedWait')} {formatWait(item.estimatedWaitSeconds, t('aiQueue.waitMinutes'))}
+                  </small>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 };

@@ -1,0 +1,182 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+
+import { ChevronDownIcon } from '@speakingwise/ui';
+
+import { FolderCard, useItemMenu } from './FolderCard';
+import { classMenu, schoolMenu, teacherLabel, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
+import type { TreeSchool, TreeTeacher } from './roster-api';
+import type { TreeMenuItem } from './TreeBox';
+
+const LABELS: Record<FolderAction['kind'], string> = {
+  addClass: 'roster.school.addClass',
+  addTeacher: 'roster.school.addTeacher',
+  deleteSchool: 'roster.menu.deleteSchool',
+  addStudent: 'roster.student.add',
+  assignTeacher: 'roster.menu.assignTeacher',
+  moveClass: 'roster.menu.moveToSchool',
+  deleteClass: 'roster.class.delete',
+  moveTeacher: 'roster.menu.moveToSchool',
+  removeTeacher: 'roster.menu.removeTeacher',
+};
+const DANGER: FolderAction['kind'][] = ['deleteSchool', 'deleteClass', 'removeTeacher'];
+
+/** Menu rows for a list of actions; choosing one hands the action to the page. */
+function useMenuItems(onAction: (action: FolderAction) => void) {
+  const { t } = useTranslation();
+  return (actions: FolderAction[]): TreeMenuItem[] =>
+    actions.map((action) => ({
+      key: action.kind,
+      // On a teacher, adding a class means a class this teacher leads; the wording says so.
+      label: t(action.kind === 'addClass' && action.teacher ? 'roster.menu.addClassFor' : LABELS[action.kind]),
+      danger: DANGER.includes(action.kind),
+      onSelect: () => onAction(action),
+    }));
+}
+
+/** Two columns on a phone, then as many as fit. */
+function Grid({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ul aria-label={label} className="m-0 grid grid-cols-2 gap-3 p-0 min-[30rem]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+      {children}
+    </ul>
+  );
+}
+
+interface SchoolGridProps {
+  schools: TreeSchool[];
+  /** Admins also add teachers and delete schools. */
+  canManage: boolean;
+  hrefFor: (schoolId: string) => string;
+  onAction: (action: FolderAction) => void;
+}
+
+export function SchoolGrid({ schools, canManage, hrefFor, onAction }: SchoolGridProps) {
+  const { t } = useTranslation();
+  const items = useMenuItems(onAction);
+  return (
+    <Grid label={t('roster.folder.schools')}>
+      {schools.map((school) => (
+        <FolderCard
+          key={school.id}
+          id={`school:${school.id}`}
+          to={hrefFor(school.id)}
+          title={school.name}
+          subtitle={t('roster.school.code', { code: school.code })}
+          meta={t('roster.node.school', { classes: school.classCount, students: school.studentCount })}
+          menu={items(schoolMenu(school, canManage))}
+        />
+      ))}
+    </Grid>
+  );
+}
+
+interface ClassGridProps {
+  /** Each class with the school it is in, so one grid can also hold search results from several schools. */
+  items: { school: TreeSchool; cls: FolderClass }[];
+  canManage: boolean;
+  hrefFor: (schoolId: string, classId: string) => string;
+  onAction: (action: FolderAction) => void;
+  /** Search results: say which school each class is in. */
+  showSchool?: boolean;
+  /** This grid is on the school's own page, so a class opened from it has that page one step back. */
+  fromSchool?: boolean;
+}
+
+export function ClassGrid({ items, canManage, hrefFor, onAction, showSchool = false, fromSchool = false }: ClassGridProps) {
+  const { t } = useTranslation();
+  const menuItems = useMenuItems(onAction);
+  const teachers = (cls: FolderClass) => {
+    const names = cls.teachers.slice(0, 2).map((x) => x.name).join(t('roster.listJoin'));
+    return cls.teachers.length > 2 ? t('roster.folder.teachersMore', { names, count: cls.teachers.length }) : names;
+  };
+  return (
+    <Grid label={t('roster.folder.classes')}>
+      {items.map(({ school, cls }) => {
+        const students = t('roster.node.class', { students: cls.studentCount });
+        return (
+          <FolderCard
+            key={`${school.id}:${cls.id}`}
+            id={`class:${cls.id}`}
+            to={hrefFor(school.id, cls.id)}
+            state={visitState(undefined, fromSchool)}
+            title={cls.name}
+            subtitle={cls.teachers.length ? teachers(cls) : undefined}
+            badge={cls.teachers.length ? undefined : t('roster.node.unassigned')}
+            meta={showSchool ? `${school.name} · ${students}` : students}
+            menu={menuItems(classMenu(school, cls, canManage))}
+          />
+        );
+      })}
+    </Grid>
+  );
+}
+
+/** 學校 › 校名 › 班名. Every step but the last is a link back up. */
+export function RosterCrumbs({ steps }: { steps: { label: string; to: string }[] }) {
+  const { t } = useTranslation();
+  return (
+    <nav aria-label={t('roster.crumbs')} className="min-w-0">
+      <ol className="m-0 flex flex-wrap items-center gap-x-1 p-0 text-base">
+        {steps.map((step, index) => (
+          <li key={step.to} className="flex min-w-0 list-none items-center gap-1">
+            {index > 0 && <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 -rotate-90 text-ink-soft" />}
+            {index === steps.length - 1 ? (
+              <span aria-current="page" className="inline-flex min-h-11 min-w-0 items-center font-semibold break-words text-ink">{step.label}</span>
+            ) : (
+              <Link to={step.to} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm font-semibold break-words text-brand underline">{step.label}</Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function TeacherChip({ school, teacher, menu }: { school: TreeSchool; teacher: TreeTeacher; menu: TreeMenuItem[] }) {
+  const { t } = useTranslation();
+  const label = teacherLabel(school, teacher, (name, account) => t('roster.node.namesake', { name, account }));
+  const more = useItemMenu(`teacher:${teacher.id}`, label, menu);
+  return (
+    <li
+      data-teacher={teacher.id}
+      className={`flex min-h-11 min-w-0 list-none items-center rounded-md border border-line bg-white ps-3 text-sm text-ink ${menu.length ? '' : 'pe-3'}`}
+      onContextMenu={more.onContextMenu}
+    >
+      {/* Every block is one grid cell wide, so a long name is cut short; resting the pointer on it shows all of it. */}
+      <span title={label} className="flex min-w-0 grow items-center gap-2">
+        <span className="min-w-0 truncate font-medium">{label}</span>
+        <span className="ms-auto shrink-0 text-ink-soft tabular-nums">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>
+      </span>
+      {more.button}
+      {more.menu}
+    </li>
+  );
+}
+
+interface TeacherStripProps {
+  school: TreeSchool;
+  canManage: boolean;
+  onAction: (action: FolderAction) => void;
+}
+
+/** The school's teachers in one row above its classes. Admins get a menu on each. */
+export function TeacherStrip({ school, canManage, onAction }: TeacherStripProps) {
+  const { t } = useTranslation();
+  const items = useMenuItems(onAction);
+  return (
+    <section aria-labelledby="school-teachers" className="flex flex-col gap-2">
+      <h3 id="school-teachers" className="text-sm font-semibold text-ink">{t('roster.school.teachers', { count: school.teachers.length })}</h3>
+      {school.teachers.length === 0 ? (
+        <p className="text-sm text-ink-soft">{t('roster.school.noTeachers')}</p>
+      ) : (
+        <ul className="m-0 grid grid-cols-1 gap-2 p-0 min-[30rem]:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+          {school.teachers.map((teacher) => (
+            <TeacherChip key={teacher.id} school={school} teacher={teacher} menu={items(teacherMenu(school, teacher, canManage))} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

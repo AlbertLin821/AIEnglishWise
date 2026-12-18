@@ -1,6 +1,8 @@
 import { resultDate, rubricValues, RUBRIC_COLUMNS } from '../../utils/resultRecords';
+import { axes, axisName, eflHold, isEflGrade, readEflScores, totalScores } from '../../utils/efl';
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { readResultFilters, resultFilterParams } from '../../utils/resultFilters';
 import { examsApi, classesApi, scoringApi, writingApi } from '../../api';
 import { getTeacherRole } from '../../utils/teacherRole';
 import * as XLSX from 'xlsx';
@@ -19,38 +21,38 @@ import { useConfirm } from '../../components/ConfirmProvider';
 import { useTableVirtualizer } from '../../hooks/useTableVirtualizer';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
-const RESULTS_FILTER_STORAGE_KEY = 'teacher-results-filter';
-
-function toPositiveIdOrNull(value: unknown): number | null {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function readSavedFilters(): { classId: number | null; examId: number | null; date: string; classIds?: number[]; examIds?: number[] } {
-  try {
-    const raw = localStorage.getItem(RESULTS_FILTER_STORAGE_KEY);
-    if (!raw) return { classId: null, examId: null, date: '' };
-    const parsed = JSON.parse(raw);
-    return {
-      classId: toPositiveIdOrNull(parsed?.classId),
-      examId: toPositiveIdOrNull(parsed?.examId),
-      date: /^\d{4}-\d{2}-\d{2}$/.test(parsed?.date) ? parsed.date : '',
-      classIds: Array.isArray(parsed?.classIds) ? parsed.classIds.filter((id: unknown) => Number.isInteger(id) && Number(id) > 0) : undefined,
-      examIds: Array.isArray(parsed?.examIds) ? parsed.examIds.filter((id: unknown) => Number.isInteger(id) && Number(id) > 0) : undefined,
-    };
-  } catch {
-    return { classId: null, examId: null, date: '' };
-  }
-}
-
 const ResultsView: React.FC = () => {
   const role = getTeacherRole();
   const canGrade = role === 'admin' || role === 'teacher';
-  const { t, locale } = useTeacherLocale();
+  const { t, locale,interfaceLocale } = useTeacherLocale();
+  const vi=interfaceLocale==='vi';
   const navigate = useNavigate();
   const { notify } = useToast();
   const confirm = useConfirm();
-  const [results, setResults] = useState<any[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const entry = React.useMemo(
+    () => readResultFilters(searchParams, location.state, localStorage),
+    [searchParams, location.state],
+  );
+  const { owner, filters } = entry;
+  const { classIds, examIds, historyScope, attemptNumber, date: selectedDate } = filters;
+  const selectedClassId = classIds.length === 1 ? classIds[0] : null;
+  const selectedExamId = examIds.length === 1 ? examIds[0] : null;
+  const [allRows, setResults] = useState<any[]>([]);
+  const [search, setSearch] = useState(entry.search);
+  const restore = useRef(entry.row);
+  const updateFilters = (change: Partial<typeof filters>) => {
+    setSearchParams(resultFilterParams({ ...filters, ...change }), {
+      replace: true, state: owner ? { owner, search } : null,
+    });
+  };
+  const results=React.useMemo(()=>{
+    const term=search.trim().toLowerCase();
+    const pending=(row:any)=>row.reviewStatus==='open'||row.eflTrails?.length||row.answers?.some((a:any)=>a.aiModel==='pending_review'||eflHold(a.aiModel, false));
+    return allRows.filter(row=>(row.student.name+' '+row.student.studentId).toLowerCase().includes(term))
+      .sort((a,b)=>Number(!!pending(b))-Number(!!pending(a)));
+  },[allRows,search]);
   const resultsScrollRef = useRef<HTMLDivElement | null>(null);
   const resultsVirtual = useTableVirtualizer({
     count: results.length,
@@ -60,27 +62,7 @@ const ResultsView: React.FC = () => {
   });
   const [classes, setClasses] = useState<any[]>([]);
   const [exams, setExams] = useState<any[]>([]);
-  const [searchParams, setSearchParams] = useSearchParams();
-  // URL query params take precedence so results views can be deep-linked and
-  // shared; fall back to the last-used filters saved in localStorage.
-  const savedFilters = readSavedFilters();
-  const initialClassId = searchParams.has('classId')
-    ? toPositiveIdOrNull(searchParams.get('classId'))
-    : savedFilters.classId;
-  const initialExamId = searchParams.has('examId')
-    ? toPositiveIdOrNull(searchParams.get('examId'))
-    : savedFilters.examId;
-  const [selectedClassId, setSelectedClassId] = useState<number | null>(initialClassId);
-  /** null = 不篩考卷（該班級全部） */
-  const [selectedExamId, setSelectedExamId] = useState<number | null>(initialExamId);
-  const readIds = (name: string, initial: number | null) => {
-    const value = searchParams.get(name);
-    return value === null ? (searchParams.has(name === 'classIds' ? 'classId' : 'examId') ? (initial ? [initial] : []) : ((name === 'classIds' ? savedFilters.classIds : savedFilters.examIds) ?? (initial ? [initial] : []))) : value.split(',').map(Number).filter(id => Number.isInteger(id) && id > 0);
-  };
-  const [classIds, setClassIds] = useState<number[]>(() => readIds('classIds', initialClassId));
-  const [examIds, setExamIds] = useState<number[]>(() => readIds('examIds', initialExamId));
-  const [historyScope, setHistoryScope] = useState<'current'|'all'>(searchParams.get('history') === 'all' ? 'all' : 'current');
-  const [attemptNumber, setAttemptNumber] = useState(searchParams.get('attemptNo') ?? '');
+
   const filterSelectionKey = `${classIds.join(',')}:${examIds.join(',')}:${historyScope}:${attemptNumber}`;
   const fetchSelectedResults = async () => {
     const combinations: [number | null, number | undefined][] = [];
@@ -88,60 +70,58 @@ const ResultsView: React.FC = () => {
     const responses = await Promise.all(combinations.map(([classId, examId]) => examsApi.getResults(classId, examId, selectedDate || undefined, historyScope, Number(attemptNumber) || undefined)));
     return { data: [...new Map(responses.flatMap(response => response.data).map((row: any) => [row.id, row])).values()] };
   };
-  const [selectedDate, setSelectedDate] = useState(searchParams.get('date') ?? savedFilters.date);
+
   const resultFilterKey = `${filterSelectionKey}:${selectedDate}`;
   const currentFilterRef = useRef(resultFilterKey);
   currentFilterRef.current = resultFilterKey;
   const [loading, setLoading] = useState(false);
+  useEffect(()=>{
+    if(loading||!restore.current||!results.length)return;
+    const index=results.findIndex(r=>String(r.id)===restore.current);
+    if(index<0)return;
+    const row=document.getElementById('result-row-'+restore.current)?.querySelector('button');
+    if(row){row.focus();row.scrollIntoView({block:'center'});restore.current=null}
+    else if(resultsVirtual.enabled)resultsVirtual.scrollToIndex(index);
+  },[loading,results,resultsVirtual]);
+  const [loadFailed,setLoadFailed]=useState(false);
+  const [optionsFailed,setOptionsFailed]=useState(false);
+  const [retry,setRetry]=useState(0);
   const [batchGrading, setBatchGrading] = useState(false);
   const [regradingSessionId, setRegradingSessionId] = useState<number | null>(null);
   const [exportingResearch, setExportingResearch] = useState<'metrics' | 'raw' | null>(null);
 
   useEffect(() => {
-    classesApi.getHistoryOptions().then(res => {
-      const nextClasses = Array.isArray(res.data) ? res.data : [];
+    let active=true;
+    setOptionsFailed(false);
+    Promise.all([classesApi.getHistoryOptions(),examsApi.getOptions()]).then(([rooms,papers])=>{
+      if(!active)return;
+      const nextClasses=Array.isArray(rooms.data)?rooms.data:[];
       setClasses(nextClasses);
-      setSelectedClassId((current) =>
-        current && !nextClasses.some((c: any) => c.id === current) ? null : current,
-      );
-    });
-  }, []);
+      setExams(Array.isArray(papers.data)?papers.data:[]);
+    }).catch(()=>{if(active)setOptionsFailed(true)});
+    return ()=>{active=false};
+  }, [retry]);
 
   useEffect(() => {
-    let active = true;
-    examsApi.getOptions().then((res) => {
-      if (active) setExams(Array.isArray(res.data) ? res.data : []);
-    });
-    return () => { active = false; };
-  }, [selectedClassId]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        RESULTS_FILTER_STORAGE_KEY,
-        JSON.stringify({ classId: selectedClassId, examId: selectedExamId, classIds, examIds, date: selectedDate }),
-      );
-    } catch {
-      /* localStorage may be blocked. */
+    if (owner) {
+      try {
+        const saved = resultFilterParams({ ...filters, historyScope: 'current', attemptNumber: '' });
+        localStorage.setItem(owner, saved.toString());
+      } catch {
+        /* localStorage may be blocked. */
+      }
     }
+  }, [filters, owner]);
 
-    const next = new URLSearchParams(searchParams);
-    next.set('history', historyScope);
-    if (attemptNumber) next.set('attemptNo', attemptNumber); else next.delete('attemptNo');
-    if (classIds.length) next.set('classIds', classIds.join(',')); else next.delete('classIds');
-    if (examIds.length) next.set('examIds', examIds.join(',')); else next.delete('examIds');
-    if (selectedClassId) next.set('classId', String(selectedClassId));
-    else next.delete('classId');
-    if (selectedExamId) next.set('examId', String(selectedExamId));
-    else next.delete('examId');
-    if (selectedDate) next.set('date', selectedDate);
-    else next.delete('date');
+  useEffect(() => {
+    const next = resultFilterParams(filters);
     if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { replace: true });
+      setSearchParams(next, { replace: true, state: owner ? { owner, search } : null });
     }
-  }, [selectedClassId, selectedExamId, selectedDate, filterSelectionKey, searchParams, setSearchParams]);
+  }, [filters, owner, search, searchParams, setSearchParams]);
 
   useEffect(() => {
+    setLoadFailed(false);
     if (!classIds.length && !examIds.length) {
       setResults([]);
       setLoading(false);
@@ -156,13 +136,13 @@ const ResultsView: React.FC = () => {
         setResults(res.data);
         setLoading(false);
       })
-      .catch(() => { if (active) { setLoading(false); notify(t('results.loadFailed'), 'error'); } });
+      .catch(() => { if (active) { setLoading(false);setLoadFailed(true); } });
     return () => { active = false; };
-  }, [filterSelectionKey, selectedDate]);
+  }, [filterSelectionKey, selectedDate,retry]);
 
   useEffect(() => {
     if (!classIds.length && !examIds.length) return;
-    const hasActiveAiWork = results.some(
+    const hasActiveAiWork = allRows.some(
       (row) => row.hasAiQueued || row.hasAiGrading || row.status === 'submitted',
     );
     if (!hasActiveAiWork) return;
@@ -183,6 +163,10 @@ const ResultsView: React.FC = () => {
     hasCompleteScores(answers) ? `${formatSessionTotalScore(answers)}${t('results.scoreSuffix')}` : t('results.scoreEmpty');
 
   const statusLabel = (row: any) => {
+    if (row.exam?.kind === 'practice' && row.eflTrails?.length)
+      return { text: locale === 'en' ? 'Review practice draft' : '練習稿待複核', className: 'badge-warning' };
+    const held = row.answers?.find((a: any) => eflHold(a.aiModel, false));
+    if (held) return { text: eflHold(held.aiModel, locale === 'en'), className: 'badge-warning' };
     if (row.hasPendingReview) return { text: locale === 'en' ? 'AI incomplete; manual review required' : 'AI 未完成，待人工複閱', className: 'badge-warning' };
     if (row.status === 'cancelled') return { text: t('results.status.cancelled'), className: 'badge-secondary' };
     if (row.resultFlag === 'absent' || row.resultFlag === 'blank' || row.resultFlag === 'violation') {
@@ -226,10 +210,12 @@ const ResultsView: React.FC = () => {
     if (row.hasAiQueued) notes.push(t('results.status.queued'));
     if (row.hasAiGrading) notes.push(t('results.gradingNote'));
     if (row.hasPendingReview) notes.push(t('results.pendingReviewNote'));
+    const reviewNotes: string[] = (row.answers ?? []).map((a: any) => eflHold(a.aiModel, locale === 'en')).filter(Boolean);
+    notes.push(...reviewNotes);
     if (row.status !== 'graded' && !row.hasAiQueued && !row.hasAiGrading && !row.hasPendingReview) {
       notes.push(statusLabel(row).text);
     }
-    return notes.join('、');
+    return [...new Set(notes)].join('、');
   };
 
   const handleTriggerScoring = async (sessionId: number) => {
@@ -380,7 +366,13 @@ const ResultsView: React.FC = () => {
         row[key] = a && hasCompleteScores([a])
           ? earnedPointsOnQuestion(a.aiScore, a.question?.maxPoints)
           : '';
-        row[`${key} AI (0–100)`] = a?.aiScore ?? '';
+        row[`${key} AI (0–100)`] = a && hasCompleteScores([a]) ? a.aiScore : '';
+        if (isEflGrade(a?.aiModel)) {
+          const scores = eflHold(a.aiModel, false) ? undefined : readEflScores(a.rubricSubscores);
+          row[`${key} EFL (0–20)`] = scores ? totalScores(scores) : eflHold(a.aiModel, locale === 'en');
+          axes.forEach(axis => { row[`${key} ${axisName(axis, locale === 'en')}`] = scores?.[axis] ?? ''; });
+          continue;
+        }
         row[`${key} Writing (0–5)`] = a?.writingScore ?? '';
         row[`${key} CEFR`] = a?.cefrLevel ?? '';
         const values = rubricValues(a?.rubricSubscores);
@@ -394,17 +386,29 @@ const ResultsView: React.FC = () => {
     XLSX.writeFile(wb, `${t('results.sheetName')}_${new Date().toLocaleDateString()}.xlsx`);
   };
 
+  const writingColumn = locale === 'en' ? 'Writing assessment' : vi ? 'Đánh giá bài viết' : '寫作評量';
+  const writingResults = (answers: any[]) => {
+    const values = answers.flatMap((a, index) => {
+      const position = a.question?.orderNum ?? index + 1;
+      if (!isEflGrade(a.aiModel)) return a.cefrLevel ? [`Q${position} · CEFR ${a.cefrLevel}`] : [];
+      const scores = readEflScores(a.rubricSubscores);
+      const value = eflHold(a.aiModel, locale === 'en') || (scores && `${totalScores(scores)} / 20`);
+      return value ? [`Q${position} · ${value}`] : [];
+    });
+    return values.length ? values.map((text, i) => <div key={i}>{text}</div>) : '—';
+  };
+
   const renderResultRow = (
     r: any,
     opts?: { index?: number; measureRef?: (node: Element | null) => void },
   ) => (
     <tr key={r.id} data-index={opts?.index} ref={opts?.measureRef}>
-      <td>{r.student.studentId}</td>
-      <td className="cell-nowrap"><b>{r.student.name}</b>{r.student.deletedAt ? <span className="text-sm text-secondary"> ({locale === 'en' ? 'Deleted account' : '已刪帳號'})</span> : null}</td>
-      <td className="cell-wrap-sm">{(r.student?.classes ?? []).map((item: any) => item.class?.name).filter(Boolean).join('、')}</td>
-      <td className="cell-wrap-sm">{r.exam.title}</td>
-      <td className="cell-nowrap">{resultDate(r) || '—'}</td>
-      <td>
+      <td data-label={t('results.studentId')}>{r.student.studentId}</td>
+      <td className="cell-nowrap" data-label={t('results.studentName')}><b>{r.student.name}</b>{r.student.deletedAt ? <span className="text-sm text-secondary"> ({locale === 'en' ? 'Deleted account' : '已刪帳號'})</span> : null}</td>
+      <td className="cell-wrap-sm" data-label={t('results.export.class')}>{(r.student?.classes ?? []).map((item: any) => item.class?.name).filter(Boolean).join('、')}</td>
+      <td className="cell-wrap-sm" data-label={t('results.examTitle')}>{r.exam.title}</td>
+      <td className="cell-nowrap" data-label={t('results.date')}>{resultDate(r) || '—'}</td>
+      <td data-label={t('results.statusLabel')}>
         <span className={`badge ${statusLabel(r).className}`}>
           {statusLabel(r).text}
         </span>
@@ -417,19 +421,22 @@ const ResultsView: React.FC = () => {
           <span className="badge badge-warning ml-xs">{t('results.reviewNote')}</span>
         )}
       </td>
-      <td><b>{calculateTotal(r.answers)}</b></td>
-      <td>{(r.answers ?? []).filter((a: any) => a.cefrLevel).map((a: any) => (
-        <div key={a.question.id}>Q{a.question.orderNum}: {a.cefrLevel}</div>
-      ))}</td>
-      <td className="action-cell">
-        <ActionMenu>
+      <td data-label={t('results.totalScore')}><b>{calculateTotal(r.answers)}</b></td>
+      <td data-label={writingColumn}>{writingResults(r.answers ?? [])}</td>
+      <td className="result-actions" id={'result-row-'+r.id} data-label={t('results.action')}>
+        <ActionMenu context={[r.student.name, r.exam.title].filter(Boolean).join(' · ')}>
           <button
             type="button"
             className="action-menu__item"
             disabled={typeof r.student?.id !== 'number'}
             onClick={() => {
               if (typeof r.student?.id === 'number') {
-                navigate(`/teacher/result/${r.student.id}?examId=${r.examId ?? r.exam.id}&sessionId=${r.id}&from=${encodeURIComponent('/teacher/results?' + searchParams.toString())}`);
+                if (owner) {
+                  setSearchParams(resultFilterParams(filters), {
+                    replace: true, state: { owner, search, row: String(r.id) },
+                  });
+                }
+                navigate(`/teacher/result/${r.student.id}?examId=${r.examId ?? r.exam.id}&sessionId=${r.id}`);
               }
             }}
           >{t('results.viewDetail')}</button>
@@ -450,9 +457,9 @@ const ResultsView: React.FC = () => {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>{t('results.title')}</h1>
-        <div className="toolbar">
+      <div className="staff-heading">
+        <h1>{vi?'Kết quả':locale==='en'?'Results':'學生成績'}</h1>
+        <div className="staff-actions">
           {role === 'admin' && (
             <button
               type="button"
@@ -463,11 +470,14 @@ const ResultsView: React.FC = () => {
                 selectedExamId === null ||
                 loading
               }
+              aria-describedby={!selectedClassId || selectedExamId === null ? 'batch-requirements' : undefined}
               onClick={handleBatchEssayGrade}
             >
               {batchGrading ? t('results.batchSending') : t('results.batchButton')}
             </button>
           )}
+          <details className="staff-display"><summary>{vi?'Xuất kết quả':locale==='en'?'Export results':'匯出成績'}</summary>
+          <div className="staff-actions">
           <button className="btn btn-secondary" onClick={handleExport} disabled={results.length === 0}>
             {t('results.exportExcel')}
           </button>
@@ -489,35 +499,48 @@ const ResultsView: React.FC = () => {
           >
             {exportingResearch === 'raw' ? t('results.exporting') : t('results.exportRaw')}
           </button>
+          </div>
+          <small>{vi?'Tìm học sinh chỉ áp dụng cho Excel. CSV và chấm hàng loạt dùng bộ lọc lớp và bài thi.':locale==='en'?'Student search applies to Excel only. CSV and batch grading use the class and assessment filters.':'搜尋學生只套用於 Excel。CSV 和批次評分依班級與考卷處理。'}</small></details>
         </div>
       </div>
-
-      <div className="mb-lg results-filter-grid">
-        <div className="field-min-sm"><label className="form-label" htmlFor="results-history">{locale === 'en' ? 'History scope' : '場次範圍'}</label><select id="results-history" className="form-input" value={historyScope} onChange={event=>setHistoryScope(event.target.value as 'current'|'all')}><option value="current">{locale === 'en' ? 'Current run per student' : '各學生目前場次'}</option><option value="all">{locale === 'en' ? 'All runs' : '全部歷史場次'}</option></select></div>
-        <div className="field-min-sm"><label className="form-label" htmlFor="results-attempt">{locale === 'en' ? 'Attempt number (optional)' : '作答次序（選填）'}</label><input id="results-attempt" className="form-input" type="number" min={1} max={1000} value={attemptNumber} onChange={event=>setAttemptNumber(event.target.value)} /></div>
-        <div className="field-min-sm">
-          <label className="form-label" htmlFor="results-date">{t('results.date')}</label>
-          <input id="results-date" className="form-input" type="date" value={selectedDate}
-            onChange={(event) => setSelectedDate(event.target.value)} />
-          <span className="text-xs text-secondary">{t('results.dateHint')}</span>
-        </div>
+      {role === 'admin' && (!selectedClassId || selectedExamId === null) && (
+        <p id="batch-requirements" className="text-sm text-secondary mb-md">
+          {vi ? 'Chọn một lớp và một bài thi để chấm hàng loạt.' : locale === 'en' ? 'Select a class and one assessment to enable batch grading.' : '選擇班級與單一考卷後，即可批次評分。'}
+        </p>
+      )}
+      <div className="results-filter-grid">
         <div className="field-min-sm">
           <label className="form-label">{t('results.classLabel')}</label>
-          <SearchMultiSelect label={t('results.classLabel')} options={classes.map(c => ({ id: c.id, label: `${c.name}${c.deletedAt ? (locale === 'en' ? ' (Deleted)' : '（已刪除）') : ''}` }))} selected={classIds} onChange={ids => { setClassIds(ids); setSelectedClassId(ids.length === 1 ? ids[0] : null); }} />
+          <SearchMultiSelect label={t('results.classLabel')} options={classes.map(c => ({ id: c.id, label: `${c.name}${c.deletedAt ? (locale === 'en' ? ' (Deleted)' : '（已刪除）') : ''}` }))} selected={classIds} onChange={ids => updateFilters({ classIds: ids })} />
         </div>
         <div className="field-min-md">
           <label className="form-label">{t('results.examLabel')}</label>
-          <SearchMultiSelect label={t('results.examLabel')} options={exams.map(ex => ({ id: ex.id, label: ex.title }))} selected={examIds} onChange={ids => { setExamIds(ids); setSelectedExamId(ids.length === 1 ? ids[0] : null); }} />
+          <SearchMultiSelect label={t('results.examLabel')} options={exams.map(ex => ({ id: ex.id, label: ex.title }))} selected={examIds} onChange={ids => updateFilters({ examIds: ids })} />
         </div>
+        <label className="field-min-sm"><span className="form-label">{vi?'Tìm học sinh':locale==='en'?'Search students':'搜尋學生'}</span>
+          <input type="search" className="form-input" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       </div>
+      <details className="staff-fold"><summary>{vi?'Bộ lọc nâng cao':locale==='en'?'Advanced filters':'進階篩選'} ({[historyScope==='all',attemptNumber,selectedDate].filter(Boolean).length})</summary>
+      <div className="mb-lg results-filter-grid">
+        <div className="field-min-sm"><label className="form-label" htmlFor="results-history">{vi?'Lịch sử':locale === 'en' ? 'History scope' : '場次範圍'}</label><select id="results-history" className="form-input" value={historyScope} onChange={event => updateFilters({ historyScope: event.target.value as 'current' | 'all' })}><option value="current">{vi?'Lượt hiện tại':locale === 'en' ? 'Current run per student' : '各學生目前場次'}</option><option value="all">{vi?'Tất cả các lượt':locale === 'en' ? 'All runs' : '全部歷史場次'}</option></select></div>
+        <div className="field-min-sm"><label className="form-label" htmlFor="results-attempt">{vi?'Lượt làm bài (không bắt buộc)':locale === 'en' ? 'Attempt number (optional)' : '作答次序（選填）'}</label><input id="results-attempt" className="form-input" type="number" min={1} max={1000} value={attemptNumber} onChange={event => updateFilters({ attemptNumber: event.target.value })} /></div>
+        <div className="field-min-sm">
+          <label className="form-label" htmlFor="results-date">{t('results.date')}</label>
+          <input id="results-date" className="form-input" type="date" value={selectedDate}
+            onChange={event => updateFilters({ date: event.target.value })} />
+          <span className="text-xs text-secondary">{t('results.dateHint')}</span>
+        </div>
 
-      <div className="card table-card">
-        {loading ? (
+      </div></details>
+
+      {(optionsFailed||loadFailed)&&<div role="alert">{t('results.loadFailed')} <button className="btn btn-secondary" onClick={()=>setRetry(n=>n+1)}>{vi?'Thử lại':locale==='en'?'Retry':'重試'}</button></div>}
+      <div className="card table-card staff-results">
+        {loadFailed?null:loading ? (
           <div className="spinner"></div>
         ) : (
           <ResizableTableContainer
             className="scroll-region-y"
-            storageKey="results-view-list"
+            autoFit storageKey="results-view-list"
             columnsSignature="results-9"
             scrollRef={resultsScrollRef}
           >
@@ -531,12 +554,12 @@ const ResultsView: React.FC = () => {
                   <th>{t('results.date')}</th>
                   <th>{t('results.statusLabel')}</th>
                   <th>{t('results.totalScore')}</th>
-                  <th>CEFR</th>
+                  <th>{writingColumn}</th>
                   <th>{t('results.action')}</th>
                 </tr>
               </thead>
               <tbody>
-                {results.length === 0 && <tr><td colSpan={9}>{classIds.length === 0 && examIds.length === 0 ? (locale === 'en' ? 'Select a class to view results.' : '請先選擇班級以查看成績。') : t('results.empty')}</td></tr>}
+                {results.length === 0 && <tr><td colSpan={9}>{classIds.length === 0 && examIds.length === 0 ? (vi?'Chọn lớp để xem kết quả.':locale === 'en' ? 'Select a class to view results.' : '請先選擇班級以查看成績。') : t('results.empty')}</td></tr>}
                 {resultsVirtual.enabled ? (
                   <>
                     {resultsVirtual.paddingTop > 0 && (

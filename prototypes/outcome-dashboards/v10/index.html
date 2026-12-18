@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIEnglishWise｜校務成果簡報 Principal Briefing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Executive Briefing Bar (hidden when printing) -->
+    <header class="topbar no-print" role="banner">
+      <div class="topbar-left">
+        <button type="button" id="brandHomeBtn" class="brand-badge" title="返回全平台總覽">
+          <span class="brand-mark" aria-hidden="true">AEW</span>
+          <span class="brand-text">
+            <strong>AIEnglishWise</strong>
+            <span>校務成果簡報</span>
+          </span>
+        </button>
+        <div class="divider-v" aria-hidden="true"></div>
+        <nav id="breadcrumbNav" class="breadcrumb" aria-label="階層導覽麵包屑"></nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="scope-jump-wrap">
+          <label for="quickJumpSelect" class="sr-only">快速切換簡報範圍</label>
+          <select id="quickJumpSelect" class="scope-select" aria-label="快速切換簡報範圍"></select>
+        </div>
+
+        <button type="button" id="overviewBtn" class="tool-btn" title="投影片總覽 (快捷鍵 G)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="2" width="5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+            <rect x="9.5" y="2" width="5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+            <rect x="1.5" y="9.5" width="5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+            <rect x="9.5" y="9.5" width="5" height="4.5" rx="0.8" stroke="currentColor" stroke-width="1.4"/>
+          </svg>
+          <span>總覽</span>
+        </button>
+
+        <button type="button" id="fullscreenBtn" class="tool-btn" title="全螢幕簡報 (快捷鍵 F)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 5.5V2H5.5M10.5 2H14V5.5M14 10.5V14H10.5M5.5 14H2V10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="fullscreenLabel">全螢幕</span>
+        </button>
+
+        <button type="button" id="printBtn" class="tool-btn tool-btn-primary" title="列印或存成 PDF 報告 (快捷鍵 P)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4 5.5V2H12V5.5M4 11.5H2.5C1.95 11.5 1.5 11.05 1.5 10.5V7C1.5 6.45 1.95 6 2.5 6H13.5C14.05 6 14.5 6.45 14.5 7V10.5C14.5 11.05 14.05 11.5 13.5 11.5H12M4 9.5H12V14H4V9.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          <span>列印／存成 PDF</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Presentation Stage -->
+    <main class="stage-area" role="main">
+      <button type="button" id="prevSlideBtn" class="stage-nav-arrow stage-nav-prev no-print" aria-label="上一頁投影片" title="上一頁 (←)">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M12.5 4.5L7 10L12.5 15.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+
+      <div id="deckStage" class="deck-stage" aria-live="polite">
+        <div id="loadingState" class="deck-state">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>正在載入校務成果資料並產生簡報頁面…</p>
+        </div>
+      </div>
+
+      <button type="button" id="nextSlideBtn" class="stage-nav-arrow stage-nav-next no-print" aria-label="下一頁投影片" title="下一頁 (→)">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M7.5 4.5L13 10L7.5 15.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </main>
+
+    <!-- Bottom Slide Controller Rail (hidden when printing) -->
+    <footer class="bottombar no-print">
+      <div class="bottombar-left">
+        <span class="demo-pill">示範資料，非真實學生成績</span>
+        <span id="currentScopeTag" class="scope-tag"></span>
+      </div>
+
+      <div id="slideDots" class="slide-dots" role="tablist" aria-label="投影片頁碼"></div>
+
+      <div class="bottombar-right">
+        <span class="kbd-hint">鍵盤 ← → 換頁 · G 總覽 · F 全螢幕</span>
+        <span id="slideCounter" class="slide-counter">01 / 09</span>
+      </div>
+    </footer>
+
+    <!-- Slide Sorter Grid Modal -->
+    <div id="overviewModal" class="overview-modal no-print" hidden role="dialog" aria-modal="true" aria-labelledby="overviewTitle">
+      <div class="overview-panel">
+        <div class="overview-header">
+          <div>
+            <p class="overview-kicker">BRIEFING NAVIGATOR</p>
+            <h2 id="overviewTitle">簡報投影片總覽</h2>
+          </div>
+          <button type="button" id="closeOverviewBtn" class="tool-btn" aria-label="關閉總覽">關閉 (Esc)</button>
+        </div>
+        <div id="overviewGrid" class="overview-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../shared/data.js"></script>
+  <script src="../shared/chart.umd.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

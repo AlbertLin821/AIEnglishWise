@@ -1,8 +1,11 @@
+import { ENGLISH, isEfl } from '../writing/efl-model';
+import { withoutScaffolds } from '../writing/practice-scaffolds';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { teacherSessionWhere } from '../auth/session-access';
 import { selectWritingRuns, type RunSelection } from './run-selection';
 import { applyRunDefinition, runQuestions, createRunDefinition } from './run-definition';
 import { resultDateWhere } from './result-date.util';
-import { parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
+import { adviceLimitFor, parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
 import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -11,6 +14,7 @@ import { ScoringService } from '../scoring/scoring.service';
 import { computeTimeRemainingSeconds } from './exam-time.util';
 import { questionDeadline, questionStartsAt } from './question-time.util';
 import { mapSessionsWithReviewFlags } from './sessionReviewFlags';
+import { assertClassOpen, assertClassesOpen, assertPublishedToClass, openClassesOrThrow } from '../identity/class-platform';
 import {
   ensureClassAccess,
   ensureExamAccess,
@@ -217,6 +221,7 @@ export class ExamsService {
     for (const classId of uniqueClassIds) {
       await ensureClassManageAccess(this.prisma, actor, classId);
     }
+    await assertClassesOpen(this.prisma, uniqueClassIds);
     const kind = data.kind === 'practice' ? 'practice' : 'assessment';
     return this.prisma.$transaction(async (tx) => {
       const exam = await tx.exam.create({
@@ -230,9 +235,9 @@ export class ExamsService {
           typeInstructions: data.typeInstructions ?? undefined,
           difficulty: data.difficulty,
           kind,
-          timeLimit: data.timeLimit,
-          startTime: parseTeacherExamDate(data.startTime),
-          endTime: parseTeacherExamDate(data.endTime),
+          timeLimit: kind === 'practice' ? 0 : data.timeLimit,
+          startTime: kind === 'practice' ? new Date(0) : parseTeacherExamDate(data.startTime),
+          endTime: kind === 'practice' ? new Date(0) : parseTeacherExamDate(data.endTime),
           createdBy: data.createdBy,
           examClasses: {
             create: uniqueClassIds.map((classId) => ({ classId })),
@@ -295,6 +300,9 @@ export class ExamsService {
       await ensureExamManageAccess(tx, actor, id);
       if (targets) {
         for (const classId of targets) await ensureClassManageAccess(tx, actor, classId);
+        // Keeping a class that was closed later is fine; adding a closed class is a new assignment.
+        const assigned = new Set((await tx.examClass.findMany({ where: { examId: id }, select: { classId: true } })).map(row => row.classId));
+        await assertClassesOpen(tx, targets.filter(classId => !assigned.has(classId)));
         await tx.examClass.deleteMany({ where: { examId: id } });
         await tx.examClass.createMany({ data: targets.map(classId => ({ examId: id, classId })) });
       }
@@ -315,6 +323,7 @@ export class ExamsService {
     if (actor.role !== 'admin') throw new ForbiddenException('僅管理員可複製至指定班級');
     const targets = [...new Set(input.classIds ?? [])];
     for (const classId of targets) await ensureClassManageAccess(this.prisma, actor, classId);
+    await assertClassesOpen(this.prisma, targets);
     if (input.requestId) {
       const previous = await this.prisma.exam.findUnique({ where: { copyRequestId: input.requestId }, include: { examClasses: true } });
       if (previous) {
@@ -397,11 +406,12 @@ export class ExamsService {
   private async publishWithin(tx: Prisma.TransactionClient, id: number, actor: TeacherActor) {
     const exam = await tx.exam.findFirst({ where: { id, deletedAt: null }, include: { questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } } } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
+    const classIds = await openClassesOrThrow(tx, (await tx.examClass.findMany({ where: { examId: id }, select: { classId: true } })).map(row => row.classId));
     if (!exam.questions.length) throw new BadRequestException('考卷尚未建立題目，無法發放');
-    if (exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
+    if (exam.kind !== 'practice' && exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
     if (exam.kind !== 'practice' && (exam.questions.some(question => !question.timeLimit) || exam.questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit)) throw new BadRequestException('請設定每題時間，各題總和須等於考卷總時間');
     const version = exam.publishedVersion + 1;
-    await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
+    await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, classIds, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
     return tx.exam.update({ where: { id }, data: { status: 'published', publishedVersion: version } });
   }
   async publish(id: number, actor: TeacherActor) {
@@ -413,21 +423,34 @@ export class ExamsService {
     });
   }
 
-  /** 將已發放考卷改回草稿；僅在尚無任何學生考試紀錄時允許，避免影響已進入或已交卷資料 */
   async unpublish(id: number, actor: TeacherActor) {
-    await ensureExamManageAccess(this.prisma, actor, id);
-    const exam = await this.prisma.exam.findFirst({ where: { id, deletedAt: null } });
-    if (!exam) throw new NotFoundException('考卷不存在或已移除');
-    if (exam.status !== 'published') {
-      throw new BadRequestException('僅已發放之考卷可取消發放');
-    }
-    const sessionCount = await this.prisma.examSession.count({ where: { examId: id } });
-    if (sessionCount > 0) {
-      throw new BadRequestException('已有學生產生考試紀錄，無法取消發放');
-    }
-    return this.prisma.exam.update({
-      where: { id },
-      data: { status: 'draft' },
+    return this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${id} FOR UPDATE`;
+      await ensureExamManageAccess(tx, actor, id);
+      const exam = await tx.exam.findFirst({ where: { id, deletedAt: null } });
+      if (!exam) throw new NotFoundException('考卷不存在或已移除');
+      if (exam.status !== 'published') {
+        throw new BadRequestException('僅已發放之考卷可取消發放');
+      }
+
+      const runs = await tx.examSession.findMany({
+        where: { examId: id, status: { in: ['in_progress', 'paused'] }, submittedAt: null },
+        select: { startedAt: true, definition: { select: { content: true } } },
+      });
+      const now = new Date();
+      const active = runs.some(run => {
+        // Use the student's published limits even if the teacher has since edited the exam.
+        const saved = run.definition?.content as { exam?: { kind?: string; timeLimit?: number; endTime?: string } } | undefined;
+        const limits = saved?.exam;
+        if ((limits?.kind ?? exam.kind) === 'practice') return true;
+        return computeTimeRemainingSeconds(
+          run.startedAt, limits?.timeLimit ?? exam.timeLimit, now, limits?.endTime ?? exam.endTime,
+        ) > 0;
+      });
+      if (active) {
+        throw new BadRequestException('仍有學生作答中或暫停中，請等學生交卷或作答時間結束後再取消發放。');
+      }
+      return tx.exam.update({ where: { id }, data: { status: 'draft' } });
     });
   }
 
@@ -470,6 +493,11 @@ export class ExamsService {
 
     const session = await this.prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'writing-run:' + studentId + ':' + examId}))`;
+      // Allow concurrent starts but serialize them with unpublish and republish.
+      const current = await tx.$queryRaw<{ id: number }[]>`
+        SELECT id FROM exams WHERE id = ${examId} AND status = 'published'
+          AND deleted_at IS NULL AND published_version = ${liveExam.publishedVersion} FOR SHARE`;
+      if (!current.length) throw new ConflictException('考卷已停止發放或版本已更新，請重新整理');
       if (requestId) {
         const previous = await tx.examSession.findUnique({ where: { startRequestId: requestId }, include: { exam: true, answers: true } });
         if (previous) {
@@ -488,11 +516,18 @@ export class ExamsService {
       if (selectedClassId && !eligibleClasses.includes(selectedClassId)) throw new ForbiddenException('此班級未指派此卷或學生不屬於此班級');
       if (!selectedClassId && eligibleClasses.length !== 1) throw new BadRequestException('請選擇本次作答所屬班級');
       const classId = selectedClassId ?? eligibleClasses[0];
-      if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage), ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
+      await assertClassOpen(tx, classId);
+      assertPublishedToClass(publication?.classIds, classId);
+      const aiSettingsSnapshot = {
+        ...resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage),
+        // Practice sets use per-criterion scaffolds with AI advice; the EFL flow stays on pre/post tests.
+        ...(exam.kind !== 'practice' && exam.questions.some(q => ENGLISH.has(q.type)) ? { policy: 'efl-v2' } : {}),
+      };
+      if (latest?.status === 'pending') return tx.examSession.update({ where: { id: latest.id }, data: { status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot, ...(requestId ? { startRequestId: requestId } : {}) }, include: { exam: true, answers: true } });
       const count = await tx.examSession.count({ where: { studentId, examId } });
       if (count >= exam.maxRuns) throw new BadRequestException('已達本卷作答場次上限');
       return tx.examSession.create({
-        data: { studentId, examId, attemptNo: (latest?.attemptNo ?? 0) + 1, startRequestId: requestId, status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot: resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage) },
+        data: { studentId, examId, attemptNo: (latest?.attemptNo ?? 0) + 1, startRequestId: requestId, status: 'in_progress', startedAt: now, classId, definition: { create: { content: createRunDefinition(exam) } }, aiSettingsSnapshot },
         include: { exam: true, answers: true },
       });
     });
@@ -504,8 +539,10 @@ export class ExamsService {
       throw new BadRequestException('作答時間已結束，系統已自動交卷');
     }
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
-    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: settings.revisionLimit, scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
-    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) => question);
+    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage } };
+    // Teacher scaffolds are released one activity at a time by /writing/sessions/:id/activities, never in bulk.
+    const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) =>
+      withoutScaffolds(question, isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)));
     return { session: studentSession, questions, timeLimit: session.exam.timeLimit, timeRemainingSeconds, serverNow: Date.now(), kind };
   }
 
@@ -580,61 +617,75 @@ export class ExamsService {
         : isWritingQuestion
           ? countEnglishWords(normalizedContent)
           : undefined;
-    const existingAnswer = await this.prisma.answer.findUnique({
-      where: { sessionId_questionId: { sessionId, questionId } },
-      select: { id: true, content: true, timeSpentSeconds: true, writingDurationSeconds: true },
-    });
-    const hadAnswerBefore = hasAnswerContent(existingAnswer?.content);
-    const hasAnswerNow = hasAnswerContent(normalizedContent);
-    const accumulatedTimeSpent =
-      (existingAnswer?.timeSpentSeconds ?? 0) + (timeSpentSegment > 0 ? timeSpentSegment : 0);
-    const accumulatedWritingDuration =
-      writingDurationSeconds !== undefined
-        ? (existingAnswer?.writingDurationSeconds ?? 0) + writingDurationSeconds
-        : undefined;
+    const save = async (db: Prisma.TransactionClient) => {
+      const existingAnswer = await db.answer.findUnique({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        select: { id: true, content: true, timeSpentSeconds: true, writingDurationSeconds: true },
+      });
+      const hadAnswerBefore = hasAnswerContent(existingAnswer?.content);
+      const hasAnswerNow = hasAnswerContent(normalizedContent);
+      const accumulatedTimeSpent =
+        (existingAnswer?.timeSpentSeconds ?? 0) + (timeSpentSegment > 0 ? timeSpentSegment : 0);
+      const accumulatedWritingDuration =
+        writingDurationSeconds !== undefined
+          ? (existingAnswer?.writingDurationSeconds ?? 0) + writingDurationSeconds
+          : undefined;
 
-    const row = await this.prisma.answer.upsert({
-      where: { sessionId_questionId: { sessionId, questionId } },
-      update: {
-        content: normalizedContent,
-        ...(accumulatedWritingDuration !== undefined ? { writingDurationSeconds: accumulatedWritingDuration } : {}),
-        ...(timeSpentSegment > 0 ? { timeSpentSeconds: accumulatedTimeSpent } : {}),
-        ...(wordCount !== undefined ? { wordCount } : {}),
-      },
-      create: {
-        sessionId,
-        questionId,
-        content: normalizedContent,
-        ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
-        ...(timeSpentSegment > 0 ? { timeSpentSeconds: timeSpentSegment } : {}),
-        ...(wordCount !== undefined ? { wordCount } : {}),
-      },
-    });
-
-    if (!hadAnswerBefore && hasAnswerNow) {
-      await this.prisma.examSession.update({
-        where: { id: sessionId },
-        data: {
-          answeredQuestionCount: {
-            increment: 1,
-          },
+      const row = await db.answer.upsert({
+        where: { sessionId_questionId: { sessionId, questionId } },
+        update: {
+          content: normalizedContent,
+          ...(accumulatedWritingDuration !== undefined ? { writingDurationSeconds: accumulatedWritingDuration } : {}),
+          ...(timeSpentSegment > 0 ? { timeSpentSeconds: accumulatedTimeSpent } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
+        },
+        create: {
+          sessionId,
+          questionId,
+          content: normalizedContent,
+          ...(writingDurationSeconds !== undefined ? { writingDurationSeconds } : {}),
+          ...(timeSpentSegment > 0 ? { timeSpentSeconds: timeSpentSegment } : {}),
+          ...(wordCount !== undefined ? { wordCount } : {}),
         },
       });
-    } else if (hadAnswerBefore && !hasAnswerNow) {
-      await this.prisma.examSession.updateMany({
-        where: {
-          id: sessionId,
-          answeredQuestionCount: { gt: 0 },
-        },
-        data: {
-          answeredQuestionCount: {
-            decrement: 1,
-          },
-        },
-      });
-    }
 
-    return row;
+      if (!hadAnswerBefore && hasAnswerNow) {
+        await db.examSession.update({
+          where: { id: sessionId },
+          data: {
+            answeredQuestionCount: {
+              increment: 1,
+            },
+          },
+        });
+      } else if (hadAnswerBefore && !hasAnswerNow) {
+        await db.examSession.updateMany({
+          where: {
+            id: sessionId,
+            answeredQuestionCount: { gt: 0 },
+          },
+          data: {
+            answeredQuestionCount: {
+              decrement: 1,
+            },
+          },
+        });
+      }
+
+      return row;
+    };
+    if (!isPractice || !isEfl(session.aiSettingsSnapshot)) return save(this.prisma);
+    return this.prisma.$transaction(async tx=>{
+      const active=await tx.$queryRaw<{id:number}[]>`SELECT id FROM exam_sessions WHERE id=${sessionId} AND status='in_progress' FOR UPDATE`;
+      if (!active.length) throw new ConflictException('場次已結束。');
+      const trail=await tx.writingEflTrail.findUnique({where:{sessionId_questionId:{sessionId,questionId}}});
+      if (trail && (['completed','independent','review'].includes(trail.status)||(trail.expiresAt && trail.expiresAt>new Date()))) {
+        const previous=await tx.answer.findUnique({where:{sessionId_questionId:{sessionId,questionId}}});
+        if (previous?.content===normalizedContent) return previous;
+        throw new ConflictException('作答已送出，無法修改。');
+      }
+      return save(tx);
+    });
   }
 
   async recordWritingTelemetry(
@@ -871,7 +922,20 @@ export class ExamsService {
     });
   }
 
-  async submitExam(
+  private submissions = 0;
+  private readonly waiting: Array<()=>void> = [];
+  async submitExam(...args: Parameters<ExamsService['commitSubmission']>) {
+    if (this.submissions >= 6) {
+      if(this.waiting.length>=600) throw new ServiceUnavailableException();
+      await new Promise<void>(resolve=>this.waiting.push(resolve));
+    } else this.submissions++;
+    try { return await this.commitSubmission(...args); }
+    finally {
+      const next=this.waiting.shift();
+      if(next) next(); else this.submissions--;
+    }
+  }
+  private async commitSubmission(
     sessionId: number,
     studentId: number,
     answers?: Array<{
@@ -891,7 +955,7 @@ export class ExamsService {
       throw new ForbiddenException('無權存取此考試工作階段');
     }
     if (existing.status === 'submitted' || existing.status === 'graded' || existing.submittedAt) {
-      throw new BadRequestException('已交卷');
+      return this.prisma.examSession.findUniqueOrThrow({where:{id:sessionId}});
     }
     if (existing.status !== 'in_progress') {
       throw new BadRequestException('目前狀態無法交卷');
@@ -915,10 +979,15 @@ export class ExamsService {
         data: { status: 'submitted', submittedAt: new Date(), submissionReason: timedOut ? 'timeout' : 'manual' },
       });
       if (!claim.count) return false;
-      await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
+      if (existing.exam.kind==='practice' && isEfl(existing.aiSettingsSnapshot)) {
+        // Each activity already verified and saved its answer. Do not overwrite it from the final payload.
+        const done=await tx.writingEflTrail.findMany({where:{sessionId,status:{in:['completed','independent']}},select:{questionId:true}});
+        if (!orderedQuestions.length || orderedQuestions.some(q=>!done.some(row=>row.questionId===q.id)))
+          throw new ConflictException('請先完成所有練習活動。');
+      } else await this.upsertAnswersBeforeSubmit(tx, sessionId, existing.examId, onTimeAnswers);
       await tx.examSession.updateMany({ where: { id: sessionId, answeredQuestionCount: 0, resultFlag: null }, data: { resultFlag: 'blank' } });
       return true;
-    });
+    }, {maxWait:20000,timeout:10000});
     if (!submitted) {
       throw new BadRequestException('已交卷');
     }
@@ -1125,6 +1194,7 @@ export class ExamsService {
         },
       },
       exam: { select: { id: true, title: true, kind: true, startTime: true, examClasses: { select: { classId: true } } } },
+      eflTrails: { where: { status: 'review' }, select: { questionId: true } },
       answers: {
         select: {
           questionId: true,

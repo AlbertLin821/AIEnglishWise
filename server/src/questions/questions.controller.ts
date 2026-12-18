@@ -1,8 +1,11 @@
 import {
   Controller, Get, Post, Put, Delete, Param, Body,
-  UseGuards, ParseIntPipe, Request,
+  UseGuards, ParseIntPipe, Request, Header,
 } from '@nestjs/common';
 import { QuestionsService } from './questions.service';
+import type { DraftInput } from './practice-question-draft';
+import type { TeacherActor } from '../auth/access';
+import type { Response } from 'express';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
 import {
   IsNotEmpty,
@@ -96,6 +99,24 @@ export class QuestionsController {
   @Roles('admin', 'teacher')
   create(@Param('examId', ParseIntPipe) examId: number, @Body() dto: CreateQuestionBody, @Request() req: any) {
     return this.questionsService.create({ ...dto, examId }, req.user);
+  }
+
+  @Post('exam/:examId/generate')
+  @Roles('admin', 'teacher')
+  @Header('Cache-Control', 'private, no-store')
+  async generate(
+    @Param('examId', ParseIntPipe) examId: number,
+    @Body() dto: DraftInput,
+    @Request() req: { user: TeacherActor; res?: Response },
+  ) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    req.res?.once('close', cancel);
+    try {
+      return await this.questionsService.generatePracticeDraft(examId, dto, req.user, controller.signal);
+    } finally {
+      req.res?.off('close', cancel);
+    }
   }
 
   @Post('exam/:examId/bulk')

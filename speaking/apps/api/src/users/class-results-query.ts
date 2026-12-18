@@ -7,6 +7,7 @@ export const classResultsQuery = z.object({
   page: z.coerce.number().int().min(0).max(100000).default(0),
   from: date.optional(), to: date.optional(), examId: z.string().uuid().optional(), userId: z.string().uuid().optional(), runId: z.string().uuid().optional(),
   mode: z.enum(['EXAM', 'PRACTICE']).optional(),
+  view: z.literal('runs').optional(),
   history: z.enum(['current','all']).optional(),
 }).strict();
 export type ClassResultsQuery = z.infer<typeof classResultsQuery>;

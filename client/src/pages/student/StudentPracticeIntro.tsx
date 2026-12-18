@@ -6,6 +6,7 @@ import ExamTypeInstructionsBlock from '../../components/ExamTypeInstructionsBloc
 import { examsApi, studentsApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import type { TypeInstructionsMap } from '../../utils/examTypeInstructions';
+import { isWritingQuestionType } from '../../utils/writingQuestionMeta';
 
 type PracticePreview = {
   id: number;
@@ -113,6 +114,13 @@ const StudentPracticeIntro: React.FC = () => {
           <div className="mb-lg">
             <h1 className="mb-xs">{exam.title}</h1>
             <p className="text-secondary mb-0">{t('practice.introSubtitle')}</p>
+            {!ongoing && exam.questionTypes?.some(type => isWritingQuestionType(type) && type !== 'chinese_writing') && (
+              <p className="mt-sm">
+                {locale === 'en'
+                  ? 'Complete the first English writing task on your own. On later English writing tasks, you can ask for a planning hint or write a first draft. Each completed response is locked.'
+                  : '第一道英文寫作題請獨立完成。後續英文題可先自己寫一稿，也可以先取得規劃提示。每題完成後就不能修改。'}
+              </p>
+            )}
           </div>
 
           <div className="mb-xl">
@@ -131,10 +139,7 @@ const StudentPracticeIntro: React.FC = () => {
             <h4 className="mb-sm">{t('examIntro.examInfo')}</h4>
             <div className="flex flex-col gap-xs text-sm text-secondary">
               <div>{t('examIntro.questions')}: {exam.questionCount}</div>
-              {exam.timeLimit > 0 ? (
-                <div>{locale === 'en' ? 'Suggested practice time' : '建議練習時間'}: {exam.timeLimit} {t('examIntro.minutes')}</div>
-              ) : null}
-              <p>{locale === 'en' ? 'Practice has no countdown or automatic submission. Save before leaving, or finish when you are ready. Assessment timing rules are separate.' : '練習不倒數，也不會因建議時間到達而自動交卷。離開前請儲存，準備好時再完成練習。正式測驗另依測驗時間規則進行。'}</p>
+              <p>{locale === 'en' ? 'Practice at your own pace. Save before leaving, or finish when you are ready.' : '練習不限時。離開前請儲存，準備好時再完成練習。'}</p>
             </div>
           </div>
 

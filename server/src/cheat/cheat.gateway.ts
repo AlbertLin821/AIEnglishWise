@@ -9,7 +9,10 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma/prisma.service';
+import { verifyIdentityToken } from '../identity/identity-token';
+import { resolveIdentityUser } from '../identity/identity-account';
 import { CheatService } from './cheat.service';
 import { getCorsOrigins } from '../cors-origins';
 
@@ -28,7 +31,8 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   constructor(
     private cheatService: CheatService,
-    private jwtService: JwtService,
+    private config: ConfigService,
+    private prisma: PrismaService,
   ) {}
 
   private getClientToken(client: Socket): string {
@@ -87,7 +91,7 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
-  handleConnection(client: Socket) {
+  async handleConnection(client: Socket) {
     const token = this.getClientToken(client);
     if (!token) {
       this.logger.warn(`Socket rejected without token: ${client.id}`);
@@ -95,12 +99,10 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     try {
-      const payload = this.jwtService.verify(token);
-      client.data.user = {
-        id: Number(payload.sub),
-        role: String(payload.role || ''),
-        type: String(payload.type || ''),
-      };
+      // Same rules as HTTP requests: account-center RS256 token, current auth version, platform enabled.
+      const claims = verifyIdentityToken(token, this.config.getOrThrow<string>('ACCOUNTS_JWT_PUBLIC_KEY'));
+      const user = await resolveIdentityUser(this.prisma, claims);
+      client.data.user = { id: user.id, role: user.role, type: user.type ?? '', readOnly: user.readOnly };
       this.logger.log(`Client connected: ${client.id}`);
     } catch {
       this.logger.warn(`Socket rejected with invalid token: ${client.id}`);
@@ -120,6 +122,10 @@ export class CheatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     if (client.data.user?.role !== 'student') {
       return { status: 'forbidden' };
+    }
+    // Same rule as HTTP writes: a read-only account (platform closed for all its classes) changes nothing.
+    if (client.data.user.readOnly) {
+      return { status: 'forbidden', code: 'PLATFORM_READ_ONLY' };
     }
     const result = await this.cheatService.logCheatEventForStudent(
       data.sessionId,

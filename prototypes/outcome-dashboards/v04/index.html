@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIEnglishWise — V04 階層探索器 Hierarchy Explorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="../shared/data.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="3.5" fill="white" />
+            <path d="M12 2.5A9.5 9.5 0 0 1 21.5 12h-3.2A6.3 6.3 0 0 0 12 5.7V2.5Z" fill="white" fill-opacity="0.92"/>
+            <path d="M21.5 12A9.5 9.5 0 0 1 12 21.5v-3.2A6.3 6.3 0 0 0 18.3 12h3.2Z" fill="#93C5FD"/>
+            <path d="M12 21.5A9.5 9.5 0 0 1 2.5 12h3.2A6.3 6.3 0 0 0 12 18.3v3.2Z" fill="#6EE7B7"/>
+            <path d="M2.5 12A9.5 9.5 0 0 1 12 2.5v3.2A6.3 6.3 0 0 0 5.7 12H2.5Z" fill="white" fill-opacity="0.6"/>
+          </svg>
+        </div>
+        <div class="brand-title">
+          <div class="brand-name">
+            <span>AIEnglishWise</span>
+            <span class="brand-tag">階層探索器</span>
+          </div>
+          <span class="brand-sub" id="meta-term">115 學年度第一學期 · 學習成效儀表板</span>
+        </div>
+      </div>
+
+      <nav class="breadcrumb-bar" id="breadcrumb-bar" aria-label="階層導覽麵包屑"></nav>
+
+      <div class="topbar-actions">
+        <div class="search-wrap">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input id="global-search" class="search-input" type="search" placeholder="搜尋學校、老師、班級、練習…" autocomplete="off" />
+          <div id="search-results" class="search-results"></div>
+        </div>
+        <button id="btn-up" class="btn" type="button" title="返回上一層">← 上一層</button>
+        <button id="btn-reset" class="btn" type="button" title="回到全部學校總覽">總覽</button>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Workbench -->
+    <main class="workbench">
+      <!-- Left: Zoomable Sunburst / Treemap Stage -->
+      <section class="explorer-stage" aria-label="階層視覺化導覽">
+        <div class="stage-header">
+          <div class="stage-title-wrap">
+            <div class="stage-kicker">
+              <span>HIERARCHY EXPLORER</span>
+              <span>·</span>
+              <span id="stage-focus-label">平台總覽</span>
+            </div>
+            <div class="stage-subtitle">扇形大小＝參與人次 · 色彩＝進步幅度 · 點擊任一區塊即放大下鑽</div>
+          </div>
+          <div class="segmented" role="tablist" aria-label="檢視模式切換">
+            <button id="mode-sunburst" class="seg-btn active" type="button" role="tab" aria-selected="true">旭日圖 Sunburst</button>
+            <button id="mode-treemap" class="seg-btn" type="button" role="tab" aria-selected="false">矩形式 Treemap</button>
+          </div>
+        </div>
+
+        <div class="quick-strip" id="quick-strip">
+          <span class="quick-label">快速聚焦：</span>
+          <!-- Populated by JS -->
+        </div>
+
+        <div class="viz-canvas" id="viz-canvas">
+          <div class="ring-guide-pills" id="ring-guide-pills"></div>
+          <!-- D3 SVG mounted here -->
+        </div>
+
+        <div class="stage-footer">
+          <div class="legend-row">
+            <span style="font-weight:700; white-space:nowrap;">進步幅度色階（後測 − 前測）</span>
+            <div class="legend-bar-wrap" id="legend-bar">
+              <div class="legend-pointer" id="legend-pointer" style="left:50%; opacity:0;"></div>
+            </div>
+            <span id="legend-current-val" class="num" style="font-weight:700; color:var(--brand-indigo); min-width:56px; text-align:right;">—</span>
+          </div>
+          <div class="legend-ticks num">
+            <span>≤ 0.0 退步/持平</span>
+            <span>+0.2 分</span>
+            <span>+0.5 分</span>
+            <span>+0.7 分</span>
+            <span>≥ +1.0 分</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Inspector Panel -->
+      <section class="inspector" id="inspector-panel" aria-live="polite">
+        <!-- Hero Node + KPI Strip -->
+        <div class="card hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="hero-badges" id="hero-badges"></div>
+              <h1 class="hero-title" id="hero-title">載入中…</h1>
+            </div>
+            <div class="sample-note" id="sample-note">前後測計算樣本：n = —</div>
+          </div>
+
+          <div class="kpi-grid" id="kpi-grid"></div>
+        </div>
+
+        <!-- AI Insight -->
+        <div class="card ai-card">
+          <div class="ai-header">
+            <div class="ai-badge">
+              <span class="ai-spark" aria-hidden="true">✦</span>
+              <span>AI 洞察</span>
+            </div>
+            <span class="ai-scope-tag" id="ai-scope-tag">平台總覽分析</span>
+          </div>
+          <p class="ai-text" id="ai-insight-text"></p>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="charts-grid">
+          <!-- 4 Criteria -->
+          <div class="card span-2">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">四項向度表現：前測 vs 後測</h2>
+                <p class="card-desc">依已完成前後測之紀錄（0–5 分制）計算各向度均分與進步幅度</p>
+              </div>
+              <div id="criteria-callout" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+            </div>
+            <div class="criteria-wrap">
+              <div id="criteria-radar" style="width:100%; height:195px;"></div>
+              <div id="criteria-list" class="criteria-list"></div>
+            </div>
+          </div>
+
+          <!-- CEFR Distribution -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">CEFR 等級分布變化</h2>
+                <p class="card-desc">前測（灰藍）對比後測（翠綠）人數分布</p>
+              </div>
+            </div>
+            <div id="cefr-chart" class="chart-box"></div>
+            <div id="cefr-summary" class="cefr-summary-pills"></div>
+          </div>
+
+          <!-- Scaffolding Decay -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">鷹架（AI 提示）使用量趨勢</h2>
+                <p class="card-desc">隨練習活動推進，平均提示需求數應逐步下降（0–4）</p>
+              </div>
+              <span id="scaffold-drop-pill" class="delta-pill up">—</span>
+            </div>
+            <div id="scaffold-chart" class="chart-box"></div>
+            <div id="scaffold-note" style="font-size:11px; color:var(--ink-muted); margin-top:6px;"></div>
+          </div>
+
+          <!-- Bonus: Skill & Pre-Post Scatter -->
+          <div class="card span-2" id="bonus-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">寫作 vs 口說成效與前後測落點分布</h2>
+                <p class="card-desc">對角線以上代表後測成績高於前測（綠點＝進步、灰藍＝持平、紅點＝退步）</p>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap:14px; align-items:center;">
+              <div id="skill-compare" class="skill-compare-grid"></div>
+              <div id="scatter-chart" style="width:100%; height:180px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Child Nodes Comparison Table (hidden at Practice leaf) -->
+        <div class="card" id="children-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="children-title">下層項目比較</h2>
+              <p class="card-desc" id="children-desc">點擊任一列即可與左側圖表同步下鑽放大</p>
+            </div>
+            <div class="table-controls">
+              <label style="font-size:11.5px; color:var(--ink-muted);">排序：</label>
+              <select id="child-sort" class="mini-select">
+                <option value="gain_desc">進步幅度（高 → 低）</option>
+                <option value="post_desc">後測均分（高 → 低）</option>
+                <option value="total_desc">參與人次（多 → 少）</option>
+                <option value="comp_desc">完成率（高 → 低）</option>
+                <option value="cefr_desc">CEFR 升等率（高 → 低）</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="children-table">
+              <thead>
+                <tr>
+                  <th>名稱</th>
+                  <th>參與人次</th>
+                  <th>完成率</th>
+                  <th>前測 → 後測</th>
+                  <th>進步幅度</th>
+                  <th>CEFR 升等</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Student Roster (visible at Class and Practice levels) -->
+        <div class="card" id="students-card" style="display:none;">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="students-title">學生學習明細</h2>
+              <p class="card-desc" id="students-desc"></p>
+            </div>
+            <div class="table-controls">
+              <div class="filter-pills" id="student-filters">
+                <button class="filter-pill active" data-status="all" type="button">全部</button>
+                <button class="filter-pill" data-status="completed" type="button">已完成</button>
+                <button class="filter-pill" data-status="in_progress" type="button">進行中</button>
+                <button class="filter-pill" data-status="not_started" type="button">未開始</button>
+              </div>
+              <input id="student-search" class="mini-input" type="search" placeholder="搜尋學生姓名…" style="width:130px;" />
+              <select id="student-sort" class="mini-select">
+                <option value="gain_desc">進步幅度（高 → 低）</option>
+                <option value="post_desc">後測均分（高 → 低）</option>
+                <option value="pre_asc">前測均分（低 → 高）</option>
+                <option value="name_asc">姓名筆畫</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table" id="students-table">
+              <thead id="students-thead"></thead>
+              <tbody id="students-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span id="footer-meta">AIEnglishWise 學習成果階層探索器 · 115 學年度第一學期</span>
+      <span>示範資料，非真實學生成績</span>
+    </footer>
+  </div>
+
+  <div id="tooltip" class="tooltip" role="status" aria-hidden="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

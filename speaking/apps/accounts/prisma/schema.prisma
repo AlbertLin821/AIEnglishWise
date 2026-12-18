@@ -1,0 +1,219 @@
+// Account center: identities, schools, classes, memberships and platform enablement.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum IdentityRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+model Identity {
+  id              String       @id @default(uuid()) @db.Uuid
+  role            IdentityRole
+  /// Lowercased email for staff, upper-case school-code login for students.
+  account         String       @unique
+  name            String
+  passwordHash    String
+  /// True while the password is still the shared default: signing in then asks for a new one first.
+  mustChangePassword Boolean   @default(false)
+  /// Staff only: a second name to sign in with besides the email. Lower-case.
+  loginName       String?      @unique
+  authVersion     Int          @default(0)
+  /// The two *Enabled flags apply to staff only; student access is derived from classes.
+  speakingEnabled Boolean      @default(false)
+  writingEnabled  Boolean      @default(false)
+  /// Students only.
+  schoolId        String?      @db.Uuid
+  disabledAt      DateTime?    @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(6)
+
+  school           School?              @relation("SchoolStudents", fields: [schoolId], references: [id])
+  schoolTeachers   SchoolTeacher[]
+  classTeachers    RosterClassTeacher[]
+  classStudents    RosterClassStudent[]
+  aliases          AccountAlias[]
+  platformLinks    PlatformLink[]
+  refreshTokens    RefreshToken[]
+  passwordRequests PasswordRequest[]
+  resetCodes       PasswordResetCode[]
+  createdClasses   RosterClass[]        @relation("ClassCreator")
+
+  @@index([schoolId])
+  @@map("identities")
+}
+
+model School {
+  id              String  @id @default(uuid()) @db.Uuid
+  name            String  @unique
+  /// A-Z0-9, 2 to 8 characters.
+  code            String  @unique
+  speakingDefault Boolean
+  writingDefault  Boolean
+
+  students Identity[]      @relation("SchoolStudents")
+  teachers SchoolTeacher[]
+  classes  RosterClass[]
+
+  @@map("schools")
+}
+
+model SchoolTeacher {
+  schoolId  String @db.Uuid
+  teacherId String @db.Uuid
+
+  school  School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher Identity @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([schoolId, teacherId])
+  @@map("school_teachers")
+}
+
+model RosterClass {
+  id               String    @id @default(uuid()) @db.Uuid
+  schoolId         String    @db.Uuid
+  name             String
+  /// null = use the school default.
+  speakingOverride Boolean?
+  writingOverride  Boolean?
+  createdBy        String    @db.Uuid
+  deletedAt        DateTime? @db.Timestamptz(6)
+
+  school   School               @relation(fields: [schoolId], references: [id])
+  creator  Identity             @relation("ClassCreator", fields: [createdBy], references: [id])
+  teachers RosterClassTeacher[]
+  students RosterClassStudent[]
+  links    ClassPlatformLink[]
+
+  @@index([schoolId])
+  @@map("roster_classes")
+}
+
+model RosterClassTeacher {
+  classId   String  @db.Uuid
+  teacherId String  @db.Uuid
+  lead      Boolean
+
+  class   RosterClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher Identity    @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@id([classId, teacherId])
+  @@index([teacherId])
+  @@map("roster_class_teachers")
+}
+
+model RosterClassStudent {
+  classId   String    @db.Uuid
+  studentId String    @db.Uuid
+  removedAt DateTime? @db.Timestamptz(6)
+
+  class   RosterClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Identity    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([classId, studentId])
+  @@index([studentId])
+  @@map("roster_class_students")
+}
+
+model AccountAlias {
+  account    String @id
+  identityId String @db.Uuid
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+  @@map("account_aliases")
+}
+
+model PlatformLink {
+  identityId String @db.Uuid
+  /// 'speaking' | 'writing'
+  platform   String
+  localId    String
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@id([identityId, platform])
+  @@map("platform_links")
+}
+
+/// The platform's own id for a class, written by the pusher after a successful class push.
+model ClassPlatformLink {
+  classId  String @db.Uuid
+  /// 'speaking' | 'writing'
+  platform String
+  localId  String
+
+  class RosterClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@id([classId, platform])
+  @@map("class_platform_links")
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  identityId String    @db.Uuid
+  tokenHash  String    @unique
+  expiresAt  DateTime  @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId])
+  @@map("refresh_tokens")
+}
+
+model PasswordRequest {
+  id         String    @id @default(uuid()) @db.Uuid
+  studentId  String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  resolvedAt DateTime? @db.Timestamptz(6)
+  resolvedBy String?   @db.Uuid
+
+  student Identity @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@map("password_requests")
+}
+
+/// Staff email reset codes. Only a keyed hash of the code is stored.
+model PasswordResetCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  identityId String    @db.Uuid
+  codeHash   String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  attempts   Int       @default(0)
+  usedAt     DateTime? @db.Timestamptz(6)
+
+  identity Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
+  @@index([identityId, createdAt])
+  @@map("password_reset_codes")
+}
+
+model SyncJob {
+  id            BigInt    @id @default(autoincrement())
+  /// 'speaking' | 'writing'
+  platform      String
+  /// 'identity' | 'class'
+  kind          String
+  refId         String    @db.Uuid
+  attempts      Int       @default(0)
+  lastError     String?
+  nextAttemptAt DateTime  @db.Timestamptz(6)
+  doneAt        DateTime? @db.Timestamptz(6)
+
+  @@index([doneAt, nextAttemptAt])
+  @@map("sync_jobs")
+}

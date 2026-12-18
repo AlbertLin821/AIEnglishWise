@@ -3,6 +3,11 @@
 @layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
 @import 'tailwindcss';
 @import '@speakingwise/ui/styles.css';
+@import '../../../../packages/ui/src/staff-overview.css';
+@import '../../../../packages/ui/src/student-manager.css';
+@import '../../../../packages/ui/src/staff-workspace.css';
+@import '../../../../packages/ui/src/class-report.css';
+@import '../../../../packages/ui/src/aienglishwise-theme.css';
 
 @source '../../../../packages/ui/src';
 @source '../';

@@ -1,3 +1,5 @@
+import { readScaffolds, type Scaffolds } from './practiceScaffolds';
+
 export type QuestionHint = {
   level: number;
   title?: string;
@@ -6,6 +8,8 @@ export type QuestionHint = {
 
 export type QuestionContentMeta = {
   hints?: QuestionHint[];
+  /** Practice-set scaffolds, one per criterion; shown only when that criterion scored low. */
+  scaffolds?: Scaffolds;
   suggestedWordCount?: string;
   /** 寫作重點（docx：Key Points / 寫作重點；Email：Task Instructions / 題目要求） */
   writingPointsHtml?: string;
@@ -66,8 +70,10 @@ export function parseQuestionContentMeta(contentJson: unknown): QuestionContentM
     const value = contentJson[key];
     return value != null ? String(value).trim().slice(0, maxLen) : undefined;
   };
+  const scaffolds = readScaffolds(contentJson.scaffolds);
   return {
     hints,
+    scaffolds: Object.keys(scaffolds).length ? scaffolds : undefined,
     suggestedWordCount:
       contentJson.suggestedWordCount != null
         ? String(contentJson.suggestedWordCount)
@@ -90,6 +96,7 @@ export function mergeQuestionContentMeta(
     Pick<
       QuestionContentMeta,
       | 'hints'
+      | 'scaffolds'
       | 'suggestedWordCount'
       | 'writingPointsHtml'
       | 'directionsHtml'
@@ -105,6 +112,7 @@ export function mergeQuestionContentMeta(
   const base = parseQuestionContentMeta(contentJson);
   const editor = base.editor ?? (isTiptapDoc(contentJson) ? contentJson : undefined);
   const hints = meta.hints ?? base.hints;
+  const scaffolds = meta.scaffolds ?? base.scaffolds;
   const suggestedWordCount = meta.suggestedWordCount ?? base.suggestedWordCount;
   const writingPointsHtml = meta.writingPointsHtml ?? base.writingPointsHtml;
   const directionsHtml = meta.directionsHtml ?? base.directionsHtml;
@@ -117,6 +125,7 @@ export function mergeQuestionContentMeta(
   const next: QuestionContentMeta = {};
   if (editor !== undefined) next.editor = editor;
   if (hints && hints.length > 0) next.hints = hints;
+  if (scaffolds && Object.keys(scaffolds).length > 0) next.scaffolds = scaffolds;
   if (suggestedWordCount) next.suggestedWordCount = suggestedWordCount;
   if (writingPointsHtml?.trim()) next.writingPointsHtml = writingPointsHtml.trim();
   if (directionsHtml?.trim()) next.directionsHtml = directionsHtml.trim();
@@ -129,6 +138,7 @@ export function mergeQuestionContentMeta(
   if (Object.keys(next).length === 0) return null;
   const hasMetaOnly =
     !next.hints &&
+    !next.scaffolds &&
     !next.suggestedWordCount &&
     !next.writingPointsHtml &&
     !next.directionsHtml &&

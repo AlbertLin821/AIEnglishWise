@@ -9,7 +9,7 @@ describe('ExamsService submit flows', () => {
   const mockScoreSubmittedSession = jest.fn().mockResolvedValue({ objective: [], writing: { queued: 0 } });
   const mockPrisma = {
     examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
-    $transaction: jest.fn((fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma)),
+    $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma)),
     $queryRaw: jest.fn().mockResolvedValue([{ c: 1 }]),
     examSession: {
       findUnique: jest.fn(),
@@ -45,30 +45,41 @@ describe('ExamsService submit flows', () => {
     service = module.get(ExamsService);
   });
 
-  it('submitExam rejects duplicate submit', async () => {
-    mockPrisma.examSession.findUnique.mockResolvedValue({
-      id: 1,
-      studentId: 101,
-      status: 'submitted',
-      exam: { timeLimit: 60 },
-    });
+  it.each([
+    { status: 'submitted', submittedAt: null },
+    { status: 'graded', submittedAt: new Date() },
+    { status: 'in_progress', submittedAt: new Date() },
+  ])('submitExam returns the saved session on retry for $status with submittedAt=$submittedAt', async (state) => {
+    const saved = { id: 1, studentId: 101, ...state };
+    mockPrisma.examSession.findUnique.mockResolvedValue({ ...saved, exam: { timeLimit: 60 } });
+    mockPrisma.examSession.findUniqueOrThrow.mockResolvedValue(saved);
 
-    await expect(service.submitExam(1, 101)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.submitExam(1, 101)).rejects.toMatchObject({ message: '已交卷' });
+    await expect(service.submitExam(1, 101)).resolves.toEqual(saved);
+    await expect(service.submitExam(1, 101, [{ questionId: 7, content: 'replacement' }])).resolves.toEqual(saved);
+    expect(mockPrisma.examSession.findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 1 } });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.examSession.updateMany).not.toHaveBeenCalled();
+    expect(mockPrisma.answer.upsert).not.toHaveBeenCalled();
     expect(mockScoreSubmittedSession).not.toHaveBeenCalled();
   });
 
-  it('submitExam rejects graded or already submittedAt sessions', async () => {
+  it('submitExam rejects a concurrent submission that lost the in-progress claim', async () => {
     mockPrisma.examSession.findUnique.mockResolvedValue({
       id: 11,
       studentId: 101,
-      status: 'graded',
-      submittedAt: new Date(),
+      status: 'in_progress',
       exam: { timeLimit: 60 },
     });
+    mockPrisma.examSession.updateMany.mockResolvedValueOnce({ count: 0 });
 
-    await expect(service.submitExam(11, 101)).rejects.toMatchObject({ message: '已交卷' });
-    expect(mockPrisma.examSession.updateMany).not.toHaveBeenCalled();
+    const submission = service.submitExam(11, 101);
+    await expect(submission).rejects.toBeInstanceOf(BadRequestException);
+    await expect(submission).rejects.toMatchObject({ message: '已交卷' });
+    expect(mockPrisma.examSession.updateMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.examSession.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 11, status: 'in_progress' } }),
+    );
+    expect(mockPrisma.answer.upsert).not.toHaveBeenCalled();
     expect(mockScoreSubmittedSession).not.toHaveBeenCalled();
   });
 
@@ -92,8 +103,9 @@ describe('ExamsService submit flows', () => {
     expect(mockScoreSubmittedSession).not.toHaveBeenCalled();
   });
 
-  it('submitExam triggers background scoring without awaiting failure', async () => {
-    const errLog = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('submitExam returns before background scoring retries a failure', async () => {
+    jest.useFakeTimers();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       mockPrisma.examSession.findUnique.mockResolvedValue({
         id: 2,
@@ -103,15 +115,19 @@ describe('ExamsService submit flows', () => {
       });
       mockPrisma.examSession.updateMany.mockResolvedValue({ count: 1 });
       mockPrisma.examSession.findUniqueOrThrow.mockResolvedValue({ id: 2, status: 'submitted' });
-      mockScoreSubmittedSession.mockRejectedValue(new Error('scoring boom'));
+      mockScoreSubmittedSession.mockRejectedValueOnce(new Error('scoring boom'));
 
       const result = await service.submitExam(2, 101);
 
       expect(result.status).toBe('submitted');
-      await new Promise((r) => setImmediate(r));
+      expect(mockScoreSubmittedSession).toHaveBeenCalledTimes(1);
       expect(mockScoreSubmittedSession).toHaveBeenCalledWith(2);
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(mockScoreSubmittedSession).toHaveBeenCalledTimes(2);
+      expect(mockScoreSubmittedSession).toHaveBeenLastCalledWith(2);
     } finally {
-      errLog.mockRestore();
+      warn.mockRestore();
+      jest.useRealTimers();
     }
   });
 

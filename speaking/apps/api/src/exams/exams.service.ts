@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
-import type { Locale, TaskType } from '@speakingwise/shared';
+import { speakingExamName, speakingTaskTitle, type Locale, type TaskType } from '@speakingwise/shared';
 
 import { fromPrismaLocale, toPrismaLocale } from '../common/locale.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -43,6 +43,7 @@ export class ExamsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async materials(locale: Locale, actor?: BankActor) {
+    if (actor?.role !== 'ADMIN' && actor?.role !== 'TEACHER') return [];
     const wanted = toPrismaLocale(locale);
     const tasks = await this.prisma.task.findMany({
       where: { exam: { archivedAt: null, AND: [readableBanks(actor)] }, hints: { some: { locale: { in: [wanted, 'EN'] } } } },
@@ -51,12 +52,12 @@ export class ExamsService {
         id: true,
         title: true,
         taskType: true,
-        exam: { select: { type: true } },
+        exam: { select: { name: true } },
         hints: { where: { locale: { in: [wanted, 'EN'] } }, orderBy: { level: 'asc' } },
       },
     });
     return tasks.map((task) => {
-      const hints = [1, 2, 3].flatMap((level) => {
+      const hints = [1, 2, 3, 4].flatMap((level) => {
         const hint =
           task.hints.find((item) => item.level === level && item.locale === wanted) ??
           task.hints.find((item) => item.level === level && item.locale === 'EN');
@@ -64,9 +65,9 @@ export class ExamsService {
       });
       return {
         id: task.id,
-        title: task.title,
+        title: speakingTaskTitle(task.title, locale),
         taskType: task.taskType,
-        exam: task.exam.type,
+        exam: speakingExamName(task.exam.name, locale),
         hints,
       };
     });
@@ -132,7 +133,8 @@ export class ExamsService {
       subtitle: task.subtitle,
       content: studentTask(task).content,
       timing: task.timing,
-      hints: (localized.length > 0 ? localized : fallback).map((hint) => ({
+      // Students get scaffolds one task at a time from /exams/tasks/:id/scaffolds; only staff see every hint here.
+      hints: (actor?.role === 'TEACHER' || actor?.role === 'ADMIN' ? (localized.length > 0 ? localized : fallback) : []).map((hint) => ({
         level: hint.level,
         locale: fromPrismaLocale(hint.locale),
         text: hint.text,

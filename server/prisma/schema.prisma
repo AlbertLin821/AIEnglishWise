@@ -1,3 +1,28 @@
+model AdaptivePlan {
+  id String @id
+  room String
+  title String
+  steps Json
+  created DateTime @default(now()) @db.Timestamptz(6)
+  records AdaptiveRecord[]
+  @@index([room], map: "adaptive_room")
+  @@map("adaptive_plans")
+}
+
+model AdaptiveRecord {
+  plan String
+  learner String
+  name String
+  history Json @default("[]")
+  advice Json @default("[]")
+  lease DateTime? @db.Timestamptz(6)
+  opened Int @default(0)
+  version Int @default(0)
+  assignment AdaptivePlan @relation(fields: [plan], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@id([plan, learner])
+  @@map("adaptive_records")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -34,6 +59,10 @@ model Teacher {
   passwordHash String           @map("password_hash")
   name         String
   role         String           @default("teacher") // 'admin' | 'teacher' | 'viewer'
+  identityId   String?          @unique @map("identity_id")
+  identityAuthVersion Int        @default(0) @map("identity_auth_version")
+  platformEnabled Boolean        @default(true) @map("platform_enabled")
+  platformReadOnly Boolean       @default(false) @map("platform_read_only")
   authVersion  Int              @default(0) @map("auth_version")
   resetRequestedAt DateTime?    @map("reset_requested_at")
   resetAttempts Int             @default(0) @map("reset_attempts")
@@ -72,6 +101,8 @@ model Class {
   createdBy   Int              @map("created_by")
   createdAt   DateTime         @default(now()) @map("created_at")
   deletedAt   DateTime?        @map("deleted_at")
+  rosterClassId String?        @unique @map("roster_class_id")
+  platformEnabled Boolean      @default(true) @map("platform_enabled")
 
   creator     Teacher          @relation("ClassCreator", fields: [createdBy], references: [id])
   teachers    TeacherClass[]
@@ -98,9 +129,14 @@ model TeacherClass {
 
 // ============ 學生 ============
 model Student {
+  writingBaseline WritingBaseline?
   id            Int       @id @default(autoincrement())
   studentId     String    @map("student_id")
   accountKey    String?   @unique @map("account_key")
+  identityId    String?   @unique @map("identity_id")
+  identityAuthVersion Int @default(0) @map("identity_auth_version")
+  platformEnabled Boolean @default(true) @map("platform_enabled")
+  platformReadOnly Boolean @default(false) @map("platform_read_only")
   deletedAt     DateTime? @map("deleted_at")
   name          String
   schoolName    String    @default("") @map("school_name")
@@ -251,6 +287,7 @@ model QuestionLearningMaterial {
 
 // ============ 考試作答 Session ============
 model ExamSession {
+  eflTrails WritingEflTrail[]
   activityGradedAt DateTime? @map("activity_graded_at") @db.Timestamptz
   activityCharge WritingActivityCharge?
   revisionAnalyses WritingRevisionAnalysis[]
@@ -284,6 +321,7 @@ model ExamSession {
   aiRevisionAttempts AiRevisionAttempt[]
   aiUsageLogs AiUsageLog[]
   definition ExamSessionDefinition?
+  activityGrades PracticeActivityGrade[]
 
   @@unique([studentId, examId, attemptNo])
   @@index([status])
@@ -294,6 +332,49 @@ model ExamSession {
   @@index([studentId])
   @@index([submittedAt])
   @@map("exam_sessions")
+}
+
+model WritingBaseline {
+  studentId Int @id @map("student_id")
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  scores Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  @@map("writing_baselines")
+}
+
+model WritingEflTrail {
+  sessionId Int @map("session_id")
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId Int @map("question_id")
+  status String @default("new")
+  history Json @default("[]")
+  lease String?
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6)
+  @@id([sessionId,questionId])
+  @@map("writing_efl_trails")
+}
+
+/// Pre-v2 sessions retain their original four scores and teacher-authored scaffolds.
+model PracticeActivityGrade {
+  id Int @id @default(autoincrement())
+  sessionId Int @map("session_id")
+  questionId Int @map("question_id")
+  /// [{ key: task|complexity|accuracy|pragmatics, score, zh, en, support? }]
+  rows Json
+  /// Scaffolds (0-4) the student had while doing this activity; the learning-history trend reads it.
+  scaffoldCount Int @default(0) @map("scaffold_count")
+  /** The answer that was graded, and the grader's corrections; class reports quote them. */
+  answer String? @db.Text
+  corrections Json?
+  level String
+  model String
+  promptVersion String @map("prompt_version")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  session ExamSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  @@unique([sessionId, questionId])
+  @@map("practice_activity_grades")
 }
 
 model ExamSessionDefinition {
@@ -310,6 +391,8 @@ model ExamPublicationVersion {
   examId Int @map("exam_id")
   version Int
   content Json
+  /// Classes that receive this version; closed classes at publish time are left out. Empty: every assigned class (versions before the account center).
+  classIds Int[] @default([]) @map("class_ids")
   createdBy Int @map("created_by")
   createdAt DateTime @default(now()) @map("created_at")
   exam Exam @relation(fields: [examId], references: [id], onDelete: Cascade)

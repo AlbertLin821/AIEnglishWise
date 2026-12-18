@@ -66,7 +66,18 @@ export interface TaskContentProps {
  * 每種題型的版面都照 source/ 的介面稿：朗讀是短文方塊、資料題是固定表格、
  * 複誦是地圖加句子、Part 2 是題卡加筆記。
  */
-export function TaskContent({
+export function TaskContent(props: TaskContentProps) {
+  const { content, taskType } = props;
+  if (content.imageUrl && ['READ_ALOUD', 'IELTS_PART_2', 'IELTS_PART_3'].includes(taskType)) {
+    return <div className="flex min-w-0 flex-col gap-4">
+      <TaskImage src={content.imageUrl} alt={content.imageAlt ?? ''} />
+      <QuestionBody {...props} />
+    </div>;
+  }
+  return <QuestionBody {...props} />;
+}
+
+function QuestionBody({
   taskType,
   content,
   prompt,
@@ -92,7 +103,7 @@ export function TaskContent({
               )}
             </span>
           ))}
-          {!content.chunks?.length && content.text}
+          {!content.chunks?.length && (content.text || prompt)}
         </p>
       </div>
     );
@@ -117,26 +128,8 @@ export function TaskContent({
   if (taskType === 'LISTEN_AND_REPEAT') {
     return (
       <div className={cn('flex flex-col gap-4', className)}>
-        <p className="text-xl leading-relaxed text-ink">{prompt}</p>
-
-        <div className="rounded-lg border border-line bg-white p-4">
-          <p className="text-sm text-ink-soft">{content.instruction}</p>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {(content.map?.landmarks ?? []).map((landmark) => (
-              <li key={landmark}>
-                <OptionChip label={landmark} />
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {content.pendingReason && (
-          <p className="rounded-md bg-slate-050 px-3 py-2 text-xs text-ink-soft">
-            {content.pendingReason}
-          </p>
-        )}
-
-        <ul className="flex flex-wrap gap-2">
+        <p className="text-xl leading-relaxed text-ink">{t('sw.repeat')}</p>
+        <ul className="grid grid-cols-4 justify-items-center gap-2 sm:flex sm:flex-wrap">
           {Array.from({ length: content.totalSentences ?? 0 }, (_, index) => index + 1).map(
             (number) => {
               const sentence = content.sentences?.find((item) => item.index === number);
@@ -176,7 +169,7 @@ export function TaskContent({
           <span className="inline-flex h-7 items-center rounded-md bg-brand px-2.5 text-sm font-semibold text-white">
             {t('speak.cueCard')}
           </span>
-          <p className="mt-3 text-xl font-semibold text-ink">{content.card?.title}</p>
+          <p className="mt-3 text-xl font-semibold text-ink">{content.card?.title || prompt}</p>
           <ul className="mt-3 flex flex-col gap-2">
             {(content.card?.bullets ?? []).map((bullet) => (
               <li key={bullet} className="flex items-start gap-2 text-base text-ink">
@@ -288,7 +281,7 @@ export function TaskContent({
                   <th
                     key={column}
                     scope="col"
-                    className="px-4 py-2.5 text-left font-semibold text-ink"
+                    className="px-2 py-2.5 text-left font-semibold text-ink sm:px-4"
                   >
                     {column}
                   </th>
@@ -299,7 +292,7 @@ export function TaskContent({
               {content.material.rows.map((row) => (
                 <tr key={row.join('|')} className="border-t border-line">
                   {row.map((cell) => (
-                    <td key={cell} className="px-4 py-2.5 text-ink">
+                    <td key={cell} className="px-2 py-2.5 text-ink sm:px-4">
                       {cell}
                     </td>
                   ))}

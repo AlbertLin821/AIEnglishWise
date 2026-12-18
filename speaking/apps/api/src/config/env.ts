@@ -1,6 +1,8 @@
 import { LOCALES } from '@speakingwise/shared';
 import { z } from 'zod';
 
+const blankAsMissing = (value: unknown) => (value === '' ? undefined : value);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -17,6 +19,10 @@ const envSchema = z
     JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
     COOKIE_DOMAIN: z.string().optional(),
 
+    // Account center bridge: RS256 public key (PEM, "\n" may be escaped) and the internal push key.
+    ACCOUNTS_JWT_PUBLIC_KEY: z.preprocess(blankAsMissing, z.string().optional()),
+    ACCOUNTS_INTERNAL_KEY: z.preprocess(blankAsMissing, z.string().min(16, 'ACCOUNTS_INTERNAL_KEY 長度不足 16 個字元').optional()),
+
     AI_PROVIDER: z.enum(['auto', 'gemini', 'openai']).default('auto'),
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
@@ -31,6 +37,11 @@ const envSchema = z
     OPENAI_TTS_VOICE: z.string().optional(),
     GEMINI_TTS_MODEL: z.string().optional(),
     GEMINI_TTS_VOICE: z.string().optional(),
+    FISH_AUDIO_API_KEY: z.string().optional(),
+    FISH_AUDIO_BASE_URL: z.string().url().optional(),
+    FISH_AUDIO_MODEL: z.string().optional(),
+    FISH_AUDIO_VOICE_ID: z.string().optional(),
+    FISH_AUDIO_VOICES: z.string().optional(),
     NKUST_AI_API_KEY: z.string().optional(),
     NKUST_AI_MODEL: z.string().optional(),
     NKUST_AI_BASE_URL: z.string().url().optional(),

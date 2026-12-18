@@ -1,3 +1,7 @@
+import { randomBytes as newPasswordBytes } from 'node:crypto';
+const initialPassword = newPasswordBytes(18).toString('base64url');
+const resetPassword = newPasswordBytes(18).toString('base64url');
+const recreatedPassword = newPasswordBytes(18).toString('base64url');
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -83,14 +87,14 @@ try {
     await post('account-security/accounts', outsiderSession.accessToken).send(body).expect(403);
   });
   await check('Teachers create students only in their own class', async () => {
-    const body = { email: `${tag}-student@example.com`, name: 'Security student', role: 'STUDENT', classId: otherClass.id };
+    const body = { email: `${tag}-student@example.com`, name: 'Security student', role: 'STUDENT', password: initialPassword, classId: otherClass.id };
     await post('account-security/accounts', teacherSession.accessToken).send(body).expect(403);
     student = (await post('account-security/accounts', teacherSession.accessToken).send({ ...body, classId: classroom.id }).expect(201)).body;
     userIds.push(student.id); assert.equal(student.passwordHash, undefined);
-    studentSession = await login(student.email, 'Aa12345!');
+    studentSession = await login(student.email, initialPassword);
   });
   await check('Students cannot provision accounts or read staff reset requests', async () => {
-    await post('account-security/accounts', studentSession.accessToken).send({ email: `${tag}-forbidden@example.com`, name: 'No', role: 'STUDENT', classId: classroom.id }).expect(403);
+    await post('account-security/accounts', studentSession.accessToken).send({ email: `${tag}-forbidden@example.com`, name: 'No', role: 'STUDENT', password: recreatedPassword, classId: classroom.id }).expect(403);
     await get('account-security/requests', studentSession.accessToken).expect(403);
   });
   await check('Student recovery acknowledgements do not disclose account existence', async () => {
@@ -107,20 +111,20 @@ try {
       assert.ok(response.body.some(row => row.id === pending.id)); assert.ok(!JSON.stringify(response.body).includes('passwordHash'));
     }
     assert.deepEqual((await get('account-security/requests', outsiderSession.accessToken).expect(200)).body, []);
-    await post(`account-security/requests/${pending.id}/resolve`, outsiderSession.accessToken).send({}).expect(403);
+    await post(`account-security/requests/${pending.id}/resolve`, outsiderSession.accessToken).send({newPassword: newPasswordBytes(18).toString('base64url')}).expect(403);
   });
   await check('Concurrent handlers reset a request once and revoke old access and refresh tokens', async () => {
-    const results = await Promise.all([teacherSession, adminSession].map(session => post(`account-security/requests/${pending.id}/resolve`, session.accessToken).send({})));
+    const results = await Promise.all([teacherSession, adminSession].map(session => post(`account-security/requests/${pending.id}/resolve`, session.accessToken).send({newPassword: resetPassword})));
     assert.deepEqual(results.map(row => row.status).sort(), [201, 409]);
     await get('users/me', studentSession.accessToken).expect(401);
     await post('auth/refresh').set('Cookie', studentSession.cookie).send({}).expect(401);
     assert.ok((await db.studentPasswordRequest.findUniqueOrThrow({ where: { id: pending.id } })).handledBy);
-    studentSession = await login(student.email, 'Aa12345!');
+    studentSession = await login(student.email, resetPassword);
   });
   await check('Password changes validate the old password and invalidate all prior sessions', async () => {
     await post('account-security/change-password', studentSession.accessToken).send({ currentPassword: 'wrong', newPassword: 'Changed123!' }).expect(403);
-    await post('account-security/change-password', studentSession.accessToken).send({ currentPassword: 'Aa12345!', newPassword: '學'.repeat(30) }).expect(400);
-    await post('account-security/change-password', studentSession.accessToken).send({ currentPassword: 'Aa12345!', newPassword: 'ChangedStudent123!' }).expect(201);
+    await post('account-security/change-password', studentSession.accessToken).send({ currentPassword: resetPassword, newPassword: '學'.repeat(30) }).expect(400);
+    await post('account-security/change-password', studentSession.accessToken).send({ currentPassword: resetPassword, newPassword: 'ChangedStudent123!' }).expect(201);
     assert.ok((await db.user.findUniqueOrThrow({ where: { id: student.id } })).passwordChangedAt instanceof Date);
     await get('users/me', studentSession.accessToken).expect(401);
     await post('auth/refresh').set('Cookie', studentSession.cookie).send({}).expect(401);
@@ -192,7 +196,7 @@ try {
     const recreated = (await post('account-security/accounts', teacherSession.accessToken).send({ email: student.email, name: 'Recreated student', role: 'STUDENT', classId: classroom.id }).expect(201)).body;
     userIds.push(recreated.id); assert.notEqual(recreated.id, student.id);
     assert.equal(await db.attempt.count({ where: { userId: recreated.id } }), 0);
-    await login(student.email, 'Aa12345!');
+    await login(student.email, recreatedPassword);
   });
   await check('Repeated invalid sign-in attempts are throttled', async () => {
     for (let count = 0; count < 10; count++) await post('auth/login').send({ email: outsider.email, password: 'incorrect' }).expect(401);

@@ -11,9 +11,11 @@ import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { getStudentExamSocketLine, getStudentString, type StudentLocale } from '../../i18n/studentMessages';
 import { isWritingQuestionType, writingPlaceholderI18nKey } from '../../utils/writingQuestionMeta';
 import { emailAnswerBody, parseEmailAnswer } from '../../utils/emailAnswerFormat';
+import { hasAnswerContent } from '../../utils/examTypeInstructions';
 import ExamQuestionNavButtons from '../../components/ExamQuestionNavButtons';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import WritingExamWorkspace from '../../components/WritingExamWorkspace';
+import './WritingRoom.css';
 
 interface Question {
   id: number;
@@ -269,6 +271,13 @@ const ExamRoom: React.FC = () => {
     return () => { if (previous?.isConnected) previous.focus(); };
   }, [warningMessage, fullscreenPrompt, isPaused]);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+  const reviewCancelRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!submitConfirmOpen || isPaused) return;
+    const previous = document.activeElement;
+    reviewCancelRef.current?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, [submitConfirmOpen, isPaused]);
   const [connectionState, setConnectionState] = useState<ConnectionState>('online');
   const [lastSuccessfulSaveAt, setLastSuccessfulSaveAt] = useState<number | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
@@ -1216,7 +1225,10 @@ const ExamRoom: React.FC = () => {
     if (!session?.id || isPaused || loading || hasSubmittedRef.current) return;
     const q = questions[currentIdx];
     if (!q) return;
-    if (lastSavedAnswersRef.current[q.id] === userAnswer) return;
+    if (lastSavedAnswersRef.current[q.id] === userAnswer) {
+      setSaveStatus(userAnswer ? getStudentString(locale, 'exam.saved') : '');
+      return;
+    }
 
     setSaveStatus(getStudentString(locale, 'exam.unsaved'));
     const id = window.setTimeout(() => {
@@ -1480,6 +1492,7 @@ const ExamRoom: React.FC = () => {
       const saved = await saveAnswerAtIndex(previousIndex, previousAnswer, { silent: true });
       if (!saved) setSaveStatus(getStudentString(locale, 'exam.unsaved'));
       setCurrentIdx(nextIndex);
+      window.scrollTo(0, 0);
     } finally {
       questionChangingRef.current = false;
       setQuestionChanging(false);
@@ -1617,11 +1630,11 @@ const ExamRoom: React.FC = () => {
       question.id === q?.id
         ? userAnswer
         : String(answersByQuestionId[question.id] ?? '');
-    if (!raw.trim()) return t('exam.submitPreviewEmpty');
+    if (!raw.trim()) return null;
     if (question.type === 'email_writing') {
       const parts = parseEmailAnswer(raw);
       if (!parts.to.trim() && !parts.subject.trim() && !parts.body.trim()) {
-        return t('exam.submitPreviewEmpty');
+        return null;
       }
       return [
         `${t('exam.emailTo')}: ${parts.to.trim() || '—'}`,
@@ -1683,18 +1696,22 @@ const ExamRoom: React.FC = () => {
   }
 
   const q = questions[currentIdx];
+  const previews = submitConfirmOpen ? questions.map(answerPreviewForQuestion) : [];
+  const unanswered = previews.flatMap((answer, index) => answer === null ? [index + 1] : []);
   const secondsSinceSave = lastSuccessfulSaveAt
     ? Math.max(0, Math.round((Date.now() - lastSuccessfulSaveAt) / 1000))
     : null;
   const connectionTitle =
     connectionState === 'online'
-      ? t('exam.connectionOnline', { seconds: secondsSinceSave ?? 0 })
+      ? secondsSinceSave === null
+        ? t('exam.connectionReady')
+        : t('exam.connectionOnline', { seconds: secondsSinceSave })
       : connectionState === 'syncing'
         ? t('exam.connectionSyncing')
         : t('exam.connectionOffline');
 
   return (
-    <div className="page bg-alt">
+    <div className="page bg-alt writing-room">
       {systemMessageModal}
       {(warningMessage || fullscreenPrompt) && !isPaused ? (
         <div
@@ -1778,36 +1795,54 @@ const ExamRoom: React.FC = () => {
           }}
           onClick={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key !== 'Tab') return;
+            const controls = event.currentTarget.querySelectorAll<HTMLElement>('[tabindex="0"], button:not(:disabled)');
+            const first = controls[0], last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="submit-confirm-title"
+          aria-describedby="submit-confirm-summary submit-confirm-hint"
         >
-          <div className="card modal-card modal-card--md">
-            <h3 id="submit-confirm-title" className="mb-sm text-center">{t('exam.submitPreviewTitle')}</h3>
-            <p className="text-secondary mb-lg text-center">{t('exam.submitPreviewHint')}</p>
-            <div
-              className="flex flex-col gap-md mb-lg"
-              style={{ maxHeight: 'min(56vh, 520px)', overflowY: 'auto', paddingRight: 'var(--space-xs)' }}
-            >
+          <div className="card modal-card modal-card--lg writing-review">
+            <h3 id="submit-confirm-title">{t('exam.submitPreviewTitle')}</h3>
+            <div id="submit-confirm-summary" className="writing-review__summary">
+              <strong>{t('exam.progressLabel', { answered: previews.length - unanswered.length, total: previews.length })}</strong>
+              <span role="timer" aria-live="off">
+                {t('exam.timeLeftTotal')} {formatTime(timeLeft)}
+                {questionTimeLeft !== null ? ` · ${t('exam.timeLeftQuestion')} ${formatTime(questionTimeLeft)}` : ''}
+              </span>
+              {unanswered.length > 0 && (
+                <strong className="writing-review__missing">
+                  {t('exam.unansweredSummary', { count: unanswered.length, numbers: unanswered.join(', ') })}
+                </strong>
+              )}
+            </div>
+            <div className="writing-review__answers" tabIndex={0} role="region" aria-label={t('exam.submitPreviewAnswer')}>
               {questions.map((question, index) => (
-                <div key={question.id} className="content-section p-md" style={{ background: 'var(--color-bg-alt)' }}>
-                  <div className="text-sm font-bold mb-xs">
+                <div key={question.id}>
+                  <div className="font-bold mb-xs">
                     {t('exam.submitPreviewQuestion')} {index + 1}
                   </div>
                   <div className="text-sm text-pre-wrap mb-sm">
                     {question.content || ''}
                   </div>
-                  <div className="text-xs text-secondary mb-xs">{t('exam.submitPreviewAnswer')}</div>
-                  <div className="text-sm text-pre-wrap" style={{ fontWeight: 600 }}>
-                    {answerPreviewForQuestion(question)}
+                  <div className="text-sm text-secondary mb-xs">{t('exam.submitPreviewAnswer')}</div>
+                  <div className="text-pre-wrap">
+                    {previews[index] ?? <strong className="writing-review__missing">{t('exam.submitPreviewEmpty')}</strong>}
                   </div>
                 </div>
               ))}
             </div>
-            <div className="flex justify-center gap-sm">
+            <p id="submit-confirm-hint" className="text-sm text-secondary">{t('exam.submitPreviewHint')}</p>
+            <div className="flex flex-wrap justify-end gap-sm">
               <button
                 type="button"
+                ref={reviewCancelRef}
                 className="btn btn-secondary"
                 disabled={submitting || questionChanging}
                 onClick={cancelSubmitExam}
@@ -1853,15 +1888,37 @@ const ExamRoom: React.FC = () => {
             <span
               className={`connection-light connection-light--${connectionState}`}
               title={connectionTitle}
+              role="img"
               aria-label={connectionTitle}
             />
-            <div className={`text-lg font-bold tabular-nums ${timeLeft < 60 ? 'text-danger' : ''}`} role="timer" aria-live="off">
-              {t('exam.timeLeftTotal')}：{formatTime(timeLeft)}
-              {questionTimeLeft !== null ? ` ${t('exam.timeLeftQuestion')}：${formatTime(questionTimeLeft)}` : ''}
+            <div className="exam-room-timers text-lg font-bold tabular-nums" role="timer" aria-live="off">
+              <span className={timeLeft < 60 ? 'text-danger' : ''}>{t('exam.timeLeftTotal')}：{formatTime(timeLeft)}</span>
+              {questionTimeLeft !== null && <span className={questionTimeLeft < 60 ? 'text-danger' : ''}>{t('exam.timeLeftQuestion')}：{formatTime(questionTimeLeft)}</span>}
             </div>
           </div>
         </div>
       </div>
+
+      {questions.length > 1 ? (
+        <div className="exam-steps" role="group" aria-label={locale === 'en' ? 'Question progress' : '作答進度'}>
+          <p className="exam-steps__label" aria-live="polite">
+            {locale === 'en' ? `Question ${currentIdx + 1} of ${questions.length}` : `第 ${currentIdx + 1} 題，共 ${questions.length} 題`}
+          </p>
+          <ol className="exam-steps__bar">
+            {questions.map((item, i) => {
+              const answered = hasAnswerContent(i === currentIdx ? userAnswer : answersByQuestionId[item.id]);
+              return (
+                <li key={item.id}
+                  data-state={i === currentIdx ? 'current' : answered ? 'done' : 'todo'}
+                  aria-current={i === currentIdx ? 'step' : undefined}
+                  aria-label={locale === 'en'
+                    ? `Question ${i + 1}, ${answered ? 'answered' : 'unanswered'}`
+                    : `第 ${i + 1} 題，${answered ? '已作答' : '未作答'}`} />
+              );
+            })}
+          </ol>
+        </div>
+      ) : null}
 
       <div className="container content py-xl exam-room-content" style={{ paddingBottom: 'max(var(--space-xl), env(safe-area-inset-bottom, 0px))' }}>
         <div className={`mx-auto w-full exam-panel${isWritingQuestion(q?.type) ? ' exam-panel--writing' : ' card'}`}>
@@ -1933,13 +1990,12 @@ const ExamRoom: React.FC = () => {
             className="exam-actions-bar flex flex-col-reverse gap-md sm:flex-row sm:flex-wrap justify-between items-stretch sm:items-center"
             style={{ '--keyboard-inset': `${keyboardInset}px` } as React.CSSProperties}
           >
-            <div className="text-xs text-secondary self-center sm:self-auto text-center sm:text-left">
-              {saveStatus || null}
+            <div role="status" className="writing-room__save text-sm text-secondary self-center sm:self-auto">
+              {connectionState === 'offline' ? <strong className="text-danger">{connectionTitle}</strong>
+                : connectionState === 'syncing' ? t('exam.saving')
+                : pendingSyncCount === 0 && saveStatus}
               {pendingSyncCount > 0 ? (
-                <span className={saveStatus ? 'ml-sm' : ''}>
-                  {saveStatus ? '｜' : ''}
-                  {t('exam.pendingSync', { count: pendingSyncCount })}
-                </span>
+                <span>{t('exam.pendingSync', { count: pendingSyncCount })}</span>
               ) : null}
             </div>
             <ExamQuestionNavButtons
@@ -1954,14 +2010,27 @@ const ExamRoom: React.FC = () => {
                 submitting ? <div className="spinner" /> : undefined
               }
               middle={
-                <button
-                  type="button"
-                  className="btn btn-secondary exam-nav-btn"
-                  onClick={handleSaveCurrent}
-                  disabled={submitting || questionChanging}
-                >
-                  {submitting ? <div className="spinner" /> : t('exam.saveAnswer')}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-secondary exam-nav-btn"
+                    onClick={handleSaveCurrent}
+                    disabled={submitting || questionChanging}
+                  >
+                    {submitting ? <div className="spinner" /> : t('exam.saveAnswer')}
+                  </button>
+                  {/* Pre/post tests can be handed in before the last question; the confirm dialog lists unanswered ones. */}
+                  {session?.exam?.kind !== 'practice' && currentIdx < questions.length - 1 ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary exam-nav-btn"
+                      onClick={() => void handleSubmitExam()}
+                      disabled={submitting || questionChanging}
+                    >
+                      {t('exam.submitEarly')}
+                    </button>
+                  ) : null}
+                </>
               }
             />
           </div>

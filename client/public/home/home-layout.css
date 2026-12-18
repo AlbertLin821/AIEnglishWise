@@ -1,0 +1,118 @@
+/*
+ * Home layout layer (2026-12-16), loaded last.
+ * 1. The site header holds only the brand and the language menu.
+ *    The section tabs sit at the top of the page content (moved into <main> in index.html).
+ * 2. Brand centred in the header; content widens a little on large screens.
+ */
+
+/* ---------- Site header: brand left, language right ---------- */
+header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 24px;
+  padding-inline: max(24px, calc((100% - 84rem) / 2));
+  background: #fff !important;
+}
+header > div.max-w-6xl {
+  grid-column: 1; grid-row: 1;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 16px 0 !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  text-align: left;
+}
+header > div.max-w-6xl > * + * { margin-top: 0 !important; }
+header > div > button[data-page="home"] { display: flex; gap: 16px; align-items: baseline; min-height: 48px; }
+header > div > button[data-page="home"] > div:first-child { font-size: clamp(26px, 1.2vw + 14px, 34px) !important; line-height: 1.1; }
+header > div > button[data-page="home"] > div:nth-child(2) { margin-top: 0 !important; font-size: clamp(14px, .3vw + 11px, 17px) !important; color: #475569; }
+header > .preview-account {
+  grid-column: 2; grid-row: 1; align-self: center !important;
+  position: static !important; inset: auto !important;
+  margin: 0 !important; padding: 0 !important;
+}
+header > .preview-account select { font-size: 15px; min-height: 44px; padding-inline: 12px 8px; }
+
+/* ---------- Section tabs: first block of the page content ---------- */
+.aew-navbar { padding: 28px 24px 0; }
+.aew-navbar-inner { max-width: 84rem; margin-inline: auto; }
+#desktopNavTabs {
+  margin: 0 !important;
+  width: 100%;
+  padding: 6px !important;
+  gap: 6px !important;
+  display: flex !important;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  border-radius: 16px !important;
+}
+#desktopNavTabs .preview-nav-side, #desktopNavTabs .preview-nav-home { display: contents; }
+#desktopNavTabs button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 44px;
+  padding-inline: 14px !important;
+  font-size: clamp(14px, .25vw + 11px, 16px) !important;
+  white-space: nowrap;
+}
+#desktopNavTabs button:hover { color: #1e3a8a; }
+#desktopNavTabs #openReportBtnTop { background: #fff !important; border: 1px solid #e2e8f0 !important; color: #1e3a8a !important; }
+@media (max-width: 1099px) {
+  #desktopNavTabs { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  #desktopNavTabs::-webkit-scrollbar { display: none; }
+  #desktopNavTabs button { flex: none; }
+  #desktopNavTabs button[data-page="home"] { order: -1; }
+}
+/* The hero no longer needs its own top gap right under the tabs. */
+#heroSection { padding-top: 32px !important; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 640px) {
+  header { column-gap: 12px; padding-inline: 16px; }
+  header > div.max-w-6xl { padding: 10px 0 !important; }
+  header > div > button[data-page="home"] > div:first-child { font-size: 24px !important; }
+  header > div > button[data-page="home"] > div:nth-child(2) { display: none; }
+  header > .preview-account select { max-width: 120px; font-size: 14px; }
+  .aew-navbar { padding: 16px 12px 0; }
+  #desktopNavTabs { padding: 4px !important; }
+  #desktopNavTabs button { min-height: 44px; padding-inline: 12px !important; font-size: 15px !important; }
+  #heroSection { padding-top: 20px !important; }
+}
+
+/* ---------- Content width (same sizes as before) ---------- */
+main > section > :is(.max-w-6xl, .max-w-7xl) { max-width: 84rem; }
+@media (min-width: 1600px) { main > section > :is(.max-w-6xl, .max-w-7xl), .aew-navbar-inner { max-width: 92rem; } }
+@media (min-width: 1280px) {
+  #heroSection > div > p:first-child { font-size: 18px; max-width: 48rem; }
+  .preview-hero-entry h1 { font-size: clamp(48px, 2.2vw + 16px, 64px) !important; }
+  .preview-entry-actions { max-width: 56rem; margin-inline: auto; }
+  .preview-entry-actions strong { font-size: clamp(30px, 1vw + 18px, 38px) !important; }
+  #heroSection button[data-page].rounded-2xl { min-height: 210px; padding: 32px; }
+  #heroSection button[data-page].rounded-2xl .text-2xl { font-size: 28px; }
+  #heroSection button[data-page].rounded-2xl p { font-size: 16px; line-height: 1.7; }
+}
+
+/* Brand centred in the header; the language menu stays at the right edge. */
+header { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+header > div.max-w-6xl { grid-column: 2; justify-content: center; }
+header > .preview-account { grid-column: 3; justify-self: end; }
+@media (max-width: 640px) {
+  header { grid-template-columns: minmax(0, 1fr) auto; }
+  header > div.max-w-6xl { grid-column: 1; justify-content: flex-start; }
+  header > .preview-account { grid-column: 2; }
+}
+/* Below laptop width the tagline would run into the language menu, so only the brand shows. */
+@media (max-width: 1023px) {
+  header > div > button[data-page="home"] > div:nth-child(2) { display: none; }
+}
+
+/* Desktop: "首頁總覽" sits exactly in the middle — four tabs share each side equally. */
+@media (min-width: 1100px) {
+  #desktopNavTabs { display: grid !important; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; }
+  #desktopNavTabs .preview-nav-side { display: flex !important; align-items: stretch; gap: 6px; min-width: 0; }
+  #desktopNavTabs .preview-nav-side > button { flex: 1 1 0; min-width: 0; padding-inline: 6px !important; white-space: normal; text-wrap: balance; line-height: 1.25; }
+  #desktopNavTabs .preview-nav-home { display: flex !important; justify-content: center; }
+  #desktopNavTabs .preview-nav-home > button { padding-inline: 28px !important; }
+}

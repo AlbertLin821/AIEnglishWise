@@ -1,16 +1,20 @@
+import { speakWise } from '../speakWise.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 export const zhTW = {
+  ...speakWise['zh-TW'],
   ...assessment['zh-TW'],
   ...security['zh-TW'],
   ...recording['zh-TW'],
   ...material['zh-TW'],
+  ...roster['zh-TW'],
   'credits.title': '口說評分次數',
   'auth.showPassword': '顯示密碼',
   'auth.hidePassword': '隱藏密碼',
-  'credits.rule': '每位學生每份口說活動 NT$15。首次取得 AI 建議或批改成功使用 1 credit，整份卷只扣一次。',
+  'credits.rule': '每位學生每份口說活動 NT$15。有效評量成功後扣 1 credit，同一活動只扣一次。重錄另開新活動。',
   'credits.remaining': '剩餘 {count} 次',
   'credits.choose': '請選擇老師',
   'credits.amount': '加值次數',
@@ -52,8 +56,8 @@ export const zhTW = {
   'credit.retryScore': '用這份錄音重試評分',
   'manage.readAloudText': '學生朗讀的英文文章',
   'manage.createTask': '新增題目',
-  'auth.writingAccountHint': '學生請輸入學號，老師與管理員請輸入電子郵件。系統會自動辨識角色。',
-  'auth.speakingAccountHint': '請以電子郵件帳號登入，系統會自動辨識角色。',
+  'auth.writingAccountHint': '學生用學號，老師與管理員用電子郵件。',
+  'auth.speakingAccountHint': '請輸入口說平台的電子郵件地址。',
   'auth.studentPasswordHelp': '學生忘記密碼',
   'auth.staffPasswordHelp': '老師／管理員忘記密碼',
   'auth.password': '密碼',
@@ -61,7 +65,7 @@ export const zhTW = {
   'auth.login': '登入',
   'auth.register': '註冊',
   'auth.logout': '登出',
-  'auth.loginTitle': '登入 Speaking',
+  'auth.loginTitle': '登入 AIEnglishWise',
   'auth.registerTitle': '建立 Speaking 帳號',
   'auth.subtitle': '用你的帳號開始練習英語口說。',
   'auth.haveAccount': '已經有帳號了？',
@@ -71,6 +75,22 @@ export const zhTW = {
   'auth.enterValidEmail': '請輸入有效的電子郵件地址。',
   'auth.enterPassword': '請輸入密碼。',
   'auth.failed': '登入或註冊失敗，請確認資料後再試一次。',
+  'auth.accountHint': '老師與管理員用電子郵件或自己設定的登入名稱，學生用「學校代碼-學號」，例如 KS-1301。',
+  'auth.newPasswordTitle': '設定你的新密碼',
+  'auth.newPasswordIntro': '{account} 目前用的是預設密碼。請換成只有你知道的密碼，之後都用新密碼登入。',
+  'auth.newPasswordRule': '至少 {min} 個字元，不能和預設密碼相同。',
+  'auth.newPasswordTooShort': '新密碼至少要 {min} 個字元。',
+  'auth.newPasswordIsDefault': '新密碼不能和預設密碼相同。',
+  'auth.saveNewPassword': '儲存並登入',
+  'auth.backToLogin': '回到登入',
+  'auth.platformNotEnabled': '你的班級尚未開通{{platform}}',
+  'auth.noPlatform': '這個帳號目前沒有可使用的平台，請聯絡老師或管理員。',
+  'platform.speaking': '口說',
+  'platform.writing': '寫作',
+  'platform.switchLabel': '切換平台',
+  'platform.switchFailed': '無法切換平台，請稍後再試。',
+  'platform.readOnlyNotice': '這個平台目前只能查看過去的作答與成績，無法開始新的練習或測驗。',
+  'platform.historyOnly': '僅查看紀錄',
   'auth.passwordHint': '密碼至少 8 個字元。',
 
   'home.title': '今天要練哪一題？',
@@ -83,9 +103,6 @@ export const zhTW = {
 
   'practice.title': '口說練習',
   'practice.subtitle': '挑一個考試，再挑題型。',
-  'practice.exam.toeic': '多益口說',
-  'practice.exam.toefl': '新托福口說',
-  'practice.exam.ielts': '雅思口說',
   'practice.taskCount': '{count} 種題型',
 
   'mock.title': '模擬測驗',

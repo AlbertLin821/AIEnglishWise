@@ -16,12 +16,18 @@ import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
 import { TeachingModule } from './users/teaching.module.js';
 import { LearningMaterialsModule } from './exams/learning-materials.module.js';
+import { TaskDraftModule } from './exams/task-draft.module.js';
+import { PracticeScaffoldsModule } from './exams/practice-scaffolds.module.js';
 import { TaskAssetsModule } from './exams/task-assets.module.js';
 import { BankManagementModule } from './exams/bank-management.module.js';
 import { DiscussionsModule } from './attempts/discussions.controller.js';
 import { AttemptAiModule } from './attempts/attempt-ai.module.js';
+import { OutcomesModule } from './outcomes/outcomes.module.js';
+import { IdentityModule } from './identity/identity.module.js';
 
+import { AdaptiveController } from './adaptive.controller.js';
 @Module({
+  controllers: [AdaptiveController],
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
@@ -34,9 +40,13 @@ import { AttemptAiModule } from './attempts/attempt-ai.module.js';
     AiModule,
     SpeakingQueueModule,
     AuthModule,
+    IdentityModule,
     UsersModule,
     TeachingModule,
+    OutcomesModule,
     LearningMaterialsModule,
+    TaskDraftModule,
+    PracticeScaffoldsModule,
     TaskAssetsModule,
     BankManagementModule,
     ExamsModule,

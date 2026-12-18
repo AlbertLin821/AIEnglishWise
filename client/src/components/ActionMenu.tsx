@@ -8,11 +8,12 @@ import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 type ActionMenuProps = {
   children: ReactNode;
   label?: string;
+  context?: string;
 };
 
-export default function ActionMenu({ children, label }: ActionMenuProps) {
-  const { locale } = useTeacherLocale();
-  label ??= locale === 'en' ? 'Actions' : '操作';
+export default function ActionMenu({ children, label, context }: ActionMenuProps) {
+  const { interfaceLocale } = useTeacherLocale();
+  label ??= interfaceLocale === 'vi' ? 'Thao tác' : interfaceLocale === 'en' ? 'Actions' : '操作';
   const [open, setOpen] = useState(false);
   const focusLast = useRef(false);
   const focusFirstItem = useCallback((panel: HTMLDivElement) => {
@@ -57,11 +58,13 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
 
   return (
     <div className="action-menu">
+      {context && <span hidden id={menuId + '-context'}>{context}</span>}
       <button
         ref={triggerRef}
         type="button"
         className="action-menu__trigger"
         aria-label={label}
+        aria-describedby={context ? menuId + '-context' : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -78,9 +81,15 @@ export default function ActionMenu({ children, label }: ActionMenuProps) {
             role="menu"
             id={menuId}
             aria-label={label}
+            aria-describedby={context ? menuId + '-context' : undefined}
             data-modal-menu={triggerRef.current?.closest('.modal-overlay') ? 'true' : undefined}
-            onClick={() => { triggerRef.current?.focus(); setOpen(false); }}
+            onClick={(event) => {
+              if (!(event.target as Element).closest('[role="menuitem"]')) return;
+              triggerRef.current?.focus();
+              setOpen(false);
+            }}
           >
+
             {children}
           </div>,
           document.body,

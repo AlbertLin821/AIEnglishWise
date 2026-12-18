@@ -1,3 +1,4 @@
+import { studentLogin } from './helpers';
 import { test, expect } from '@playwright/test';
 
 /**
@@ -8,6 +9,7 @@ test.describe('考試倒數與錨定', () => {
   test('重新整理後剩餘時間仍與 mock 的 timeRemainingSeconds 一致', async ({
     page,
   }) => {
+    const startedAt = new Date(Date.now() - 9000).toISOString();
     await page.route('**/api/exams/*/start', async (route) => {
       if (route.request().method() !== 'POST') {
         await route.continue();
@@ -21,7 +23,7 @@ test.describe('考試倒數與錨定', () => {
             id: 888001,
             status: 'in_progress',
             examId: 1,
-            startedAt: '2026-04-19T10:00:00.000Z',
+            startedAt,
             exam: { title: 'Mock Exam' },
           },
           questions: [
@@ -31,20 +33,17 @@ test.describe('考試倒數與錨定', () => {
               content: 'Q?',
               options: ['A', 'B'],
               orderNum: 1,
+              timeLimit: 1,
             },
+            { id: 2, type: 'multiple_choice', content: 'Q2?', options: ['A', 'B'], orderNum: 2, timeLimit: 1 },
           ],
-          timeLimit: 30,
+          timeLimit: 2,
           timeRemainingSeconds: 111,
         }),
       });
     });
 
-    await page.goto('/student/login');
-    await page.fill('#student-id', '411200001');
-    await page.fill('#student-password', 'Aa12345!');
-    await page.click('button[type="submit"]');
-    await page.getByRole('button', { name: '確認進入考試' }).click();
-    await page.waitForURL(/\/student\/exams/, { timeout: 20_000 });
+    await studentLogin(page);
 
     await page.evaluate(() => {
       const student = JSON.parse(localStorage.getItem('student') || '{}');
@@ -52,8 +51,10 @@ test.describe('考試倒數與錨定', () => {
     });
     await page.route('**/api/exams/sessions/888001/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
     await page.goto('/student/exam/1');
+    await expect(page.getByRole('button', { name: '下一題', exact: true })).toBeDisabled();
     await expect(page.getByText(/整卷剩餘.*1:5[01]/)).toBeVisible();
     await page.reload();
+    await expect(page.getByRole('button', { name: '下一題', exact: true })).toBeDisabled();
     await expect(page.getByText(/整卷剩餘.*1:5[01]/)).toBeVisible();
   });
 });

@@ -1,4 +1,4 @@
-export const PLATFORM_NAME = 'OutWise AI';
+export const PLATFORM_NAME = 'AIEnglishWise';
 export const PLATFORM_NAME_EN = 'English Speaking and Writing Learning Platform';
 export const PLATFORM_NAME_ZH = '英語口說與寫作學習平台';
 export const LAB_NAME = 'HALL Lab';

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { writingApi } from '../api';
+import AdviceFeedback from './AdviceFeedback';
 
 export function ExamAdvice({ sessionId, questionId, answer, en }: { sessionId: number; questionId: number; answer: string; en: boolean }) {
   const [state, setState] = useState<{ used: number; limit: number; pending: boolean; history: { feedback: string }[] }>();
@@ -39,11 +40,13 @@ export function ExamAdvice({ sessionId, questionId, answer, en }: { sessionId: n
       finally { inFlight.current = false; setBusy(false); }
     }
   }
+  // Pre/post tests allow no advice, so there is nothing to show.
+  if (state && state.limit <= 0 && !state.history.length) return null;
   return <section className="card mt-md">
     <button type="button" className="btn btn-secondary" disabled={busy || !answer.trim() || !state || state.used >= state.limit} onClick={() => void request()}>
       {en ? 'Get AI advice' : '取得 AI 建議'} {state && `(${state.used}/${state.limit})`}
     </button>
     {error && <p role="alert">{error}</p>}
-    {state?.history.map((row, index) => <p key={index} className="whitespace-pre-wrap">{row.feedback}</p>)}
+    {state?.history.map((row, index) => <div key={index} className="mt-md"><AdviceFeedback feedback={row.feedback} en={en} /></div>)}
   </section>;
 }

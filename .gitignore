@@ -28,3 +28,6 @@ server/activity-ai-verification.json
 **/_codex_artifacts/
 **/.turbo/
 speaking/source/
+
+# Brainstorm companion runtime state (tokens, pids)
+.superpowers/brainstorm/

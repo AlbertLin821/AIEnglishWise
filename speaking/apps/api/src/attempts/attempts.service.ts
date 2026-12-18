@@ -1,5 +1,7 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { taskUnits, scoreLabel, cafpFromDetails, TASK_TYPE_LABEL } from '@speakingwise/shared';
+import { speakWiseFromDetails, taskUnits, scoreLabel, cafpFromDetails, TASK_LABELS, speakingExamName, speakingTaskTitle } from '@speakingwise/shared';
+import { resolveLocale } from '../common/locale.js';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -18,8 +20,9 @@ export interface CreateAttemptInput {
 export class AttemptsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async portfolio(actor: { id: string; role: string }, query: { from?: string; to?: string; mode?: string; examId?: string; classId?: string; userId?: string }) {
+  async portfolio(actor: { id: string; role: string; locale?: string }, query: { from?: string; to?: string; mode?: string; examId?: string; classId?: string; userId?: string }) {
     const userId = query.userId ?? actor.id;
+    const locale = resolveLocale(actor.locale);
     if (actor.role === 'STUDENT' && userId !== actor.id) throw new ForbiddenException('Only your own portfolio is available');
     for (const value of [query.from, query.to]) if (value && (Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) throw new BadRequestException('Invalid date');
     if (query.from && query.to && query.from > query.to) throw new BadRequestException('From date must not follow to date');
@@ -27,7 +30,7 @@ export class AttemptsService {
     let deletedClass = false;
     if (actor.role === 'TEACHER' || query.classId) {
       if (!query.classId) throw new BadRequestException('Choose a class');
-      const classroom = await this.prisma.speakingClass.findFirst({ where: { id: query.classId, ...(actor.role === 'TEACHER' ? { teacherId: actor.id } : {}) }, select: { deletedAt: true } });
+      const classroom = await this.prisma.speakingClass.findFirst({ where: { id: query.classId, ...(actor.role === 'TEACHER' ? { ...assignedClass(actor.id) } : {}) }, select: { deletedAt: true } });
       if (!classroom) throw new ForbiddenException('Class access required');
       deletedClass = Boolean(classroom.deletedAt);
       const member = await this.prisma.classMember.findFirst({ where: { classId: query.classId, userId }, select: { userId: true } });
@@ -53,10 +56,11 @@ export class AttemptsService {
     if (rows.length > 200) throw new BadRequestException('More than 200 responses; narrow the date or assessment range');
     const deletedClasses = new Set((await this.prisma.speakingClass.findMany({ where: { id: { in: rows.flatMap(row => row.classId ? [row.classId] : []) }, deletedAt: { not: null } }, select: { id: true } })).map(row => row.id));
     return { name: user.name, platform: 'Speaking', generatedAt: new Date().toISOString(), items: rows.map(row => {
-      const safeScore = (row.score?.details as { provider?: string } | null)?.provider === 'synthetic' ? null : row.score;
+      const safeScore = (row.score?.details as { provider?: string } | null)?.provider === 'synthetic' ? null : actor.role === 'STUDENT' ? publicScore(row.score) : row.score;
       const cafp = cafpFromDetails(safeScore?.details);
+      const sw = speakWiseFromDetails(safeScore?.details);
       const feedback = cafp ? [cafp.overallEvaluation, 'Audio features were not measured; feedback uses the transcript.', ...cafp.dimensions.map(dimension => `${dimension.dimension}: ${dimension.score} / 5\n${dimension.comment}\n${dimension.evidence}`), ...cafp.revisions.map(revision => `${revision.original}\n→ ${revision.revised}\n${revision.explanation}`), `Model: ${row.score?.model}; Prompt: ${row.score?.promptVersion}`].join('\n\n') : safeScore ? JSON.stringify(publicScoreDetails(safeScore.details), null, 2) : row.recordings.map(recording => recording.error ?? recording.status).join('\n');
-      return { id: row.id, assessmentId: row.task.examId, assessmentTitle: row.task.exam.name, title: row.task.title, mode: row.mode, startedAt: row.startedAt.toISOString(), submittedAt: row.submittedAt?.toISOString() ?? null, deleted: Boolean(user.deletedAt || deletedClass || (row.classId && deletedClasses.has(row.classId))), sections: [{ title: `${TASK_TYPE_LABEL[row.task.taskType]} · Q${row.questionIndex + 1}`, prompt: row.task.taskType === 'LISTEN_AND_REPEAT' ? studentTask({ ...row.task, content: {} }).prompt : row.promptSnapshot ?? row.task.prompt, ...((row.assessmentSnapshot as { content?: { imageUrl?: string; imageAlt?: string } } | null)?.content?.imageUrl ? { image: { url: (row.assessmentSnapshot as { content: { imageUrl: string } }).content.imageUrl, alt: (row.assessmentSnapshot as { content: { imageAlt?: string } }).content.imageAlt ?? '' } } : {}), dimensions: cafp?.dimensions.map(dimension => ({ label: dimension.dimension.replace(/([A-Z])/g, ' $1'), score: dimension.score, max: 5 })) ?? [], response: row.recordings.map(recording => recording.transcript?.provider === 'synthetic' ? '' : recording.transcript?.text ?? '').join('\n'), score: safeScore ? scoreLabel(safeScore) : 'Not scored', feedback, versions: [] }] };
+      return { id: row.id, assessmentId: row.task.examId, assessmentTitle: speakingExamName(row.task.exam.name, locale), title: speakingTaskTitle(row.task.title, locale), mode: row.mode, startedAt: row.startedAt.toISOString(), submittedAt: row.submittedAt?.toISOString() ?? null, deleted: Boolean(user.deletedAt || deletedClass || (row.classId && deletedClasses.has(row.classId))), sections: [{ title: `${TASK_LABELS[locale][row.task.taskType]} · Q${row.questionIndex + 1}`, prompt: row.task.taskType === 'LISTEN_AND_REPEAT' ? studentTask({ ...row.task, content: {} }).prompt : row.promptSnapshot ?? row.task.prompt, ...((row.assessmentSnapshot as { content?: { imageUrl?: string; imageAlt?: string } } | null)?.content?.imageUrl ? { image: { url: (row.assessmentSnapshot as { content: { imageUrl: string } }).content.imageUrl, alt: (row.assessmentSnapshot as { content: { imageAlt?: string } }).content.imageAlt ?? '' } } : {}), dimensions: sw?.scores ? Object.entries(sw.scores).map(([label,score])=>({label,score,max:5})) : cafp?.dimensions.map(dimension => ({ label: dimension.dimension.replace(/([A-Z])/g, ' $1'), score: dimension.score, max: 5 })) ?? [], response: row.recordings.map(recording => recording.transcript?.provider === 'synthetic' ? '' : recording.transcript?.text ?? '').join('\n'), score: safeScore ? scoreLabel(safeScore) : 'Not scored', feedback, versions: [] }] };
     }) };
   }
 
@@ -102,7 +106,7 @@ export class AttemptsService {
           orderBy: { createdAt: 'desc' },
           select: { id: true, status: true, durationMs: true, createdAt: true },
         },
-        score: { select: { overall: true, dimensions: true } },
+        score: { select: { overall: true, dimensions: true, details:true } },
       },
     });
 
@@ -113,22 +117,31 @@ export class AttemptsService {
     const { assessmentSnapshot: _snapshot, promptSnapshot, task: originalTask, ...visible } = attempt;
     const task = studentTask(originalTask);
     const safePrompt = task.taskType === 'LISTEN_AND_REPEAT' ? task.prompt : promptSnapshot;
-    return { ...visible, task, promptSnapshot: safePrompt, questionPrompt: safePrompt?.split('\nCurrent question:\n').at(-1) ?? taskUnits(task).find(unit => unit.index === attempt.questionIndex)?.prompt ?? task.prompt };
+    return { ...visible, score:publicScore(attempt.score), task, promptSnapshot: safePrompt, questionPrompt: safePrompt?.split('\nCurrent question:\n').at(-1) ?? taskUnits(task).find(unit => unit.index === attempt.questionIndex)?.prompt ?? task.prompt };
   }
 
-  async statistics(userId: string, rubric: 'auto' | 'cafp' | 'legacy' = 'auto') {
+  async statistics(userId: string, rubric: 'auto' | 'cafp' | 'legacy' | 'speakwise' | 'match' = 'auto') {
     const allRows = await this.prisma.attempt.findMany({ where: { userId, score: { isNot: null } }, orderBy: { startedAt: 'asc' }, select: {
       id: true, taskId: true, questionIndex: true, startedAt: true, assessmentSnapshot: true,
       task: { select: { title: true, taskType: true } },
       score: { select: { overall: true, dimensions: true, details: true, model: true } },
       recordings: { select: { durationMs: true }, take: 1, orderBy: { createdAt: 'desc' } },
     } });
-    const valid = allRows.filter((row) => (row.score?.details as { provider?: string } | null)?.provider !== 'synthetic');
-    const cafpCount = valid.filter(row => cafpFromDetails(row.score?.details)).length;
-    const selected = rubric === 'auto' ? (cafpCount ? 'cafp' : 'legacy') : rubric;
-    const scale = selected === 'cafp' ? 5 : 100;
-    const rows = valid.filter(row => Boolean(cafpFromDetails(row.score?.details)) === (selected === 'cafp'));
-    const score = (row: typeof rows[number]) => cafpFromDetails(row.score?.details)?.overall ?? row.score!.overall;
+    const verified = allRows.filter(row => (row.score?.details as { provider?: string } | null)?.provider !== 'synthetic');
+    const valid = verified.filter(row => row.score?.overall != null && speakWiseFromDetails(row.score.details)?.status !== 'ready');
+    const kind = (row: typeof valid[number]) => {
+      const sw = speakWiseFromDetails(row.score?.details);
+      return sw ? (sw.match_percent !== undefined ? 'match' : 'speakwise') : cafpFromDetails(row.score?.details) ? 'cafp' : 'legacy';
+    };
+    const available = {speakwise:0,match:0,cafp:0,legacy:0};
+    for (const row of valid) available[kind(row)]++;
+    const selected = rubric === 'auto' ? (available.speakwise ? 'speakwise' : available.match ? 'match' : available.cafp ? 'cafp' : 'legacy') : rubric;
+    const scale = selected === 'speakwise' ? 20 : selected === 'cafp' ? 5 : 100;
+    const rows = valid.filter(row => kind(row) === selected);
+    const score = (row: typeof rows[number]) => {
+      const sw = speakWiseFromDetails(row.score?.details);
+      return sw?.total ?? sw?.match_percent ?? cafpFromDetails(row.score?.details)?.overall ?? row.score!.overall!;
+    };
     const rounded = (value: number) => scale === 5 ? Number(value.toFixed(1)) : Math.round(value);
     const daily = new Map<string, { count: number; total: number }>();
     const types = new Map<string, { count: number; total: number }>();
@@ -145,8 +158,8 @@ export class AttemptsService {
       durationMs += row.recordings[0]?.durationMs ?? 0;
     }
     return {
-      scale, rubric: selected, available: { cafp: cafpCount, legacy: valid.length - cafpCount },
-      total: rows.length, syntheticCount: allRows.length - valid.length, fixtureCount: rows.filter((row) => row.score?.model === 'ui-fixture').length, minutes: Math.round(durationMs / 60000),
+      scale, rubric: selected, available,
+      total: rows.length, syntheticCount: allRows.length - verified.length, fixtureCount: rows.filter((row) => row.score?.model === 'ui-fixture').length, minutes: Math.round(durationMs / 60000),
       average: rows.length ? rounded(rows.reduce((sum, row) => sum + score(row), 0) / rows.length) : null,
       trend: [...daily].slice(-30).map(([date, value]) => ({ date, count: value.count, average: rounded(value.total / value.count) })),
       byType: [...types].map(([type, value]) => ({ type, count: value.count, average: rounded(value.total / value.count) })),

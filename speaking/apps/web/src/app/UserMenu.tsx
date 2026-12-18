@@ -59,6 +59,14 @@ export function UserMenu() {
       </button>
 
       {open && (
+        <div aria-hidden="true" className="fixed inset-0 z-40 bg-ink/15"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setOpen(false);
+            buttonRef.current?.focus();
+          }} />
+      )}
+      {open && (
         <div
           ref={menuRef}
           id={menuId}

@@ -4,6 +4,7 @@ import type { RefObject } from 'react';
 export type TableVirtualizer = {
   /** Whether virtualization is active (row count exceeded the threshold). */
   enabled: boolean;
+  scrollToIndex: (index:number)=>void;
   /** Visible virtual rows (empty when disabled). */
   items: ReturnType<ReturnType<typeof useVirtualizer>['getVirtualItems']>;
   /** Spacer height (px) rendered above the visible rows. */
@@ -55,6 +56,7 @@ export function useTableVirtualizer({
 
   return {
     enabled,
+    scrollToIndex: index=>virtualizer.scrollToIndex(index,{align:"center"}),
     items,
     paddingTop,
     paddingBottom,

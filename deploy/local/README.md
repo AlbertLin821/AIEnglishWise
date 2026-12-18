@@ -4,7 +4,7 @@
 
 七個容器包含 Writing／Speaking 的 Vite 前端、兩個 API、PostgreSQL、Redis、MinIO。前端原始碼及共用 UI／語言資源以 bind mount 載入，修改後即時更新；API 以 Nest watch 編譯。Linux 依賴保留在映像中，不共用 Windows node_modules。
 
-採獨立 Compose 專案 `outwise-local` 與資料卷，沒有依賴 hpserver 或 SSH，不啟動 Cloudflare。僅網站埠 5196 綁定本機 127.0.0.1，資料庫、儲存與 API 不對外發布埠。
+採獨立 Compose 專案 `aienglishwise-local` 與資料卷，沒有依賴 hpserver 或 SSH，不啟動 Cloudflare。僅網站埠 5196 綁定本機 127.0.0.1，資料庫、儲存與 API 不對外發布埠。
 
 初始化只在全新的本機資料庫建立示範題庫、三角色、班級與測驗。不複製 hpserver 的學生作答。再次執行保留本機資料，不重設密碼。開發用帳密保存在 `.secrets/local-docker-accounts.json`；基礎服務密鑰保存在 `deploy/local/.env`，兩者均不提交 Git。AI／SMTP 設定沿用本機原有的 `server/.env` 與 `speaking/.env`，容器覆寫為本機資料庫、JWT、儲存及 CORS。
 
@@ -34,5 +34,6 @@ docker compose -f deploy/local/compose.yaml -f deploy/local/cloudflare.yaml logs
 
 在 `server/.env` 設定 `CHINESE_AI_API_KEY`、`CHINESE_AI_BASE_URL` 與 `CHINESE_AI_MODEL`。
 網址需為 OpenAI 相容 API 的根路徑，例如 `https://api.openai.com/v1`，模型填供應商提供的模型 ID。
-中文建議、練習評分及交卷批改皆使用這組設定，缺少金鑰或模型時不會改用英文 API。
+中文出題、建議及交卷批改優先使用這組設定。缺少中文金鑰或模型時會提示設定不完整。
+若已設定的中文服務連線失敗或回覆無效，系統會使用專案的 `OPENAI_API_KEY` 和 `AI_MODEL` 備援。該次出題素材或作答會送交 OpenAI，沿用中文指令和評分規準。中文與英文作答分批處理。
 本機 Docker 的實際環境檔為 `.secrets/local-docker-writing.env`；修改後重新建立 writing-api 容器才會載入新值。

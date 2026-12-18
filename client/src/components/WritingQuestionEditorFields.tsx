@@ -1,10 +1,8 @@
 import { useId, useState, useLayoutEffect, useRef } from 'react';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
-import { Plus, Trash2 } from 'lucide-react';
 import RichQuestionEditor from './RichQuestionEditor';
 import QuestionStudentPreviewModal from './QuestionStudentPreviewModal';
 import { defaultSuggestedWordCount, isWritingQuestionType } from '../utils/writingQuestionMeta';
-import { getWritingHintGuidance } from '../utils/writingHintGuidance';
 
 type WritingQuestionEditorFieldsProps = {
   examId: number;
@@ -35,8 +33,7 @@ type WritingQuestionEditorFieldsProps = {
   onStudent2ResponseChange: (value: string) => void;
   suggestedWordCount: string;
   onSuggestedWordCountChange: (value: string) => void;
-  hintHtmls: string[];
-  onHintsChange: (value: string[]) => void;
+  practice: boolean;
   imageUrl?: string;
   imageAlt?: string;
   getImageSrc?: (url: string) => string;
@@ -110,8 +107,7 @@ export default function WritingQuestionEditorFields({
   onStudent2ResponseChange,
   suggestedWordCount,
   onSuggestedWordCountChange,
-  hintHtmls,
-  onHintsChange,
+  practice,
   imageUrl = '',
   imageAlt = '',
   getImageSrc,
@@ -311,63 +307,17 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      <details className="writing-hints-settings form-group mb-md" open={isEssayWriting || isChinese || undefined}>
-        <summary className={labelClass}>
-          {en ? (isEssayWriting || isChinese ? 'Practice hints' : 'Suggested length and practice hints') : isChinese ? '中文提示設定（練習模式用）' : isEssayWriting ? '提示設定（練習模式用）' : '字數建議與提示（練習模式用）'}
-        </summary>
-        <div className="writing-hints-settings__content">
-          {!isEssayWriting && !isChinese ? (
-            <div className="form-group mb-sm">
-              <label className={hintLabelClass}>{en ? 'Suggested length' : '字數建議'}</label>
-              <input
-                className={inputClass}
-                placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
-                value={suggestedWordCount}
-                onChange={(e) => onSuggestedWordCountChange(e.target.value)}
-              />
-            </div>
-          ) : null}
-          <div className="flex items-center justify-between gap-sm mb-sm">
-            <span className={hintLabelClass} aria-live="polite">{en ? 'Number of hints: ' : '提示數量：'}{hintHtmls.length}</span>
-            <button type="button" aria-label={en ? 'Add hint' : '新增提示'} title={en ? 'Add hint' : '新增提示'} className="btn btn-secondary btn-sm" onClick={() => onHintsChange([...hintHtmls, ''])}>
-              <Plus size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <p className="text-sm text-secondary">{en ? 'Add or remove hints. Only hints containing text are saved and shown to students.' : '可新增或刪除提示；空白提示不會儲存或顯示給學生。'}</p>
-          {hintHtmls.length === 0 ? <p className="text-sm text-secondary">{en ? 'No hints yet. Choose Add hint to write one.' : '目前不提供提示。按「新增提示」即可加入。'}</p> : null}
-          {hintHtmls.map((value, index) => {
-            const hint = { level: index + 1, value };
-            const guidance = getWritingHintGuidance(hint.level, locale);
-            return (
-              <div key={hint.level} className="form-group mb-sm writing-hint-editor">
-                <label className={hintLabelClass} htmlFor={`${fieldIdPrefix}-writing-hint-${hint.level}`}>
-                  {guidance.label}
-                </label>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm mb-sm"
-                  aria-label={en ? `Remove hint ${hint.level}` : `刪除提示 ${hint.level}`}
-                  onClick={() => onHintsChange(hintHtmls.filter((_, hintIndex) => hintIndex !== index))}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                </button>
-                <textarea
-                  id={`${fieldIdPrefix}-writing-hint-${hint.level}`}
-                  className={inputClass}
-                  rows={compact ? 2 : 3}
-                  placeholder={guidance.teacherPlaceholder}
-                  value={hint.value}
-                  onChange={(e) => onHintsChange(hintHtmls.map((html, hintIndex) => hintIndex === index ? e.target.value : html))}
-                  aria-describedby={`${fieldIdPrefix}-writing-hint-help-${hint.level}`}
-                />
-                <span id={`${fieldIdPrefix}-writing-hint-help-${hint.level}`} className="form-hint-label text-xs">
-                  {guidance.description}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </details>
+      {!isChinese && <div className="form-group mb-md">
+        <label className={labelClass} htmlFor={`${fieldIdPrefix}-words`}>{en ? 'Suggested length' : '字數建議'}</label>
+        <input id={`${fieldIdPrefix}-words`} className={inputClass}
+          placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
+          value={suggestedWordCount} onChange={e => onSuggestedWordCountChange(e.target.value)} />
+        <p className="text-sm text-secondary mt-sm">{en
+          ? 'Include the intended reader, purpose and essential details in the task so that the four criteria can be assessed.'
+          : '請在題目中寫明讀者、寫作目的與必要資訊，讓系統能判斷內容和語氣是否合宜。'}
+          {practice && (en ? ' The first English task is independent. Later tasks provide one bilingual hint at a time.' : '第一道英文題是獨立前測。後續題目會依學生作答，每輪提供一個雙語提示。')}
+        </p>
+      </div>}
     </div>
   );
 }

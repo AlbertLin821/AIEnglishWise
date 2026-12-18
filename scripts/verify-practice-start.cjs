@@ -12,9 +12,10 @@ async function main() {
   assert.equal(admin.status, 201);
   const rounds = [];
   for (let round = 0; round < 3; round++) {
-    const student = await post('/students', admin.body.accessToken, { studentId: `RACEFIX${Date.now()}${round}`, name: 'Parallel start regression', schoolName: 'Isolated audit', classId: fixture.classId });
+    const initialPassword = require('node:crypto').randomBytes(18).toString('base64url');
+    const student = await post('/students', admin.body.accessToken, { initialPassword, studentId: `RACEFIX${Date.now()}${round}`, name: 'Parallel start regression', schoolName: 'Isolated audit', classId: fixture.classId });
     assert.equal(student.status, 201);
-    const login = await post('/auth/student/verify', null, { studentId: student.body.studentId, password: 'Aa12345!' });
+    const login = await post('/auth/student/verify', null, { studentId: student.body.studentId, password: initialPassword });
     const responses = await Promise.all(Array.from({ length: 20 }, () => post(`/exams/${fixture.practiceId}/practice/start`, login.body.accessToken, {})));
     assert(responses.every((response) => response.status === 201), JSON.stringify(responses.map((response) => response.status)));
     assert.equal(new Set(responses.map((response) => response.body.session.id)).size, 1);

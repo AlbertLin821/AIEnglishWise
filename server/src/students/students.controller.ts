@@ -2,10 +2,7 @@ import {
   Controller,
   Get,
   Post,
-  Put,
-  Delete,
   Param,
-  Body,
   Query,
   UseGuards,
   ParseIntPipe,
@@ -22,45 +19,8 @@ function optionalSessionId(value?: string): number | undefined {
   return id;
 }
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsInt, IsArray, ValidateNested, IsOptional, MaxLength, Min } from 'class-validator';
-import { Type } from 'class-transformer';
 
-class StudentImportItem {
-  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
-  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
-  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
-}
-
-export class BulkImportDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => StudentImportItem)
-  students: StudentImportItem[];
-
-  @IsInt()
-  classId: number;
-
-  @IsOptional() @IsString()
-  importSessionId?: string;
-}
-
-export class CancelImportDto {
-  @IsNotEmpty() @IsString()
-  importSessionId: string;
-}
-
-export class CreateStudentDto {
-  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
-  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
-  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
-  @IsInt() @Min(1) classId: number;
-}
-
-export class UpdateStudentDto {
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(128) name?: string;
-  @IsOptional() @IsString() @MaxLength(200) schoolName?: string;
-}
-
+/** Students and memberships are managed in the account center and pushed here; Writing only reads them. */
 @Controller('api/students')
 export class StudentsController {
   constructor(private studentsService: StudentsService) {}
@@ -77,6 +37,17 @@ export class StudentsController {
   portfolio(@Param('id', ParseIntPipe) id: number, @Query() query: PortfolioQuery, @Request() req: any) {
     if (req.user.role === 'student') this.assertStudentSelf(req, id);
     return this.studentsService.portfolio(id, req.user, query);
+  }
+
+  @Get('directory')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'teacher')
+  directory(@Request() req: {user:{id:number;role:string}}, @Query('q') q = '', @Query('page') page = '1') {
+    const value = Number(page);
+    if (typeof q !== 'string' || q.length > 254 || !Number.isSafeInteger(value) || value < 1 || value > 100000) {
+      throw new BadRequestException('查詢條件無效');
+    }
+    return this.studentsService.directory(req.user, q.trim(), value);
   }
 
   @Get()
@@ -179,51 +150,5 @@ export class StudentsController {
   @Roles('admin', 'teacher')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.studentsService.findById(id, req.user);
-  }
-
-  @Post('import')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  bulkImport(@Body() dto: BulkImportDto, @Request() req: any) {
-    return this.studentsService.bulkImport(dto.students, dto.classId, req.user, dto.importSessionId);
-  }
-
-  @Post('import/cancel')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  cancelBulkImport(@Body() dto: CancelImportDto) {
-    return this.studentsService.cancelBulkImport(dto.importSessionId);
-  }
-
-  @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  create(@Body() dto: CreateStudentDto, @Request() req: any) {
-    return this.studentsService.create(dto, req.user);
-  }
-
-  @Put(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStudentDto, @Request() req: any) {
-    return this.studentsService.update(id, dto, req.user);
-  }
-
-  @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  delete(
-    @Param('id', ParseIntPipe) id: number,
-    @Request() req: any,
-    @Query('classId') classId?: string,
-  ) {
-    if (classId !== undefined && (!/^\d+$/.test(classId) || Number(classId) < 1 || !Number.isSafeInteger(Number(classId)))) {
-      throw new BadRequestException('classId 無效');
-    }
-    return this.studentsService.delete(
-      id,
-      req.user,
-      classId && classId !== '' ? parseInt(classId, 10) : undefined,
-    );
   }
 }

@@ -21,15 +21,17 @@ export interface GeminiOptions {
  * 用 REST 直接呼叫，避免額外的 SDK 依賴；音訊以 inline_data 帶入。
  */
 export function createGeminiGateway({ apiKey, model }: GeminiOptions): AiGateway {
-  async function generate(parts: unknown[], responseSchema: unknown) {
+  async function generate(parts: unknown[], responseSchema: unknown, system?: string) {
     const response = await fetch(`${API_BASE}/${model}:generateContent`, {
       method: 'POST',
+      signal: AbortSignal.timeout(55000),
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
         contents: [{ parts }],
+        ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         generationConfig: {
           responseMimeType: 'application/json',
           responseSchema,
@@ -50,6 +52,10 @@ export function createGeminiGateway({ apiKey, model }: GeminiOptions): AiGateway
 
   return {
     name: 'gemini',
+    async generateJson(system, payload) {
+      const raw = await generate([{ text: JSON.stringify(payload) }], undefined, system);
+      return { result: JSON.parse(raw) as unknown, model, provider: 'gemini' };
+    },
 
     async transcribe(input: TranscribeInput): Promise<TranscriptResult> {
       const raw = await generate(

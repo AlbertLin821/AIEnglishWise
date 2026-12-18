@@ -1,28 +1,37 @@
+import { requirePracticeWindow } from '../exams/bank-access.js';
+import { assignedClass } from '../users/class-access.js';
 import { prepareSpeakingCharge, spendSpeakingCredit } from '../ai/speaking-credits.js';
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Inject, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { AiGateway } from '@speakingwise/ai';
-import { CAFP_DIMENSIONS } from '@speakingwise/shared';
+import { speakWiseFromDetails } from '@speakingwise/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { readTeachingAiSettings } from '../ai/teaching-settings.js';
-import { publicCafp } from '../common/public-score.js';
+import { PracticeScaffoldsModule, PracticeScaffoldsService } from '../exams/practice-scaffolds.module.js';
+import { publicCafp, studentSpeakWise } from '../common/public-score.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
+import { assertClassOpen } from '../identity/class-platform.js';
 
 type Actor = { id: string; role?: string };
 const request = z.object({ requestId: z.string().uuid(), kind: z.enum(['advice', 'score']) }).strict();
 const half = z.number().min(1).max(5).refine(value => Number.isInteger(value*2));
-const review = z.object({ requestId: z.string().uuid(), reason: z.string().trim().min(4).max(4000), dimensions: z.object({ complexity: half, accuracy: half, fluency: half, pragmaticsCohesion: half }).strict() }).strict();
+const band = z.number().int().min(0).max(5);
+const review = z.object({ requestId: z.string().uuid(), reason: z.string().trim().min(4).max(4000), dimensions: z.object({ complexity: half, accuracy: half, fluency: half, pragmaticsCohesion: half }).strict().or(z.object({ A:band,B:band,C:band,D:band }).strict()) }).strict();
 @Injectable()
 export class AttemptAiService {
-  constructor(private readonly db: PrismaService, @Inject('AI_GATEWAY') private readonly ai: AiGateway) {}
+  constructor(private readonly db: PrismaService, @Inject('AI_GATEWAY') private readonly ai: AiGateway, private readonly scaffolds?: PracticeScaffoldsService) {}
+  /** A practice set's pre-test gives no AI advice. */
+  private async preTest(attempt: { mode: string; taskId: string }) {
+    return attempt.mode === 'PRACTICE' && Boolean(await this.scaffolds?.isPreTest(attempt.taskId));
+  }
   private async access(actor: Actor, id: string) {
     const attempt = await this.db.attempt.findUnique({ where: { id }, include: { recordings: { include: { transcript: true } }, score: true } });
     if (!attempt) throw new NotFoundException();
     if (actor.id !== attempt.userId && actor.role !== 'ADMIN') {
-      if (actor.role !== 'TEACHER' || !attempt.classId || !await this.db.speakingClass.findFirst({ where: { id: attempt.classId, teacherId: actor.id } })) throw new NotFoundException();
+      if (actor.role !== 'TEACHER' || !attempt.classId || !await this.db.speakingClass.findFirst({ where: { id: attempt.classId, ...assignedClass(actor.id) } })) throw new NotFoundException();
     }
     return attempt;
   }
@@ -37,12 +46,19 @@ export class AttemptAiService {
     const adviceUsed = await this.db.speakingAiRequest.count({ where: { ...scope, kind: 'advice', OR: [{ status: 'complete' }, { leaseUntil: { gt: new Date() } }] } });
     const legacyUsed = attempt.score || attempt.recordings.some(row => row.scoreRequestedAt && row.status !== 'FAILED') ? 1 : 0;
     const used = (kind: string) => rows.filter(row => row.kind === kind && (row.status === 'complete' || row.leaseUntil && row.leaseUntil > new Date())).length;
-    return { wholePaper: Boolean(activityId), closed: activity?.status === 'SUBMITTED' || activity?.status === 'EXPIRED', limits: { advice: settings.adviceLimit, score: settings.scoreLimit }, used: { advice: adviceUsed, score: legacyUsed+used('score') }, requests: rows.map(({ leaseUntil: _lease, ...row }) => row), reviews: await this.db.speakingScoreReview.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { name: true } } } }) };
+    const result = speakWiseFromDetails(attempt.score?.details);
+    const blocked = attempt.mode === 'EXAM' || (attempt.assessmentSnapshot as {rubricVersion?:string} | null)?.rubricVersion === 'speakwise-v3';
+    return { speakWise:actor.id === attempt.userId ? studentSpeakWise(result) : result, wholePaper: Boolean(activityId), closed: activity?.status === 'SUBMITTED' || activity?.status === 'EXPIRED', limits: { advice: blocked || await this.preTest(attempt) ? 0 : settings.adviceLimit, score: settings.scoreLimit }, used: { advice: adviceUsed, score: legacyUsed+used('score') }, requests: rows.map(({ leaseUntil: _lease, ...row }) => row), reviews: actor.id === attempt.userId && result?.status === 'ready' ? [] : await this.db.speakingScoreReview.findMany({ where: { attemptId: id }, orderBy: { createdAt: 'asc' }, include: { reviewer: { select: { name: true } } } }) };
   }
   async generate(actor: Actor, id: string, body: z.infer<typeof request>) {
     const attempt = await this.access(actor, id);
     if (attempt.userId !== actor.id) throw new ForbiddenException('Only the student can request practice feedback');
-    if ((attempt.mode !== 'PRACTICE' || attempt.practiceActivityId) && body.kind !== 'advice') throw new BadRequestException('Additional advice and scoring apply to practice only');
+    if (attempt.mode !== 'PRACTICE' || attempt.sessionId || (attempt.assessmentSnapshot as {rubricVersion?:string} | null)?.rubricVersion === 'speakwise-v3')
+      throw new BadRequestException('No separate AI advice is available for this submission');
+    await requirePracticeWindow(this.db,actor.id,attempt.taskId);
+    await assertClassOpen(this.db, attempt.classId);
+    if (attempt.practiceActivityId && body.kind !== 'advice') throw new BadRequestException('Additional advice and scoring apply to practice only');
+    if (body.kind === 'advice' && await this.preTest(attempt)) throw new BadRequestException('The pre-test gives no AI advice');
     const recording = attempt.recordings.find(row => row.transcript?.text.trim() && row.transcript.provider !== 'synthetic' && !['BLANK','TOO_SHORT','NO_VALID_ANSWER'].includes(row.error ?? ''));
     if (!recording?.transcript) throw new BadRequestException('A valid transcribed answer is required');
     const snapshot = attempt.assessmentSnapshot as { taskType?: string; content?: unknown; teacherReference?: unknown; feedbackLocale?: string; aiSettings?: unknown } | null;
@@ -93,13 +109,31 @@ export class AttemptAiService {
     if (!['ADMIN','TEACHER'].includes(actor.role ?? '')) throw new ForbiddenException();
     const attempt = await this.access(actor, id);
     if (!attempt.score) throw new BadRequestException('An AI score is required before teacher review');
+    const result = speakWiseFromDetails(attempt.score.details);
+    const efl = 'A' in body.dimensions;
+    if (Boolean(result) !== efl || (result && [1,6].includes(result.kind))) throw new BadRequestException('Review rubric mismatch');
+    const scores: Record<string,number> = body.dimensions;
     const existing = await this.db.speakingScoreReview.findUnique({ where: { requestId: body.requestId } });
     if (existing) {
-      if (existing.attemptId !== id || existing.reviewerId !== actor.id || existing.reason !== body.reason || CAFP_DIMENSIONS.some(key => (existing.dimensions as Record<string,number>)[key] !== body.dimensions[key])) throw new ConflictException('Review request content changed');
+      if (existing.attemptId !== id || existing.reviewerId !== actor.id || existing.reason !== body.reason || Object.keys(scores).some(key => (existing.dimensions as Record<string,number>)[key] !== scores[key])) throw new ConflictException('Review request content changed');
       return existing;
     }
-    const mean = CAFP_DIMENSIONS.reduce((sum,key) => sum+body.dimensions[key], 0)/4;
-    return this.db.speakingScoreReview.create({ data: { attemptId: id, reviewerId: actor.id, requestId: body.requestId, scoreId: attempt.score.id, dimensions: body.dimensions, overall: Math.floor(mean*2+0.5)/2, reason: body.reason } });
+    const total = Object.values(scores).reduce((sum,value) => sum+value, 0);
+    const scoreId = attempt.score.id;
+    return this.db.$transaction(async tx => {
+      const reviewed = await tx.speakingScoreReview.create({data:{
+        attemptId: id, reviewerId: actor.id, requestId: body.requestId, scoreId,
+        dimensions: body.dimensions, overall: efl ? total : Math.round(total / 2) / 2, reason: body.reason,
+      }});
+      // A teacher can validate an otherwise unscorable independent pre-test.
+      // Never replace a baseline, including one established during this review.
+      if (result?.status === 'review' && efl) {
+        await tx.speakingBaseline.createMany({
+          data:{userId:attempt.userId,attemptId:id,scores:body.dimensions},skipDuplicates:true,
+        });
+      }
+      return reviewed;
+    });
   }
 }
 @Controller('attempt-ai') @UseGuards(JwtAuthGuard)
@@ -109,5 +143,5 @@ class AttemptAiController {
   @Post(':id') generate(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(request)) body: z.infer<typeof request>) { return this.service.generate(actor,id,body); }
   @Post(':id/reviews') review(@CurrentUser() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(review)) body: z.infer<typeof review>) { return this.service.review(actor,id,body); }
 }
-@Module({ controllers: [AttemptAiController], providers: [AttemptAiService] })
+@Module({ imports: [PracticeScaffoldsModule], controllers: [AttemptAiController], providers: [AttemptAiService] })
 export class AttemptAiModule {}

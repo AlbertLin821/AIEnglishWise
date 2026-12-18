@@ -50,6 +50,11 @@ describe('sessionScorePercent', () => {
 });
 
 describe('hasCompleteScores', () => {
+  it('withholds scores until EFL review or retesting is complete', () => {
+    expect(hasCompleteScores([{ aiScore: 0, aiModel: 'efl-v2:review' }])).toBe(false);
+    expect(hasCompleteScores([{ aiScore: 0, aiModel: 'efl-v2:retest' }])).toBe(false);
+    expect(hasCompleteScores([{ aiScore: 0, aiModel: 'efl-v2:teacher' }])).toBe(true);
+  });
   it('requires every answer to have a non-null score', () => {
     expect(hasCompleteScores([{ aiScore: 80 }, { aiScore: 0 }])).toBe(true);
     expect(hasCompleteScores([{ aiScore: 80 }, { aiScore: null }])).toBe(false);

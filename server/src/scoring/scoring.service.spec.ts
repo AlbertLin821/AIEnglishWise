@@ -38,7 +38,7 @@ describe('ScoringService', () => {
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    $transaction: jest.fn((arg: unknown) => {
+    $transaction: jest.fn((arg: unknown): Promise<unknown> => {
       if (typeof arg === 'function') {
         return arg(mockPrisma);
       }
@@ -79,6 +79,57 @@ describe('ScoringService', () => {
       clearTimeout(timer);
       (service as any).writingQueueTimer = null;
     }
+  });
+
+  describe('Hall rubric score conversion', () => {
+    const parse = (type: string, aiFeedback: string, maxPoints = 100) => {
+      const ids = { answerId: 10, questionId: 20 };
+      const item = {
+        ...ids, aiFeedback, aiScore: 40, writingScore: 2, cefrLevel: 'A2',
+        rubricSubscores: { taskCompletion: 4, coherenceCohesion: 4, lexicalResource: 4, grammaticalRangeAccuracy: 4 },
+      };
+      const raw = JSON.stringify({ sessions: [{ sessionId: 1, items: [item] }] });
+      const expected = [{ sessionId: 1, items: [{ ...ids, type, maxPoints }] }];
+      return (service as any).parseWritingBatchResponse(raw, expected)[0].items[0];
+    };
+
+    it('keeps the entire translation of long bilingual assessments without changing the score', () => {
+      const text = 'EN:\nEnglish Essay Assessment\nOverall Score: 32 / 40\n' +
+        'Supporting evidence. '.repeat(355) + '\nZH:\n英文作文評量\n總分：32 / 40\n最終學習訊息\n繼續練習。';
+      expect(text.length).toBeGreaterThan(7000);
+      expect(parse('essay_writing', text)).toMatchObject({ aiFeedback: text, aiScore: 80 });
+    });
+
+    it.each([
+      ['essay_writing', 'English Essay Assessment\nOverall Score: 10 / 40\nGrammar\nScore: 3 / 5', 25, 1.25],
+      ['essay_writing', 'EN: English Essay Assessment Overall Score: 10 / 40', 25, 1.25],
+      ['essay_writing', 'ZH: 總分：１０／４０', 25, 1.25],
+      ['essay_writing', '**Overall Score:** 35 out of 40 points', 87.5, 4.38],
+      ['essay_writing', 'Overall Score: 0/40', 0, 0],
+      ['essay_writing', 'Overall Score: 40/40', 100, 5],
+      ['general_paragraph_writing', 'Paragraph Writing Assessment\nOverall Score: 18 / 25', 72, 3.6],
+      ['general_paragraph_writing', '整體評分：20 分（滿分 25 分）', 80, 4],
+      ['general_paragraph_writing', 'EN: Overall Score: 18/25\nZH: 總分：18 分 ／ 25 分', 72, 3.6],
+    ] as const)('converts %s from %s regardless of the question weight', (type, text, aiScore, writingScore) => {
+      for (const weight of [100, 15]) {
+        expect(parse(type, text, weight)).toMatchObject({ aiScore, writingScore, aiFeedback: text, cefrLevel: 'A2' });
+      }
+    });
+
+    it.each([
+      ['essay_writing', 'Good work.\nGrammar score: 4/5'],
+      ['essay_writing', 'Overall Score: 10/40\n總分：20/40'],
+      ['essay_writing', 'Overall Score: 10/40 or 20/40'],
+      ['essay_writing', 'Original: Overall Score: 40/40'],
+      ['essay_writing', 'Overall Score: 999 / 40'],
+      ['essay_writing', 'Overall Score: -10 / 40'],
+      ['essay_writing', 'Overall Score: 10 / 25'],
+      ['general_paragraph_writing', 'Overall Score: 10 / 40'],
+      ['paragraph_writing', 'Overall Score: 10 / 25'],
+      ['email_writing', 'Overall Score: 10 / 40'],
+    ])('keeps provider scores for ambiguous or unrelated %s feedback "%s"', (type, text) => {
+      expect(parse(type, text)).toMatchObject({ aiScore: 40, writingScore: 2, aiFeedback: text });
+    });
   });
 
   it.each(['zh-TW', 'en', 'vi'] as const)('validates complete single-language batch results for %s', feedbackLanguage => {
@@ -416,6 +467,24 @@ describe('ScoringService', () => {
     );
   });
 
+  it('leaves queued answers for the worker on every API replica', async () => {
+    const previousRole = process.env.GRADING_ROLE;
+    process.env.GRADING_ROLE = 'api';
+    try {
+      const prepare = jest.spyOn(service as any, 'prepareWritingAnswersForAiGrading')
+        .mockResolvedValue({ answerIds: [501], estimatedChars: 20 });
+      const pump = jest.spyOn(service as any, 'pumpWritingQueue');
+      await service.onModuleInit();
+      await Promise.all([1, 2].map(() => (service as any).queueWritingAiGradingForSession(77)));
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.examSession.findMany).not.toHaveBeenCalled();
+      expect(pump).not.toHaveBeenCalled();
+    } finally {
+      if (previousRole === undefined) delete process.env.GRADING_ROLE;
+      else process.env.GRADING_ROLE = previousRole;
+    }
+  });
+
   it('recovers persisted writing queue rows on module init', async () => {
     mockPrisma.examSession.findMany.mockResolvedValue([
       {
@@ -542,13 +611,13 @@ describe('ScoringService', () => {
         raw: JSON.stringify({
           sessions: [
             {
-              sessionId: 7,
+              sessionId: 1,
               overallFeedbackEn: 'Solid overall performance with room for more precise grammar.',
               overallFeedbackZh: '整體表現穩定，建議持續加強文法精準度。',
               items: [
                 {
-                  answerId: 11,
-                  questionId: 101,
+                  answerId: 1,
+                  questionId: 1,
                   aiScore: 100,
                   aiFeedback:
                     'Q1: affect / health\n\nOriginal: Exercise affect our health.\n\nError Analysis:\nGrammar - The verb should be "affects."\nGrammar - Another subject-verb agreement issue.\n\nScore: 20/20\n\nSpecific Problems and Revision Guidance:\nProblem:\nUse the correct verb form after a singular subject.\n單數主詞後應使用正確動詞形式。',
@@ -556,8 +625,8 @@ describe('ScoringService', () => {
                   cefrLevel: null,
                 },
                 {
-                  answerId: 12,
-                  questionId: 102,
+                  answerId: 3,
+                  questionId: 2,
                   aiScore: 80,
                   aiFeedback: '結構完整，用字可更精準',
                   writingScore: 4,
@@ -566,13 +635,13 @@ describe('ScoringService', () => {
               ],
             },
             {
-              sessionId: 8,
+              sessionId: 2,
               overallFeedbackEn: 'The answer is understandable but needs fuller development.',
               overallFeedbackZh: '答案大致可理解，但需要更完整的內容發展。',
               items: [
                 {
-                  answerId: 21,
-                  questionId: 201,
+                  answerId: 2,
+                  questionId: 1,
                   aiScore: 70,
                   aiFeedback: '內容基本清楚。',
                   writingScore: null,
@@ -591,10 +660,11 @@ describe('ScoringService', () => {
 
     expect(callSpy).toHaveBeenCalledTimes(1);
     const prompt = callSpy.mock.calls[0][0] as string;
-    expect(prompt).toContain('"sessionId": 7');
-    expect(prompt).toContain('"sessionId": 8');
-    expect(prompt).toContain('"answerId": 11');
-    expect(prompt).toContain('"answerId": 21');
+    expect(prompt).toContain(JSON.stringify([
+      { sessionId: 1, items: [{ answerId: 1, questionId: 1 }, { answerId: 3, questionId: 2 }] },
+      { sessionId: 2, items: [{ answerId: 2, questionId: 1 }] },
+    ]));
+    expect(prompt).not.toMatch(/"sessionId":\s*[78]\b|"answerId":\s*(?:11|12|21)\b/);
     expect(prompt).toContain('Marked Sentence:');
     expect(prompt).toContain('Revision Suggestions:');
     expect(prompt).toContain('Use HTML underline tags');
@@ -622,6 +692,12 @@ describe('ScoringService', () => {
     );
     expect(mockPrisma.answer.update).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { id: 12 },
+        data: expect.objectContaining({ aiScore: 80, writingScore: 4, cefrLevel: 'B2', aiModel: 'gemini-test' }),
+      }),
+    );
+    expect(mockPrisma.answer.update).toHaveBeenCalledWith(
+      expect.objectContaining({
         where: { id: 21 },
         data: expect.objectContaining({ aiScore: 75, aiModel: 'gemini-test' }),
       }),
@@ -640,6 +716,68 @@ describe('ScoringService', () => {
 
 
 describe('writing queue lifecycle', () => {
+  it('lets a separate worker pick up a whole paper submitted after startup exactly once', async () => {
+    const previousRole = process.env.GRADING_ROLE;
+    jest.useFakeTimers();
+    const answers = [21, 22].map(id => ({ id, content: 'A draft.', question: { content: 'Write a paragraph.' } }));
+    const db = {
+      examSession: { findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValue([{ id: 73, answers }]) },
+      answer: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+    };
+    const worker = new ScoringService(db as never, new ConfigService());
+    const api = new ScoringService(db as never, new ConfigService());
+    const grade = jest.spyOn(worker as any, 'gradeWritingAnswersBatch').mockResolvedValue(undefined);
+    const prepare = jest.spyOn(api as any, 'prepareWritingAnswersForAiGrading')
+      .mockResolvedValue({ answerIds: [21, 22], estimatedChars: 60 });
+    try {
+      process.env.GRADING_ROLE = 'worker';
+      await worker.onModuleInit();
+      process.env.GRADING_ROLE = 'api';
+      await api.onModuleInit();
+      expect(await (api as any).queueWritingAiGradingForSession(73)).toEqual({ queued: 2 });
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(api.getWritingQueueSessionState(73).state).toBe('idle');
+      process.env.GRADING_ROLE = 'worker';
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(worker.getWritingQueueSessionState(73).state).toBe('queued');
+      await jest.advanceTimersByTimeAsync(8500);
+      expect(grade).toHaveBeenCalledTimes(1);
+      expect(grade).toHaveBeenCalledWith([expect.objectContaining({ sessionId: 73, answerIds: [21, 22] })]);
+      expect(worker.getWritingQueueSessionState(73).state).toBe('idle');
+    } finally {
+      api.onModuleDestroy();
+      worker.onModuleDestroy();
+      jest.useRealTimers();
+      if (previousRole === undefined) delete process.env.GRADING_ROLE;
+      else process.env.GRADING_ROLE = previousRole;
+    }
+  });
+
+  it('publishes the whole paper atomically and skips a duplicate job after the grade commits', async () => {
+    const session = {
+      id: 73, activityGradedAt: null as Date | null,
+      exam: { createdBy: 90, questions: [21, 22].map(id => ({ id, type: 'essay_writing' })) },
+      answers: [21, 22].map(questionId => ({ questionId, aiScore: null, content: 'A draft.' })),
+    };
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 73 }]),
+      examSession: { findUnique: jest.fn().mockResolvedValue(session) },
+      examSessionDefinition: { findUnique: jest.fn().mockResolvedValue(null) },
+      answer: { upsert: jest.fn().mockResolvedValueOnce({ id: 31 }).mockResolvedValueOnce({ id: 32 }) },
+    };
+    const db = { $transaction: jest.fn(async (run: (client: typeof tx) => Promise<unknown>) => run(tx)) };
+    const scorer = new ScoringService(db as never, new ConfigService()) as any;
+    const first = await scorer.prepareWritingAnswersForAiGrading(73, false);
+    expect(first.answerIds).toEqual([31, 32]);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw.mock.calls[0][0].join('?')).toContain('FOR UPDATE');
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(tx.examSession.findUnique.mock.invocationCallOrder[0]);
+    expect(tx.answer.upsert).toHaveBeenCalledTimes(2);
+    session.activityGradedAt = new Date();
+    expect((await scorer.prepareWritingAnswersForAiGrading(73, true)).answerIds).toEqual([]);
+    expect(tx.answer.upsert).toHaveBeenCalledTimes(2);
+  });
+
   it('finishes queue recovery before initialization resolves', async () => {
     let release!: (rows: never[]) => void;
     const query = new Promise<never[]>(resolve => { release = resolve; });

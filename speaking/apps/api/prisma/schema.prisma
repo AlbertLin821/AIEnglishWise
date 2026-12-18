@@ -2,6 +2,31 @@
 // PostgreSQL 16 + Prisma 6
 // 完整說明見 docs/development-plan.md 第 3 章
 
+model AdaptivePlan {
+  id String @id
+  room String
+  title String
+  steps Json
+  created DateTime @default(now()) @db.Timestamptz(6)
+  records AdaptiveRecord[]
+  @@index([room], map: "adaptive_room")
+  @@map("adaptive_plans")
+}
+
+model AdaptiveRecord {
+  plan String
+  learner String
+  name String
+  history Json @default("[]")
+  advice Json @default("[]")
+  lease DateTime? @db.Timestamptz(6)
+  opened Int @default(0)
+  version Int @default(0)
+  assignment AdaptivePlan @relation(fields: [plan], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  @@id([plan, learner])
+  @@map("adaptive_records")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -97,6 +122,8 @@ model SpeakingCreditUse {
 }
 
 model User {
+  speakingPreviews SpeakingPreview[]
+  schoolName String @default("")
   speakingCredits Int @default(0)
   scoreReviews SpeakingScoreReview[]
   id           String   @id @default(uuid()) @db.Uuid
@@ -109,6 +136,10 @@ model User {
   passwordHash String
   passwordChangedAt DateTime?
   authVersion Int @default(0)
+  identityId String? @unique @db.Uuid
+  identityAuthVersion Int @default(0)
+  platformEnabled Boolean @default(true)
+  platformReadOnly Boolean @default(false)
   resetCodeHash String?
   resetCodeExpiresAt DateTime?
   resetCodeRequestedAt DateTime?
@@ -124,6 +155,7 @@ model User {
   progress   ProgressSnapshot[]
   aiUsages   AiUsage[]
   refreshes  RefreshToken[]
+  teachingAssignments ClassTeacher[]
   ownedClasses SpeakingClass[] @relation("ClassTeacher")
   memberships ClassMember[]
   passwordRequests StudentPasswordRequest[] @relation("ResetStudent")
@@ -206,6 +238,7 @@ model ExamSection {
 }
 
 model Task {
+  speakingPreviews SpeakingPreview[]
   aiSettings Json @default("{}")
   id          String   @id @default(uuid()) @db.Uuid
   examId      String   @db.Uuid
@@ -427,8 +460,30 @@ model DiscussionRound {
   @@map("discussion_rounds")
 }
 
+model StaffAnnouncement {
+  id String @id @default(uuid()) @db.Uuid
+  title String
+  content String
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+  @@map("staff_announcements")
+}
+
+model ClassTeacher {
+  classId String @db.Uuid
+  teacherId String @db.Uuid
+  classroom SpeakingClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher User @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  @@id([classId, teacherId])
+  @@index([teacherId])
+  @@map("class_teachers")
+}
+
 model SpeakingClass {
+  assistants ClassTeacher[]
   activityCredits Int? @map("activity_credits")
+  rosterClassId String? @unique @db.Uuid
+  platformEnabled Boolean @default(true)
   activityGrants ClassActivityGrant[]
   id String @id @default(uuid()) @db.Uuid
   name String
@@ -523,11 +578,32 @@ model Transcript {
 
 // ─────────────────────────── 評分 ───────────────────────────
 
+model SpeakingPreview {
+  userId String @db.Uuid
+  taskId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  questionIndex Int
+  questionVersion String
+  plan Json
+  createdAt DateTime @default(now())
+  @@id([userId, taskId, questionIndex, questionVersion])
+  @@map("speaking_previews")
+}
+
+model SpeakingBaseline {
+  userId String @id @db.Uuid
+  attemptId String @unique @db.Uuid
+  scores Json
+  createdAt DateTime @default(now())
+  @@map("speaking_baselines")
+}
+
 model Score {
   reviews SpeakingScoreReview[]
   id            String   @id @default(uuid()) @db.Uuid
   attemptId     String   @unique @db.Uuid
-  overall       Int // 0..100
+  overall       Int? // null when a review or a new recording is needed
   dimensions    Json // { pronunciation, fluency, grammar, vocabulary, taskResponse }
   details       Json // 各維度理由、關鍵錯誤、annotated spans
   sampleAnswer  String?

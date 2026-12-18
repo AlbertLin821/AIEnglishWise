@@ -1,0 +1,298 @@
+.ops {
+  --ops-blue: var(--color-primary);
+  --ops-line: var(--color-border);
+  --ops-soft: var(--color-bg-alt);
+  --ops-ink: var(--color-text);
+  --ops-muted: var(--color-text-secondary);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ops-ink);
+  font-size: 15px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.ops-placeholder {
+  display: grid;
+  align-content: space-between;
+  gap: 12px;
+  min-height: 136px;
+}
+.ops-columns .ops-placeholder { min-height: 296px; }
+.ops-placeholder i {
+  display: block;
+  height: 14px;
+  background: var(--ops-line);
+  border-radius: 4px;
+  opacity: .55;
+}
+.ops-placeholder i:first-child { width: 55%; }
+.ops-placeholder i:last-child { width: 70%; }
+.ops-metrics .ops-placeholder i:nth-child(2) { height: 32px; width: 32%; }
+.ops button {
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  border: none;
+  min-width: 0;
+  text-align: start;
+  padding: 0;
+}
+.ops button:focus-visible {
+  outline: 3px solid var(--ops-blue);
+  outline-offset: 2px;
+}
+.ops .ops-top,
+.ops .ops-panel h2,
+.ops .ops-progress,
+.ops .ops-key {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ops-top span {
+  margin-inline-start: auto;
+  color: var(--ops-muted);
+  font-size: 13px;
+}
+.ops .ops-refresh,
+.ops .ops-link {
+  color: var(--ops-blue);
+  font-weight: 600;
+  font-size: 14px;
+}
+.ops .ops-refresh {
+  border: 1px solid var(--ops-line);
+  background: var(--color-bg-card);
+  border-radius: 8px;
+  padding: 6px 14px;
+}
+.ops .ops-refresh:hover,
+.ops .ops-metrics button:hover {
+  border-color: var(--ops-blue);
+}
+.ops .ops-metrics,
+.ops .ops-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.ops .ops-columns {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+.ops .ops-panel,
+.ops .ops-metrics button {
+  min-width: 0;
+  padding: 22px;
+  background: var(--color-bg-card);
+  border-radius: 8px;
+  border: 1px solid var(--ops-line);
+  overflow-wrap: anywhere;
+}
+.ops .ops-metrics button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.ops .ops-metrics strong,
+.ops .ops-progress strong {
+  font-size: 30px;
+  line-height: 1.3;
+  color: var(--ops-blue);
+  font-weight: 700;
+  display: block;
+}
+.ops .ops-panel h2 {
+  margin: 0 0 14px;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ops small {
+  font-size: 13px;
+  color: var(--ops-muted);
+  font-weight: 400;
+}
+.ops .ops-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+  padding: 11px 0;
+  min-height: 48px;
+  border-top: 1px solid var(--ops-line);
+}
+.ops .ops-row small {
+  display: block;
+}
+.ops .ops-row b {
+  margin-inline-start: auto;
+  color: var(--ops-blue);
+}
+.ops .ops-row[data-alert='true'] b {
+  color: var(--color-danger);
+  font-size: 18px;
+}
+.ops .ops-row:hover,
+.ops .ops-link:hover {
+  color: var(--ops-blue);
+  text-decoration: underline;
+}
+.ops .ops-key {
+  font-size: 14px;
+  color: var(--ops-muted);
+}
+.ops .ops-key span::before {
+  content: '';
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--ops-line);
+}
+.ops .ops-key span + span::before {
+  background: var(--ops-blue);
+}
+.ops .ops-plot {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 18px 0 12px;
+  gap: 3px;
+}
+.ops .ops-plot button {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  grid-template-rows: 24px 110px 28px;
+  gap: 4px;
+  text-align: center;
+  border-radius: 6px;
+  font-size: 14px;
+  background: repeating-linear-gradient(0deg, transparent 0 26px, var(--ops-line) 26px 27px) center 28px / 100%
+    110px no-repeat;
+}
+.ops .ops-plot button:is(:hover, [aria-pressed='true']) {
+  background-color: var(--ops-soft);
+  color: var(--ops-blue);
+  font-weight: 700;
+}
+.ops .ops-plot button[aria-pressed='true'] small {
+  color: var(--ops-blue);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.ops .ops-plot i {
+  display: flex;
+  align-items: flex-end;
+  width: min(66%, 40px);
+  background: var(--ops-line);
+  border-radius: 4px 4px 0 0;
+}
+.ops .ops-plot i i {
+  width: 100%;
+  background: var(--ops-blue);
+}
+.ops .ops-panel p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.ops .ops-bar {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) 1fr auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+}
+.ops .ops-bar i,
+.ops .ops-stack {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ops-soft);
+}
+.ops .ops-bar i i,
+.ops .ops-stack i {
+  background: var(--ops-blue);
+}
+.ops .ops-stack i:nth-child(2) {
+  background: var(--ops-line);
+}
+.ops .ops-stack i:last-child {
+  background: var(--color-danger);
+}
+.ops .ops-stack {
+  margin-top: 14px;
+}
+.ops .ops-ring {
+  display: grid;
+  place-items: center;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+}
+.ops .ops-ring b {
+  display: grid;
+  place-items: center;
+  background: var(--color-bg-card);
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.ops .ops-link {
+  margin-top: 10px;
+}
+@media (max-width: 850px) {
+  .ops .ops-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ops .ops-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops .ops-panel,
+  .ops .ops-metrics button {
+    padding: 16px;
+  }
+  .ops .ops-top {
+    gap: 8px;
+  }
+  .ops .ops-plot small {
+    font-size: 0.8125rem;
+  }
+}
+@media (max-width: 480px) {
+  .ops .ops-top b {
+    width: 100%;
+  }
+  .ops .ops-top span {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .ops .ops-metrics button {
+    padding: 12px;
+  }
+  .ops .ops-metrics strong {
+    font-size: 25px;
+  }
+  .ops .ops-plot button {
+    min-width: 0;
+  }
+}
+
+.ops .ops-columns[data-setup=true] > section:nth-child(n+3) { order: -1; }
+.admin-workspace .ops .ops-plot button { min-width: 0; }
+.admin-workspace .ops .ops-panel h2 { margin-bottom: 14px; }
+.admin-workspace .ops .ops-row span:first-child { flex: 1; }
+.admin-workspace .ops .ops-row span:last-child { font-size: 21px; color: var(--ops-blue); }
+.admin-workspace .ops .ops-metrics button span::after { content: " ↗"; color:var(--ops-blue); font-size: 13px; }
+.admin-workspace h1:has(+ .ops) { margin-bottom: 0; }

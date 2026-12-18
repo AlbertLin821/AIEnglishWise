@@ -1,3 +1,4 @@
+import { requirePracticeWindow } from '../exams/bank-access.js';
 import { checkSpeakingCredit } from '../ai/speaking-credits.js';
 import {
   BadRequestException,
@@ -15,7 +16,7 @@ import type { Queue } from 'bullmq';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { publicScoreDetails } from '../common/public-score.js';
+import { publicScore } from '../common/public-score.js';
 import { readTeachingAiSettings } from '../ai/teaching-settings.js';
 import { ConfigService } from '@nestjs/config';
 import { probeTaskMedia } from '../exams/media-probe.js';
@@ -40,6 +41,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (process.env.GRADING_ROLE === 'api') return;
     this.dispatchTimer = setInterval(() => { void this.dispatchPending().catch(() => this.logger.warn('Recording queue dispatch will retry')); }, 10000);
     this.dispatchTimer.unref();
   }
@@ -174,6 +176,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
             id: true,
             mode: true,
             sessionId: true,
+            practiceActivityId: true,
             score: {
               select: {
                 overall: true,
@@ -194,7 +197,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException({ message: 'Recording not found' });
     }
 
-    const score = recording.attempt.score;
+    const score = publicScore(recording.attempt.score);
     const canRequestScore = recording.attempt.mode === 'PRACTICE' || Boolean(recording.attempt.sessionId && await this.prisma.examSession.findFirst({ where: { id: recording.attempt.sessionId, userId, status: 'SUBMITTED' }, select: { id: true } }));
 
     return {
@@ -203,6 +206,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
       durationMs: recording.durationMs,
       error: recording.error,
       createdAt: recording.createdAt,
+      practiceActivityId: recording.attempt.practiceActivityId,
       scoreRequested: Boolean(recording.scoreRequestedAt),
       canRequestScore,
       transcript: recording.transcript
@@ -217,7 +221,7 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
         ? {
             overall: score.overall,
             dimensions: score.dimensions,
-            details: publicScoreDetails(score.details),
+            details: score.details,
             sampleAnswer: score.sampleAnswer,
             model: score.model,
             promptVersion: score.promptVersion,
@@ -255,18 +259,32 @@ export class RecordingsService implements OnModuleInit, OnModuleDestroy {
     }
     return this.findOne(userId, recordingId);
   }
-  async requestScore(userId: string, recordingId: string, requestId: string) {
+  async requestScore(userId: string, recordingId: string, requestId: string, transcriptConfirmed = false) {
     await this.prisma.$transaction(async tx => {
       const target = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, select: { attempt: { select: { practiceActivityId: true } } } });
       if (target?.attempt.practiceActivityId) await tx.$queryRaw`SELECT id FROM exam_sessions WHERE id=${target.attempt.practiceActivityId}::uuid FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM recordings WHERE id = ${recordingId}::uuid FOR UPDATE`;
-      const recording = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, include: { attempt: { select: { id: true, sessionId: true, practiceActivityId: true, mode: true, assessmentSnapshot: true, score: { select: { id: true } } } } } });
+      const recording = await tx.recording.findFirst({ where: { id: recordingId, attempt: { userId } }, include: { attempt: { select: { id: true, taskId:true, sessionId: true, practiceActivityId: true, mode: true, assessmentSnapshot: true, score: { select: { id: true } } } } } });
       if (!recording) throw new NotFoundException('Recording not found');
       if (recording.objectKey === 'pending' || ['BLANK', 'TOO_SHORT', 'NO_VALID_ANSWER'].includes(recording.error ?? '')) throw new BadRequestException('No valid answer to score');
       if (recording.attempt.mode === 'EXAM') {
         if (!recording.attempt.sessionId) throw new BadRequestException('Assessment session is missing');
         const session = await tx.examSession.findFirst({ where: { id: recording.attempt.sessionId, userId, status: 'SUBMITTED' }, select: { id: true } });
         if (!session) throw new BadRequestException('Submit the whole assessment before requesting scores');
+      }
+      if (recording.attempt.mode === 'PRACTICE') {
+        await requirePracticeWindow(tx,userId,recording.attempt.taskId);
+        const snapshot = recording.attempt.assessmentSnapshot as {rubricVersion?:string} | null;
+        if (snapshot?.rubricVersion === 'speakwise-v3' && !recording.scoreRequestedAt) {
+          if (!transcriptConfirmed) throw new BadRequestException('Confirm the transcript before scoring');
+          const group = recording.attempt.practiceActivityId;
+          const unchecked = await tx.recording.count({where:{
+            ...(group ? {attempt:{practiceActivityId:group,userId}} : {id:recordingId}),
+            OR: [{error:null},{error:{notIn:['BLANK','TOO_SHORT','NO_VALID_ANSWER']}}],
+            transcript: null,
+          }});
+          if (unchecked) throw new ConflictException('Wait for all transcripts before scoring');
+        }
       }
       const reused = await tx.recording.findUnique({ where: { scoreRequestId: requestId }, select: { id: true } });
       if (reused && reused.id !== recordingId) throw new ConflictException('Score request belongs to another recording');

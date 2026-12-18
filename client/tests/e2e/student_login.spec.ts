@@ -1,17 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { studentLogin } from './helpers';
 
-test('Student login and dashboard flow', async ({ page }) => {
-  await page.goto('/student/login');
-  
-  // Fill in student login details from seed data
-  await page.fill('#student-id', '411200001');
-  await page.fill('#student-password', 'Aa12345!');
-  await page.click('button[type="submit"]');
-  await expect(page.getByText('確認學生資料')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByText('示範學校')).toBeVisible();
-  await page.getByRole('button', { name: '確認進入考試' }).click();
-
-  // Verify successful login and redirect to exams page
-  await page.waitForURL(/\/student\/exams/);
-  await expect(page.getByRole('heading', { name: /王小明/ })).toBeVisible({ timeout: 10000 });
+test('學生登入後顯示自己的姓名、學校與學號', async ({ page }) => {
+  await studentLogin(page);
+  await expect(page.getByRole('heading').filter({ hasText: process.env.E2E_STUDENT_NAME || '王小明' })).toBeVisible();
+  await expect(page.getByText(process.env.E2E_SCHOOL || '示範學校', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(/411200001/).first()).toBeVisible();
 });

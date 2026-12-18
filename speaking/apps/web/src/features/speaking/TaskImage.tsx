@@ -17,5 +17,5 @@ export function TaskImage({ src, alt }: { src: string; alt: string }) {
   }, [src, revision]);
   if (failed) return <div role="alert" className="flex flex-wrap items-center gap-3 text-danger"><p>{t('common.error')}</p><Button variant="outline" onClick={() => setRevision(value => value + 1)}>{t('common.retry')}</Button></div>;
   if (!url) return <p role="status" className="text-sm text-ink-soft">{t('common.loading')}</p>;
-  return <img src={url} alt={alt} onError={() => setFailed(true)} className="max-h-96 w-full rounded-lg object-contain" />;
+  return <img src={url} alt={alt} onError={() => setFailed(true)} className="mx-auto max-h-[min(42dvh,24rem)] w-full rounded-lg object-contain" />;
 }

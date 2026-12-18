@@ -1,18 +1,22 @@
+import { speakWise } from '../speakWise.js';
 import type { Dictionary } from './zh-TW.js';
 import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 
 export const vi: Dictionary = {
+  ...speakWise['vi'],
   ...assessment.vi,
   ...security.vi,
   ...recording.vi,
   ...material.vi,
+  ...roster.vi,
   'credits.title': 'Lượt chấm nói',
   'auth.showPassword': 'Hiện mật khẩu',
   'auth.hidePassword': 'Ẩn mật khẩu',
-  'credits.rule': 'NT$15 cho mỗi học sinh mỗi hoạt động. Chỉ trừ một lượt cho cả bài khi nhận gợi ý hoặc điểm lần đầu.',
+  'credits.rule': 'NT$15 cho mỗi học sinh mỗi hoạt động nói. Chấm điểm hợp lệ sẽ trừ một lượt cho cả hoạt động. Ghi âm lại sẽ bắt đầu hoạt động mới.',
   'credits.remaining': 'Còn {count} lượt',
   'credits.choose': 'Chọn giáo viên',
   'credits.amount': 'Số lượt cần thêm',
@@ -54,8 +58,8 @@ export const vi: Dictionary = {
   'credit.retryScore': 'Chấm lại bản ghi âm này',
   'manage.readAloudText': 'Đoạn văn tiếng Anh để học sinh đọc thành tiếng',
   'manage.createTask': 'Thêm câu hỏi',
-  'auth.writingAccountHint': 'Học sinh nhập mã học sinh. Giáo viên và quản trị viên nhập email. Hệ thống tự động xác định vai trò.',
-  'auth.speakingAccountHint': 'Đăng nhập bằng tài khoản email. Hệ thống tự động xác định vai trò.',
+  'auth.writingAccountHint': 'Học sinh nhập mã học sinh. Giáo viên và quản trị viên nhập email.',
+  'auth.speakingAccountHint': 'Nhập địa chỉ email bạn dùng cho Speaking.',
   'auth.studentPasswordHelp': 'Hỗ trợ mật khẩu học sinh',
   'auth.staffPasswordHelp': 'Hỗ trợ mật khẩu giáo viên / quản trị viên',
   'auth.password': 'Mật khẩu',
@@ -63,7 +67,7 @@ export const vi: Dictionary = {
   'auth.login': 'Đăng nhập',
   'auth.register': 'Đăng ký',
   'auth.logout': 'Đăng xuất',
-  'auth.loginTitle': 'Đăng nhập Speaking',
+  'auth.loginTitle': 'Đăng nhập AIEnglishWise',
   'auth.registerTitle': 'Tạo tài khoản Speaking',
   'auth.subtitle': 'Dùng tài khoản của bạn để bắt đầu luyện nói tiếng Anh.',
   'auth.haveAccount': 'Đã có tài khoản?',
@@ -73,6 +77,22 @@ export const vi: Dictionary = {
   'auth.enterValidEmail': 'Nhập địa chỉ email hợp lệ.',
   'auth.enterPassword': 'Nhập mật khẩu của bạn.',
   'auth.failed': 'Không thể đăng nhập. Kiểm tra lại thông tin rồi thử lại.',
+  'auth.accountHint': 'Giáo viên và quản trị viên dùng email hoặc tên đăng nhập tự đặt. Học sinh dùng mã trường và mã số, ví dụ KS-1301.',
+  'auth.newPasswordTitle': 'Đặt mật khẩu mới của bạn',
+  'auth.newPasswordIntro': '{account} vẫn đang dùng mật khẩu mặc định. Hãy đặt mật khẩu chỉ mình bạn biết và dùng nó cho các lần đăng nhập sau.',
+  'auth.newPasswordRule': 'Ít nhất {min} ký tự và không trùng mật khẩu mặc định.',
+  'auth.newPasswordTooShort': 'Mật khẩu mới cần ít nhất {min} ký tự.',
+  'auth.newPasswordIsDefault': 'Mật khẩu mới không được trùng mật khẩu mặc định.',
+  'auth.saveNewPassword': 'Lưu và đăng nhập',
+  'auth.backToLogin': 'Quay lại đăng nhập',
+  'auth.platformNotEnabled': 'Lớp của bạn chưa mở {{platform}}',
+  'auth.noPlatform': 'Tài khoản này chưa có nền tảng nào để dùng. Vui lòng liên hệ giáo viên hoặc quản trị viên.',
+  'platform.speaking': 'Nói',
+  'platform.writing': 'Viết',
+  'platform.switchLabel': 'Chuyển nền tảng',
+  'platform.switchFailed': 'Không thể chuyển nền tảng. Vui lòng thử lại.',
+  'platform.readOnlyNotice': 'Hiện bạn chỉ có thể xem bài làm và điểm trước đây trên nền tảng này, không thể bắt đầu bài luyện tập hoặc bài kiểm tra mới.',
+  'platform.historyOnly': 'Chỉ xem hồ sơ',
   'auth.passwordHint': 'Mật khẩu cần ít nhất 8 ký tự.',
 
   'home.title': 'Hôm nay bạn muốn luyện dạng nào?',
@@ -85,9 +105,6 @@ export const vi: Dictionary = {
 
   'practice.title': 'Luyện nói',
   'practice.subtitle': 'Chọn kỳ thi, rồi chọn dạng bài.',
-  'practice.exam.toeic': 'TOEIC Speaking',
-  'practice.exam.toefl': 'TOEFL iBT Speaking',
-  'practice.exam.ielts': 'IELTS Speaking',
   'practice.taskCount': '{count} dạng bài',
 
   'mock.title': 'Thi thử',

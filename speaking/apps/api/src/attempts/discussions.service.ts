@@ -1,3 +1,4 @@
+import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
@@ -34,7 +35,7 @@ export class DiscussionsService {
     const run = await this.db.recordingRun.findUnique({ where: { id: runId }, include: { attempt: { select: { classId: true } } } });
     if (!run) throw new NotFoundException();
     if (run.userId !== actor.id && actor.role !== 'ADMIN') {
-      if (actor.role !== 'TEACHER' || !run.attempt?.classId || !await this.db.speakingClass.findFirst({ where: { id: run.attempt.classId, teacherId: actor.id }, select: { id: true } })) throw new NotFoundException();
+      if (actor.role !== 'TEACHER' || !run.attempt?.classId || !await this.db.speakingClass.findFirst({ where: { id: run.attempt.classId, ...assignedClass(actor.id) }, select: { id: true } })) throw new NotFoundException();
     }
     const rounds = await this.db.discussionRound.findMany({ where: { runId }, orderBy: { index: 'asc' } });
     return { runId, mode: run.mode, studentBudgetMs: run.budgetMs, singleTurnLimitMs: 60000, rounds: rounds.map(row => this.visible(row)) };

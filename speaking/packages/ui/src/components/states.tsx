@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 
+import { DelayedStatus } from './PlatformNavigation.js';
 import { Button } from './Button.js';
 
 export function LoadingState({ label }: { label: string }) {
   return (
-    <div role="status" className="flex items-center justify-center gap-3 py-12 text-ink-soft">
+    <DelayedStatus><div role="status" className="flex items-center justify-center gap-3 py-12 text-ink-soft">
       <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-brand" />
       <span className="text-sm">{label}</span>
-    </div>
+    </div></DelayedStatus>
   );
 }
 

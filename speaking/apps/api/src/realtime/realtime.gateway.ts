@@ -1,6 +1,5 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
@@ -14,10 +13,8 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
 import { Namespace, type Server, type Socket } from 'socket.io';
 
-interface JwtPayload {
-  sub: string;
-  email: string;
-}
+import { verifyIdentityToken } from '../identity/identity-token.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 @WebSocketGateway({
   namespace: '/ws',
@@ -30,8 +27,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   private server!: Server;
 
   constructor(
-    private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** Socket.IO 伺服器就緒後，把 Redis adapter 掛到根節點讓多實例可以互相廣播。 */
@@ -45,7 +42,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     Promise.all([pubClient.connect(), subClient.connect()])
       .then(() => {
         root.adapter(createAdapter(pubClient, subClient));
-        this.logger.log(`Socket.IO adapter attached via ${redisUrl}`);
+        this.logger.log('Socket.IO Redis adapter attached');
       })
       .catch((error: Error) => {
         this.logger.warn(`Redis adapter 未啟用，Socket.IO 將以單機模式運作: ${error.message}`);
@@ -64,10 +61,13 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     }
 
     try {
-      const payload = await this.jwt.verifyAsync<JwtPayload>(token);
-      client.data.userId = payload.sub;
-      await client.join(`user:${payload.sub}`);
-      client.emit('session:connected', { userId: payload.sub });
+      // Account-center token: map the identity to the local user, same checks as JwtStrategy.
+      const claims = verifyIdentityToken(token, this.config.getOrThrow<string>('ACCOUNTS_JWT_PUBLIC_KEY'));
+      const user = await this.prisma.user.findUnique({ where: { identityId: claims.sub } });
+      if (!user || user.deletedAt || claims.av !== user.identityAuthVersion || (!user.platformEnabled && !user.platformReadOnly)) throw new Error('unknown identity');
+      client.data.userId = user.id;
+      await client.join(`user:${user.id}`);
+      client.emit('session:connected', { userId: user.id });
     } catch {
       client.emit('session:error', { message: 'unauthorized' });
       client.disconnect(true);

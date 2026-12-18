@@ -1,6 +1,6 @@
-name: outwise-local
+name: aienglishwise-local
 x-runtime: &runtime
-  image: outwise-local-runtime:dev
+  image: aienglishwise-local-runtime:dev
   pull_policy: never
   restart: unless-stopped
 services:
@@ -14,6 +14,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ../hpserver/init-databases.sql:/docker-entrypoint-initdb.d/outwise.sql:ro
+      - ./init-accounts-db.sql:/docker-entrypoint-initdb.d/accounts.sql:ro
     healthcheck:
       test: [CMD-SHELL, pg_isready -U outwise -d writing]
       interval: 3s
@@ -57,6 +58,7 @@ services:
       TSC_WATCHFILE: DynamicPriorityPolling
     volumes:
       - ../../server/src:/app/server/src
+      - ../../server/scripts:/app/server/scripts:ro
       - ../../server/prisma:/app/server/prisma
       - writing-uploads:/app/server/uploads
       - ../hpserver/bootstrap.cjs:/app/bootstrap.cjs:ro
@@ -99,12 +101,43 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_started}
       minio: {condition: service_started}
+  accounts-api:
+    <<: *runtime
+    working_dir: /app/speaking/apps/accounts
+    command: [sh, -c, 'pnpm install --no-frozen-lockfile --filter @speakingwise/accounts && pnpm exec prisma generate && pnpm exec prisma migrate deploy && pnpm dev']
+    env_file:
+      - path: ../../.secrets/local-docker-accounts.env
+        format: raw
+    environment:
+      NODE_ENV: development
+      PORT: 3010
+      API_PREFIX: api
+      DATABASE_URL: postgresql://outwise:${DB_PASSWORD}@postgres:5432/accounts
+      CORS_ORIGIN: http://127.0.0.1:5196
+      SPEAKING_INTERNAL_URL: http://speaking-api:3002/api
+      WRITING_INTERNAL_URL: http://writing-api:3000/api
+      TSC_WATCHFILE: DynamicPriorityPolling
+    volumes:
+      - ../../speaking/apps/accounts/src:/app/speaking/apps/accounts/src
+      - ../../speaking/apps/accounts/prisma:/app/speaking/apps/accounts/prisma
+      - ../../speaking/apps/accounts/package.json:/app/speaking/apps/accounts/package.json:ro
+      - ../../speaking/apps/accounts/tsconfig.json:/app/speaking/apps/accounts/tsconfig.json:ro
+      - ../../speaking/apps/accounts/tsconfig.build.json:/app/speaking/apps/accounts/tsconfig.build.json:ro
+      - ../../speaking/apps/accounts/nest-cli.json:/app/speaking/apps/accounts/nest-cli.json:ro
+      - ../../speaking/apps/accounts/prisma.config.ts:/app/speaking/apps/accounts/prisma.config.ts:ro
+      - ../../speaking/apps/accounts/vitest.config.ts:/app/speaking/apps/accounts/vitest.config.ts:ro
+      - accounts-node-modules:/app/speaking/apps/accounts/node_modules
+    depends_on:
+      postgres: {condition: service_healthy}
   speaking-web:
     <<: *runtime
     working_dir: /app/speaking/apps/web
-    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm dev --host 0.0.0.0']
+    # Served as a bundle, the way production is. The dev server sends about 150 separate files on every
+    # page load, which made each switch from Writing to Speaking take seconds. A source change is rebuilt
+    # in a few seconds; reload the page to see it.
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm exec vite build && (while sleep 2; do if [ ! -f dist/index.html ] || [ -n "$$(find src index.html ../../packages/ui/src ../../packages/i18n/src ../../packages/shared/src -newer dist/index.html -print -quit)" ]; then pnpm exec vite build; fi; done &) && exec pnpm exec vite preview --host 0.0.0.0 --port 5174 --strictPort']
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       VITE_LOCAL_TEST_ACCOUNTS: 'true'
       VITE_API_BASE_URL: /speaking/api
       SPEAKING_API_TARGET: http://speaking-api:3002
@@ -120,14 +153,15 @@ services:
     depends_on: [speaking-api]
   writing-web:
     <<: *runtime
-    working_dir: /app/client
-    command: [npm, run, dev, --, --host, 0.0.0.0, --port, '5196', --strictPort]
+    working_dir: /app/speaking
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && exec npm --prefix /app/client run dev -- --host 0.0.0.0 --port 5196 --strictPort']
     ports: [127.0.0.1:5196:5196]
     environment:
       NODE_ENV: development
       VITE_API_URL: /
       WRITING_API_TARGET: http://writing-api:3000
       SPEAKING_API_TARGET: http://speaking-api:3002
+      ACCOUNTS_API_TARGET: http://accounts-api:3010
       SPEAKING_WEB_TARGET: http://speaking-web:5174
       CHOKIDAR_USEPOLLING: 'true'
     volumes:
@@ -135,9 +169,12 @@ services:
       - ../../client/public:/app/client/public
       - ../../client/index.html:/app/client/index.html
       - ../../client/vite.config.ts:/app/client/vite.config.ts
-    depends_on: [writing-api, speaking-web]
+      - ../../speaking/packages/shared/src:/app/speaking/packages/shared/src:ro
+      - ../../speaking/packages/ui/src:/app/speaking/packages/ui/src:ro
+    depends_on: [writing-api, speaking-web, accounts-api]
 volumes:
   postgres-data:
   redis-data:
   minio-data:
   writing-uploads:
+  accounts-node-modules:

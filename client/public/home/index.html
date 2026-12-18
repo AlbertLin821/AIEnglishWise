@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link rel="canonical" href="https://outwiseai.mizul.org/" /><meta name="description" content="OutWise AI 口說與寫作學習平台，提供英文與中文寫作、教學引導與學習回饋。" /><title>OutWise AI｜AI 輔助鷹架 × AI 即時評測 英文口說（8大題型）與寫作（7大題型）智慧練習平台</title>
-  <link rel="stylesheet" href="/home/assets/tailwind.css" /><link rel="stylesheet" href="/home/home.css?v=d72cec401a7b" /><script defer src="/home/home.js?v=d72cec401a7b"></script>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link rel="canonical" href="https://outwiseai.mizul.org/" /><meta name="description" content="AIEnglishWise 口說與寫作學習平台，提供英文與中文寫作、教學引導與學習回饋。" /><title>AIEnglishWise｜AI 輔助鷹架 × AI 即時評測 英文口說（8大題型）與寫作（7大題型）智慧練習平台</title>
+  <link rel="stylesheet" href="/home/assets/tailwind.css" /><link rel="stylesheet" href="/home/home.css?v=d72cec401a7b" /><link rel="stylesheet" href="/home/home-layout.css?v=9" /><script defer src="/home/i18n-site.js?v=1"></script><script defer src="/home/i18n-lab.js?v=1"></script><script defer src="/home/i18n.js?v=1"></script><script defer src="/home/home.js?v=d72cec401a7c"></script>
   <script src="/home/assets/chart.umd.min.js"></script>
   <script src="/home/assets/lucide.min.js"></script>
   <style>
@@ -60,24 +60,23 @@
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 pointer-events-none flex flex-col gap-2"></div>
 
   <!-- UNIFIED CENTERED BRAND HEADER + SUB-PAGE OPTIONS DIRECTLY UNDER NAME -->
-  <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md"><div class="preview-account"><select id="preview-language"><option value="zh">繁體中文</option><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
+  <header class="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md"><div class="preview-account"><select id="preview-language" data-no-i18n><option value="zh">繁體中文</option><option value="en">English</option><option value="vi">Tiếng Việt</option></select></div>
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4 flex flex-col items-center text-center space-y-4">
       <!-- Brand Name -->
       <button type="button" data-page="home" class="focus:outline-none group">
         <div class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
-          OutWise <span class="text-blue-800">AI</span>
-        </div>
-        <div class="text-xs sm:text-sm font-medium text-slate-600 mt-1">
-          AI 英文口說與寫作練習平台
+          <span class="text-blue-800">AI</span>EnglishWise
         </div>
       </button>
 
       
-      <!-- Sub-Page Options Placed Directly Underneath the Name -->
-      <nav aria-label="次分頁選單" class="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80" id="desktopNavTabs"><div class="preview-nav-side"><button type="button" data-page="speaking" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">8 大口說</button><button type="button" data-page="writing" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">七大寫作</button><button type="button" data-page="chinese" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">中文寫作</button><button type="button" data-page="pedagogy" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">核心理念</button></div><div class="preview-nav-home"><button type="button" data-page="home" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-slate-900 text-white font-semibold transition">首頁總覽</button></div><div class="preview-nav-side"><button type="button" data-page="analytics" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">學習軌跡與 CEFR</button><button type="button" data-page="teachers" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">各級教師方案</button><button type="button" data-page="contact" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">研發團隊與試用</button><button type="button" id="openReportBtnTop" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-blue-900 bg-white border border-slate-200 hover:bg-slate-50 transition">學習報告範例</button></div></nav>
     </div>
   </header>
   <main>
+    <!-- Section tabs live in the page content, not in the site header. -->
+    <div class="aew-navbar"><div class="aew-navbar-inner">
+      <nav aria-label="次分頁選單" class="flex flex-wrap items-center justify-center gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80" id="desktopNavTabs"><div class="preview-nav-side"><button type="button" data-page="speaking" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">8 大口說</button><button type="button" data-page="writing" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">七大寫作</button><button type="button" data-page="chinese" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">中文寫作</button><button type="button" data-page="pedagogy" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">核心理念</button></div><div class="preview-nav-home"><button type="button" data-page="home" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm bg-slate-900 text-white font-semibold transition">首頁總覽</button></div><div class="preview-nav-side"><button type="button" data-page="analytics" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">學習軌跡與 CEFR</button><button type="button" data-page="teachers" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">各級教師方案</button><button type="button" data-page="contact" class="nav-tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-600 hover:text-slate-900 hover:bg-white/70 transition">研發團隊與試用</button><button type="button" id="openReportBtnTop" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-blue-900 bg-white border border-slate-200 hover:bg-slate-50 transition">學習報告範例</button></div></nav>
+    </div></div>
 
   <!-- PAGE 0 (HOME): CONCISE INTRO + 6 CLEAN SUB-PAGE COLOR BLOCKS + R&D ATTRIBUTION CARD -->
   <section id="heroSection" class="py-10 sm:py-14 bg-white">
@@ -176,9 +175,9 @@
           <i data-lucide="cpu" class="w-3.5 h-3.5 text-blue-800"></i>
           <span>外語教學理論 × 動態評量科學 × 即時語音文本診斷 AI</span>
         </div>
-        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">為什麼英語教師選擇 OutWise AI？</h2>
+        <h2 class="text-2xl sm:text-4xl font-extrabold text-slate-900">為什麼英語教師選擇 AIEnglishWise？</h2>
         <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
-          突破傳統檢定題庫「只給分數卻不知如何改進」或通用 AI「直接幫學生代寫」的教學痛點，OutWise AI 將動態評量（Dynamic Assessment）轉化為可追蹤、可分層介入的課堂智慧助教。
+          突破傳統檢定題庫「只給分數卻不知如何改進」或通用 AI「直接幫學生代寫」的教學痛點，AIEnglishWise 將動態評量（Dynamic Assessment）轉化為可追蹤、可分層介入的課堂智慧助教。
         </p>
       </div>
 
@@ -645,7 +644,7 @@
               <i data-lucide="gauge" class="w-4 h-4"></i>
               <span>互動式 CEFR 評測與國際檢定落點換算模擬器</span>
             </div>
-            <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900">拉動四維度評分滑桿，即時體驗 OutWise AI 落點分析邏輯</h3>
+            <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900">拉動四維度評分滑桿，即時體驗 AIEnglishWise 落點分析邏輯</h3>
             <p class="text-xs sm:text-sm text-slate-600">
               採用 <span class="text-slate-900 font-semibold">1.0 – 5.0（0.5 級距）</span>評分規準，綜合換算 CEFR 等級以及多益口說寫作、托福、雅思參考落點區間，支援學校精準分班與教學成效檢核。
             </p>
@@ -862,7 +861,7 @@
                     <span class="text-[11px] px-2 py-0.5 rounded bg-white text-slate-700 border border-slate-200 font-medium">系統工程・AI 平台開發</span>
                   </div>
                   <p class="text-xs text-slate-700 font-medium">國立嘉義大學 資訊管理系學生</p>
-                  <p class="text-xs text-slate-600 leading-relaxed">負責 OutWise AI 前後端互動練習平台、AI 即時評測引擎串接與學習軌跡數據報表系統開發。</p>
+                  <p class="text-xs text-slate-600 leading-relaxed">負責 AIEnglishWise 前後端互動練習平台、AI 即時評測引擎串接與學習軌跡數據報表系統開發。</p>
                 </div>
               </div>
             </div>
@@ -887,7 +886,7 @@
                     <button type="button" data-copy="cchlin09@nkust.edu.tw" class="copy-email-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition flex items-center gap-1">
                       <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
                     </button>
-                    <a href="mailto:cchlin09@nkust.edu.tw?subject=%5BOutWise%20AI%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
+                    <a href="mailto:cchlin09@nkust.edu.tw?subject=%5BAIEnglishWise%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
                       <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 寫信
                     </a>
                   </div>
@@ -905,7 +904,7 @@
                     <button type="button" data-copy="chihchungnkust@gmail.com" class="copy-email-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition flex items-center gap-1">
                       <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製
                     </button>
-                    <a href="mailto:chihchungnkust@gmail.com?subject=%5BOutWise%20AI%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
+                    <a href="mailto:chihchungnkust@gmail.com?subject=%5BAIEnglishWise%5D%20%E8%8B%B1%E8%AA%9E%E6%95%99%E5%B8%AB%E5%B9%B3%E5%8F%B0%E8%A9%A6%E7%94%A8%E8%88%87%E5%90%88%E4%BD%9C%E6%B4%BD%E8%A9%A2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center gap-1">
                       <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 寫信
                     </a>
                   </div>
@@ -985,7 +984,7 @@
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製信件全文
               </button>
             </div>
-            <pre id="inqPreviewBox" class="text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto"></pre>
+            <pre id="inqPreviewBox" data-no-i18n class="text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-40 overflow-y-auto"></pre>
           </div>
 
           <div class="flex flex-wrap gap-3 pt-1">
@@ -1000,12 +999,12 @@
   </section>
 
   <!-- FOOTER -->
-  <section id="chinesePreviewSection" class="hidden preview-chinese"><div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8"><div class="preview-section-title"><div><h1>中文寫作</h1><p>題目、寫作情境與引導、寫作區域，保留三個主要區塊。</p></div><button type="button" data-open-entry="writing" class="preview-login">進入 Writing 平台</button></div><div class="preview-demo-note">中文作答介面示意 · 提示可操作；本頁不批改、不扣額度、不保存作答。</div><section class="preview-paper"><h2>題目</h2><p>一次讓我改變想法的經驗</p></section><section class="preview-paper"><h2>寫作情境與引導</h2><p>回想一次與他人意見不同的經驗。交代事情的背景、你的想法如何改變，以及從中得到的收穫。</p></section><section class="preview-paper"><div class="preview-write-heading"><label for="chinese-draft">寫作區域</label><div class="preview-writing-tools"><button type="button" data-chinese-hint="1" aria-expanded="false" aria-controls="chinese-hint">提示 1</button><button type="button" data-chinese-hint="2" aria-expanded="false" aria-controls="chinese-hint">提示 2</button><button type="button" data-chinese-hint="3" aria-expanded="false" aria-controls="chinese-hint">提示 3</button><button type="button" data-chinese-ai="advice">AI 建議</button><button type="button" data-chinese-ai="score">AI 評分</button></div></div><p id="chinese-hint" class="preview-hint" hidden aria-live="polite"></p><textarea id="chinese-draft" rows="9" placeholder="請在此試寫中文。離開或重新整理後不保留。"></textarea><p class="preview-word-count">字數：<output id="chinese-count">0</output> 字</p><p id="chinese-ai-note" role="status"></p></section><div class="preview-chinese-explainer"><h2>同樣的練習流程，中文專用的回饋</h2><p>提示由老師依中文題目設定。AI 建議及評分使用中文專用指令與獨立 API；使用次數依每位學生、每題計算。正式功能請登入 Writing 平台。</p></div></div></section>
+  <section id="chinesePreviewSection" class="hidden preview-chinese"><div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8"><div class="preview-section-title"><div><h1>中文寫作</h1><p>題目、寫作情境與引導、寫作區域，保留三個主要區塊。</p></div><button type="button" data-open-entry="writing" class="preview-login">進入 Writing 平台</button></div><div class="preview-demo-note">中文作答介面示意 · 提示可操作；本頁不批改、不扣額度、不保存作答。</div><section class="preview-paper"><h2>題目</h2><p data-no-i18n lang="zh-Hant">一次讓我改變想法的經驗</p></section><section class="preview-paper"><h2>寫作情境與引導</h2><p data-no-i18n lang="zh-Hant">回想一次與他人意見不同的經驗。交代事情的背景、你的想法如何改變，以及從中得到的收穫。</p></section><section class="preview-paper"><div class="preview-write-heading"><label for="chinese-draft">寫作區域</label><div class="preview-writing-tools"><button type="button" data-chinese-hint="1" aria-expanded="false" aria-controls="chinese-hint">提示 1</button><button type="button" data-chinese-hint="2" aria-expanded="false" aria-controls="chinese-hint">提示 2</button><button type="button" data-chinese-hint="3" aria-expanded="false" aria-controls="chinese-hint">提示 3</button><button type="button" data-chinese-ai="advice">AI 建議</button><button type="button" data-chinese-ai="score">AI 評分</button></div></div><p id="chinese-hint" class="preview-hint" hidden aria-live="polite"></p><textarea id="chinese-draft" rows="9" placeholder="請在此試寫中文。離開或重新整理後不保留。"></textarea><p class="preview-word-count">字數：<output id="chinese-count">0</output> 字</p><p id="chinese-ai-note" role="status"></p></section><div class="preview-chinese-explainer"><h2>同樣的練習流程，中文專用的回饋</h2><p>提示由老師依中文題目設定。AI 建議及評分使用中文專用指令與獨立 API；使用次數依每位學生、每題計算。正式功能請登入 Writing 平台。</p></div></div></section>
   </main>
   <footer class="border-t border-slate-200 bg-white py-10 text-xs text-slate-600">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
       <div class="space-y-1">
-        <div class="text-sm font-extrabold text-slate-900">OutWise <span class="text-blue-800">AI</span>｜英文口說（8大題型）× 英文寫作（7大題型）AI 輔助鷹架與即時評測平台</div>
+        <div class="text-sm font-extrabold text-slate-900"><span class="text-blue-800">AI</span>EnglishWise｜英文口說（8大題型）× 英文寫作（7大題型）AI 輔助鷹架與即時評測平台</div>
         <div>國立高雄科技大學 應用英語系林智忠老師研究團隊研發｜開發人員：林智忠 博士、林子烜（國立嘉義大學資訊管理系學生）</div>
       </div>
       <div class="space-y-1 sm:text-right">
@@ -1020,7 +1019,7 @@
     <div class="relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 sm:p-8 space-y-6">
       <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">OutWise AI 完整學習報告樣張（教師後台與學生學習歷程匯出預覽）</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">AIEnglishWise 完整學習報告樣張（教師後台與學生學習歷程匯出預覽）</span>
           <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">個人英語口說（8題型）× 寫作（7題型）動態評量與 CEFR 落點診斷報告</h3>
           <p class="text-xs text-slate-600 mt-0.5">示範學習者：王〇宇（EAP/ESP 專班）｜累計軌跡：口說 24 次練習・寫作 14 次雙稿與診斷任務</p>
         </div>
@@ -1468,7 +1467,7 @@
           '【寫作】1. 單選題、2. 照片描述、4. Email 撰寫（基礎生活書信）、6. Paragraph Writing（引導段落）',
           '【管理】個人 CAFP 弱點雷達圖、學期前後測 CEFR 落點對照單'
         ],
-        workflow: '課前單選題與聽力覆誦暖身診斷 → 課中分組口說練習 → 課後 OutWise AI 分層鷹架完成生活 Email 與短段寫作修訂。',
+        workflow: '課前單選題與聽力覆誦暖身診斷 → 課中分組口說練習 → 課後 AIEnglishWise 分層鷹架完成生活 Email 與短段寫作修訂。',
         cohortSubtitle: '國中八年級英語班（12 週生活問答與段落寫作軌跡）',
         avgCefr: '平均落點：A2+',
         trajectory: {
@@ -1600,7 +1599,7 @@
         }
       }
 
-      // Highlight active sub-page tab right underneath OutWise AI name
+      // Highlight active sub-page tab right underneath AIEnglishWise name
       var navTabs = document.querySelectorAll('.nav-tab-btn');
       for (var n = 0; n < navTabs.length; n++) {
         var p = navTabs[n].getAttribute('data-page');
@@ -2245,13 +2244,36 @@
       for (var i = 0; i < checkedEls.length; i++) {
         mods.push(checkedEls[i].value);
       }
-      var modText = mods.length > 0 ? mods.join('、') : 'OutWise AI 口說與寫作全模組';
+      var modText = mods.length > 0 ? mods.join('、') : 'AIEnglishWise 口說與寫作全模組';
 
-      var subject = '[OutWise AI 合作與試用洽詢] ' + school + ' ' + name + ' — ' + type;
+      var i18n = window.HomeI18n;
+      if (i18n && i18n.locale !== 'zh') {
+        // Visitors reading the English or Vietnamese page get an English draft:
+        // the research team reads English, and the Chinese template would not make sense to them.
+        var en = function (v) { return i18n.translateTo(v, 'en') || v; };
+        var enName = (document.getElementById('inqName').value || '').trim() || '[Your name]';
+        var enSchool = (document.getElementById('inqSchool').value || '').trim() || '[Your school]';
+        var enMods = mods.length > 0 ? mods.map(en).join(', ') : 'All AIEnglishWise speaking and writing modules';
+        var enSubject = '[AIEnglishWise trial and partnership enquiry] ' + enSchool + ' ' + enName + ' - ' + en(type);
+        var enBody =
+          'Dear Assistant Professor Lin and Mr Tien,\n\n' +
+          'I am ' + enName + ' from ' + enSchool + ' (school level: ' + en(stage) + ').\n' +
+          'After visiting the AIEnglishWise homepage, I am interested in your AI scaffolding and instant diagnostic assessment system and would like to ask about:\n\n' +
+          '• Enquiry: ' + en(type) + '\n' +
+          '• Modules: ' + enMods + '\n' +
+          (note ? '• Class size and other details: ' + note + '\n' : '') +
+          '\nI look forward to hearing about trial access and purchasing options. Thank you.\n\n' +
+          'Best regards,\n' + enName;
+        document.getElementById('inqPreviewBox').textContent = enBody;
+        document.getElementById('mailtoBothBtn').setAttribute('href', 'mailto:cchlin09@nkust.edu.tw,chihchungnkust@gmail.com?subject=' +
+          encodeURIComponent(enSubject) + '&body=' + encodeURIComponent(enBody));
+        return;
+      }
+      var subject = '[AIEnglishWise 合作與試用洽詢] ' + school + ' ' + name + ' — ' + type;
       var body =
         '林智忠助理教授、田哲嘉專任研究助理 您好：\n\n' +
         '我是服務於「' + school + '」的 ' + name + '（任教學制：' + stage + '）。\n' +
-        '瀏覽 OutWise AI 英文口說寫作智慧練習平台主頁後，對於貴團隊研發之 AI 輔助動態鷹架與即時診斷評測系統深感興趣，希望能進一步洽詢：\n\n' +
+        '瀏覽 AIEnglishWise 英文口說寫作智慧練習平台主頁後，對於貴團隊研發之 AI 輔助動態鷹架與即時診斷評測系統深感興趣，希望能進一步洽詢：\n\n' +
         '• 洽詢項目：' + type + '\n' +
         '• 預計應用模組：' + modText + '\n' +
         (note ? '• 預計規模與補充說明：' + note + '\n' : '') +
@@ -2280,6 +2302,7 @@
       renderAnalyticsCharts();
       updateCefrSimulator();
       updateInquiryDraft();
+      document.addEventListener('home-locale-change', updateInquiryDraft);
 
 
 

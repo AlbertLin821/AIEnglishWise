@@ -36,7 +36,7 @@ async function main() {
   }
   run(['exec', '-T', 'writing-api', 'node', '/app/bootstrap.cjs', 'writing']);
   run(['exec', '-T', 'speaking-api', 'node', '/app/bootstrap.cjs', 'speaking']);
-  console.log('OutWise local Docker is ready: http://127.0.0.1:5196/');
+  console.log('AIEnglishWise local Docker is ready: http://127.0.0.1:5196/');
   console.log('Normal sign-in is required. Local demo accounts: .secrets/local-docker-accounts.json');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

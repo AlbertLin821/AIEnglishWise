@@ -4,9 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { Button, EmptyState, ErrorState, Field, Panel, SkeletonPanel } from '@speakingwise/ui';
-import { AUTHORING_TASK_TYPES, TASK_TYPE_LABEL, type TaskType } from '@speakingwise/shared';
+import { AUTHORING_TASK_TYPES, speakingExamName, speakingTaskTitle, type TaskType } from '@speakingwise/shared';
 
 import { api } from '../../lib/api';
+import { useLocale } from '../../lib/locale';
+import { taskLabels } from '../speaking/taskLabels';
+import { useSpeakingReadOnly } from '../auth/readOnly';
 
 interface ExamSummary {
   id: string;
@@ -25,6 +28,8 @@ interface ExamSummary {
 
 export function PracticePage() {
   const { t, i18n } = useTranslation();
+  const readOnly = useSpeakingReadOnly();
+  const locale = useLocale((state) => state.locale);
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [examFilter, setExamFilter] = useState('');
@@ -48,13 +53,17 @@ export function PracticePage() {
     queryFn: () => api.get<ExamSummary[]>('/exams'),
   });
   const query = search.trim().toLocaleLowerCase();
-  const filtered = data?.filter((exam) => !examFilter || exam.id === examFilter).map((exam) => ({
+  const exams = data?.map((exam) => ({ ...exam, name: speakingExamName(exam.name, locale) }));
+  const filtered = exams?.filter((exam) => !examFilter || exam.id === examFilter).map((exam) => ({
     ...exam,
-    sections: exam.sections.map((section) => ({
-      ...section,
-      tasks: section.tasks.filter((task) => (!typeFilter || task.taskType === typeFilter) &&
-        `${task.title} ${exam.name} ${section.title} ${TASK_TYPE_LABEL[task.taskType]} ${['zh-TW', 'en', 'vi'].map((lng) => t(`task.${task.taskType}`, { lng })).join(' ')}`.toLocaleLowerCase().includes(query)),
-    })).filter((section) => section.tasks.length > 0),
+    sections: exam.sections.map((section) => {
+      const title = speakingTaskTitle(section.title, locale);
+      const tasks = section.tasks
+        .filter((task) => !typeFilter || task.taskType === typeFilter)
+        .map((task) => ({ ...task, ...taskLabels(task, locale) }))
+        .filter((task) => `${exam.name} ${title} ${task.searchText}`.toLocaleLowerCase().includes(query));
+      return { ...section, title, tasks };
+    }).filter((section) => section.tasks.length > 0),
   })).filter((exam) => exam.sections.length > 0);
   const hasTasks = data?.some((exam) => exam.sections.some((section) => section.tasks.length > 0));
   const clearFilters = () => {
@@ -71,24 +80,29 @@ export function PracticePage() {
         <p className="mt-1 text-sm text-ink-soft">{t('practice.subtitle')}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Field ref={searchRef} label={copy.search} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
+      <div className="grid items-end gap-4 md:grid-cols-3">
+        <Field ref={searchRef} label={copy.search} placeholder={locale === 'zh-TW' ? '例如，朗讀短文' : locale === 'vi' ? 'Ví dụ, đọc thành tiếng' : 'e.g. Read aloud'} type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-soft">
           {copy.exam}
-          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={examFilter} onChange={(event) => setExamFilter(event.target.value)} className="h-11 w-full rounded-md border border-line bg-white px-3 text-base font-normal text-ink focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allExams}</option>
-            {data?.map((exam) => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
+            {exams?.map((exam) => <option key={exam.id} value={exam.id}>{exam.name}</option>)}
           </select>
         </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-ink">
+        <label className="flex min-w-0 flex-col gap-1 text-sm font-semibold text-ink-soft">
           {copy.type}
-          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="min-h-12 w-full rounded-md border border-line bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-brand">
+          <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="h-11 w-full rounded-md border border-line bg-white px-3 text-base font-normal text-ink focus-visible:outline-2 focus-visible:outline-brand">
             <option value="">{copy.allTypes}</option>
             {AUTHORING_TASK_TYPES.map((type) => <option key={type} value={type}>{t(`task.${type}`)}</option>)}
           </select>
         </label>
       </div>
-      {(search || examFilter || typeFilter) && <Button variant="outline" onClick={clearFilters}>{copy.clear}</Button>}
+      {search || examFilter || typeFilter ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span role="status" className="text-sm font-medium text-ink">{copy.questions} ({filtered?.reduce((sum, exam) => sum + exam.sections.reduce((subtotal, section) => subtotal + section.tasks.length, 0), 0) ?? 0})</span>
+          <Button variant="outline" onClick={clearFilters}>{copy.clear}</Button>
+        </div>
+      ) : null}
 
       {isPending && (
         <div className="flex flex-col gap-6">
@@ -110,47 +124,52 @@ export function PracticePage() {
       {!isPending && !isError && data && !hasTasks && <EmptyState title={copy.empty} description={copy.unpublished} />}
       {!isPending && !isError && hasTasks && filtered?.length === 0 && <EmptyState title={copy.noResults} />}
 
-      {!isError && filtered?.map((exam) => (
-        <Panel
-          key={exam.id}
-          title={exam.name}
-          headerVariant="band"
-        >
-          <div className="flex flex-col divide-y divide-line">
-            {exam.sections.map((section) => (
-              <details open
-                key={section.id}
-                className="py-3"
-              >
-                <summary className="min-h-11 cursor-pointer break-words py-2 text-base font-medium text-ink focus-visible:outline-2 focus-visible:outline-brand">
-                  {section.title}
-                  <span className="mt-1 block text-sm font-normal text-ink-soft">{copy.questions}: {section.tasks.length} · {copy.types}: {new Set(section.tasks.map((task) => task.taskType)).size}</span>
-                </summary>
-                <ul className="mt-2 flex flex-col divide-y divide-line">
-                  {section.tasks.map((task) => (
-                <li key={task.id}>
-                  <Link
-                    to={`/practice/${task.id}`}
-                    className="flex min-h-11 items-center justify-between gap-3 px-3 py-3 text-sm hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                  >
-                    <span className="min-w-0">
-                      <span className="block break-words font-medium text-ink">
-                        {task.title}
+      <div className="aew-exams">
+        {!isError && filtered?.map((exam) => (
+          <Panel
+            key={exam.id}
+            title={exam.name}
+            headerVariant="band"
+          >
+            <div className="flex flex-col divide-y divide-line">
+              {exam.sections.map((section) => (
+                <details open
+                  key={section.id}
+                  data-single={section.tasks.length === 1 ? 'true' : undefined}
+                  className="aew-section py-3"
+                >
+                  <summary className="min-h-11 cursor-pointer break-words py-2 text-base font-medium text-ink focus-visible:outline-2 focus-visible:outline-brand">
+                    {section.title}
+                    <span className="mt-1 block text-sm font-normal text-ink-soft">{copy.questions}: {section.tasks.length} · {copy.types}: {new Set(section.tasks.map((task) => task.taskType)).size}</span>
+                  </summary>
+                  <ul className="mt-2 flex flex-col divide-y divide-line">
+                    {section.tasks.map((task) => (
+                  <li key={task.id}>
+                    <Link
+                      to={`/practice/${task.id}`}
+                      aria-disabled={readOnly || undefined}
+                      onClick={readOnly ? (event) => event.preventDefault() : undefined}
+                      className={`flex min-h-11 items-center justify-between gap-3 px-3 py-3 text-sm hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand${readOnly ? ' cursor-not-allowed opacity-50' : ''}`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block break-words font-medium text-ink">
+                          {task.title}
+                        </span>
+                        {task.typeLabel && !task.title.toLowerCase().includes(task.typeLabel.toLowerCase()) && <span className="block break-words text-ink-soft">{task.typeLabel}</span>}
                       </span>
-                      <span className="block break-words text-ink-soft">{t(`task.${task.taskType}`)}{t(`task.${task.taskType}`) !== TASK_TYPE_LABEL[task.taskType] ? ` (${TASK_TYPE_LABEL[task.taskType]})` : ''}</span>
-                    </span>
-                    {task.questionNo && (
-                      <span className="tabular shrink-0 text-ink-soft">{task.questionNo}</span>
-                    )}
-                  </Link>
-                </li>
-                  ))}
-                </ul>
-              </details>
-            ))}
-          </div>
-        </Panel>
-      ))}
+                      {task.questionNo && (
+                        <span className="tabular shrink-0 text-ink-soft">{t('task.questionNo')} {task.questionNo}</span>
+                      )}
+                    </Link>
+                  </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+            </div>
+          </Panel>
+        ))}
+      </div>
     </div>
   );
 }

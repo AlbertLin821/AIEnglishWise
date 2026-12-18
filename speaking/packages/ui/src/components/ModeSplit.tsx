@@ -26,7 +26,7 @@ export function ModeSplit({ examLabel, practiceLabel, exam, practice, className,
       <div
         role="group"
         aria-label={modeLabel}
-        className={cn('flex gap-1 rounded-md border border-line bg-slate-050 p-1', !singlePanel && 'lg:hidden')}
+        className={cn('aew-modeswitch flex gap-1 rounded-md border border-line bg-slate-050 p-1', !singlePanel && 'lg:hidden')}
       >
         {[
           { key: 'exam' as const, label: examLabel },
@@ -39,7 +39,7 @@ export function ModeSplit({ examLabel, practiceLabel, exam, practice, className,
             disabled={disabled}
             onClick={() => setSide(item.key)}
             className={cn(
-              'h-10 flex-1 rounded text-sm font-medium transition-colors',
+              'min-h-11 min-w-0 flex-1 rounded px-2 text-sm font-medium transition-colors',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               side === item.key ? 'bg-brand text-white' : 'text-ink-soft hover:text-ink',
             )}
@@ -50,7 +50,7 @@ export function ModeSplit({ examLabel, practiceLabel, exam, practice, className,
       </div>
 
       {beforePanel}
-      <div className={cn('grid gap-5', !singlePanel && 'lg:grid-cols-2')}>
+      <div className={cn('grid grid-cols-1 gap-5', !singlePanel && 'lg:grid-cols-2')}>
         <div hidden={singlePanel && side !== 'exam'} className={cn('flex-col', side === 'exam' ? 'flex' : !singlePanel && 'hidden lg:flex')}>{exam}</div>
         <div hidden={singlePanel && side !== 'practice'} className={cn('flex-col', side === 'practice' ? 'flex' : !singlePanel && 'hidden lg:flex')}>
           {practice}

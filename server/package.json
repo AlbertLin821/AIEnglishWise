@@ -48,7 +48,8 @@
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.1",
     "sanitize-html": "^2.17.5",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.7.5",
+    "undici": "^6.29.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",
@@ -86,6 +87,9 @@
     ],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    },
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },

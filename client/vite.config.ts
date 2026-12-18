@@ -38,6 +38,12 @@ export default defineConfig({
           rewrite: (value: string) => value.replace(/^\/speaking/, ''),
         }]),
       ) : {}),
+      ...(process.env.ACCOUNTS_API_TARGET ? {
+        '/accounts/api': {
+          target: process.env.ACCOUNTS_API_TARGET, changeOrigin: true, proxyTimeout: 300000,
+          rewrite: (value: string) => value.replace(/^\/accounts/, ''),
+        },
+      } : {}),
       ...(process.env.OUTWISE_BACKEND_TARGET ? Object.fromEntries(
         ['/api', '/socket.io', '/speaking/api', '/speaking/socket.io'].map(path => [path, {
           target: process.env.OUTWISE_BACKEND_TARGET,
@@ -59,6 +65,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('pdfjs-dist')) return 'pdf-reader';
             if (/node_modules[/\\](react|react-dom|scheduler)[/\\]/.test(id)) return 'react';
             if (id.includes('react-router')) return 'router';
             if (id.includes('@astryxdesign') || id.includes('@stylexjs')) return 'design-system';

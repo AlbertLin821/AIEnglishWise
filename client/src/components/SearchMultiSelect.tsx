@@ -10,8 +10,8 @@ export default function SearchMultiSelect({ label, options, selected, onChange }
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [focusedId, setFocusedId] = useState<number | null>(null);
-  const { locale } = useTeacherLocale();
-  const copy = locale === 'en' ? { choose: 'Please select', search: `Search ${label}`, all: 'Select all search results', clear: 'Clear all selections', empty: 'No matching options', count: `${selected.length} selected` } : { choose: '請選擇', search: `搜尋${label}`, all: '全選搜尋結果', clear: '清除全部選擇', empty: '沒有符合的選項', count: `已選取 ${selected.length} 項` };
+  const { locale,interfaceLocale } = useTeacherLocale();
+  const copy = interfaceLocale==='vi'?{choose:'Chọn',search:'Tìm '+label,all:'Chọn tất cả kết quả',clear:'Bỏ chọn tất cả',empty:'Không tìm thấy',count:'Đã chọn '+selected.length}:locale === 'en' ? { choose: 'Please select', search: `Search ${label}`, all: 'Select all search results', clear: 'Clear all selections', empty: 'No matching options', count: `${selected.length} selected` } : { choose: '請選擇', search: `搜尋${label}`, all: '全選搜尋結果', clear: '清除全部選擇', empty: '沒有符合的選項', count: `已選取 ${selected.length} 項` };
   const focusSearch = useCallback((popup: HTMLDivElement) => {
     popup.querySelector('input')?.focus({ preventScroll: true });
   }, []);

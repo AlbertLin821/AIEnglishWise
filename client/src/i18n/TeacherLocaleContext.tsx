@@ -9,7 +9,8 @@ import { GLOBAL_LOCALE_EVENT, readGlobalLocale, syncGlobalLocale } from './local
 
 type TeacherLocaleContextValue = {
   locale: TeacherLocale;
-  setLocale: (locale: TeacherLocale) => void;
+  interfaceLocale: TeacherLocale | 'vi';
+  setLocale: (locale: TeacherLocale | 'vi') => void;
   t: (path: string, vars?: Record<string, string | number>) => string;
 };
 
@@ -34,7 +35,15 @@ function readStoredLocale(): TeacherLocale {
 export function TeacherLocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<TeacherLocale>(readStoredLocale);
 
-  const setLocale = useCallback((nextLocale: TeacherLocale) => {
+  const [vietnamese, setVietnamese] = useState(() => {
+    try { return localStorage.getItem(TEACHER_LOCALE_STORAGE_KEY) === 'vi'; } catch { return false; }
+  });
+  const setLocale = useCallback((nextLocale: TeacherLocale | 'vi') => {
+    setVietnamese(nextLocale === 'vi');
+    if (nextLocale === 'vi') {
+      try { localStorage.setItem(TEACHER_LOCALE_STORAGE_KEY, 'vi'); } catch { /* private mode */ }
+      return;
+    }
     setLocaleState(nextLocale);
     syncGlobalLocale(nextLocale, [TEACHER_LOCALE_STORAGE_KEY, 'writewise-student-locale']);
   }, []);
@@ -50,6 +59,7 @@ export function TeacherLocaleProvider({ children }: { children: React.ReactNode 
         event.key === 'writewise-student-locale' ||
         event.key === 'writewise-global-locale'
       ) {
+        if (event.key === TEACHER_LOCALE_STORAGE_KEY) setVietnamese(event.newValue === 'vi');
         const nextLocale = readStoredLocale();
         syncLocale(nextLocale);
       }
@@ -72,13 +82,13 @@ export function TeacherLocaleProvider({ children }: { children: React.ReactNode 
 
   const t = useCallback(
     (path: string, vars?: Record<string, string | number>) =>
-      getTeacherString(locale, path, vars),
-    [locale],
+      getTeacherString(vietnamese ? 'vi' : locale, path, vars),
+    [locale, vietnamese],
   );
 
   const value = useMemo<TeacherLocaleContextValue>(
-    () => ({ locale, setLocale, t }),
-    [locale, setLocale, t],
+    () => ({ locale: vietnamese ? 'en' : locale, interfaceLocale: vietnamese ? 'vi' : locale, setLocale, t }),
+    [locale, setLocale, t, vietnamese],
   );
 
   return (

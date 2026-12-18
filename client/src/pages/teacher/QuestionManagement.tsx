@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { questionsApi, examsApi, getServerOrigin } from '../../api';
+import { questionsApi, examsApi, getServerOrigin, type PracticeQuestionDraft } from '../../api';
 import ResizableTableContainer from '../../components/ResizableTableContainer';
 import { mergeQuestionContentMeta, parseQuestionContentMeta } from '../../utils/questionContentMeta';
+import type { Scaffolds } from '../../utils/practiceScaffolds';
 import RichQuestionEditor from '../../components/RichQuestionEditor';
+import PracticeQuestionGenerator from '../../components/PracticeQuestionGenerator';
 import WritingQuestionEditorFields, {
   DEFAULT_ACADEMIC_DISCUSSION_DIRECTIONS,
 } from '../../components/WritingQuestionEditorFields';
@@ -13,8 +15,7 @@ import QuestionImageUploadField from '../../components/QuestionImageUploadField'
 import QuestionStudentPreviewModal from '../../components/QuestionStudentPreviewModal';
 import QuestionLearningMaterial, { materialLabels } from '../../components/QuestionLearningMaterial';
 import { defaultSuggestedWordCount, isWritingQuestionType, writingTypeLabel } from '../../utils/writingQuestionMeta';
-import { questionHtmlToPlainText } from '../../utils/questionRichText';
-import { getWritingHintGuidance } from '../../utils/writingHintGuidance';
+import { plainTextToQuestionHtml, questionHtmlToPlainText } from '../../utils/questionRichText';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
@@ -37,6 +38,7 @@ interface Question {
 }
 
 interface Exam {
+  kind?: string;
   canManage?: boolean;
   id: number;
   title: string;
@@ -291,10 +293,11 @@ function parseChoiceQuestionsFromRows(rows: unknown[][]): ImportedChoiceQuestion
 }
 
 const QuestionManagement: React.FC = () => {
-  const { t, locale } = useTeacherLocale();
+  const { t, locale,interfaceLocale } = useTeacherLocale();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
+  const returnToExams=()=>navigate('/teacher/exams?'+new URLSearchParams(searchParams.get('back')??'').toString());
   const navigate = useNavigate();
   const [exams, setExams] = useState<Exam[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
@@ -304,6 +307,7 @@ const QuestionManagement: React.FC = () => {
   const visibleExams = exams.filter(ex => !selectedClassId || ex.examClasses?.some(ec => ec.class.id === Number(selectedClassId)));
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const selectedExam = exams.find(exam => exam.id === selectedExamId);
+  const timed = selectedExam?.kind !== 'practice';
   const canManageSelected = Boolean(selectedExam && selectedExam.canManage !== false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
@@ -314,7 +318,15 @@ const QuestionManagement: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [materialQuestionId, setMaterialQuestionId] = useState<number | null>(null);
   const materialPanel = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (materialQuestionId !== null) { materialPanel.current?.scrollIntoView({ block: 'start' }); materialPanel.current?.focus({ preventScroll: true }); } }, [materialQuestionId]);
+  // The material editor opens as a dialog: focus it, close on Escape, and give focus back to the row button.
+  const materialOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (materialQuestionId === null) return;
+    materialPanel.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMaterialQuestionId(null); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); materialOpener.current?.focus(); };
+  }, [materialQuestionId]);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importMode, setImportMode] = useState<ImportMode | null>(null);
   const [importPreview, setImportPreview] = useState<ImportedChoiceQuestion[]>([]);
@@ -334,22 +346,13 @@ const QuestionManagement: React.FC = () => {
   const [imageUrl, setImageUrl] = useState('');
   const [imageAlt, setImageAlt] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
   const [options, setOptions] = useState(['', '', '', '']);
   const [answer, setAnswer] = useState('');
   const [maxPoints, setMaxPoints] = useState(100);
   const [questionTimeLimit, setQuestionTimeLimit] = useState(1);
-  const [hintHtmls, setHintHtmls] = useState<string[]>(['', '', '']);
-  const hintDraftsByLanguage = useRef<Record<string, string[]>>({});
-  const changeQuestionType = (nextType: string) => {
-    const currentLanguage = type === 'chinese_writing' ? 'zh' : 'en';
-    const nextLanguage = nextType === 'chinese_writing' ? 'zh' : 'en';
-    if (currentLanguage !== nextLanguage) {
-      hintDraftsByLanguage.current[currentLanguage] = [...hintHtmls];
-      setHintHtmls(hintDraftsByLanguage.current[nextLanguage] ?? ['', '', '']);
-    }
-    setType(nextType);
-  };
+  const [legacyScaffolds, setLegacyScaffolds] = useState<Scaffolds>();
   const [suggestedWordCount, setSuggestedWordCount] = useState('');
   const [word1, setWord1] = useState('');
   const [word2, setWord2] = useState('');
@@ -362,7 +365,59 @@ const QuestionManagement: React.FC = () => {
   const [student2Name, setStudent2Name] = useState('');
   const [student2ResponseHtml, setStudent2ResponseHtml] = useState('');
 
+  const fillPracticeDraft = (draft: PracticeQuestionDraft, attachedImage?: string) => {
+    const defaults = applyWritingTypeDefaults(type);
+    const academic = type === 'academic_discussion';
+    const email = type === 'email_writing';
+    setContent(draft.content);
+    setContentHtml(plainTextToQuestionHtml(draft.content));
+    setContentJson(null);
+    setLegacyScaffolds(undefined);
+    setSuggestedWordCount(type === 'chinese_writing' ? '' : draft.suggestedWordCount ?? defaults.suggestedWordCount ?? '');
+    setDirectionsHtml(academic || email || type === 'general_paragraph_writing' || type === 'paragraph_writing'
+      ? draft.directions ?? defaults.directionsHtml ?? '' : '');
+    setWritingPointsHtml(academic || type === 'essay_writing' ? '' : draft.writingPoints ?? '');
+    setWord1(type === 'essay' ? draft.word1 ?? '' : '');
+    setWord2(type === 'essay' ? draft.word2 ?? '' : '');
+    setEmailTo(email ? draft.emailTo ?? '' : '');
+    setEmailSubject(email ? draft.emailSubject ?? '' : '');
+    setStudent1Name(academic ? draft.student1Name ?? '' : '');
+    setStudent1ResponseHtml(academic ? draft.student1Response ?? '' : '');
+    setStudent2Name(academic ? draft.student2Name ?? '' : '');
+    setStudent2ResponseHtml(academic ? draft.student2Response ?? '' : '');
+    if (attachedImage && attachedImage !== imageUrl) {
+      setImageUrl(attachedImage);
+      setImageAlt('');
+    }
+  };
+
+  const renderPracticeGenerator = () => {
+    if (timed || !canManageSelected || !selectedExamId || !isWritingQuestionType(type)) return null;
+    const defaults = applyWritingTypeDefaults(type);
+    const hasDraft = [
+      content, word1, word2, writingPointsHtml, emailTo, emailSubject, student1Name, student1ResponseHtml,
+      student2Name, student2ResponseHtml,
+    ].some(value => value.trim()) || /<img\b/i.test(contentHtml)
+      || Boolean(directionsHtml.trim() && directionsHtml !== defaults.directionsHtml)
+      || Boolean(suggestedWordCount.trim() && suggestedWordCount !== defaults.suggestedWordCount);
+    return (
+      <PracticeQuestionGenerator
+        key={[selectedExamId, editingId, type].join(':')}
+        examId={selectedExamId}
+        type={type}
+        hasDraft={hasDraft}
+        hasImage={Boolean(imageUrl || imageAlt.trim())}
+        uploadingImage={uploadingImage}
+        busy={generating}
+        onBusyChange={setGenerating}
+        onDraft={fillPracticeDraft}
+      />
+    );
+  };
+
   useEffect(() => {
+    resetForm();
+    setSelectedExamId(null); setSelectedClassId('');setQuestions([]);setQLoading(false);
     void fetchExams();
     return () => {
       examRequestRef.current += 1;
@@ -381,7 +436,10 @@ const QuestionManagement: React.FC = () => {
       setExams(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
       if (examIdParam) {
         const id = Number(examIdParam);
+        const matching=(Array.isArray(res.data)?res.data:res.data?.items??[]).find((row:{id:number})=>row.id===id);
+        if(!matching){setLoadError(true);return}
         setSelectedExamId(id);
+        setShowAdd(searchParams.get('add')==='1'&&matching.canManage!==false);
         void fetchQuestions(id);
       }
     } catch {
@@ -405,7 +463,11 @@ const QuestionManagement: React.FC = () => {
     }
   };
 
+  useEffect(()=>{if(showAdd&&!loading){
+    const el=document.getElementById('new-question-type');el?.focus({preventScroll:true});el?.scrollIntoView({block:'center'});
+  }},[showAdd,loading]);
   const selectExam = (id: number) => {
+    if(!id){questionRequestRef.current++;setSelectedExamId(null);setQuestions([]);setShowAdd(false);setQLoading(false);return}
     setSelectedExamId(id);
     setQuestions([]);
     fetchQuestions(id);
@@ -425,8 +487,7 @@ const QuestionManagement: React.FC = () => {
     setAnswer('');
     setMaxPoints(100);
     setQuestionTimeLimit(1);
-    setHintHtmls(['', '', '']);
-    hintDraftsByLanguage.current = {};
+    setLegacyScaffolds(undefined);
     setSuggestedWordCount('');
     setWord1('');
     setWord2('');
@@ -512,9 +573,52 @@ const QuestionManagement: React.FC = () => {
     return /^https?:\/\//i.test(url) ? url : `${getServerOrigin()}${url}`;
   };
 
+  const renderWritingEditor = (examId: number) => (
+    <div inert={generating}>
+      <WritingQuestionEditorFields
+        examId={examId}
+        compact={editingId !== null}
+        type={type}
+        content={content}
+        contentHtml={contentHtml}
+        onContentChange={(value) => {
+          setContent(value.text);
+          setContentHtml(value.html);
+          setContentJson(value.json);
+        }}
+        word1={word1}
+        word2={word2}
+        onWord1Change={setWord1}
+        onWord2Change={setWord2}
+        writingPointsHtml={writingPointsHtml}
+        onWritingPointsChange={setWritingPointsHtml}
+        directionsHtml={directionsHtml}
+        onDirectionsChange={setDirectionsHtml}
+        emailTo={emailTo}
+        emailSubject={emailSubject}
+        onEmailToChange={setEmailTo}
+        onEmailSubjectChange={setEmailSubject}
+        student1Name={student1Name}
+        student1ResponseHtml={student1ResponseHtml}
+        student2Name={student2Name}
+        student2ResponseHtml={student2ResponseHtml}
+        onStudent1NameChange={setStudent1Name}
+        onStudent1ResponseChange={setStudent1ResponseHtml}
+        onStudent2NameChange={setStudent2Name}
+        onStudent2ResponseChange={setStudent2ResponseHtml}
+        suggestedWordCount={suggestedWordCount}
+        onSuggestedWordCountChange={setSuggestedWordCount}
+        practice={!timed}
+        imageUrl={imageUrl}
+        imageAlt={imageAlt}
+        getImageSrc={getQuestionImageSrc}
+      />
+    </div>
+  );
+
   const buildQuestionPayload = () => {
     const mp = Math.min(1000, Math.max(1, Math.round(Number(maxPoints)) || 100));
-    const payload: any = { type, maxPoints: mp, timeLimit: questionTimeLimit };
+    const payload: any = { type, maxPoints: mp, ...(timed && { timeLimit: questionTimeLimit }) };
     if (imageUrl) {
       payload.imageUrl = imageUrl;
       payload.imageAlt = imageAlt.trim() || null;
@@ -525,13 +629,8 @@ const QuestionManagement: React.FC = () => {
     payload.content = content;
     payload.contentHtml = contentHtml;
     if (isWritingQuestion(type)) {
-      const hints = hintHtmls.map((html) => html.trim()).filter(Boolean).map((html, index) => ({
-        level: index + 1,
-        title: getWritingHintGuidance(index + 1).label,
-        contentHtml: html,
-      }));
       payload.contentJson = mergeQuestionContentMeta(contentJson, {
-        hints,
+        scaffolds: legacyScaffolds,
         suggestedWordCount: suggestedWordCount.trim() || undefined,
         writingPointsHtml: writingPointsHtml.trim() || undefined,
         directionsHtml: directionsHtml.trim() || undefined,
@@ -674,7 +773,7 @@ const QuestionManagement: React.FC = () => {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedExamId) return;
+    if (!selectedExamId || generating) return;
     if (!content.trim()) {
       notify(t('questions.errorContentRequired'), 'error');
       return;
@@ -705,7 +804,7 @@ const QuestionManagement: React.FC = () => {
           options: question.options,
           answer: question.answer,
           maxPoints: question.maxPoints,
-          timeLimit: 1,
+          ...(timed && { timeLimit: 1 }),
         })),
       );
       closeImportModal();
@@ -720,6 +819,7 @@ const QuestionManagement: React.FC = () => {
   };
 
   const handleEdit = async (id: number) => {
+    if (generating) return;
     if (!content.trim()) {
       notify(t('questions.errorContentRequired'), 'error');
       return;
@@ -758,12 +858,11 @@ const QuestionManagement: React.FC = () => {
     setShowAdd(false);
     setEditingId(q.id);
     setType(q.type);
-    hintDraftsByLanguage.current = {};
     setContent(q.content || '');
     setContentHtml(q.contentHtml || '');
     setContentJson(q.contentJson ?? null);
     const meta = parseQuestionContentMeta(q.contentJson);
-    setHintHtmls((meta.hints ?? []).slice().sort((a, b) => a.level - b.level).map((hint) => hint.contentHtml ?? ''));
+    setLegacyScaffolds(meta.scaffolds);
     setSuggestedWordCount(
       meta.suggestedWordCount || (isWritingQuestionType(q.type) ? (defaultSuggestedWordCount(q.type) ?? '') : ''),
     );
@@ -788,19 +887,19 @@ const QuestionManagement: React.FC = () => {
 
   return (
     <div>
-      <div className="page-header">
-        <div className="flex items-center gap-md">
-          <button className="btn btn-secondary btn-xs btn-square" onClick={() => navigate('/teacher/exams')}>
+      <div className="staff-heading">
+        <div className="staff-actions">
+          {searchParams.get("examId")&&<button className="btn btn-secondary" onClick={returnToExams}>
             <ArrowLeft size={16} /> {t('questions.backToExams')}
-          </button>
+          </button>}
           <h1 style={{ margin: 0 }}>
-            {searchParams.get('examId') && exams.find((ex) => ex.id === selectedExamId)
+            {selectedExamId && exams.find((ex) => ex.id === selectedExamId)
               ? t('questions.titleWithExam', { title: exams.find((ex) => ex.id === selectedExamId)?.title ?? '' })
-              : t('questions.title')}
+              : interfaceLocale==='vi'?'Ngân hàng câu hỏi':locale==='en'?'Question bank':'題庫'}
           </h1>
         </div>
-        {selectedExamId && canManageSelected && (
-          <div className="toolbar">
+        {selectedExamId && canManageSelected && !showAdd && (
+          <div className="staff-actions">
             <button
               className="btn btn-secondary btn-square"
               onClick={() => {
@@ -873,9 +972,18 @@ const QuestionManagement: React.FC = () => {
         )
       )}
 
-      {!loading && !loadError && selectedExamId && (
+      {!loading && !loadError && !selectedExamId && !searchParams.get('examId') && (
+        <div className="card empty-guide">
+          <FileText size={40} aria-hidden="true" />
+          <h2>{visibleExams.length ? t('questions.pickExamTitle') : t('questions.noExamsTitle')}</h2>
+          <p>{visibleExams.length ? t('questions.pickExamHint') : t('questions.noExamsHint')}</p>
+          {!visibleExams.length && <button type="button" className="btn btn-primary" onClick={() => navigate('/teacher/exams')}>{t('questions.goToExams')}</button>}
+        </div>
+      )}
+
+      {!loading && !loadError && selectedExamId && !showAdd && (
         <div className="card">
-          {!qLoading && !questionError && <p className="text-sm text-secondary mb-md">
+          {timed && !qLoading && !questionError && <p className="text-sm text-secondary mb-md">
             {t('questions.timeSummary', {
               total: questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0),
               exam: exams.find((exam) => exam.id === selectedExamId)?.timeLimit ?? '—',
@@ -897,14 +1005,14 @@ const QuestionManagement: React.FC = () => {
               <p>{t('questions.emptyExam')}</p>
             </div>
           ) : (
-            <ResizableTableContainer storageKey="question-management-list" className="question-management-table-container">
+            <ResizableTableContainer autoFit storageKey="question-management-list" className="question-management-table-container">
               <table className="table question-management-table">
                 <thead>
                   <tr>
                     <th>{t('questions.order')}</th>
                     <th>{t('questions.typeLabel')}</th>
                     <th>{t('questions.maxPointsLabel')}</th>
-                    <th>{t('questions.timeLimitHeader')}</th>
+                    {timed && <th>{t('questions.timeLimitHeader')}</th>}
                     <th>{t('questions.contentHeader')}</th>
                     <th>{t('questions.actionsHeader')}</th>
                   </tr>
@@ -912,19 +1020,17 @@ const QuestionManagement: React.FC = () => {
                 <tbody>
                   {questions.map((q) => (
                     <tr key={q.id}>
-                      <td data-label={t('questions.order')}>{q.orderNum}</td>
-                      <td data-label={t('questions.typeLabel')}>
-                        <span className="text-xs text-secondary">{questionTypeLabel(q.type, t, locale)}</span>
-                      </td>
                       {editingId === q.id ? (
-                        <td colSpan={4} className="question-editor-cell">
+                        <td colSpan={timed ? 6 : 5} className="question-editor-cell">
                           <div className="p-sm bg-alt border-radius flex flex-col gap-sm question-editor-form">
+                            <strong>{t('questions.edit')} · {t('questions.order')} {q.orderNum}</strong>
                             <select
+                              aria-label={t('questions.typeLabel')}
                               className="form-input text-sm"
                               value={type}
                               onChange={(e) => {
                                 const nextType = e.target.value;
-                                changeQuestionType(nextType);
+                                setType(nextType);
                                 const defaults = applyWritingTypeDefaults(nextType);
                                 if (defaults.suggestedWordCount) {
                                   setSuggestedWordCount(defaults.suggestedWordCount);
@@ -948,57 +1054,20 @@ const QuestionManagement: React.FC = () => {
                                 {writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}
                               </option>
                             </select>
+                            {renderPracticeGenerator()}
                             <label className="form-label text-sm">{t('questions.maxPointsLabel')}</label>
                             <input
                               type="number"
                               className="form-input text-sm"
                               min={1}
                               max={1000}
-                              value={maxPoints}
+                              aria-label={t('questions.maxPointsLabel')} value={maxPoints}
                               onChange={(e) => setMaxPoints(Number(e.target.value))}
                             />
-                            <label className="form-label text-sm">{t('questions.timeLimitLabel')}</label>
-                            <input type="number" className="form-input text-sm" min={1} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
+                            {timed && <><label className="form-label text-sm">{t('questions.timeLimitLabel')}</label>
+                            <input type="number" className="form-input text-sm" min={1} aria-label={t('questions.timeLimitLabel')} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required /></>}
                             {isWritingQuestion(type) ? (
-                              <WritingQuestionEditorFields
-                                examId={selectedExamId}
-                                compact
-                                type={type}
-                                content={content}
-                                contentHtml={contentHtml}
-                                onContentChange={(value) => {
-                                  setContent(value.text);
-                                  setContentHtml(value.html);
-                                  setContentJson(value.json);
-                                }}
-                                word1={word1}
-                                word2={word2}
-                                onWord1Change={setWord1}
-                                onWord2Change={setWord2}
-                                writingPointsHtml={writingPointsHtml}
-                                onWritingPointsChange={setWritingPointsHtml}
-                                directionsHtml={directionsHtml}
-                                onDirectionsChange={setDirectionsHtml}
-                                emailTo={emailTo}
-                                emailSubject={emailSubject}
-                                onEmailToChange={setEmailTo}
-                                onEmailSubjectChange={setEmailSubject}
-                                student1Name={student1Name}
-                                student1ResponseHtml={student1ResponseHtml}
-                                student2Name={student2Name}
-                                student2ResponseHtml={student2ResponseHtml}
-                                onStudent1NameChange={setStudent1Name}
-                                onStudent1ResponseChange={setStudent1ResponseHtml}
-                                onStudent2NameChange={setStudent2Name}
-                                onStudent2ResponseChange={setStudent2ResponseHtml}
-                                suggestedWordCount={suggestedWordCount}
-                                onSuggestedWordCountChange={setSuggestedWordCount}
-                                hintHtmls={hintHtmls}
-                                onHintsChange={setHintHtmls}
-                                imageUrl={imageUrl}
-                                imageAlt={imageAlt}
-                                getImageSrc={getQuestionImageSrc}
-                              />
+                              renderWritingEditor(selectedExamId)
                             ) : (
                               <>
                                 <div className="flex justify-end mb-sm">
@@ -1023,7 +1092,7 @@ const QuestionManagement: React.FC = () => {
                               </>
                             )}
                             {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
-                              <div className="form-group">
+                              <div className="form-group" inert={generating}>
                                 <label className="form-label text-sm">
                                   {t('questions.questionImage')}{' '}
                                   {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
@@ -1052,7 +1121,7 @@ const QuestionManagement: React.FC = () => {
                                       key={i}
                                       className="form-input text-sm"
                                       placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
-                                      value={opt}
+                                      aria-label={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })} value={opt}
                                       onChange={(e) => {
                                         const newOpts = [...options];
                                         newOpts[i] = e.target.value;
@@ -1064,13 +1133,13 @@ const QuestionManagement: React.FC = () => {
                                 <input
                                   className="form-input text-sm mt-sm"
                                   placeholder={t('questions.answerPlaceholder')}
-                                  value={answer}
+                                  aria-label={t('questions.answerPlaceholder')} value={answer}
                                   onChange={(e) => setAnswer(e.target.value)}
                                 />
                               </div>
                             )}
                             <div className="card-actions mt-sm">
-                              <button className="btn btn-xs btn-square btn-primary" onClick={() => handleEdit(q.id)}>
+                              <button className="btn btn-xs btn-square btn-primary" disabled={generating} onClick={() => handleEdit(q.id)}>
                                 {t('questions.save')}
                               </button>
                               <button
@@ -1084,8 +1153,10 @@ const QuestionManagement: React.FC = () => {
                         </td>
                       ) : (
                         <>
+                          <td data-label={t('questions.order')}>{q.orderNum}</td>
+                          <td data-label={t('questions.typeLabel')} className="text-sm">{questionTypeLabel(q.type, t, locale)}</td>
                           <td data-label={t('questions.maxPointsLabel')} className="text-sm">{q.maxPoints ?? 100}</td>
-                          <td data-label={t('questions.timeLimitHeader')} className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>
+                          {timed && <td data-label={t('questions.timeLimitHeader')} className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>}
                           <td data-label={t('questions.contentHeader')} className="question-management-content">
                             <div className="flex items-start gap-sm">
                               {q.imageUrl && (
@@ -1096,7 +1167,7 @@ const QuestionManagement: React.FC = () => {
                                 />
                               )}
                               <div className="min-w-0">
-                                <div className="text-sm text-truncate question-content-truncate">
+                                <div className="text-sm staff-question-text" title={questionHtmlToPlainText(q.contentHtml||q.content)}>
                                   {questionHtmlToPlainText(q.contentHtml || q.content) || t('questions.emptyText')}
                                 </div>
                                 {q.imageUrl && (
@@ -1109,26 +1180,26 @@ const QuestionManagement: React.FC = () => {
                           </td>
                           <td data-label={t('questions.actionsHeader')} className="question-management-actions">
                             <div className="table-actions">
-                              <button type="button" className="btn btn-xs btn-secondary" onClick={() => setMaterialQuestionId(q.id)}>{materialLabels(locale).title}</button>
+                              <button type="button" className="btn btn-sm btn-secondary" aria-haspopup="dialog" onClick={(event) => { materialOpener.current = event.currentTarget; setMaterialQuestionId(q.id); }}>{materialLabels(locale).title}</button>
                               <button
                                 type="button"
-                                className="btn btn-xs btn-ghost btn-square btn-ghost-secondary"
+                                className="btn btn-sm btn-secondary"
                                 aria-label={t('questions.edit')}
                                 title={t('questions.edit')}
                                 onClick={() => startEdit(q)}
                                 disabled={!canManageSelected}
                               >
-                                <Pencil size={16} aria-hidden="true" />
+                                <Pencil size={16} aria-hidden="true" /> {t('questions.edit')}
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-xs btn-ghost btn-square btn-ghost-danger"
+                                className="btn btn-sm btn-ghost btn-ghost-danger"
                                 aria-label={t('questions.delete')}
                                 title={t('questions.delete')}
                                 onClick={() => handleDelete(q.id)}
                                 disabled={!canManageSelected}
                               >
-                                <Trash2 size={16} aria-hidden="true" />
+                                <Trash2 size={16} aria-hidden="true" /> {t('questions.delete')}
                               </button>
                             </div>
                           </td>
@@ -1154,7 +1225,7 @@ const QuestionManagement: React.FC = () => {
                 value={type}
                 onChange={(e) => {
                   const nextType = e.target.value;
-                  changeQuestionType(nextType);
+                  setType(nextType);
                   const defaults = applyWritingTypeDefaults(nextType);
                   if (defaults.suggestedWordCount) {
                     setSuggestedWordCount(defaults.suggestedWordCount);
@@ -1177,6 +1248,7 @@ const QuestionManagement: React.FC = () => {
                 <option value="academic_discussion">{writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}</option>
               </select>
             </div>
+            {renderPracticeGenerator()}
 
             <div className="form-group mb-md">
               <label className="form-label">{t('questions.maxPointsLabel')}</label>
@@ -1185,7 +1257,7 @@ const QuestionManagement: React.FC = () => {
                 className="form-input field-min-sm"
                 min={1}
                 max={1000}
-                value={maxPoints}
+                aria-label={t('questions.maxPointsLabel')} value={maxPoints}
                 onChange={(e) => setMaxPoints(Number(e.target.value))}
                 required
               />
@@ -1194,50 +1266,13 @@ const QuestionManagement: React.FC = () => {
               </p>
             </div>
 
-            <div className="form-group mb-md">
+            {timed && <div className="form-group mb-md">
               <label className="form-label">{t('questions.timeLimitLabel')}</label>
-              <input type="number" className="form-input field-min-sm" min={1} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
-            </div>
+              <input type="number" className="form-input field-min-sm" min={1} aria-label={t('questions.timeLimitLabel')} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
+            </div>}
 
             {isWritingQuestion(type) ? (
-              <WritingQuestionEditorFields
-                examId={selectedExamId}
-                type={type}
-                content={content}
-                contentHtml={contentHtml}
-                onContentChange={(value) => {
-                  setContent(value.text);
-                  setContentHtml(value.html);
-                  setContentJson(value.json);
-                }}
-                word1={word1}
-                word2={word2}
-                onWord1Change={setWord1}
-                onWord2Change={setWord2}
-                writingPointsHtml={writingPointsHtml}
-                onWritingPointsChange={setWritingPointsHtml}
-                directionsHtml={directionsHtml}
-                onDirectionsChange={setDirectionsHtml}
-                emailTo={emailTo}
-                emailSubject={emailSubject}
-                onEmailToChange={setEmailTo}
-                onEmailSubjectChange={setEmailSubject}
-                student1Name={student1Name}
-                student1ResponseHtml={student1ResponseHtml}
-                student2Name={student2Name}
-                student2ResponseHtml={student2ResponseHtml}
-                onStudent1NameChange={setStudent1Name}
-                onStudent1ResponseChange={setStudent1ResponseHtml}
-                onStudent2NameChange={setStudent2Name}
-                onStudent2ResponseChange={setStudent2ResponseHtml}
-                suggestedWordCount={suggestedWordCount}
-                onSuggestedWordCountChange={setSuggestedWordCount}
-                hintHtmls={hintHtmls}
-                onHintsChange={setHintHtmls}
-                imageUrl={imageUrl}
-                imageAlt={imageAlt}
-                getImageSrc={getQuestionImageSrc}
-              />
+              renderWritingEditor(selectedExamId)
             ) : (
               <div className="form-group mb-md">
                 <div className="flex justify-between items-center gap-md mb-sm">
@@ -1264,7 +1299,7 @@ const QuestionManagement: React.FC = () => {
             )}
 
             {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
-              <div className="form-group mb-md">
+              <div className="form-group mb-md" inert={generating}>
                 <label className="form-label">
                   {t('questions.questionImage')} {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
                 </label>
@@ -1292,7 +1327,7 @@ const QuestionManagement: React.FC = () => {
                       key={i}
                       className="form-input"
                       placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
-                      value={opt}
+                      aria-label={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })} value={opt}
                       onChange={(e) => {
                         const newOpts = [...options];
                         newOpts[i] = e.target.value;
@@ -1306,7 +1341,7 @@ const QuestionManagement: React.FC = () => {
                   <input
                     className="form-input"
                     placeholder={t('questions.answerPlaceholder')}
-                    value={answer}
+                    aria-label={t('questions.answerPlaceholder')} value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
                     required
                   />
@@ -1314,12 +1349,15 @@ const QuestionManagement: React.FC = () => {
               </div>
             )}
 
-            <div className="modal-actions">
-              <button type="button" className="btn btn-secondary btn-square" onClick={() => setShowAdd(false)}>
+            <div className="modal-actions staff-editor-actions">
+              <small>{exams.find(ex=>ex.id===selectedExamId)?.title}</small>
+              <button type="button" className="btn btn-secondary" onClick={() => resetForm()}>
                 {t('questions.cancel')}
               </button>
-              <button type="submit" className="btn btn-primary btn-square">
-                {t('questions.confirmAdd')}
+              <button type="submit" disabled={generating} className="btn btn-primary btn-square">
+                {!timed && isWritingQuestionType(type)
+                  ? interfaceLocale === 'vi' ? 'Thêm vào ngân hàng câu hỏi' : interfaceLocale === 'en' ? 'Add to question bank' : '加入題庫'
+                  : t('questions.confirmAdd')}
               </button>
             </div>
           </form>
@@ -1402,7 +1440,7 @@ const QuestionManagement: React.FC = () => {
                 <p className="text-sm text-secondary mb-lg">
                   {t('questions.importOverview')}
                 </p>
-                <div className="action-group mb-lg">
+                <div className="action-group question-import-options mb-lg">
                   <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('txt')}>
                     <Type size={16} /> {t('questions.txtImport')}
                   </button>
@@ -1545,9 +1583,16 @@ const QuestionManagement: React.FC = () => {
         </div>
       )}
 
-      {materialQuestionId !== null && <div ref={materialPanel} tabIndex={-1} className="card mt-lg" role="region" aria-label={materialLabels(locale).title}>
-        <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
-        <button type="button" className="btn btn-secondary mt-md" onClick={() => setMaterialQuestionId(null)}>{materialLabels(locale).close}</button>
+      {materialQuestionId !== null && <div className="modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setMaterialQuestionId(null); }}>
+        <div ref={materialPanel} tabIndex={-1} className="card modal-card modal-card--lg modal-card--relative material-dialog" role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
+          <div className="material-dialog__head">
+            <h2 id="material-dialog-title">{materialLabels(locale).title}</h2>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={materialLabels(locale).close} title={materialLabels(locale).close} onClick={() => setMaterialQuestionId(null)}><X size={18} aria-hidden="true" /></button>
+          </div>
+          <div className="material-dialog__body">
+            <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
+          </div>
+        </div>
       </div>}
       <QuestionStudentPreviewModal
         open={studentPreviewOpen}

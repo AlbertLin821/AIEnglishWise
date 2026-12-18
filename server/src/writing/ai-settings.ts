@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 export type WritingAiSettings = {
+  levelBand?: string;
   revisionLimit: number;
   scoreLimit: number;
   revisionPrompts: string[];
@@ -10,9 +11,12 @@ export type WritingAiSettings = {
   chineseScorePrompt?: string;
   feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
   feedbackLanguagePolicy?: 'teacher' | 'student';
+  /** Practice sets: a criterion scoring below this (0-5) unlocks its scaffold in the next activity. */
+  scaffoldThreshold?: number;
 };
 
 export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
+  levelBand: 'A2',
   revisionLimit: 1,
   revisionPrompts: ['', '', ''],
   revisionTopics: ['both', 'both', 'both'],
@@ -20,13 +24,14 @@ export const DEFAULT_AI_SETTINGS: WritingAiSettings = {
   scorePrompt: '',
   feedbackLanguage: 'en-zh',
   feedbackLanguagePolicy: 'student',
+  scaffoldThreshold: 4,
 };
 
 export function parseAiSettings(value: unknown): WritingAiSettings {
   if (value == null) return { ...DEFAULT_AI_SETTINGS, revisionPrompts: ['', '', ''], revisionTopics: ['both', 'both', 'both'] };
   const settings = value as WritingAiSettings;
   if (typeof value !== 'object' || Array.isArray(value) ||
-      !Number.isInteger(settings.revisionLimit) || settings.revisionLimit < 1 || settings.revisionLimit > 99 ||
+      !Number.isInteger(settings.revisionLimit) || settings.revisionLimit < 0 || settings.revisionLimit > 99 ||
       !Number.isInteger(settings.scoreLimit ?? 1) || (settings.scoreLimit ?? 1) < 1 || (settings.scoreLimit ?? 1) > 99 ||
       !['en-zh', 'en-vi', 'zh-TW', 'en', 'vi'].includes(settings.feedbackLanguage) ||
       (settings.feedbackLanguagePolicy !== undefined && !['teacher', 'student'].includes(settings.feedbackLanguagePolicy)) ||
@@ -36,6 +41,7 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
         settings.revisionTopics.some((topic) => !['grammar', 'structure', 'both', 'custom'].includes(topic)))) ||
       (settings.chineseRevisionPrompts !== undefined && (!Array.isArray(settings.chineseRevisionPrompts) || settings.chineseRevisionPrompts.length > 99 || settings.chineseRevisionPrompts.some(text => typeof text !== 'string' || text.length > 12000))) ||
       (settings.chineseScorePrompt !== undefined && (typeof settings.chineseScorePrompt !== 'string' || settings.chineseScorePrompt.length > 12000)) ||
+      (settings.scaffoldThreshold !== undefined && (typeof settings.scaffoldThreshold !== 'number' || !Number.isInteger(settings.scaffoldThreshold) || settings.scaffoldThreshold < 1 || settings.scaffoldThreshold > 5)) ||
       typeof settings.scorePrompt !== 'string' || settings.scorePrompt.length > 12000) {
     throw new BadRequestException('AI 設定格式錯誤：請確認整卷建議次數與評分設定，每份 prompt 最多 12000 字。');
   }
@@ -50,7 +56,14 @@ export function parseAiSettings(value: unknown): WritingAiSettings {
     chineseScorePrompt: settings.chineseScorePrompt?.trim() ?? '',
     feedbackLanguage: settings.feedbackLanguage,
     feedbackLanguagePolicy: settings.feedbackLanguagePolicy ?? 'teacher',
+    scaffoldThreshold: settings.scaffoldThreshold ?? 4,
+    levelBand: typeof settings.levelBand === 'string' && /^[ABC][12]$/.test(settings.levelBand) ? settings.levelBand : 'A2',
   };
+}
+
+/** Pre/post tests give no AI advice; practice gives 0 to 2 rounds per question, as the teacher sets. */
+export function adviceLimitFor(kind: string | null | undefined, settings: Pick<WritingAiSettings, 'revisionLimit'>): number {
+  return kind === 'practice' ? Math.min(2, Math.max(0, settings.revisionLimit)) : 0;
 }
 
 export function resolveRunAiSettings(value: unknown, studentPreference: string | undefined): WritingAiSettings {

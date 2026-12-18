@@ -13,7 +13,7 @@ export interface HistoryItem {
   task: { id: string; title: string; taskType: TaskType; exam: { type: string } };
   recordings: Array<{ id: string; durationMs: number; status: string; scoreRequestedAt?: string | null }>;
   score: {
-    overall: number;
+    overall: number | null;
     details: { provider?: string };
     model: string;
     promptVersion: string;

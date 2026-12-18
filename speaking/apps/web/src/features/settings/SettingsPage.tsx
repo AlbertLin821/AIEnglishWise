@@ -9,8 +9,19 @@ import { useSession } from '../../lib/session';
 import type { Locale } from '@speakingwise/shared';
 
 export function SettingsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const user = useSession((state) => state.user);
+  const staff = user?.role === 'TEACHER' || user?.role === 'ADMIN';
+  const staffHelp = i18n.language === 'vi' ? [
+    'Ngôn ngữ đã chọn khi giao bài được ưu tiên.',
+    'Thay đổi này không ảnh hưởng giao diện hoặc bài thi đang làm.',
+  ] : i18n.language === 'en' ? [
+    'A language set when publishing overrides this preference.',
+    'This setting leaves the interface and tests in progress unchanged.',
+  ] : [
+    '發布測驗時指定的語言優先，未指定時才用此設定。',
+    '這項偏好不影響介面語言或已開始的測驗。',
+  ];
   const setUser = useSession((state) => state.setUser);
 
   const [name, setName] = useState(user?.name ?? '');
@@ -51,7 +62,7 @@ export function SettingsPage() {
       </div>
 
       <Panel headerVariant="band" title={t('settings.profile')}>
-        <form className="flex max-w-md flex-col gap-4" onSubmit={handleSave} noValidate>
+        <form className="grid min-w-0 items-start gap-5 md:grid-cols-2" onSubmit={handleSave} noValidate>
           <Field
             label={t('auth.name')}
             name="name"
@@ -61,18 +72,24 @@ export function SettingsPage() {
             required
           />
 
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium text-ink">{t('auth.email')}</span>
-            <p className="rounded-md border border-line bg-slate-050 px-3 py-2.5 text-sm text-ink-soft">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">
+              {t('auth.email')} {i18n.language === 'vi' ? '(Chỉ đọc)' : i18n.language === 'en' ? '(Read only)' : '（唯讀）'}
+            </span>
+            <p className="break-words rounded-md border border-line bg-slate-050 px-3 py-2.5 text-sm text-ink-soft">
               {user?.email}
             </p>
           </div>
 
-          <label className="flex flex-col gap-2 text-sm">{t('publication.feedbackLocale')}
+          <label className="flex min-w-0 flex-col gap-2 text-sm md:col-span-2">{t('publication.feedbackLocale')}
             <select aria-label={t('publication.feedbackLocale')} className="h-11 rounded-md border border-line bg-white px-3" value={feedbackLocale} onChange={event => setFeedbackLocale(event.target.value as Locale)}>
               <option value="zh-TW">繁體中文</option><option value="en">English</option><option value="vi">Tiếng Việt</option>
-            </select><span className="text-xs text-ink-soft">{t('publication.preferenceHelp')}</span>
+            </select>
+            {!staff && <span className="text-sm leading-relaxed text-ink-soft">{t('publication.preferenceHelp')}</span>}
           </label>
+          {staff && <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-ink-soft md:col-span-2">
+            {staffHelp.map(line => <li key={line}>{line}</li>)}
+          </ul>}
 
           {message && (
             <p role="status" className="rounded-md bg-brand-lighter px-3 py-2 text-sm text-brand">
@@ -85,7 +102,7 @@ export function SettingsPage() {
             </p>
           )}
 
-          <Button type="submit" disabled={saving || !user}>
+          <Button className="md:col-span-2 md:justify-self-end" type="submit" disabled={saving || !user}>
             {saving ? t('auth.submitting') : t('common.save')}
           </Button>
         </form>

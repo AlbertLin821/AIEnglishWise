@@ -1,0 +1,25 @@
+.advice-feedback { display: flex; flex-direction: column; gap: 18px; line-height: 1.7; }
+.advice-feedback p { margin: 0; }
+.advice-section { display: flex; flex-direction: column; gap: 10px; }
+.advice-section + .advice-section { padding-top: 16px; border-top: 1px solid var(--color-border, #e2e8f0); }
+.advice-section__title { margin: 0; font-size: 1rem; font-weight: 700; color: var(--color-text, #0f172a); }
+.advice-section__title-zh { margin-inline-start: 8px; font-size: .9rem; font-weight: 600; color: var(--color-text-secondary, #475569); }
+.advice-pair { display: flex; flex-direction: column; gap: 6px; }
+.advice-pair + .advice-pair { margin-top: 4px; }
+.advice-block { display: flex; flex-direction: column; gap: 8px; }
+.advice-block--translation { padding-inline-start: 12px; border-inline-start: 3px solid var(--color-border, #e2e8f0); color: var(--color-text-secondary, #475569); font-size: .95rem; }
+.advice-issues { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-inline-start: 1.4em; list-style: decimal; }
+.advice-issue::marker { font-weight: 700; color: var(--color-text-secondary, #475569); }
+.advice-issue { display: list-item; }
+.advice-issue > p + p { margin-top: 4px; }
+.advice-issue__change { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.advice-issue__label { margin-inline-end: 6px; font-size: .8rem; font-weight: 700; color: var(--color-text-secondary, #475569); }
+.advice-issue__original { text-decoration: line-through; text-decoration-color: rgba(185, 28, 28, .55); }
+.advice-issue__revision { font-weight: 600; color: var(--color-success, #15803d); }
+.advice-issue__arrow { color: var(--color-text-secondary, #475569); }
+.advice-checks { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.advice-checks label { display: flex; align-items: flex-start; gap: 10px; min-height: 32px; cursor: pointer; }
+.advice-checks input { flex: none; width: 18px; height: 18px; margin-top: .3em; accent-color: var(--color-primary, #0f3a52); }
+.advice-block__note { font-weight: 600; }
+/* Line a checklist translation up with the item text, past the checkbox. */
+.advice-pair:has(.advice-checks label) > .advice-block--translation { margin-inline-start: 28px; }

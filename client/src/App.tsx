@@ -1,7 +1,9 @@
+import { DelayedStatus } from '../../speaking/packages/ui/src/components/PlatformNavigation';
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import './index.css';
+import './styles/polish.css';
 import { StudentLocaleProvider } from './i18n/StudentLocaleContext';
 import { TeacherLocaleProvider } from './i18n/TeacherLocaleContext';
 import { ToastProvider } from './components/ToastProvider';
@@ -60,7 +62,7 @@ const TeacherDashboard = lazy(() => import('./pages/teacher/TeacherDashboard'));
 const ForgotPassword = lazy(() => import('./pages/teacher/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/teacher/ResetPassword'));
 
-function App() {
+function App({ Dashboard = TeacherDashboard }: { Dashboard?: React.ComponentType }) {
   return (
     <BrowserRouter>
       <StudentLocaleProvider>
@@ -69,7 +71,7 @@ function App() {
           <ConfirmProvider>
           <SidebarProvider>
           <DocumentLangBridge />
-          <Suspense fallback={<div className="flex items-center justify-center min-h-screen" role="status" aria-live="polite" aria-label="載入中…"><div className="spinner"></div></div>}>
+          <Suspense fallback={<DelayedStatus><div className="flex items-center justify-center min-h-screen" role="status" aria-live="polite" aria-label="載入中…"><div className="spinner"></div></div></DelayedStatus>}>
           <Routes>
             {/* Public */}
             <Route path="/" element={<ApprovedHomeRedirect />} />
@@ -93,10 +95,10 @@ function App() {
             <Route path="/teacher/login" element={<WritingLoginRedirect />} />
             <Route path="/teacher/forgot-password" element={<ForgotPassword />} />
             <Route path="/teacher/reset-password" element={<ResetPassword />} />
-            <Route path="/teacher/*" element={<TeacherDashboard />} />
+            <Route path="/teacher/*" element={<Dashboard />} />
 
             {/* Fallback */}
-            <Route path="*" element={<Layout><section className="card" role="status"><h1>找不到頁面 / Page not found</h1><p className="my-lg">這個網址不存在或已變更。請返回首頁選擇 Writing 或 Speaking。<br />This address is unavailable. Return home to choose Writing or Speaking.</p><Link className="btn btn-primary" to="/">返回首頁 / Home</Link></section></Layout>} />
+            <Route path="*" element={<Layout><section className="card missing-page" role="status"><h1>找不到頁面 / Page not found</h1><p className="my-lg">這個網址不存在或已變更。請返回首頁選擇 Writing 或 Speaking。<br />This address is unavailable. Return home to choose Writing or Speaking.</p><Link className="btn btn-primary" to="/">返回首頁 / Home</Link></section></Layout>} />
           </Routes>
           </Suspense>
           </SidebarProvider>

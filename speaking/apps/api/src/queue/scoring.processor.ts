@@ -11,7 +11,8 @@ import type { AiGateway, TranscriptResult } from '@speakingwise/ai';
 import { taskUnits } from '@speakingwise/shared';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { publicCafp } from '../common/public-score.js';
+import { evaluateSpeakWise, commitTurn } from './speakwise.js';
+import { publicCafp, studentSpeakWise } from '../common/public-score.js';
 import { timingEvidence } from './timing-evidence.js';
 import { readTeachingAiSettings } from '../ai/teaching-settings.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
@@ -42,7 +43,7 @@ interface ScoringJob {
 }
 
 @Injectable()
-@Processor(SPEAKING_SCORING_QUEUE)
+@Processor(SPEAKING_SCORING_QUEUE, {concurrency:12})
 export class ScoringProcessor extends WorkerHost {
   private readonly logger = new Logger(ScoringProcessor.name);
 
@@ -68,8 +69,9 @@ export class ScoringProcessor extends WorkerHost {
             score: { select: { id: true } },
             status: true,
             mode: true,
-            sessionId: true,
+            sessionId: true, classId:true,
             practiceActivityId: true,
+              startedAt: true,
             userId: true,
             taskId: true,
             questionIndex: true,
@@ -90,7 +92,7 @@ export class ScoringProcessor extends WorkerHost {
     const userId = recording.attempt.userId;
     const locale = localeFromEnum((recording.attempt.assessmentSnapshot as { feedbackLocale?: string | null } | null)?.feedbackLocale ?? recording.attempt.user.locale);
     const processingToken = randomUUID();
-    const claimed = await this.prisma.recording.updateMany({ where: { id: recordingId, attempt: { score: null }, OR: [{ processingLeaseUntil: null }, { processingLeaseUntil: { lte: new Date() } }] }, data: { processingToken, processingLeaseUntil: new Date(Date.now() + 180000) } });
+    const claimed = await this.prisma.recording.updateMany({ where: { id: recordingId, attempt: { score: null }, OR: [{ processingLeaseUntil: null }, { processingLeaseUntil: { lte: new Date() } }] }, data: { processingToken, processingLeaseUntil: new Date(Date.now() + 360000) } });
     if (!claimed.count) {
       if (await this.prisma.score.findUnique({ where: { attemptId: recording.attempt.id }, select: { id: true } })) return;
       throw new Error('Recording processing is already in progress');
@@ -130,12 +132,8 @@ export class ScoringProcessor extends WorkerHost {
           words: toJson(transcript.words),
           provider: transcript.provider,
         },
-        update: {
-          text: transcript.text,
-          segments: toJson(transcript.segments),
-          words: toJson(transcript.words),
-          provider: transcript.provider,
-        },
+        // Retries must not replace the transcript the student has already heard and confirmed.
+        update: {},
       });
 
       await this.prisma.recording.update({
@@ -169,12 +167,16 @@ export class ScoringProcessor extends WorkerHost {
       const settings = readTeachingAiSettings((recording.attempt.assessmentSnapshot as { aiSettings?: unknown } | null)?.aiSettings);
       const discussion = await this.prisma.discussionRound.findMany({ where: { run: { attempt: { id: recording.attempt.id } } }, orderBy: { index: 'asc' }, select: { question: true, studentText: true } });
       hold = await this.prisma.$transaction(tx => prepareSpeakingCharge(tx, recording.attempt.id));
-      const score = await this.ai.score({
-        transcript: transcript.text,
-        taskType: (recording.attempt.assessmentSnapshot as { taskType?: string } | null)?.taskType ?? task?.taskType ?? 'UNKNOWN',
-        prompt: recording.attempt.promptSnapshot ? [recording.attempt.promptSnapshot, JSON.stringify({ material: (recording.attempt.assessmentSnapshot as { content?: unknown } | null)?.content ?? {}, teacherGradingReference: (recording.attempt.assessmentSnapshot as { teacherReference?: unknown } | null)?.teacherReference ?? null, teacherFeedbackFocus: settings.scorePrompt, discussionTurns: discussion })].join('\nTask material:\n') : (task ? [task.prompt, JSON.stringify(task.content), 'Current question:', taskUnits(task).find((unit) => unit.index === recording.attempt.questionIndex)?.prompt ?? task.prompt].join('\n') : ''),
-        locale,
-      });
+      const useToolkit = (recording.attempt.assessmentSnapshot as {rubricVersion?:string} | null)?.rubricVersion === 'speakwise-v3';
+      const score = useToolkit
+        ? await evaluateSpeakWise(this.prisma, this.ai, recording.attempt, transcript.text, discussion)
+        : await this.ai.score({
+            batchKey: recording.attempt.mode==='EXAM' && recording.attempt.classId ? [recording.attempt.classId,recording.attempt.taskId,recording.attempt.questionIndex,locale].join(':') : undefined,
+            transcript: transcript.text,
+            taskType: (recording.attempt.assessmentSnapshot as { taskType?: string } | null)?.taskType ?? task?.taskType ?? 'UNKNOWN',
+            prompt: recording.attempt.promptSnapshot ? [recording.attempt.promptSnapshot, JSON.stringify({ material: (recording.attempt.assessmentSnapshot as { content?: unknown } | null)?.content ?? {}, teacherGradingReference: (recording.attempt.assessmentSnapshot as { teacherReference?: unknown } | null)?.teacherReference ?? null, teacherFeedbackFocus: settings.scorePrompt, discussionTurns: discussion })].join('\nTask material:\n') : (task ? [task.prompt, JSON.stringify(task.content), 'Current question:', taskUnits(task).find((unit) => unit.index === recording.attempt.questionIndex)?.prompt ?? task.prompt].join('\n') : ''),
+            locale,
+          });
       if (score.provider === 'synthetic') throw new Error('AI_UNAVAILABLE');
 
       const reservation = hold;
@@ -184,6 +186,7 @@ export class ScoringProcessor extends WorkerHost {
           data: { error: null },
         });
         if (!owned.count) throw new Error('Recording scoring lease expired');
+        if ('speakWise' in score) await commitTurn(tx,recording.attempt,score);
         const scoreRow = await tx.score.create({
           data: {
             attemptId: recording.attempt.id,
@@ -193,11 +196,12 @@ export class ScoringProcessor extends WorkerHost {
               provider: score.provider,
               strengths: score.strengths,
               improvements: score.improvements,
-              ...(score.cafp ? { cafp: score.cafp } : {}),
+              ...('cafp' in score && score.cafp ? { cafp: score.cafp } : {}),
+              ...('speakWise' in score ? { speakWise:score.speakWise,privateTurn:score.privateTurn,gradedTranscript:transcript.text } : {}),
               questionSnapshot: recording.attempt.assessmentSnapshot ?? null,
               timingEvidence: timingEvidence(transcript, recording.durationMs),
             }),
-            sampleAnswer: score.sampleAnswer ?? null,
+            sampleAnswer: 'sampleAnswer' in score ? score.sampleAnswer ?? null : null,
             model: score.model,
             promptVersion: score.promptVersion,
           },
@@ -240,19 +244,20 @@ export class ScoringProcessor extends WorkerHost {
           where: { id: recording.attempt.id },
           data: { status: 'SCORED' },
         });
-        await settleSpeakingAssessment(tx, recording.attempt, reservation);
+        await settleSpeakingAssessment(tx, recording.attempt, score.overall === null ? undefined : reservation);
 
       });
 
       this.realtime.emitToUser(userId, 'score:ready', {
         recordingId,
         attemptId: recording.attempt.id,
-        overall: score.overall,
-        dimensions: score.dimensions,
+        overall: 'speakWise' in score && score.speakWise.status==='ready' ? null : score.overall,
+        dimensions: 'speakWise' in score && ['ready','review','retest'].includes(score.speakWise.status) ? {} : score.dimensions,
         strengths: score.strengths,
         improvements: score.improvements,
         provider: score.provider,
-        ...(score.cafp ? { cafp: publicCafp(score.cafp) } : {}),
+        ...('cafp' in score && score.cafp ? { cafp: publicCafp(score.cafp) } : {}),
+        ...('speakWise' in score ? { speakWise: studentSpeakWise(score.speakWise) } : {}),
       });
     } catch (error) {
       const code = error instanceof SpeakingCreditError ? error.creditCode : 'AI_UNAVAILABLE';

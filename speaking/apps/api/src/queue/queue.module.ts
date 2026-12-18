@@ -5,6 +5,6 @@ import { ScoringProcessor } from './scoring.processor.js';
 
 @Module({
   imports: [RealtimeModule],
-  providers: [ScoringProcessor],
+  providers: process.env.GRADING_ROLE === 'api' ? [] : [ScoringProcessor],
 })
 export class QueueModule {}

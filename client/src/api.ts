@@ -1,6 +1,10 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
 import { clearRejectedSession } from './utils/rejectedSession';
+import { LOGIN_URL, renewWritingToken } from './accountsSession';
+import { readOnlyAwareError } from './readOnly';
+import type { WritingQuestionType } from './utils/writingQuestionMeta';
+import type { Scores } from './utils/efl';
 
 /**
  * REST 使用 `${origin}/api`，Socket.IO 使用 `${origin}/cheat`。
@@ -124,12 +128,6 @@ function cachedGet(url: string, config?: AxiosRequestConfig, ttlMs = GET_CACHE_T
   return request;
 }
 
-function prefetchGet(url: string, config?: AxiosRequestConfig) {
-  void cachedGet(url, config).catch(() => {
-    /* Prefetch is best-effort; page-level requests still handle errors. */
-  });
-}
-
 function invalidateGetCache(pathIncludes: string[]) {
   for (const key of getCache.keys()) {
     if (pathIncludes.some((path) => key.includes(path))) {
@@ -149,43 +147,31 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (res) => res,
-  (err) => {
+  async (err) => {
     const status = err.response?.status;
     // Do not hard-redirect on 403: resource-level forbidden (e.g. one student)
     // must be handled by the page so teachers are not kicked to login/home.
     if (status === 401) {
-      const reqUrl = String(err.config?.url ?? '');
-      // POST /api/auth/login 的 401 為帳號或密碼錯誤，不可當成 Token 失效，否則會誤導向並顯示「登入已過期或無效」
-      const credentialRequest = ['/auth/login', '/auth/student/verify', '/auth/request-reset', '/auth/reset-password', '/auth/student/request-reset'];
-      if (!credentialRequest.includes(reqUrl)) {
-        const sent = String(err.config?.headers?.Authorization ?? '').replace(/^Bearer\s+/i, '');
-        const expired = clearRejectedSession(sent, localStorage);
-        if (expired === 'teacher' && window.location.pathname.startsWith('/teacher')) {
-          window.location.href = '/teacher/login?reason=session';
+      const config = err.config as (AxiosRequestConfig & { _renewed?: boolean }) | undefined;
+      const sent = String(config?.headers?.Authorization ?? '').replace(/^Bearer\s+/i, '');
+      // One silent renewal through the account center cookie, then replay the request.
+      if (config && !config._renewed && sent) {
+        const renewed = await renewWritingToken();
+        if (renewed) {
+          config._renewed = true;
+          config.headers = { ...(config.headers as Record<string, unknown>), Authorization: `Bearer ${renewed}` } as never;
+          return api.request(config);
         }
       }
+      const expired = clearRejectedSession(sent, localStorage);
+      if (expired === 'teacher' && window.location.pathname.startsWith('/teacher')) {
+        window.location.href = LOGIN_URL;
+      }
     }
-    return Promise.reject(err);
+    return Promise.reject(readOnlyAwareError(err));
   },
 );
-
-// Auth
-export const authApi = {
-  teacherLogin: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }),
-  studentVerify: (studentId: string, password: string) =>
-    api.post('/auth/student/verify', { studentId, password }),
-  requestStudentPasswordReset: (studentId: string) => api.post('/auth/student/request-reset', { studentId }),
-  changeStudentPassword: (currentPassword: string, newPassword: string) =>
-    api.post('/auth/student/change-password', { currentPassword, newPassword }),
-  getStudentResetRequests: () => api.get('/auth/student/reset-requests'),
-  resolveStudentResetRequest: (id: number) => api.post(`/auth/student/reset-requests/${id}/resolve`),
-  requestPasswordReset: (email: string) =>
-    api.post('/auth/request-reset', { email }),
-  resetPassword: (email: string, code: string, newPassword: string) =>
-    api.post('/auth/reset-password', { email, code, newPassword }),
-};
-
+// Sign in, password reset and sign out live in the account center, see accountsSession.ts.
 // Teachers
 export const teachersApi = {
   getProfile: () => cachedGet('/teachers/me'),
@@ -200,6 +186,7 @@ export const teachersApi = {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
     }),
+  // TODO(task 9): the account center has no admin reset for staff passwords yet, so this route is gone server side.
   updatePassword: (id: number, password: string) =>
     api.patch(`/teachers/${id}/password`, { password }),
   grantCredits: (id: number, amount: number, requestId: string) =>
@@ -212,8 +199,6 @@ export const teachersApi = {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
     }),
-  updateOwnPassword: (currentPassword: string, newPassword: string) =>
-    api.patch('/teachers/me/password', { currentPassword, newPassword }),
   delete: (id: number) => api.delete(`/teachers/${id}`).then((res) => {
     invalidateGetCache(['/teachers', '/dashboard']);
     return res;
@@ -233,7 +218,7 @@ export const classesApi = {
   })),
   getById: (id: number) => cachedGet(`/classes/${id}`),
   getStats: (id: number) => cachedGet(`/classes/${id}/stats`),
-  create: (data: { name: string; description?: string }) => api.post('/classes', data).then((res) => {
+  create: (data: { name: string; description?: string; teacherEmail?:string; assistantEmails?:string[]; students?:string[] }) => api.post('/classes', data).then((res) => {
     invalidateGetCache(['/classes', '/students', '/exams', '/dashboard']);
     return res;
   }),
@@ -269,6 +254,7 @@ export const classesApi = {
 
 // Students
 export const studentsApi = {
+  directory: (q:string,page:number) => api.get('/students/directory',{params:{q,page}}),
   /** 管理員：未帶 classId 時為全校列表（分頁） */
   getAll: (page?: number, limit?: number) =>
     cachedGet('/students', { params: { page, limit } }),
@@ -281,7 +267,7 @@ export const studentsApi = {
   getExamHistory: (id: number, examId: number, sessionId?: number) =>
     api.get(`/students/${id}/exams/${examId}/history`, { params: { sessionId } }),
   bulkImport: (
-    students: { studentId: string; name: string; schoolName: string }[],
+    students: { studentId: string; name: string; schoolName: string; initialPassword: string }[],
     classId: number,
     importSessionId?: string,
     config?: AxiosRequestConfig,
@@ -290,6 +276,8 @@ export const studentsApi = {
       invalidateGetCache(['/students', '/classes', '/dashboard']);
       return res;
     }),
+  resetPasswords: (classId: number, studentIds: number[], passwords: string[]) =>
+    api.post('/students/reset-passwords', { classId, studentIds, passwords }),
   cancelBulkImport: (importSessionId: string) => api.post('/students/import/cancel', { importSessionId }),
   create: (data: any) => api.post('/students', data).then((res) => {
     invalidateGetCache(['/students', '/classes', '/dashboard']);
@@ -404,18 +392,50 @@ export const examsApi = {
 };
 
 // Questions
+export type PracticeQuestionDraft = {
+  content: string;
+  directions?: string;
+  writingPoints?: string;
+  suggestedWordCount?: string;
+  word1?: string;
+  word2?: string;
+  emailTo?: string;
+  emailSubject?: string;
+  student1Name?: string;
+  student1Response?: string;
+  student2Name?: string;
+  student2Response?: string;
+  hints: string[];
+};
+
+type PracticeQuestionRequest = {
+  type: WritingQuestionType;
+  level: string;
+  keywords?: string;
+  documentText?: string;
+  images?: string[];
+  attachImage?: boolean;
+};
+
+function uploadQuestionImage(fileName: string, mimeType: string, data: string, examId?: number, signal?: AbortSignal) {
+  return api.post<{ imageUrl: string }>('/questions/image', {
+    fileName, mimeType, data, ...(examId ? { examId } : {}),
+  }, { signal });
+}
+
 export const questionsApi = {
   getByExam: (examId: number) => cachedGet(`/questions/exam/${examId}`),
+  generatePractice: (examId: number, data: PracticeQuestionRequest, signal: AbortSignal) =>
+    api.post<{ draft: PracticeQuestionDraft; model: string; promptVersion: string }>(
+      `/questions/exam/${examId}/generate`, data, { signal, timeout: 120_000 },
+    ),
+  attachPracticeImage: (examId: number, jpeg: string, signal: AbortSignal) =>
+    uploadQuestionImage('practice.jpg', 'image/jpeg', jpeg, examId, signal),
   uploadImage: (file: File, examId?: number) =>
     new Promise<{ data: { imageUrl: string } }>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
-        api.post('/questions/image', {
-          fileName: file.name,
-          mimeType: file.type,
-          data: String(reader.result ?? ''),
-          ...(examId ? { examId } : {}),
-        }).then(resolve).catch(reject);
+        uploadQuestionImage(file.name, file.type, String(reader.result ?? ''), examId).then(resolve).catch(reject);
       };
       reader.onerror = () => reject(new Error('圖片讀取失敗'));
       reader.readAsDataURL(file);
@@ -459,6 +479,19 @@ export const scoringApi = {
 };
 
 export const writingApi = {
+  activities: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities`),
+  activityReview: (sessionId: number) => api.get(`/writing/sessions/${sessionId}/activities/review`),
+  myScaffoldHistory: () => api.get('/writing/practice/scaffold-history'),
+  studentScaffoldHistory: (studentId: number) => api.get(`/writing/students/${studentId}/scaffold-history`),
+  reviewActivity: (sessionId: number, questionId: number, decision: { reason: string; scores?: Scores }) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity/review`, decision).then(response => {
+      invalidateGetCache(['/students', '/exams/results']);
+      return response;
+    }),
+  previewActivity: (sessionId: number, questionId: number) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity/preview`, {}, { timeout: 120_000 }),
+  completeActivity: (sessionId: number, questionId: number, content: string) =>
+    api.post(`/writing/sessions/${sessionId}/questions/${questionId}/activity`, { content }, { timeout: 200_000 }),
   revisionState: (sessionId: number, questionId: number) =>
     api.get(`/writing/sessions/${sessionId}/questions/${questionId}/ai-revisions`),
   aiRevision: (sessionId: number, questionId: number, content: string, requestId: string) =>
@@ -539,31 +572,20 @@ export const cheatApi = {
 // Dashboard
 export const dashboardApi = {
   getStats: () => cachedGet('/dashboard/stats', undefined, 15_000),
+  getOverview: () => cachedGet('/adaptive/overview', undefined, 15_000),
+  cachedOverview: () => {
+    const entry = getCache.get(getCacheKey('/adaptive/overview'));
+    return entry && Date.now() - entry.timestamp < 60_000 ? entry.response?.data : undefined;
+  },
+  refresh: () => invalidateGetCache(['/dashboard/stats', '/adaptive/overview']),
 };
 
-export function warmTeacherData(role: string | null) {
-  const run = () => {
-    prefetchGet('/dashboard/stats', undefined);
-    if (role === 'admin') {
-      prefetchGet('/cheat/alerts', undefined);
-    }
-    if (role === 'admin') {
-      prefetchGet('/exams', { params: {} });
-    }
-    if (role === 'admin') {
-      prefetchGet('/classes', undefined);
-    }
-    if (role === 'admin') {
-      prefetchGet('/teachers', undefined);
-      prefetchGet('/teachers/me', undefined);
-    }
-  };
-
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(run, { timeout: 1500 });
-  } else {
-    globalThis.setTimeout(run, 250);
-  }
-}
+export const outcomesApi = {
+  dashboard: () => api.get('/writing/outcomes'),
+  report: (classId: number, examId: number, questionId?: number) =>
+    api.get(`/writing/outcomes/classes/${classId}/exams/${examId}/report`, { params: questionId ? { questionId } : {} }),
+  insights: (classId: number, examId: number, questionId?: number) =>
+    api.get(`/writing/outcomes/classes/${classId}/exams/${examId}/insights`, { params: questionId ? { questionId } : {}, timeout: 200_000 }),
+};
 
 export default api;

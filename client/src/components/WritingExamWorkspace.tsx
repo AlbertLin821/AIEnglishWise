@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Expand, Eye, Lightbulb, Minimize2, ClipboardCheck, Sparkles, X } from 'lucide-react';
 import QuestionRichContent from './QuestionRichContent';
 import { getStudentString, type StudentLocale } from '../i18n/studentMessages';
@@ -13,6 +13,7 @@ import { sanitizeQuestionHtml, structuredPlainTextToHtml } from '../utils/questi
 import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentResponses';
 import { parseEmailAnswer, serializeEmailAnswer } from '../utils/emailAnswerFormat';
 import { renderAiFeedbackMarkup } from '../utils/aiFeedbackMarkup';
+import AdviceFeedback from './AdviceFeedback';
 import { getWritingHintGuidance } from '../utils/writingHintGuidance';
 
 type WritingQuestion = {
@@ -46,6 +47,8 @@ type WritingExamWorkspaceProps = {
   submitting: boolean;
   placeholder: string;
   mode?: 'exam' | 'practice';
+  practiceSupport?: React.ReactNode;
+  readOnly?: boolean;
   promptZoneRef?: React.RefObject<HTMLElement | null>;
   aiBusy?: boolean;
   revisionLimit?: number;
@@ -68,6 +71,8 @@ type WritingExamWorkspaceProps = {
   onHintClose?: () => void;
   onAiRevision?: () => void;
   onAiScore?: () => void;
+  /** Practice-set support rendered under the prompt. */
+  scaffoldPanel?: React.ReactNode;
   onAdoptRevision?: (usageLogId: number) => void;
   onFeedbackPanelOpen?: (kind: 'revision' | 'score', aiUsageLogId?: number) => void;
   onFeedbackPanelClose?: (kind: 'revision' | 'score') => void;
@@ -90,6 +95,8 @@ export default function WritingExamWorkspace({
   submitting,
   placeholder,
   mode = 'exam',
+  practiceSupport,
+  readOnly = false,
   promptZoneRef,
   aiBusy = false,
   revisionLimit,
@@ -112,6 +119,7 @@ export default function WritingExamWorkspace({
   onHintClose,
   onAiRevision,
   onAiScore,
+  scaffoldPanel,
   onAdoptRevision,
   onFeedbackPanelOpen,
   onFeedbackPanelClose,
@@ -125,6 +133,7 @@ export default function WritingExamWorkspace({
   const [focusWriting, setFocusWriting] = useState(false);
   const [openHintLevel, setOpenHintLevel] = useState<number | null>(null);
   const [aiPanel, setAiPanel] = useState<AiPanelState | null>(null);
+  const assistanceRef = useRef<HTMLElement>(null);
   const [usedHintsByQuestion, setUsedHintsByQuestion] = useState<Record<number, number[]>>({});
   const tr = (key: string, vars?: Record<string, string | number>) => getStudentString(locale, key, vars);
   const type = isWritingQuestionType(question.type) ? question.type : 'essay';
@@ -132,7 +141,9 @@ export default function WritingExamWorkspace({
   const contentMeta = parseQuestionContentMeta(question.contentJson);
   const hints = contentMeta.hints ?? [];
   const suggestedWords =
-    contentMeta.suggestedWordCount ?? getSuggestedWordCount(type, question.content, question.contentHtml);
+    type === 'essay_writing' && contentMeta.suggestedWordCount === '500'
+      ? getSuggestedWordCount(type, question.content, question.contentHtml)
+      : contentMeta.suggestedWordCount ?? getSuggestedWordCount(type, question.content, question.contentHtml);
   const resolvedPlaceholder =
     type === 'chinese_writing' ? '請在此撰寫中文文章…' : type === 'paragraph_writing' && suggestedWords
       ? tr('exam.chartPlaceholderWithCount', { count: suggestedWords })
@@ -166,9 +177,17 @@ export default function WritingExamWorkspace({
   const viewScoreLabel = isEssayWriting ? tr('practice.viewEssayAiReview') : tr('practice.viewScore');
 
   useEffect(() => {
+    setFocusWriting(false);
     setOpenHintLevel(null);
     setAiPanel(null);
   }, [question.id]);
+
+  useEffect(() => {
+    const panel = assistanceRef.current;
+    if (!panel) return;
+    panel.scrollTop = 0;
+    panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [openHintLevel, aiPanel]);
 
   const emitAnswer = (next: string) => {
     onChange({
@@ -355,6 +374,7 @@ export default function WritingExamWorkspace({
                 />
               </section>
             ) : null}
+            {scaffoldPanel}
           </div>
         </div>
       </section>
@@ -364,43 +384,44 @@ export default function WritingExamWorkspace({
           <h3 id="exam-writing-heading" className="exam-zone-header__title">
             {writingAreaLabel}
           </h3>
-          <div className="exam-writing-toolbar">
-            {isPractice && hints.length > 0 ? (
-              <div className="exam-hint-buttons" role="group" aria-label={tr('practice.hintsLabel')}>
-                {hints.map((hint) => {
-                  const guidance = getWritingHintGuidance(hint.level, locale);
-                  const tooltipId = `hint-tooltip-${question.id}-${hint.level}`;
-                  const isOpen = openHintLevel === hint.level;
-                  const isUsed = usedHintLevels.includes(hint.level);
-                  return (
-                    <div key={hint.level} className="exam-control-tooltip-wrap exam-control-tooltip-wrap--hint">
-                      <button
-                        type="button"
-                        className={`exam-hint-btn${isOpen ? ' exam-hint-btn--active' : ''}${isUsed ? ' exam-hint-btn--used' : ''}`}
-                        onClick={() => toggleHint(hint.level)}
-                        aria-expanded={isOpen}
-                        aria-label={`${guidance.label}：${guidance.description}`}
-                        aria-describedby={tooltipId}
-                        data-hint-level={hint.level}
-                        data-used={isUsed ? 'true' : 'false'}
-                      >
-                        <Lightbulb size={22} aria-hidden="true" />
-                        <span className="exam-hint-btn__level" aria-hidden="true">
-                          {hint.level}
+          {isPractice && !readOnly && !practiceSupport && (
+            <div className="exam-writing-toolbar">
+              {hints.length > 0 ? (
+                <div className="exam-hint-buttons" role="group" aria-label={tr('practice.hintsLabel')}>
+                  {hints.map((hint) => {
+                    const guidance = getWritingHintGuidance(hint.level, locale);
+                    const tooltipId = `hint-tooltip-${question.id}-${hint.level}`;
+                    const isOpen = openHintLevel === hint.level;
+                    const isUsed = usedHintLevels.includes(hint.level);
+                    return (
+                      <div key={hint.level} className="exam-control-tooltip-wrap exam-control-tooltip-wrap--hint">
+                        <button
+                          type="button"
+                          className={`exam-hint-btn${isOpen ? ' exam-hint-btn--active' : ''}${isUsed ? ' exam-hint-btn--used' : ''}`}
+                          onClick={() => toggleHint(hint.level)}
+                          aria-expanded={isOpen}
+                          aria-label={`${guidance.label}：${guidance.description}`}
+                          aria-describedby={tooltipId}
+                          data-hint-level={hint.level}
+                          data-used={isUsed ? 'true' : 'false'}
+                        >
+                          <Lightbulb size={22} aria-hidden="true" />
+                          <span className="exam-hint-btn__level" aria-hidden="true">
+                            {hint.level}
+                          </span>
+                        </button>
+                        <span id={tooltipId} role="tooltip" className="exam-control-tooltip">
+                          <strong>{guidance.label}</strong>
+                          <span>{guidance.description}</span>
                         </span>
-                      </button>
-                      <span id={tooltipId} role="tooltip" className="exam-control-tooltip">
-                        <strong>{guidance.label}</strong>
-                        <span>{guidance.description}</span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            {isPractice ? (
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
               <div className="exam-ai-actions">
-                <div className="exam-control-tooltip-wrap">
+                {/* A limit of 0 means this question gives no AI advice, such as a practice-set pre-test. */}
+                {revisionLimit !== 0 ? <div className="exam-control-tooltip-wrap">
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
@@ -419,7 +440,7 @@ export default function WritingExamWorkspace({
                     <strong>{aiRevisionLabel}</strong>
                     <span>{revisionLimit != null && revisionUsed >= revisionLimit ? (locale === 'en' ? 'All advice rounds used. You can still review previous feedback.' : '建議次數已用完，仍可查看歷次回饋。') : revisionUnavailable ? (locale === 'en' ? 'Checking advice status or waiting for AI feedback.' : '正在確認使用狀態或等待 AI 回饋。') : hasDraft ? tr('practice.aiRevisionHelp') : tr('practice.aiRequiresDraft')}</span>
                   </span>
-                </div>
+                </div> : null}
                 {revisionHistory.map((entry) => <button key={entry.id} type="button" className="exam-feedback-view-btn exam-feedback-view-btn--history"
                   onClick={() => openFeedbackPanel('revision', entry.feedback, entry.aiUsageLogId)}>
                   {locale === 'en' ? `View advice ${entry.round}` : `查看第 ${entry.round} 次建議`}
@@ -481,20 +502,21 @@ export default function WritingExamWorkspace({
                   </div>
                 ) : null}
               </div>
-            ) : null}
-            <button
-              type="button"
-              className="exam-focus-btn exam-focus-btn--icon"
-              onClick={() => setFocusWriting((value) => !value)}
-              aria-pressed={focusWriting}
-              aria-label={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
-              title={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
-            >
-              {focusWriting ? <Minimize2 size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
-            </button>
-          </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className="exam-focus-btn exam-focus-btn--icon"
+            onClick={() => setFocusWriting((value) => !value)}
+            aria-pressed={focusWriting}
+            aria-label={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
+            title={focusWriting ? tr('exam.exitFocusWriting') : tr('exam.focusWriting')}
+          >
+            {focusWriting ? <Minimize2 size={18} aria-hidden="true" /> : <Expand size={18} aria-hidden="true" />}
+          </button>
         </div>
 
+        {practiceSupport}
         <div className={`exam-writing-workbench${activeHint || aiPanel ? ' exam-writing-workbench--with-assist' : ''}`}>
           <div className="exam-writing-compose">
             <div className="exam-writing-paper-wrap">
@@ -519,7 +541,7 @@ export default function WritingExamWorkspace({
                       onCut={onCut}
                       onPaste={onPaste}
                       onContextMenu={onContextMenu}
-                      readOnly={emailToIsFixed}
+                      readOnly={readOnly || emailToIsFixed}
                       disabled={submitting || aiBusy}
                       aria-label={tr('exam.emailTo')}
                       title={emailToIsFixed ? tr('exam.emailFixedField') : undefined}
@@ -544,7 +566,7 @@ export default function WritingExamWorkspace({
                       onCut={onCut}
                       onPaste={onPaste}
                       onContextMenu={onContextMenu}
-                      readOnly={emailSubjectIsFixed}
+                      readOnly={readOnly || emailSubjectIsFixed}
                       disabled={submitting || aiBusy}
                       aria-label={tr('exam.emailSubject')}
                       title={emailSubjectIsFixed ? tr('exam.emailFixedField') : undefined}
@@ -554,6 +576,7 @@ export default function WritingExamWorkspace({
                     className="exam-writing-paper exam-writing-paper--email-body"
                     placeholder={resolvedPlaceholder}
                     value={emailParts.body}
+                    readOnly={readOnly}
                     onChange={(e) => updateEmailPart('body', e.target.value)}
                     onFocus={onFocus}
                     onBlur={onBlur}
@@ -589,6 +612,7 @@ export default function WritingExamWorkspace({
                   className="exam-writing-paper"
                   placeholder={resolvedPlaceholder}
                   value={userAnswer}
+                  readOnly={readOnly}
                   onChange={onChange}
                   onFocus={onFocus}
                   onBlur={onBlur}
@@ -619,12 +643,13 @@ export default function WritingExamWorkspace({
                   {tr('exam.suggestedWords')}：{suggestedWords} {tr('exam.wordsUnit')}
                 </span>
               ) : null}
-              {isPractice ? <span className="exam-writing-footer__hint">{tr('practice.workspaceStatus')}</span> : null}
+              {isPractice && !readOnly ? <span className="exam-writing-footer__hint">{tr('practice.workspaceStatus')}</span> : null}
             </footer>
           </div>
 
           {isPractice && (activeHint || aiPanel) ? (
             <aside
+              ref={assistanceRef}
               className="exam-assistance-panel"
               aria-live="polite"
               aria-label={activeHint ? getWritingHintGuidance(activeHint.level, locale).label : aiPanel?.title}
@@ -679,9 +704,11 @@ export default function WritingExamWorkspace({
                       {tr('practice.feedbackOutdated')}
                     </div>
                   ) : null}
-                  <div className="exam-ai-feedback-panel__body text-pre-wrap">
+                  {aiPanel.kind === 'revision' ? <div className="exam-ai-feedback-panel__body">
+                    <AdviceFeedback feedback={aiPanel.body} en={locale === 'en'} />
+                  </div> : <div className="exam-ai-feedback-panel__body text-pre-wrap">
                     {renderAiFeedbackMarkup(aiPanel.body)}
-                  </div>
+                  </div>}
                   {aiPanel.kind === 'revision' && aiPanel.aiUsageLogId && onAdoptRevision && <div className="p-md">
                     <p className="text-sm">{tr('practice.adoptionHelp')}</p>
                     <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy || !hasDraft || revisionHistory.some(entry => entry.aiUsageLogId === aiPanel.aiUsageLogId && entry.adopted)}

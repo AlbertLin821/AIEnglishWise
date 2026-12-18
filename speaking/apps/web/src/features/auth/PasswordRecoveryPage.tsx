@@ -1,14 +1,15 @@
 import { PasswordField } from './PasswordField';
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link,useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Field } from '@speakingwise/ui';
-import { api, ApiError } from '../../lib/api';
+import { AccountsError, accountsForgot, accountsReset, requestStudentPassword } from '../../lib/accounts';
 import { PublicAuthLayout } from './PublicAuthLayout';
 
 export function PasswordRecoveryPage() {
   const { t } = useTranslation();
-  const [kind, setKind] = useState('student');
+  const [params]=useSearchParams();
+  const [kind, setKind] = useState(()=>params.get('kind')==='staff'?'staff':'student');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -23,9 +24,9 @@ export function PasswordRecoveryPage() {
     if (verify && new TextEncoder().encode(password).length > 72) { setError(t('security.passwordTooLong')); return; }
     setBusy(true);
     try {
-      if (verify) { await api.post('/account-security/reset-password', { email: email.trim().toLowerCase(), code, newPassword: password }); setDone(true); setPassword(''); setConfirmation(''); }
-      else { await api.post(kind === 'student' ? '/account-security/student-reset' : '/account-security/email-code', { email: email.trim().toLowerCase() }); setSent(true); }
-    } catch (caught) { setError(t(caught instanceof ApiError && caught.status === 400 ? (verify ? 'security.invalidCode' : 'security.mailUnavailable') : 'security.failed')); }
+      if (verify) { await accountsReset(email.trim().toLowerCase(), code, password); setDone(true); setPassword(''); setConfirmation(''); }
+      else { if (kind === 'student') await requestStudentPassword(email.trim()); else await accountsForgot(email.trim().toLowerCase()); setSent(true); }
+    } catch (caught) { setError(t(caught instanceof AccountsError && caught.status === 400 ? (verify ? 'security.invalidCode' : 'security.mailUnavailable') : 'security.failed')); }
     finally { setBusy(false); }
   }
   return <PublicAuthLayout><h1 className="text-2xl font-semibold text-ink">{t('security.recovery')}</h1>
@@ -35,7 +36,7 @@ export function PasswordRecoveryPage() {
           <select id="recovery-kind" value={kind} disabled={busy} onChange={event => { setKind(event.target.value); setSent(false); setError(''); setCode(''); setPassword(''); setConfirmation(''); }} className="min-h-11 rounded-md border border-line bg-white px-3 text-ink">
             <option value="student">{t('security.student')}</option><option value="staff">{t('security.staff')}</option>
           </select></label>
-        <Field id="recovery-email" label={t('auth.email')} type="email" autoComplete="username" disabled={busy} required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setSent(false); setCode(''); setPassword(''); setConfirmation(''); }} />
+        <Field id="recovery-email" label={t(kind === 'student' ? 'auth.account' : 'auth.email')} type={kind === 'student' ? 'text' : 'email'} autoComplete="username" disabled={busy} required maxLength={254} value={email} onChange={event => { setEmail(event.target.value); setSent(false); setCode(''); setPassword(''); setConfirmation(''); }} />
         <Button type="submit" disabled={busy}>{busy ? t('auth.submitting') : t(kind === 'student' ? 'security.request' : 'security.sendCode')}</Button>
       </form>
       {sent && <p role="status" className="mt-4 text-sm text-ink-soft">{t(kind === 'student' ? 'security.studentSent' : 'security.codeSent')}</p>}

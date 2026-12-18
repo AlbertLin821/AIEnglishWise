@@ -5,7 +5,9 @@ import { applyRunDefinition, runQuestions } from '../exams/run-definition';
 import { resultDateWhere } from '../exams/result-date.util';
 import { selectWritingRuns, type RunSelection } from '../exams/run-selection';
 import { ConflictException } from '@nestjs/common';
-import { parseAiSettings, hasSingleLanguageFeedback } from './ai-settings';
+import { adviceLimitFor, parseAiSettings, hasSingleLanguageFeedback } from './ai-settings';
+import { PracticeActivitiesService } from './practice-activities.service';
+import { ENGLISH, isEfl } from './efl-model';
 import { writingVersions } from './writing-versions';
 import { buildPracticeRevisionPrompt } from '../scoring/writing-prompts';
 import { parseQuestionContentMeta } from '../questions/question-content.util';
@@ -46,6 +48,7 @@ export class WritingPracticeService {
   constructor(
     private prisma: PrismaService,
     private scoringService: ScoringService,
+    private activities?: PracticeActivitiesService,
   ) {}
 
   private async assertPracticeSession(sessionId: number, studentId: number, allowExam = false) {
@@ -98,7 +101,9 @@ export class WritingPracticeService {
     const latest = scored[scored.length - 1];
     const metrics = latest?.adoptedChanges as { finalAiScore?: number; finalWritingScore?: number } | null;
 
-    return { limit: settings.revisionLimit, used: active.filter((row) => row.status === 'succeeded').length,
+    // A practice set's pre-test gives no AI advice.
+    const preTest = session.exam.kind === 'practice' && (isEfl(session.aiSettingsSnapshot) ? ENGLISH.has(question.type) : await this.activities?.isPreTest(sessionId, session.examId, questionId));
+    return { limit: preTest ? 0 : adviceLimitFor(session.exam.kind, settings), used: active.filter((row) => row.status === 'succeeded').length,
       pending: active.some((row) => row.status === 'pending'),
       scoreLimit: settings.scoreLimit, scoreUsed: scored.length,
       latestScore: latest ? {
@@ -115,6 +120,8 @@ export class WritingPracticeService {
     const currentQuestion = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId } });
     const question = (await runQuestions(this.prisma, sessionId, currentQuestion ? [currentQuestion] : [])).find(row => row.id === questionId);
     if (!question) throw new BadRequestException('題目不屬於此練習卷');
+    if (isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)) throw new BadRequestException('請使用適性練習流程。');
+    if (session.exam.kind === 'practice' && !isEfl(session.aiSettingsSnapshot) && await this.activities?.isPreTest(sessionId, session.examId, questionId)) throw new BadRequestException('前測不提供 AI 建議。');
     if (session.exam.kind !== 'practice') {
       const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } }));
       const start = questionStartsAt(session.startedAt, questions, questionId);
@@ -147,7 +154,7 @@ export class WritingPracticeService {
         where: { sessionId, status: { in: ['pending', 'succeeded'] } }, orderBy: { round: 'asc' },
       });
       if (prior.some((row) => row.status === 'pending')) throw new ConflictException('AI 建議正在產生中');
-      if (prior.length >= settings.revisionLimit) throw new BadRequestException('AI 建議次數已用完');
+      if (prior.length >= adviceLimitFor(session.exam.kind, settings)) throw new BadRequestException('AI 建議次數已用完');
       await checkWritingActivityCredit(tx, sessionId, session.exam.createdBy);
       const previous = prior.filter(row => row.questionId === questionId).at(-1);
       const prompt = buildPracticeRevisionPrompt({

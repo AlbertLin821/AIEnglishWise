@@ -8,6 +8,8 @@ import ExamQuestionNavButtons from '../../components/ExamQuestionNavButtons';
 import ExamProgressBar from '../../components/ExamProgressBar';
 import QuestionRichContent from '../../components/QuestionRichContent';
 import WritingExamWorkspace from '../../components/WritingExamWorkspace';
+import PracticeScaffoldPanel, { type ActivityState } from '../../components/PracticeScaffoldPanel';
+import { EflPracticePanel } from '../../components/EflPracticePanel';
 import { useWritingTaskTelemetry } from '../../hooks/useWritingTaskTelemetry';
 import { isWritingQuestionType, writingPlaceholderI18nKey } from '../../utils/writingQuestionMeta';
 import { emailAnswerBody } from '../../utils/emailAnswerFormat';
@@ -17,6 +19,7 @@ import {
   clearSyncedPracticeDraft, createPracticeDraft, practiceDraftScope, readPracticeDrafts,
   writePracticeDraft, type PracticeDraft,
 } from '../../utils/practiceDrafts';
+import './WritingRoom.css';
 
 type RevisionState = {
   limit: number;
@@ -41,6 +44,32 @@ interface Question {
   orderNum: number;
   word1?: string;
   word2?: string;
+}
+
+// Only navigate with a complete, ordered activity state for this session.
+function checkedActivities(state: ActivityState, questions: Question[]): ActivityState {
+  if (!Array.isArray(state?.items) || state.items.length !== questions.length ||
+      !Number.isInteger(state.current) || state.current < 0 || state.current > questions.length ||
+      state.items.some((item, i) => item.questionId !== questions[i].id || Boolean(item.grade) !== (i < state.current))) {
+    throw new Error('Invalid practice progress');
+  }
+  return state;
+}
+
+function lockedAt(state: ActivityState, index: number) {
+  const entry = state.items[index];
+  return state.policy === 'efl-v2' && Boolean(entry?.grade || entry?.status === 'review');
+}
+
+async function loadActivities(sessionId: number, questions: Question[]) {
+  return checkedActivities((await writingApi.activities(sessionId)).data, questions);
+}
+
+/** Practice sets replace numbered hints with criterion scaffolds sent by the activity state. */
+function withoutHints(contentJson: unknown): unknown {
+  if (!contentJson || typeof contentJson !== 'object' || Array.isArray(contentJson) || !('hints' in contentJson)) return contentJson;
+  const { hints: _hints, ...rest } = contentJson as Record<string, unknown>;
+  return rest;
 }
 
 function isChoiceQuestion(type: string | undefined): boolean {
@@ -84,6 +113,9 @@ const WritingPracticeRoom: React.FC = () => {
   const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
   const [revisionFeedbackAnswer, setRevisionFeedbackAnswer] = useState<string | null>(null);
   const [revisionAiUsageLogId, setRevisionAiUsageLogId] = useState<number | undefined>();
+  const [activities, setActivities] = useState<ActivityState | null>(null);
+  const [activityError, setActivityError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const promptZoneRef = useRef<HTMLElement>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -92,6 +124,15 @@ const WritingPracticeRoom: React.FC = () => {
   const activeQuestionIdRef = useRef<number | null>(null);
 
   const q = questions[currentIdx];
+  const item = activities?.items[currentIdx];
+  const toolkit = activities?.policy === 'efl-v2';
+  const efl = toolkit && item?.efl;
+  const locked = activities ? lockedAt(activities, currentIdx) : false;
+  const waiting = efl && item?.status === 'review';
+  const needsDraft = efl && !item?.grade && !waiting;
+  const blank = !(q?.type === 'email_writing' ? emailAnswerBody(userAnswer) : userAnswer).trim();
+  const supportRef = useRef<HTMLDivElement>(null);
+  const en = locale === 'en';
   const isWriting = isWritingQuestionType(q?.type);
   const revisionState = q ? revisionStates[q.id] : undefined;
   const revisionFeedbackOutdated = isAiFeedbackOutdated(revisionFeedback, revisionFeedbackAnswer, userAnswer);
@@ -164,10 +205,16 @@ const WritingPracticeRoom: React.FC = () => {
 
     let cancelled = false;
     const boot = async () => {
+      setLoading(true);
+      setError('');
+      setActivityError('');
       try {
         const res = await examsApi.startPractice(Number(examId));
         if (cancelled) return;
         const loadedQuestions: Question[] = res.data.questions ?? [];
+        const progress = await loadActivities(res.data.session.id, loadedQuestions);
+        if (cancelled) return;
+        setActivities(progress);
         setSession(res.data.session);
         setQuestions(loadedQuestions);
         const initial: Record<number, string> = {};
@@ -180,7 +227,7 @@ const WritingPracticeRoom: React.FC = () => {
         const drafts = readPracticeDrafts(restoredKey, loadedQuestions.map(item => item.id));
         let newest: PracticeDraft | undefined;
         for (const [id, draft] of drafts) {
-          if (draft.content === (initial[id] ?? '')) {
+          if (draft.content === (initial[id] ?? '') || lockedAt(progress, loadedQuestions.findIndex(entry => entry.id === id))) {
             clearSyncedPracticeDraft(restoredKey, draft);
             drafts.delete(id);
           } else {
@@ -192,10 +239,9 @@ const WritingPracticeRoom: React.FC = () => {
         setDraftNotice(newest ? 'practice.draftRestored' : '');
         setAnswersByQuestionId(initial);
         const storageKey = practiceLastQuestionStorageKey(student.id, Number(examId));
-        const savedIdx = newest ? loadedQuestions.findIndex(item => item.id === newest.questionId) : Number(localStorage.getItem(storageKey));
-        if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < loadedQuestions.length) {
-          setCurrentIdx(savedIdx);
-        }
+        const savedIdx = newest ? loadedQuestions.findIndex(item => item.id === newest.questionId) : Number(localStorage.getItem(storageKey) ?? NaN);
+        const lastOpen = Math.max(0, Math.min(progress.current, loadedQuestions.length - 1));
+        setCurrentIdx(Number.isInteger(savedIdx) && savedIdx >= 0 ? Math.min(savedIdx, lastOpen) : lastOpen);
       } catch (err: unknown) {
         if (cancelled) return;
         const ax = err as { response?: { data?: { message?: unknown } } };
@@ -212,12 +258,12 @@ const WritingPracticeRoom: React.FC = () => {
     };
     void boot();
     return () => { cancelled = true; };
-  }, [examId, navigate, student?.id]);
+  }, [examId, navigate, student?.id, loadAttempt]);
 
   useEffect(() => {
-    if (!student?.id || !examId || questions.length === 0) return;
+    if (loading || !student?.id || !examId || questions.length === 0) return;
     localStorage.setItem(practiceLastQuestionStorageKey(student.id, Number(examId)), String(currentIdx));
-  }, [currentIdx, examId, questions.length, student?.id]);
+  }, [currentIdx, examId, loading, questions.length, student?.id]);
 
   useEffect(() => {
     const questionId = q?.id;
@@ -255,7 +301,7 @@ const WritingPracticeRoom: React.FC = () => {
   }, [session?.id]);
 
   useEffect(() => {
-    if (!session?.id || !q?.id || !isWriting) return;
+    if (!session?.id || !q?.id || !isWriting || efl || locked) return;
     let cancelled = false;
     const questionId = q.id;
     const refresh = async () => {
@@ -273,7 +319,7 @@ const WritingPracticeRoom: React.FC = () => {
     void refresh();
     const timer = window.setInterval(() => void refresh(), 5000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [session?.id, q?.id, isWriting, refreshRevisionState]);
+  }, [session?.id, q?.id, isWriting, efl, locked, refreshRevisionState]);
 
   const scheduleSave = useCallback(
     (questionId: number, content: string, type: string) => {
@@ -287,7 +333,7 @@ const WritingPracticeRoom: React.FC = () => {
   );
 
   const updateAnswer = (next: string) => {
-    if (!q?.id || actionInFlight.current) return;
+    if (!q?.id || actionInFlight.current || locked) return;
     setUserAnswer(next);
     const draft = createPracticeDraft(q.id, next);
     pendingDrafts.current.set(q.id, draft);
@@ -379,21 +425,80 @@ const WritingPracticeRoom: React.FC = () => {
     setSubmitting(true);
     cancelScheduledSave();
     try {
-      if (await persistAnswer(q.id, userAnswer, q.type)) await action?.();
+      if (locked || await persistAnswer(q.id, userAnswer, q.type)) await action?.();
     } finally {
       actionInFlight.current = false;
       setSubmitting(false);
     }
   };
 
+  const gradeActivity = async (preview = false) => {
+    const item = activities?.items[currentIdx];
+    if (!session?.id || !activities || !item || item.questionId !== q.id) return false;
+    setActivityError('');
+    if (item.grade) return true;
+    if (activities.current !== currentIdx) {
+      setCurrentIdx(activities.current);
+      return false;
+    }
+    setSaveStatus(preview ? (en ? 'Preparing your hint…' : '正在準備提示…') : (en ? 'Assessing your response…' : '正在評估作答…'));
+    try {
+      const res = preview
+        ? await writingApi.previewActivity(session.id, item.questionId)
+        : await writingApi.completeActivity(session.id, item.questionId, userAnswer);
+      const progress = checkedActivities(res.data, questions);
+      if (!efl && progress.current <= currentIdx) throw new Error('Missing grade');
+      setActivities(progress);
+      return progress.current > currentIdx;
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { message?: string } } }).response;
+      // A lost response or duplicate request may follow a successful, one-time grade.
+      if (!response || response.status === 409 || (response.status ?? 0) >= 500) {
+        const progress = await loadActivities(session.id, questions).catch(() => null);
+        if (progress) {
+          setActivities(progress);
+          if (progress.current > currentIdx) return true;
+          const updated = progress.items[currentIdx];
+          if (efl && (item.status !== updated?.status || item.round !== updated?.round)) return false;
+          if (progress.current < currentIdx) setCurrentIdx(progress.current);
+        }
+      }
+      setActivityError(response?.status === 503 || !response
+        ? (locale === 'en' ? 'Scoring is unavailable right now. Try again.' : 'AI 評分暫時無法完成，請再按一次。')
+        : response.data?.message || (locale === 'en' ? 'Scoring failed.' : '評分失敗。'));
+      return false;
+    } finally {
+      setSaveStatus('');
+      if (efl) requestAnimationFrame(() => supportRef.current?.focus());
+    }
+  };
+
+  const checkReview = async () => {
+    setActivityError('');
+    try {
+      const progress = await loadActivities(session.id, questions);
+      setActivities(progress);
+      if (progress.items[currentIdx]?.status === 'review') {
+        setSaveStatus(en ? 'Your teacher has not reviewed this yet.' : '老師尚未完成複核。');
+      } else {
+        setSaveStatus('');
+      }
+    } catch {
+      setActivityError(en ? 'Could not check review status. Please retry.' : '無法查詢複核進度，請稍後重試。');
+    }
+  };
+
   const goToQuestion = (nextIdx: number, reason: 'next_question' | 'prev_question') =>
     afterSaving(async () => {
+      if (reason === 'next_question' && !await gradeActivity()) return;
+      setActivityError('');
       if (isWritingQuestionType(q.type)) await telemetry.endTask(reason);
       setCurrentIdx(nextIdx);
+      window.scrollTo(0, 0);
     });
 
   const handleFinishPractice = async () => {
-    if (!session?.id || actionInFlight.current) return;
+    if (!session?.id || actionInFlight.current || currentIdx !== questions.length - 1) return;
     const ok = await confirm({
       title: t('practice.confirmFinishTitle'),
       message: t('practice.confirmFinishMessage'),
@@ -402,6 +507,7 @@ const WritingPracticeRoom: React.FC = () => {
     });
     if (!ok) return;
     await afterSaving(async () => {
+      if (!await gradeActivity()) return;
       setSaveStatus(t('practice.submitting'));
       try {
         if (isWritingQuestionType(q.type)) await telemetry.endTask('next_question');
@@ -444,15 +550,33 @@ const WritingPracticeRoom: React.FC = () => {
     return (
       <main className="container content py-xl">
         <h1>{t('practice.modeLabel')}</h1><div role="alert" className="alert alert-danger">{t(error || 'practice.loadError')}</div>
-        <button type="button" className="btn btn-secondary mt-md" onClick={() => navigate('/student/exams')}>
+        <button type="button" className="btn btn-secondary mt-md" onClick={() => setLoadAttempt(value => value + 1)}>
+          {locale === 'en' ? 'Retry' : '重新載入'}
+        </button>
+        <button type="button" className="btn btn-primary mt-md" onClick={() => navigate('/student/exams')}>
           {t('practice.backList')}
         </button>
       </main>
     );
   }
 
+  const support = isWriting && efl && item ? (
+    <div tabIndex={-1} ref={supportRef}>
+      <EflPracticePanel
+        item={item}
+        en={en}
+        blank={blank}
+        busy={submitting || aiBusy}
+        canPlan={Boolean(activities?.baseline)}
+        preview={() => void afterSaving(async () => { await gradeActivity(true); })}
+        refresh={() => void afterSaving(checkReview)}
+      />
+    </div>
+  ) : null;
+  const footerNotice = locked ? support : null;
+
   return (
-    <div className="exam-page practice-room">
+    <div className="exam-page practice-room writing-room">
       <div className="header" style={{ position: 'relative' }}>
         <div className="container header-inner exam-room-bar">
           <div className="flex items-center gap-lg min-w-0">
@@ -487,9 +611,17 @@ const WritingPracticeRoom: React.FC = () => {
             <button type="button" className="btn btn-secondary" disabled={submitting || aiBusy}
               onClick={() => void afterSaving()}>{t('practice.retrySave')}</button>
           </div>}
+          {activityError ? <p role="alert" className="practice-scaffolds__error">{activityError}</p> : null}
           {isWriting ? (
             <WritingExamWorkspace
-              question={q}
+              key={q.id}
+              readOnly={locked}
+              practiceSupport={locked ? null : support}
+              question={{ ...q, contentJson: withoutHints(q.contentJson) }}
+              scaffoldPanel={!toolkit && q.type !== 'chinese_writing' && item ? (
+                <PracticeScaffoldPanel item={item} previous={activities?.items[currentIdx - 1]} threshold={activities?.threshold ?? 4} en={en} />
+              ) : null}
+              onAiScore={!toolkit && item && !locked ? () => void afterSaving(async () => { await gradeActivity(); }) : undefined}
               questionIndex={currentIdx}
               totalQuestions={questions.length}
               userAnswer={userAnswer}
@@ -503,11 +635,11 @@ const WritingPracticeRoom: React.FC = () => {
               placeholder={t(
                 isWritingQuestionType(q.type) ? writingPlaceholderI18nKey(q.type) : 'exam.writingPlaceholder',
               )}
-              revisionLimit={revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
+              revisionLimit={locked || efl || item?.preTest ? 0 : revisionState?.limit ?? session?.aiSettingsSnapshot?.revisionLimit ?? 1}
               revisionUsed={revisionState?.used ?? 0}
-              scoreLimit={revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
-              scoreUsed={revisionState?.scoreUsed ?? 0}
-              scoreUnavailable={!revisionState || revisionState.scorePending}
+              scoreLimit={!toolkit && item ? 1 : revisionState?.scoreLimit ?? session?.aiSettingsSnapshot?.scoreLimit ?? 1}
+              scoreUsed={!toolkit && item ? (item.grade ? 1 : 0) : revisionState?.scoreUsed ?? 0}
+              scoreUnavailable={!toolkit && item ? !item.grade && activities?.current !== currentIdx : !revisionState || revisionState.scorePending}
               revisionUnavailable={!revisionState || revisionState.pending}
               revisionHistory={revisionState?.history ?? []}
               revisionFeedback={revisionFeedback}
@@ -563,7 +695,7 @@ const WritingPracticeRoom: React.FC = () => {
                     multiple={q.type === 'multiple_selection'}
                     label={t('exam.question', { n: currentIdx + 1 })}
                     selection={userAnswer}
-                    disabled={aiBusy || submitting}
+                    disabled={aiBusy || submitting || locked}
                     onSelect={letter => handleSelectionChange(letter, q.type === 'multiple_selection')}
                   />
                 ) : null}
@@ -571,13 +703,25 @@ const WritingPracticeRoom: React.FC = () => {
             </>
           )}
 
-          <div className="exam-actions-bar flex flex-col-reverse gap-md sm:flex-row sm:flex-wrap justify-between items-stretch sm:items-center">
-            <div role="status" className="text-sm text-secondary self-center sm:self-auto">{saveStatus || null}</div>
+          <div className={footerNotice
+            ? 'exam-actions-bar practice-actions-with-notice'
+            : 'exam-actions-bar flex flex-col-reverse gap-md sm:flex-row sm:flex-wrap justify-between items-stretch sm:items-center'}>
+            <div className="self-center sm:self-auto">
+              {footerNotice}
+              <div role="status" className="text-sm text-secondary">{saveStatus || null}</div>
+            </div>
             <ExamQuestionNavButtons
               previousLabel={t('exam.previous')}
-              nextLabel={currentIdx >= questions.length - 1 ? t('practice.finish') : t('exam.next')}
+              nextLabel={waiting ? (en ? 'Awaiting review' : '等待老師複核') : needsDraft
+                ? (item?.preTest ? (en ? 'Submit pre-test' : '送出前測')
+                  : (item?.round ?? 0) > 0 ? (en ? 'Submit revision' : '送出修改稿') : (en ? 'Submit draft' : '送出第一稿'))
+                : currentIdx >= questions.length - 1 ? t('practice.finish') : t('exam.next')}
               onPrevious={() => void goToQuestion(currentIdx - 1, 'prev_question')}
               onNext={() => {
+                if (needsDraft) {
+                  void afterSaving(async () => { await gradeActivity(); });
+                  return;
+                }
                 if (currentIdx >= questions.length - 1) {
                   void handleFinishPractice();
                   return;
@@ -585,8 +729,8 @@ const WritingPracticeRoom: React.FC = () => {
                 void goToQuestion(currentIdx + 1, 'next_question');
               }}
               previousDisabled={currentIdx === 0 || aiBusy || submitting}
-              nextDisabled={aiBusy || submitting}
-              showNextArrow={currentIdx < questions.length - 1}
+              nextDisabled={aiBusy || submitting || waiting || (needsDraft && blank)}
+              showNextArrow={!waiting && !needsDraft && currentIdx < questions.length - 1}
             />
           </div>
         </div>

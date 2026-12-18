@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIEnglishWise 學習成果 — AI 分析師</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <main class="desk" id="desk">
+    <header class="top">
+      <a class="brand" href="#/" aria-label="回到全部學校">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#14213D"/><path d="M8 22 L13 10 L18 22 M10 18h6" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 13 l2.5 9 2.5-9" stroke="#5B8CFF" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>AIEnglishWise <em>學習成果</em></span>
+      </a>
+      <nav class="crumbs" id="crumbs" aria-label="階層導覽"></nav>
+      <span class="term" id="term"></span>
+    </header>
+
+    <section class="hero" data-ai="hero">
+      <div class="hero-id">
+        <p class="level" id="levelTag"></p>
+        <h1 id="scopeTitle"></h1>
+        <p class="scope-sub" id="scopeSub"></p>
+      </div>
+      <div class="hero-score">
+        <div class="score-line">
+          <span class="num pre" id="preNum">–</span>
+          <svg class="arrow" viewBox="0 0 60 24" aria-hidden="true"><path d="M2 12h50m-10-8 10 8-10 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="num post" id="postNum">–</span>
+          <span class="gain" id="gainNum"></span>
+        </div>
+        <p class="score-cap" id="scoreCap"></p>
+        <div class="track" id="track" aria-hidden="true">
+          <div class="track-rule"></div>
+          <div class="track-span" id="trackSpan"></div>
+          <div class="track-dot pre" id="trackPre"></div>
+          <div class="track-dot post" id="trackPost"></div>
+          <div class="track-ticks"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpis" data-ai="kpi" id="kpis"></section>
+
+    <section class="grid2">
+      <article class="panel" data-ai="cefr">
+        <header><h2>CEFR 等級分布</h2><p id="cefrNote"></p></header>
+        <div class="chart-box"><canvas id="cefrChart"></canvas></div>
+      </article>
+      <article class="panel" data-ai="radar">
+        <header><h2>四項向度：前測與後測</h2><p id="radarNote"></p></header>
+        <div class="radar-wrap">
+          <div class="chart-box sq"><canvas id="radarChart"></canvas></div>
+          <ul class="crit-list" id="critList"></ul>
+        </div>
+      </article>
+      <article class="panel" data-ai="scaffold">
+        <header><h2>AI 鷹架需求變化</h2><p id="scafNote"></p></header>
+        <div class="chart-box"><canvas id="scafChart"></canvas></div>
+      </article>
+      <article class="panel" data-ai="scatter">
+        <header><h2>每位學生的前後測</h2><p id="scatNote"></p></header>
+        <div class="chart-box"><canvas id="scatChart"></canvas></div>
+      </article>
+    </section>
+
+    <section class="panel wide" data-ai="kids" id="kidsPanel">
+      <header><h2 id="kidsTitle"></h2><p id="kidsNote"></p></header>
+      <div class="kids" id="kids"></div>
+    </section>
+
+    <section class="panel wide" data-ai="students" id="studPanel" hidden>
+      <header><h2>學生名單</h2><p id="studNote"></p></header>
+      <div class="table-wrap"><table class="stud" id="studTable"></table></div>
+    </section>
+
+    <footer class="foot">示範資料，非真實學生成績。前後測比較僅計入已完成前測與後測的紀錄；分數為四項向度平均（0–5 分）。</footer>
+  </main>
+
+  <aside class="copilot" id="copilot" aria-label="AI 分析師">
+    <div class="co-head">
+      <div class="co-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div>
+        <h2>AI 成果分析師</h2>
+        <p id="coStatus">正在讀取資料…</p>
+      </div>
+    </div>
+    <div class="co-scroll" id="coScroll">
+      <section class="co-summary">
+        <h3>AI 洞察</h3>
+        <p id="coSummary"></p>
+      </section>
+      <section class="co-cards" id="coCards"></section>
+      <section class="co-chat" id="coChat" aria-live="polite"></section>
+    </div>
+    <div class="co-foot">
+      <div class="chips" id="chips"></div>
+      <form class="ask" id="askForm" autocomplete="off">
+        <input id="askInput" type="text" placeholder="問我任何關於成果的問題，例如：哪個班完成率最低？" aria-label="向 AI 分析師提問">
+        <button type="submit" aria-label="送出問題"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+    </div>
+  </aside>
+</div>
+<div class="scan" id="scan" aria-hidden="true"></div>
+
+<script src="../shared/data.js"></script>
+<script src="../shared/chart.umd.min.js"></script>
+<script src="metrics.js"></script>
+<script src="ai.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

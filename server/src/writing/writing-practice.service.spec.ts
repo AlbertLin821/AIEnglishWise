@@ -1,3 +1,5 @@
+import { ConfigService } from '@nestjs/config';
+import { ScoringService } from '../scoring/scoring.service';
 import { WritingPracticeService } from './writing-practice.service';
 import { DEFAULT_AI_SETTINGS } from './ai-settings';
 
@@ -63,21 +65,82 @@ describe('AI revision quota and recovery', () => {
     expect(ai.scoreAI).toHaveBeenCalledTimes(1);
   });
 
-  it('caps a legacy four-round setting at three', async () => {
+  it('caps a legacy four-round setting at two', async () => {
     const { service, ai } = setup(4);
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= 2; round++) {
       await service.aiRevision(1, 10, 30, `Draft ${round}`, `request-${round}`);
     }
     await expect(service.aiRevision(1, 10, 30, 'Extra draft', 'request-5')).rejects.toThrow('次數已用完');
-    expect(ai.scoreAI).toHaveBeenCalledTimes(3);
+    expect(ai.scoreAI).toHaveBeenCalledTimes(2);
   });
 
   it('does not charge failures and allows a new request to retry the same round', async () => {
-    const { service, ai } = setup(1);
+    const { service, ai, db } = setup(1);
     ai.scoreAI.mockRejectedValueOnce(new Error('Provider unavailable'));
     await expect(service.aiRevision(1, 10, 30, 'Draft', 'one')).rejects.toMatchObject({ status: 503, message: expect.stringContaining('未扣除次數') });
+    expect(db.$executeRaw).not.toHaveBeenCalled();
     expect(await service.revisionState(1, 10, 30)).toMatchObject({ used: 0, pending: false });
     expect(await service.aiRevision(1, 10, 30, 'Draft', 'two')).toMatchObject({ round: 1, status: 'succeeded' });
+  });
+
+  it('uses one class credit for advice and final grading together, even at the last credit', async () => {
+    const { db, session } = setup(1);
+    const question = { id: 30, orderNum: 1, type: 'essay_writing', maxPoints: 100, content: 'How does reading help you?' };
+    const original = 'Reading help me learn words.';
+    const revised = 'Reading helps me learn words. I learned the word orbit in a book about space.';
+    const paper = { ...session, exam: { ...session.exam, createdBy: 50, questions: [question] } };
+    db.examSession.findUnique.mockResolvedValue(paper);
+    db.examSession.findUniqueOrThrow.mockResolvedValue(paper);
+    db.question.findFirst.mockResolvedValue(question);
+    db.answer.findMany = jest.fn().mockResolvedValueOnce([
+      { id: 70, sessionId: 1, questionId: 30, question, content: revised },
+    ]).mockResolvedValueOnce([{ questionId: 30, aiScore: 80, aiModel: 'test-model' }]);
+    db.answer.update = jest.fn();
+    let credits = 1;
+    let charged = false;
+    db.$queryRaw.mockImplementation(async ([sql]: string[]) => {
+      if (sql.includes('SELECT EXISTS')) return [{ ok: charged || credits > 0 }];
+      if (sql.includes('AS remaining')) return [{ id: 40, remaining: credits }];
+      return [{ id: 1 }];
+    });
+    db.$executeRaw.mockImplementation(async ([sql]: string[], id: number, teacherId: number) => {
+      if (sql.includes('INSERT INTO writing_activity_charges')) {
+        expect([id, teacherId]).toEqual([1, 50]);
+        if (charged) return 0;
+        charged = true;
+      } else if (sql.includes('UPDATE classes')) {
+        expect(id).toBe(40);
+        credits--;
+      }
+      return 1;
+    });
+    const config = { get: (name: string) => ({ NKUST_AI_API_KEY: 'test', NKUST_AI_MODEL: 'test-model', NKUST_AI_BASE_URL: 'https://campus.example/v1' } as Record<string, string>)[name] };
+    const completion = (data: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(data) } }] });
+    const provider = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(completion({ feedback: 'EN: Check agreement. ZH: 檢查主詞與動詞。' }))
+      .mockResolvedValueOnce(completion({ sessions: [{
+        sessionId: 1, overallFeedbackEn: 'Good example.', overallFeedbackZh: '例子具體。', overallFeedbackVi: '',
+        items: [{ answerId: 1, questionId: 1, aiScore: 80, writingScore: 4, aiFeedback: 'EN: Clear. ZH: 清楚。' }],
+      }] }));
+    try {
+      const scorer = new ScoringService(db, config as ConfigService);
+      const service = new WritingPracticeService(db, scorer);
+      const result = await service.aiRevision(1, 10, 30, original, 'request-1');
+      expect(result).toMatchObject({ status: 'succeeded', model: 'test-model' });
+      expect(credits).toBe(0);
+      paper.status = 'submitted';
+      await (scorer as any).gradeWritingAnswersBatch([{ sessionId: 1, answerIds: [70] }]);
+      expect(provider).toHaveBeenCalledTimes(2);
+      expect(String(provider.mock.calls[0][1]?.body)).toContain(original);
+      expect(String(provider.mock.calls[1][1]?.body)).toContain(revised);
+      expect(db.answer.update).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: 70 }, data: expect.objectContaining({ aiScore: 80, writingScore: 4, aiModel: 'test-model' }),
+      }));
+      expect(db.examSession.update).toHaveBeenCalledWith({ where: { id: 1 }, data: { status: 'graded' } });
+      expect(credits).toBe(0);
+    } finally {
+      provider.mockRestore();
+    }
   });
 
   it('blocks concurrent distinct requests while returning pending for identical retries', async () => {

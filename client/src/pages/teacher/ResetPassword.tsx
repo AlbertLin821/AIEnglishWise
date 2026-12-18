@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import PasswordInput from '../../components/PasswordInput';
-import { authApi } from '../../api';
+import { resetStaffPassword } from '../../accountsSession';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 const ResetPassword: React.FC = () => {
@@ -31,11 +31,11 @@ const ResetPassword: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await authApi.resetPassword(email, code, newPassword);
-      setMessage(response.data.message);
+      await resetStaffPassword(email.trim(), code.trim(), newPassword);
+      setMessage(t('reset.successRedirect'));
       setTimeout(() => navigate('/teacher/login'), 3000);
     } catch (err: any) {
-      setError(err.response?.data?.message || t('reset.invalid'));
+      setError(t('reset.invalid'));
     } finally {
       setLoading(false);
     }
