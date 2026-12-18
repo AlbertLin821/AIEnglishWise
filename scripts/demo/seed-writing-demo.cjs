@@ -12,7 +12,11 @@ const { Pool } = require('/app/server/node_modules/pg');
 
 const API = 'http://localhost:3000/api';
 const ACCOUNTS = 'http://accounts-api:3010/api';
-const CLASS_NAME = '模擬一班';
+// Another class: DEMO_CLASS=tClass DEMO_PREFIX=TSCHOOL DEMO_COUNT=50 DEMO_STAFF=admin (accounts are PREFIX-01, PREFIX-02, ...).
+const CLASS_NAME = process.env.DEMO_CLASS || '模擬一班';
+const PREFIX = process.env.DEMO_PREFIX || 'DEMO';
+const COUNT = Number(process.env.DEMO_COUNT || 32);
+const STAFF = process.env.DEMO_STAFF === 'admin' ? 'admin' : 'teacher';
 const EXAM_TITLE = '寫作練習卷：科技與學習（示範）';
 const LIMIT = Number(process.env.DEMO_LIMIT || 0); // 0 = all students
 const POOL = Number(process.env.DEMO_POOL || 4);
@@ -107,11 +111,12 @@ async function writeAnswer(persona, task, hints, index) {
 
 async function setup(db) {
   const accounts = JSON.parse(fs.readFileSync('/run/outwise-bootstrap.json', 'utf8').replace(/^\uFEFF/, '')).accounts;
-  assert.ok(accounts?.teacher?.password, 'Expected accounts.teacher in /run/outwise-bootstrap.json');
-  const login = await api(ACCOUNTS + '/auth/login', null, { account: accounts.teacher.email, password: accounts.teacher.password });
+  const staff = accounts?.[STAFF];
+  assert.ok(staff?.password, 'Expected accounts.' + STAFF + ' in /run/outwise-bootstrap.json');
+  const login = await api(ACCOUNTS + '/auth/login', null, { account: staff.email, password: staff.password });
   const teacher = await db.teacher.findUnique({ where: { identityId: login.identity.id } });
   assert.ok(teacher, 'The teacher has not been synced to Writing yet');
-  const classroom = await db.class.findFirst({ where: { name: CLASS_NAME, deletedAt: null, teachers: { some: { teacherId: teacher.id } } } });
+  const classroom = await db.class.findFirst({ where: { name: CLASS_NAME, deletedAt: null, ...(STAFF === 'teacher' && { teachers: { some: { teacherId: teacher.id } } }) } });
   assert.ok(classroom, CLASS_NAME + ' not found; run reset-unified-accounts.cjs first');
 
   const secretsFile = '/run/demo-students.json';
@@ -119,17 +124,24 @@ async function setup(db) {
   const password = accounts.studentPassword || (fs.existsSync(secretsFile) ? JSON.parse(fs.readFileSync(secretsFile, 'utf8').replace(/^\uFEFF/, '')).writing?.password : null);
   assert.ok(password, 'Missing accounts.studentPassword (or writing.password in demo-students.json)');
   const students = [];
-  for (let i = 0; i < 32; i++) {
-    const studentId = 'DEMO-' + String(i + 1).padStart(2, '0');
-    const name = SURNAMES[i % SURNAMES.length] + GIVEN[i];
+  for (let i = 0; i < COUNT; i++) {
+    const studentId = PREFIX + '-' + String(i + 1).padStart(2, '0');
+    // Past the built-in names the roster takes whatever name the account center synced.
+    const name = PREFIX === 'DEMO' && GIVEN[i] ? SURNAMES[i % SURNAMES.length] + GIVEN[i] : null;
     const student = await db.student.findUnique({ where: { accountKey: studentId }, include: { classes: { where: { classId: classroom.id, removedAt: null } } } });
-    assert.ok(student && student.identityId && !student.deletedAt && student.name === name, 'Not synced from the account center: ' + studentId);
+    assert.ok(student && student.identityId && !student.deletedAt && (name === null || student.name === name), 'Not synced from the account center: ' + studentId);
     assert.ok(student.classes.length, studentId + ' is not in ' + CLASS_NAME);
     students.push(student);
   }
 
   // reset-unified-accounts.cjs keeps this exam and links it to the new class.
   let exam = await db.exam.findFirst({ where: { title: EXAM_TITLE, deletedAt: null }, include: { examClasses: true } });
+  // Writing lets only admins put an existing exam onto another class.
+  if (exam && STAFF === 'admin' && !exam.examClasses.some((row) => row.classId === classroom.id)) {
+    await fetch(API + `/exams/${exam.id}`, { method: 'PUT', headers: { Authorization: 'Bearer ' + login.accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ classIds: [...exam.examClasses.map((row) => row.classId), classroom.id] }) })
+      .then((response) => assert.ok(response.ok, 'Could not assign the exam: ' + response.status));
+    exam = await db.exam.findFirst({ where: { id: exam.id }, include: { examClasses: true } });
+  }
   if (exam) assert.ok(exam.examClasses.some((row) => row.classId === classroom.id), EXAM_TITLE + ' is not assigned to ' + CLASS_NAME + '; run reset-unified-accounts.cjs');
   if (!exam) {
     exam = await api('/exams', login.accessToken, { title: EXAM_TITLE, kind: 'practice', classIds: [classroom.id], timeLimit: 60, maxRuns: 1, startTime: new Date(Date.now() - 60_000).toISOString(), endTime: new Date(Date.now() + 365 * 86400_000).toISOString() });

@@ -20,7 +20,11 @@ const ACCOUNTS = 'http://accounts-api:3010/api';
 const CAMPUS = (process.env.NKUST_AI_BASE_URL || '').replace(/\/+$/, '');
 const agent = new Agent({ connect: { timeout: 5000 } });
 const TEACHER = 'teacher@aienglishwise.local';
-const CLASS_NAME = '模擬一班';
+// Another class: DEMO_CLASS=tClass DEMO_PREFIX=TSCHOOL DEMO_COUNT=50 DEMO_STAFF=admin (accounts are PREFIX-01, PREFIX-02, ...).
+const CLASS_NAME = process.env.DEMO_CLASS || '模擬一班';
+const PREFIX = process.env.DEMO_PREFIX || 'DEMO';
+const COUNT = Number(process.env.DEMO_COUNT || 32);
+const STAFF = process.env.DEMO_STAFF === 'admin' ? 'admin' : 'teacher';
 const SCHOOL = '示範高中（模擬資料）';
 const EXAM_NAME = '口說練習：校園生活與選擇（示範）';
 const LIMIT = Number(process.env.DEMO_LIMIT || 0);
@@ -58,15 +62,16 @@ const DETAILS = ['plays badminton', 'takes two buses home', 'helps at a family s
 
 function persona(name, i) {
   const number = i + 1;
-  const code = 'DEMO-' + String(number).padStart(2, '0');
+  const code = PREFIX + '-' + String(number).padStart(2, '0');
   return {
     name, code, email: code.toLowerCase() + '@students.aienglishwise.local',
-    start: START[i], growth: [4, 9, 16, 22, 28].includes(number) ? 0 : 1 + (i % 3) * 0.25,
+    start: START[i % START.length], growth: [4, 9, 16, 22, 28].includes(number) ? 0 : 1 + (i % 3) * 0.25,
     trait: TRAITS[i % TRAITS.length] + ', ' + DETAILS[i % DETAILS.length],
-    voice: VOICES[i % VOICES.length], count: number === 30 ? 0 : number > 30 ? 3 : 5,
+    voice: VOICES[i % VOICES.length], count: number === 30 ? 0 : number === 31 || number === 32 ? 3 : 5,
   };
 }
-const roster = NAMES.map(persona);
+// Past the built-in names the roster takes whatever name the account center synced.
+const roster = Array.from({ length: COUNT }, (_, i) => persona(PREFIX === 'DEMO' ? NAMES[i] ?? null : null, i));
 const totalTasks = roster.reduce((sum, s) => sum + s.count, 0);
 
 // Raw API bodies, Prisma error messages and exceptions from parsing secrets can contain credentials.
@@ -129,18 +134,19 @@ async function studentClient(student, password) {
 }
 
 async function setup(db) {
-  const teacher = credentials('/run/outwise-bootstrap.json')?.teacher;
+  const teacher = credentials('/run/outwise-bootstrap.json')?.[STAFF];
   // Same source as reset-unified-accounts.cjs; the old demo-students.json field is the fallback.
   const password = credentials('/run/outwise-bootstrap.json')?.studentPassword
     ?? (fs.existsSync('/run/demo-students.json') ? credentials('/run/demo-students.json', 'speaking')?.password : undefined);
-  check(teacher?.email === TEACHER && teacher.password, 'Expected accounts.teacher in /run/outwise-bootstrap.json');
+  check(teacher?.email && (STAFF === 'admin' || teacher.email === TEACHER) && teacher.password, 'Expected accounts.' + STAFF + ' in /run/outwise-bootstrap.json');
   check(typeof password === 'string' && password.length, 'Missing accounts.studentPassword (or speaking.password in /run/demo-students.json)');
-  const auth = await login(TEACHER, teacher.password, 'TEACHER');
+  const auth = await login(teacher.email, teacher.password, STAFF === 'admin' ? 'ADMIN' : 'TEACHER');
   const me = await db.user.findUnique({ where: { identityId: auth.identity.id }, select: { id: true } });
   check(me, 'The teacher has not been synced to Speaking yet');
   const teacherId = me.id;
   const { classId, examId, students } = await db.$transaction(async tx => {
-    const where = { name: CLASS_NAME, teacherId, deletedAt: null };
+    // An admin runs any class; a teacher only their own.
+    const where = { name: CLASS_NAME, deletedAt: null, ...(STAFF === 'teacher' && { teacherId }) };
     const classroom = await tx.speakingClass.findFirst({ where });
     check(classroom, CLASS_NAME + ' not found; run reset-unified-accounts.cjs first');
     const classId = classroom.id;
@@ -155,12 +161,15 @@ async function setup(db) {
         where: { email },
         select: { id: true, role: true, deletedAt: true, name: true, identityId: true, memberships: { where: { classId, removedAt: null }, select: { classId: true } } },
       });
-      check(user && user.role === 'STUDENT' && !user.deletedAt && user.identityId && user.name === name, 'Not synced from the account center: ' + entry.code);
+      check(user && user.role === 'STUDENT' && !user.deletedAt && user.identityId && (name === null || user.name === name), 'Not synced from the account center: ' + entry.code);
       check(user.memberships.length, entry.code + ' is not in ' + CLASS_NAME);
-      students.push({ ...entry, id: user.id, identityId: user.identityId });
+      students.push({ ...entry, name: user.name, id: user.id, identityId: user.identityId });
     }
     const bank = { name: EXAM_NAME, createdBy: teacherId, classId };
-    let exam = await tx.exam.findFirst({ where: { ...bank, archivedAt: null } });
+    // An admin may reuse the shared bank paper of this name instead of a class copy.
+    let exam = await tx.exam.findFirst({ where: STAFF === 'admin' ? { name: EXAM_NAME, archivedAt: null, OR: [{ classId }, { classId: null }] } : { ...bank, archivedAt: null } });
+    // Students start this paper as a class paper, so a shared copy of the demo bank moves onto the class.
+    if (exam && !exam.classId) exam = await tx.exam.update({ where: { id: exam.id }, data: { classId } });
     if (!exam) {
       exam = await tx.exam.create({ data: { ...bank, type: 'TOEIC', schoolName: SCHOOL, folderName: '口說練習' } });
       const section = await tx.examSection.create({ data: { examId: exam.id, order: 1, title: 'Express an Opinion' } });
@@ -386,7 +395,7 @@ async function main() {
   check(database.hostname === 'postgres' && database.pathname === '/speaking', 'Expected the local Speaking database');
   check(!process.env.OPENAI_API_KEY && !process.env.GEMINI_API_KEY, 'Start the stack with deploy/local/nkust-only.yaml');
   check(process.env.NKUST_AI_API_KEY?.trim() && CAMPUS === 'https://www.iai.nkust.edu.tw/aihub/v1', 'Expected NKUST campus credentials and base URL');
-  check(Number.isInteger(LIMIT) && LIMIT >= 0 && LIMIT <= roster.length, 'DEMO_LIMIT must be 0 through 32');
+  check(Number.isInteger(LIMIT) && LIMIT >= 0 && LIMIT <= roster.length, 'DEMO_LIMIT must be 0 through the roster size');
   check(Number.isInteger(POOL) && POOL >= 1 && POOL <= 6, 'DEMO_POOL must be 1 through 6');
 
   const db = new PrismaClient();

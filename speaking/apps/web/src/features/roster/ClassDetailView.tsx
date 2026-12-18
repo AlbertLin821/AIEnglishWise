@@ -144,10 +144,11 @@ export function ClassDetailView({ detail, admin, viewerId, requests, busy = fals
         {detail.students.length === 0 ? (
           <EmptyState title={t('roster.class.noStudents')} description={t('roster.class.noStudentsHint')} />
         ) : (
-          <div className="overflow-x-auto rounded-md border border-line">
+          <div data-student-scroll tabIndex={0} role="region" aria-labelledby="class-students" className="max-h-[min(26rem,55vh)] overflow-auto rounded-md border border-line">
+            {/* A long class scrolls inside this box, so the page keeps its height; the header row stays in view. */}
             <table className="w-full min-w-[32rem] border-collapse text-start text-sm">
               <caption className="sr-only">{t('roster.class.students', { count: detail.students.length })}</caption>
-              <thead className="bg-slate-050 text-ink-soft">
+              <thead className="sticky top-0 z-10 bg-slate-050 text-ink-soft">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-start">{t('roster.student.account')}</th>
                   <th scope="col" className="px-3 py-2 text-start">{t('roster.student.name')}</th>

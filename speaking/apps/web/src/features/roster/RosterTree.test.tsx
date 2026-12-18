@@ -162,7 +162,7 @@ describe('ClassDetailView', () => {
 
   it('lets a teacher add a co-teacher when the action is provided', () => {
     const html = render(<ClassDetailView detail={detail} admin={false} requests={[]} actions={{ addTeacher: noop }} />);
-    expect(html).toContain('加入協同老師');
+    expect(html).toContain('加入老師');
   });
 
   it('lets an admin edit the platforms', () => {

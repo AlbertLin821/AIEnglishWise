@@ -8,7 +8,7 @@ export type FormField =
   | { name: string; label: string; type: 'select'; options: { value: string; label: string }[]; initial?: string }
   /** Free text with suggestions: pick one or type. May be left empty. */
   | { name: string; label: string; type: 'combo'; options: string[]; hint?: string; placeholder?: string; initial?: string }
-  | { name: string; label: string; type: 'checkbox'; initial?: boolean };
+  | { name: string; label: string; type: 'checkbox'; initial?: boolean; /** Shown when the pointer rests on the label. */ help?: string };
 
 export type FormValues = Record<string, string | boolean>;
 
@@ -89,7 +89,8 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
             return (
               <label key={field.name} className="flex min-h-11 items-center gap-2 text-sm text-ink">
                 <input type="checkbox" className="h-5 w-5" checked={Boolean(values[field.name])} onChange={(e) => set(field.name, e.target.checked)} />
-                {field.label}
+                {field.help ? <span title={field.help} className="cursor-help underline decoration-dotted underline-offset-4">{field.label}</span> : field.label}
+                {field.help && <span className="sr-only">{field.help}</span>}
               </label>
             );
           }

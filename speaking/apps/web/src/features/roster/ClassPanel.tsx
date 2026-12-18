@@ -247,7 +247,7 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
         description={colleagues.isPending ? t('roster.loading') : candidates.length ? undefined : t('roster.class.noCandidates')}
         fields={[
           { name: 'teacherId', label: t('roster.class.teacher'), type: 'select', options: candidates.map((x) => ({ value: x.id, label: x.name })) },
-          ...(canLead ? [{ name: 'lead', label: t('roster.class.lead'), type: 'checkbox' as const, initial: false }] : []),
+          ...(canLead ? [{ name: 'lead', label: t('roster.class.lead'), type: 'checkbox' as const, initial: false, help: t('roster.class.leadHelp') }] : []),
         ]}
         submitLabel={t('roster.class.addTeacher')}
         busy={busy || colleagues.isPending}

@@ -367,9 +367,6 @@ export function TeachingPage() {
       )}
       {['overview', 'publications', 'results'].includes(section) && (
         <>
-          {overview && <p className="text-sm text-ink-soft">
-            {label('點選統計數字可查看相關清單。', 'Select a metric to view its list.', 'Chọn một chỉ số để xem danh sách liên quan.')}
-          </p>}
           {overview && (
             <StaffOverview
               key={user?.id}
@@ -415,16 +412,13 @@ export function TeachingPage() {
               disabled={false}
             />
           )}
-          {activeClasses && (overview || !selected) && (
-            <Panel title={overview ? t('manage.classes') : section === 'results'
+          {activeClasses && !overview && !selected && (
+            <Panel title={section === 'results'
               ? label('選擇班級查看成績', 'Choose a class to view results', 'Chọn lớp để xem kết quả')
               : label('選擇班級查看發布紀錄', 'Choose a class to view publications', 'Chọn lớp để xem lịch sử công bố')} headerVariant="band">
               {activeClasses.length === 0 && <EmptyState title={t('common.empty')} description={label(
                 '請先建立班級，或聯絡管理員指派班級。', 'Create a class or ask an administrator for access.', 'Tạo lớp hoặc liên hệ quản trị viên để được phân lớp.'
               )} />}
-              {overview && <Link className="mb-2 inline-flex min-h-11 items-center rounded-md border border-line px-4 font-medium text-brand" to="?section=classes">
-                {label('前往班級管理', 'Manage classes', 'Quản lý lớp')}
-              </Link>}
               <ul className="divide-y divide-line">
                 {activeClasses.map((row) => (
                   <li key={row.id}>
