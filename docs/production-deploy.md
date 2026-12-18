@@ -92,17 +92,17 @@ sudo systemctl is-active caddy aew-identity
 
 前端可以單獨更新，要看 `index.html` 引用的 JS 檔名才知道版本。
 
-截至 2026-12-18 21:40：
+截至 2026-12-18 23:20：
 
 | 部分 | 版本 |
 | --- | --- |
-| 口說靜態前端 | `r90084a3`（commit `90084a3`） |
-| 寫作靜態前端 | `r13f3057`（commit `13f3057`），`90084a3` 沒有改到它 |
+| 口說靜態前端 | `r7967c95`（commit `7967c95`） |
+| 寫作靜態前端 | `r7967c95`（commit `7967c95`） |
 | `aew-speaking`、VM 的 `speaking-api` 和 `speaking-dashboard-api` | `rce375ba` |
 | `aew-accounts` | `rac12453`（commit `ac12453`），帳號資料庫已套用到 `20261218210000_default_password_login_name` |
 | `aew-writing`、VM 的 `writing-api`、`writing-dashboard-api`、`accounts-sync` | `unified-1218a`（commit `362b76c`），這段期間它們的程式沒有變動 |
 
-靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。
+靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。兩個前端上一版的進入頁留在 VM 的 `/home/deploy/rel-r7967c95-web/writing-previous.html` 和 `speaking-previous.html`。
 
 ## 備份
 
