@@ -588,4 +588,15 @@ export const outcomesApi = {
     api.get(`/writing/outcomes/classes/${classId}/exams/${examId}/insights`, { params: questionId ? { questionId } : {}, timeout: 200_000 }),
 };
 
+export const corpusApi = {
+  search: (sessionId: number, questionId: number, q: string) =>
+    api.get(`/writing/sessions/${sessionId}/corpus/search`, { params: { q, questionId } }),
+  trial: (q: string) => api.get('/writing/corpus/search', { params: { q } }),
+  list: () => api.get('/writing/corpus'),
+  get: (id: number) => api.get(`/writing/corpus/${id}`),
+  create: (body: { title: string; category?: string; content: string }) => api.post('/writing/corpus', body),
+  update: (id: number, body: { title: string; category?: string; content: string }) => api.put(`/writing/corpus/${id}`, body),
+  remove: (id: number) => api.delete(`/writing/corpus/${id}`),
+};
+
 export default api;
