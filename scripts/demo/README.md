@@ -90,3 +90,12 @@ MSYS_NO_PATHCONV=1 docker exec -e DEMO_POOL=6 aienglishwise-local-speaking-api-1
 - **開發容器會當掉：** 腳本執行期間不要修改 `server/src` 或 `speaking/apps/api/src`。開發容器在程式變更、自動重啟時，可能因為缺少 `ps` 而當掉或占住連接埠，腳本會跟著中斷。
 - **寫作的人工複核：** 高科大 AI 偶爾連續幾次評分失敗（系統回傳 503），重跑一次即可補齊。
 - **口說的人工複核：** 有些口說作答會被 SpeakWise 標為「請老師複核」，原因是 AI 寫的提示對不上原文。這種作答只要有四項分數，就會計入成果；沒有分數的不計入。
+
+## 展示用學校（直接寫入模擬分數，不呼叫 AI）
+
+給對外展示用的大班級，例如正式站的 Demo School／Demo Class（`DEMO-001` 到 `DEMO-500`）。分數是模擬的，作答文字與評語取自 `data/demo-pool.json`（本機由 AI 扮演學生、走真實批改產生的樣本），口說沒有錄音檔。**不是真實學生資料**，展示時請說明。
+
+1. **名單：** `setup-demo-school.mjs` 在有帳號中心程式的容器內執行（`plan`、`purge`、`create`），透過帳號中心的名冊邏輯建立學校、班級與學生，再由名冊同步送到兩個平台。班級需要一位兩個平台都開通的老師（`DEMO_TEACHER`）。
+2. **成績：** `node scripts/demo/build-demo-scores.cjs <輸出資料夾>` 產生 `demo-writing.sql` 與 `demo-speaking.sql`，各自是一個交易，分別用 psql 在 writing、speaking 資料庫執行。班級或學生不齊、或練習卷已存在時會停止，不寫入任何資料。
+
+每位學生的結果由帳號決定，重跑會得到相同的分數。約 84% 完成 5 個活動，其餘為進行中或未開始，用來呈現完成率。
