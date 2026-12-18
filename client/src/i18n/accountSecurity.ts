@@ -1,8 +1,9 @@
 export const accountSecurityMessages = {
   'zh-TW': {
     staffRecovery: '教師或管理員忘記密碼？',
-    forgotTitle: '申請重設學生密碼', forgotHelp: '輸入學號後，申請會送交所屬老師與管理員。學生無法在此自行重設密碼。',
-    request: '送出重設申請', requested: '若學號有效，申請已送交所屬老師與管理員，請向老師確認處理進度。',
+    forgotTitle: '申請重設學生密碼', forgotHelp: '輸入登入帳號後，申請會送交所屬老師與管理員。學生無法在此自行重設密碼。',
+    account: '帳號（學校代碼-學號，例如 KS-1301）',
+    request: '送出重設申請', requested: '若帳號有效，申請已送交所屬老師與管理員，請向老師確認處理進度。',
     changeTitle: '修改密碼', changeHelp: '修改成功後，所有舊登入將失效，請使用新密碼重新登入。',
     current: '目前密碼', next: '新密碼', confirm: '再次輸入新密碼', rule: '學生密碼至少須 6 個字元。', tooLong: '密碼過長，請縮短後再試。',
     mismatch: '兩次輸入的新密碼不一致。', change: '儲存新密碼', changed: '密碼已更新，請重新登入。',
@@ -14,8 +15,9 @@ export const accountSecurityMessages = {
   },
   en: {
     staffRecovery: 'Reset a teacher or administrator password',
-    forgotTitle: 'Request a student password reset', forgotHelp: 'Enter your student ID to send a request to your teacher and administrator. Students cannot reset their own password here.',
-    request: 'Send reset request', requested: 'If the student ID is valid, a request has been sent to the teacher and administrator. Contact your teacher for an update.',
+    forgotTitle: 'Request a student password reset', forgotHelp: 'Enter your sign-in account to send a request to your teacher and administrator. Students cannot reset their own password here.',
+    account: 'Account (school code and student number, for example KS-1301)',
+    request: 'Send reset request', requested: 'If the account is valid, a request has been sent to the teacher and administrator. Contact your teacher for an update.',
     changeTitle: 'Change password', changeHelp: 'Changing your password ends all previous sessions. Sign in again with your new password.',
     current: 'Current password', next: 'New password', confirm: 'Confirm new password', rule: 'Student passwords require at least 6 characters.', tooLong: 'The password is too long. Please shorten it.',
     mismatch: 'The new passwords do not match.', change: 'Save new password', changed: 'Password updated. Please sign in again.',

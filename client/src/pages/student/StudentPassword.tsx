@@ -7,7 +7,7 @@ import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { accountSecurityMessages } from '../../i18n/accountSecurity';
 
 export default function StudentPassword({ change = false }: { change?: boolean }) {
-  const { locale, t } = useStudentLocale();
+  const { locale } = useStudentLocale();
   const copy = accountSecurityMessages[locale];
   const navigate = useNavigate();
   const [studentId, setStudentId] = useState('');
@@ -58,7 +58,7 @@ export default function StudentPassword({ change = false }: { change?: boolean }
             <p id="password-rule" className="text-sm text-secondary mt-xs">{copy.rule}</p></div>
           <div className="form-group"><label className="form-label" htmlFor="confirm-password">{copy.confirm}</label>
             <PasswordInput id="confirm-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} required autoComplete="new-password" minLength={6} maxLength={72} /></div>
-        </> : <div className="form-group"><label className="form-label" htmlFor="reset-student-id">{t('login.label')}</label>
+        </> : <div className="form-group"><label className="form-label" htmlFor="reset-student-id">{copy.account}</label>
           <input id="reset-student-id" className="form-input" value={studentId} onChange={event => setStudentId(event.target.value)} required maxLength={64} autoComplete="username" /></div>}
         {error && <p className="alert alert-danger mb-md" role="alert">{error}</p>}
         <button className="btn btn-primary w-full" type="submit" disabled={busy}>{busy ? copy.working : change ? copy.change : copy.request}</button>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Field, FormLayout } from '@speakingwise/ui';
-import { establishWritingSession, needsNewPassword, resolvePlatformLanding, writingHome } from '../../lib/accounts';
+import { establishWritingSession, needsNewPassword, resolvePlatformLanding, writingLanding } from '../../lib/accounts';
 import { ApiError, getAccessToken } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
@@ -36,6 +36,7 @@ export function LoginPage() {
   const landing = useRef(false);
   const params = new URLSearchParams(location.search);
   const requested = params.get('platform');
+  const next = params.get('next');
   const accountError = account.trim() ? undefined : t('auth.enterAccount');
   const passwordError = password ? undefined : t('auth.enterPassword');
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +58,7 @@ export function LoginPage() {
       const token = getAccessToken();
       if (!token) { landing.current = false; setError('common.error'); return; }
       void establishWritingSession(token)
-        .then(role => window.location.assign(writingHome(role)))
+        .then(role => window.location.assign(writingLanding(role, next)))
         .catch(() => { landing.current = false; setError('common.error'); });
       return;
     }
@@ -71,7 +72,7 @@ export function LoginPage() {
       replace: true,
       state: target.notice ? { notice: target.notice } : null,
     });
-  }, [status, confirmed, identity, requested, location.state, navigate, signOut]);
+  }, [status, confirmed, identity, requested, next, location.state, navigate, signOut]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

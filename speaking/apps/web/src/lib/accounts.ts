@@ -200,6 +200,13 @@ export function writingHome(role: 'student' | 'teacher' | 'admin') {
   return role === 'student' ? '/student/exams' : '/teacher/overview';
 }
 
+/** Where to go in Writing after sign in: the page that was asked for when it belongs to this role, otherwise the role's home. */
+export function writingLanding(role: 'student' | 'teacher' | 'admin', next: string | null) {
+  const area = role === 'student' ? '/student/' : '/teacher/';
+  const authPage = /^\/(?:student|teacher)\/(?:login|forgot-password|reset-password)(?:[/?#]|$)/;
+  return next && next.startsWith(area) && !authPage.test(next) ? next : writingHome(role);
+}
+
 /**
  * Decides what to do when the session has no Speaking profile.
  * 'writing': the account has no Speaking access, so go to Writing.

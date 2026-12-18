@@ -8,6 +8,7 @@ import {
   profileGate,
   platformSwitchEntries,
   resolvePlatformLanding,
+  writingLanding,
   type AccountIdentity,
 } from './accounts';
 
@@ -130,5 +131,27 @@ describe('establishWritingSession renewal', () => {
   it('fails when renewal gives no token', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(401, {})));
     await expect(establishWritingSession('stale', async () => null)).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('writingLanding', () => {
+  it('returns to the Writing page that was asked for when it belongs to the role', () => {
+    expect(writingLanding('teacher', '/teacher/results?classId=3')).toBe('/teacher/results?classId=3');
+    expect(writingLanding('admin', '/teacher/system')).toBe('/teacher/system');
+    expect(writingLanding('student', '/student/practice/9/intro')).toBe('/student/practice/9/intro');
+  });
+
+  it('goes to the role home when nothing was asked for', () => {
+    expect(writingLanding('teacher', null)).toBe('/teacher/overview');
+    expect(writingLanding('student', '')).toBe('/student/exams');
+  });
+
+  it('ignores a page of the other role, a sign-in page and anything outside Writing', () => {
+    expect(writingLanding('student', '/teacher/results')).toBe('/student/exams');
+    expect(writingLanding('teacher', '/student/exams')).toBe('/teacher/overview');
+    expect(writingLanding('teacher', '/teacher/login')).toBe('/teacher/overview');
+    expect(writingLanding('student', '/student/forgot-password')).toBe('/student/exams');
+    expect(writingLanding('teacher', '//evil.example/teacher/')).toBe('/teacher/overview');
+    expect(writingLanding('teacher', 'https://evil.example/teacher/')).toBe('/teacher/overview');
   });
 });

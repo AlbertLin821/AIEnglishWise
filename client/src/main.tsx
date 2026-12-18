@@ -1,5 +1,12 @@
+import { signInDetour } from './entryGuard';
+
 async function bootstrap() {
   const entry = window.location.pathname;
+  const detour = signInDetour(entry, window.location.search, localStorage);
+  if (detour) {
+    window.location.replace(detour);
+    return;
+  }
   if (entry === '/') {
     window.location.replace('/home/index.html' + window.location.search + window.location.hash);
     return;
