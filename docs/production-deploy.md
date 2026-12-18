@@ -92,7 +92,7 @@ sudo systemctl is-active caddy aew-identity
 
 前端可以單獨更新，要看 `index.html` 引用的 JS 檔名才知道版本。
 
-截至 2026-12-18 17:42 的紀錄：三個 Cloud Run 服務和五個 VM 應用容器都是映像 `unified-1218a`（commit `362b76c`）。`010524f` 之後的提交沒有部署紀錄。
+截至 2026-12-18 18:15：`aew-accounts` 和兩個靜態前端是 `r5a7cf1a`（commit `5a7cf1a`）。`aew-writing`、`aew-speaking` 和五個 VM 應用容器仍是 `unified-1218a`（commit `362b76c`），這段期間它們的程式沒有變動。靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。
 
 ## 備份
 
