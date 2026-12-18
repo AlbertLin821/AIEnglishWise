@@ -115,19 +115,25 @@ export async function assessEfl(
   if (raw.status !== 'scored' || !object(raw.assessment)) throw new Error('Missing EFL assessment');
   const scores = {} as Scores;
   const evidence: Evidence = {};
+  let grounded = true;
   for (const k of AXES) {
     const mark = raw.assessment[k];
     if (!object(mark) || !score(mark.score)) throw new Error('Invalid EFL mark');
+    scores[k] = mark.score;
     if (
       !nonempty(mark.quote) ||
       !answer.includes(mark.quote) ||
       !nonempty(mark.why_zh) ||
       ![mark.hint_zh, mark.hint_en, mark.example_en].every(nonempty)
-    )
-      return { status: 'review', reason_zh: '原文引證或評語不完整，請老師複核。' };
-    scores[k] = mark.score;
+    ) {
+      grounded = false;
+      continue;
+    }
     evidence[k] = { quote: mark.quote, why_zh: mark.why_zh };
   }
+  // The model sometimes quotes the task instead of the answer for one criterion. The four scores are still
+  // its judgement of this answer, so they stay for the teacher to confirm; only the evidence that holds is kept.
+  if (!grounded) return { status: 'review', reason_zh: '原文引證或評語不完整，請老師複核。', scores, evidence };
   return { status: 'scored', ...routeEfl(scores), evidence };
 }
 
