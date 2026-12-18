@@ -92,7 +92,16 @@ sudo systemctl is-active caddy aew-identity
 
 前端可以單獨更新，要看 `index.html` 引用的 JS 檔名才知道版本。
 
-截至 2026-12-18 18:15：`aew-accounts` 和兩個靜態前端是 `r5a7cf1a`（commit `5a7cf1a`）。`aew-writing`、`aew-speaking` 和五個 VM 應用容器仍是 `unified-1218a`（commit `362b76c`），這段期間它們的程式沒有變動。靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。
+截至 2026-12-18 19:30：
+
+| 部分 | 版本 |
+| --- | --- |
+| 兩個靜態前端 | `rce375ba`（commit `ce375ba`） |
+| `aew-speaking`、VM 的 `speaking-api` 和 `speaking-dashboard-api` | `rce375ba` |
+| `aew-accounts` | `r5a7cf1a`（commit `5a7cf1a`） |
+| `aew-writing`、VM 的 `writing-api`、`writing-dashboard-api`、`accounts-sync` | `unified-1218a`（commit `362b76c`），這段期間它們的程式沒有變動 |
+
+靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。
 
 ## 備份
 
@@ -168,7 +177,7 @@ gcloud compute snapshots create aew-pre-<用途>-<日期> --project=$Project --s
 | 帳號中心 | `aew-accounts` | 同步邏輯有改才更新 `accounts-sync` |
 | 共用登入或跨平台協定 | 三個都更新 | 五個都更新 |
 
-寫作 API 有單獨發布的實際先例。口說和帳號中心的單獨發布是依架構推導，還沒有完整案例。
+寫作 API、帳號中心（2026-12-18，`r5a7cf1a`）和口說 API（2026-12-18，`rce375ba`）都有單獨發布的實際先例，步驟照下面走即可。
 
 1. 本機跑對應的 build 和測試。
 2. 建映像並記錄 log。標籤沒有固定格式，建議用 `r<短commit>`。
@@ -205,7 +214,14 @@ gcloud compute snapshots create aew-pre-<用途>-<日期> --project=$Project --s
    docker-compose up -d --no-deps writing-api
    ```
 
-   VM 拉映像前要先登入儲存庫，做法同步驟 3，用 VM 自己的服務帳戶。
+   VM 拉映像前要先登入儲存庫，用 VM 自己的服務帳戶。VM 上的 root 平常沒有登入，直接 `docker pull` 會被拒絕：
+
+   ```bash
+   DC=$(mktemp -d)
+   gcloud auth print-access-token | docker --config "$DC" login -u oauth2accesstoken --password-stdin https://asia-east1-docker.pkg.dev
+   docker --config "$DC" pull "$PINNED_IMAGE"
+   docker --config "$DC" logout asia-east1-docker.pkg.dev; rm -rf "$DC"
+   ```
 
 7. VM 容器健康後，把 Cloud Run 流量切到新版。
 
