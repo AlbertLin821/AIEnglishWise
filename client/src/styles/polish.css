@@ -141,6 +141,15 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 .admin-workspace .staff-actions.assessment-actions > .action-menu { margin-inline-start: auto; }
 .admin-workspace .staff-actions.assessment-actions > .btn { padding-inline: 10px; }
 .admin-workspace .staff-actions.assessment-actions > .action-menu:only-child { margin-inline-start: auto; }
+/* Exam list: the list is a grid and each row takes its columns from it, so the status marks line up down the list however long the names are. On a phone the name takes the first line. */
+.admin-workspace .staff-list.exam-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+.admin-workspace .staff-list.exam-list > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.admin-workspace .staff-list.exam-list > li > .exam-state { justify-self: start; align-self: center; }
+.admin-workspace .staff-list.exam-list > li > .staff-actions { min-width: 0; width: auto; justify-self: end; }
+@media (max-width: 700px) {
+  .admin-workspace .staff-list.exam-list { grid-template-columns: minmax(0, 1fr) auto; }
+  .admin-workspace .staff-list.exam-list > li > div:first-child { grid-column: 1 / -1; }
+}
 .admin-workspace .adaptive-writing-editor :is(p, small) { font-size: 0.9375rem; line-height: 1.6; }
 .admin-workspace .adaptive-writing-editor .aw-hints { margin-block-start: 0.75rem; }
 .admin-workspace .adaptive-writing-editor .aw-hints .form-label { display: block; margin-bottom: 0.375rem; }

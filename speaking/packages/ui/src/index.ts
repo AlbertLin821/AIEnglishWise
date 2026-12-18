@@ -58,6 +58,7 @@ export {
   LogOutIcon,
   MenuIcon,
   MicIcon,
+  MoreIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,

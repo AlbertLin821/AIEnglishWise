@@ -41,7 +41,7 @@ interface Props {
   menuLabel?: string;
 }
 
-interface OpenMenu {
+export interface OpenMenu {
   key: string;
   x: number;
   y: number;
@@ -49,7 +49,13 @@ interface OpenMenu {
 }
 
 /** The context menu itself: fixed at the pointer, kept inside the viewport, closed by Escape or an outside press. */
-function TreeMenu({ at, label, onClose }: { at: OpenMenu; label?: string; onClose: (refocus: boolean) => void }) {
+export function TreeMenu({ at, label, onClose, owner }: {
+  at: OpenMenu;
+  label?: string;
+  onClose: (refocus: boolean) => void;
+  /** The button that opens this menu. A press on it is the button's to handle, so it can close the menu it opened. */
+  owner?: { readonly current: HTMLElement | null };
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -60,7 +66,9 @@ function TreeMenu({ at, label, onClose }: { at: OpenMenu; label?: string; onClos
   }, [at]);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as Node)) onClose(false);
+      const target = event.target as Node;
+      if (ref.current?.contains(target) || owner?.current?.contains(target)) return;
+      onClose(false);
     };
     const away = () => onClose(false);
     document.addEventListener('pointerdown', outside, true);
@@ -71,7 +79,7 @@ function TreeMenu({ at, label, onClose }: { at: OpenMenu; label?: string; onClos
       window.removeEventListener('scroll', away, true);
       window.removeEventListener('resize', away);
     };
-  }, [onClose]);
+  }, [onClose, owner]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
@@ -92,7 +100,11 @@ function TreeMenu({ at, label, onClose }: { at: OpenMenu; label?: string; onClos
       role="menu"
       aria-label={label}
       onKeyDown={onKeyDown}
-      onContextMenu={(event) => event.preventDefault()}
+      onContextMenu={(event) => {
+        // The menu sits inside the thing it belongs to; a right click on the menu is not a new request to open it.
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       className="fixed z-50 min-w-44 rounded-md border border-line bg-white py-1 shadow-md"
       style={{ left: at.x, top: at.y }}
     >

@@ -53,3 +53,39 @@ describe('ClassDetailView lead-only controls', () => {
     expect(rosterErrorKey(new RosterError('x', 403, 'LEAD_ONLY'))).toBe('roster.error.LEAD_ONLY');
   });
 });
+
+const oneClass: ClassDetail = {
+  id: 'c1', name: '一年一班', schoolId: 's1', platforms: ['speaking', 'writing'],
+  speakingOverride: null, writingOverride: null, speakingLocalId: null, writingLocalId: null,
+  teachers: [{ id: 't-lin', name: '林', lead: true }],
+  students: [{ id: 'u1', account: 'KS-1301', name: '王小明', platforms: ['speaking', 'writing'] }],
+};
+
+describe('ClassDetailView', () => {
+  it('shows read-only platform chips to a teacher', () => {
+    const html = render(<ClassDetailView detail={oneClass} admin={false} requests={[]} />);
+    expect(html).toContain('data-chip="speaking"');
+    expect(html).toContain('data-chip="writing"');
+    expect(html).not.toContain('data-platform=');
+    expect(html).toContain('KS-1301');
+    expect(html).toContain('匯入學生名單');
+  });
+
+  it('lets a teacher add a co-teacher when the action is provided', () => {
+    const html = render(<ClassDetailView detail={oneClass} admin={false} requests={[]} actions={{ addTeacher: () => undefined }} />);
+    expect(html).toContain('加入老師');
+  });
+
+  it('lets an admin edit the platforms', () => {
+    const html = render(<ClassDetailView detail={{ ...oneClass, platforms: ['speaking'], writingOverride: false }} admin requests={[]} />);
+    expect(html).toMatch(/data-platform="speaking" data-state="on"/);
+    expect(html).toMatch(/data-platform="writing" data-state="off"/);
+    expect(html).not.toContain('未設定');
+    expect(html).toContain('關閉');
+  });
+
+  it('shows an empty student state', () => {
+    const html = render(<ClassDetailView detail={{ ...oneClass, students: [] }} admin={false} requests={[]} />);
+    expect(html).toContain('這個班級還沒有學生');
+  });
+});

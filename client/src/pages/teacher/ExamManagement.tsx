@@ -441,7 +441,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
           {label('目前沒有符合條件的考卷', 'No matching assessments', 'Không có bài thi phù hợp')}
         </p>
       ) : (
-        <ul className="staff-list">
+        <ul className="staff-list exam-list">
           {visibleExams.map((e) => {
             const rooms = sortClassesByName((e.examClasses ?? []).map((r: any) => r.class).filter(Boolean))
               .map((c) => c.name)
@@ -502,7 +502,15 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
             return (
               <li key={e.id} tabIndex={-1} id={'exam-row-' + e.id}>
                 <div>
-                  <strong>{e.title}</strong>{' '}
+                  <strong>{e.title}</strong>
+                  <small>{[e.schoolName, e.folderName, e.creator?.name, rooms].filter(Boolean).join(' / ')}</small>
+                  <small title={time}>
+                    {shortTime}{' '}
+                    {e.kind !== 'practice' && e.timeLimit ? ' · ' + t('exams.minutes', { count: e.timeLimit }) : ''}
+                  </small>
+                </div>
+                {/* The status has a column of its own, shared by every row, so the marks line up down the list. */}
+                <span className="exam-state">
                   {(() => {
                     if (e.status !== 'published')
                       return <span className="badge badge-warning">{t('exams.draft')}</span>;
@@ -515,12 +523,7 @@ const ExamManagement: React.FC<{ publishing?: boolean; adaptive?: boolean }> = (
                       return <span className="badge badge-secondary">{t('exams.notStarted')}</span>;
                     return <span className="badge badge-success">{t('exams.published')}</span>;
                   })()}
-                  <small>{[e.schoolName, e.folderName, e.creator?.name, rooms].filter(Boolean).join(' / ')}</small>
-                  <small title={time}>
-                    {shortTime}{' '}
-                    {e.kind !== 'practice' && e.timeLimit ? ' · ' + t('exams.minutes', { count: e.timeLimit }) : ''}
-                  </small>
-                </div>
+                </span>
                 <div className={publishing ? 'staff-actions' : 'staff-actions assessment-actions'}>
                   {publishing && unpublishAction}
 

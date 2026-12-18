@@ -8,6 +8,7 @@ import { useSession } from '../../lib/session';
 
 import { AssignTeacherDialog } from './AssignTeacherDialog';
 import { ClassDetailView, type StudentRef } from './ClassDetailView';
+import { leadByDefault } from './folders';
 import { FormDialog, type FormValues } from './FormDialog';
 import { ImportStudents } from './ImportStudents';
 import { RosterClassCredits } from './RosterClassCredits';
@@ -33,8 +34,8 @@ interface Props {
   classId: string;
   admin: boolean;
   onDeleted: () => void;
-  /** Opens a dialog from outside, such as the tree's right-click menu. */
-  request?: 'add-student' | 'delete' | null;
+  /** Opens a dialog from outside, such as the class folder's menu. */
+  request?: 'add-student' | 'delete' | 'add-teacher' | null;
   onRequestTaken?: () => void;
 }
 
@@ -61,9 +62,12 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
     if (!request || !detail.data) return;
     // Deleting is for an admin or a lead teacher, the same rule as the button.
     const lead = admin || detail.data.teachers.some((x) => x.id === viewerId && x.lead);
-    if (request === 'add-student' || lead) {
+    if (request !== 'delete' || lead) {
       setError(null);
       setDialog({ kind: request });
+    } else {
+      // The folder's menu cannot tell a co-teacher from a lead; say why nothing opened.
+      setError(t('roster.class.deleteLeadOnly'));
     }
     onRequestTaken?.();
     // Only a new request, once the class has loaded, should open a dialog.
@@ -247,7 +251,7 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
         description={colleagues.isPending ? t('roster.loading') : candidates.length ? undefined : t('roster.class.noCandidates')}
         fields={[
           { name: 'teacherId', label: t('roster.class.teacher'), type: 'select', options: candidates.map((x) => ({ value: x.id, label: x.name })) },
-          ...(canLead ? [{ name: 'lead', label: t('roster.class.lead'), type: 'checkbox' as const, initial: false, help: t('roster.class.leadHelp') }] : []),
+          ...(canLead ? [{ name: 'lead', label: t('roster.class.lead'), type: 'checkbox' as const, initial: leadByDefault(cls.teachers), help: t('roster.class.leadHelp') }] : []),
         ]}
         submitLabel={t('roster.class.addTeacher')}
         busy={busy || colleagues.isPending}
