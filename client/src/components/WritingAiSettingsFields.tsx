@@ -63,6 +63,13 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
         onChange={(event) => onChange({ ...value, scaffoldThreshold: Number(event.target.value) })}>
         {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>低於 {score} 分給輔助{score === 4 ? '（預設）' : ''}</option>)}
       </select>
+      <div className="mt-md">
+        <label className="form-label" htmlFor="ai-corpus-enabled">
+          <input id="ai-corpus-enabled" type="checkbox" checked={value.corpusEnabled !== false}
+            onChange={(event) => onChange({ ...value, corpusEnabled: event.target.checked })} /> 練習時提供語料庫查詢
+        </label>
+        <p className="text-sm text-secondary">學生可以查你和同班老師語料庫裡的例句與搭配詞。前測不提供。關閉後只影響重新發布後才開始的作答。</p>
+      </div>
       <div className="writing-ai-settings__label mt-md"><label className="form-label" htmlFor="ai-revision-limit">AI 建議次數</label><Help id="ai-revision-limit-help">整份練習卷可使用的 AI 建議次數，0 至 2 次。選 0 次就不提供 AI 建議。前測不提供。</Help></div>
       <select id="ai-revision-limit" className="form-input" value={rounds}
         onChange={(event) => onChange({ ...value, revisionLimit: Number(event.target.value) })}>

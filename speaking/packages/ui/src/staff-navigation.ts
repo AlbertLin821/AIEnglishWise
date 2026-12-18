@@ -28,6 +28,7 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
             item('exams', t('考卷', 'Assessments', 'Bài thi')),
             item(speaking ? 'tasks' : 'questions', t('題庫', 'Question bank', 'Ngân hàng câu hỏi')),
             item('publications', t('發布紀錄', 'Publications', 'Lịch sử công bố')),
+            ...(!speaking ? [item('corpus', t('語料庫', 'Corpus', 'Kho ngữ liệu'))] : []),
             ...(speaking ? [item('materials', t('教材資源', 'Materials', 'Tài liệu'))] : []),
           ]
         : [],

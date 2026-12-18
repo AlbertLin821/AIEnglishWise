@@ -11,6 +11,8 @@ export type WritingAiSettings = {
   levelBand?: import('./efl').LevelBand;
   /** Retain the threshold when editing a legacy set. */
   scaffoldThreshold?: number;
+  /** Practice sets only. Missing means on; off hides the corpus for attempts that start after republishing. */
+  corpusEnabled?: boolean;
 };
 
 export const defaultWritingAiSettings: WritingAiSettings = {
