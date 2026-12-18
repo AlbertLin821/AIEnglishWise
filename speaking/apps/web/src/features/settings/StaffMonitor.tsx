@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { speakingExamName, speakingTaskTitle } from '@speakingwise/shared';
 import { Link } from 'react-router-dom';
-import { Button, EmptyState, ErrorState, LoadingState } from '@speakingwise/ui';
+import { Button, EmptyState, ErrorState, LoadingState, cn } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { speakingCreditMessage } from '../../lib/speakingCreditError';
 import { useSession } from '../../lib/session';
@@ -40,14 +40,39 @@ async function locateFailure(row: Row) {
   return {room, recording: null, attempt: null};
 }
 
-function FailureDetails({row, label}: {row: Row; label: (zh: string, en: string, vi: string) => string}) {
+export type MonitorItem = Row & { original: Row };
+
+type Label = (zh: string, en: string, vi: string) => string;
+
+const PILL = 'badge inline-grid border border-transparent font-semibold whitespace-nowrap';
+
+function tone(status: string) {
+  if (status === 'FAILED') return 'bg-danger-light text-danger';
+  if (status === 'SCORED') return 'badge-success';
+  return ['SUSPENDED', 'REVIEW_REQUIRED'].includes(status) ? 'badge-warning' : 'badge-secondary';
+}
+
+interface MonitorRowProps {
+  row: MonitorItem;
+  incidents: boolean;
+  locale: string;
+  states: Record<string, string>;
+  label: Label;
+}
+
+/**
+ * One recording. The list is a grid and each row takes its columns from it (subgrid), so the
+ * statuses and the times line up down the page however long the names are.
+ */
+export function MonitorRow({ row, incidents, locale, states, label }: MonitorRowProps) {
   const { t } = useTranslation();
   const user = useSession(state => state.user?.id);
+  const failed = row.status === 'FAILED' && !incidents;
   const [requested, setRequested] = useState(false);
   const query = useQuery({
     queryKey: ['monitor-recording', user, row.id],
-    queryFn: () => locateFailure(row),
-    enabled: requested,
+    queryFn: () => locateFailure(row.original),
+    enabled: failed && requested,
     retry: false,
   });
   const file = query.data?.recording;
@@ -63,19 +88,57 @@ function FailureDetails({row, label}: {row: Row; label: (zh: string, en: string,
     : code === 'AI_UNAVAILABLE' ? t('cafp.unavailable')
     : file.transcript ? label('已有逐字稿，評分未完成。','Transcript available. Scoring did not finish.','Đã có bản chép lời. Chưa chấm điểm xong.')
     : label('未取得逐字稿，請先核對錄音。','No transcript available. Check the audio first.','Chưa có bản chép lời. Hãy kiểm tra âm thanh.');
-  return <div className="flex max-w-md flex-col items-start gap-2 text-sm">
-    {row.className && (!requested || query.isError) && <Button variant="outline" disabled={query.isFetching}
-      onClick={() => requested ? void query.refetch() : setRequested(true)}>
-      {label('查詢失敗原因','Check failure details','Xem nguyên nhân lỗi')}
-    </Button>}
-    {query.isFetching && <p role="status">{t('common.loading')}</p>}
-    {(!row.className || (requested && !query.isFetching)) && <>
-      <p role="status">{explanation}</p>
-      <Link className="inline-flex min-h-11 items-center rounded-md border border-line px-3 font-medium text-brand" to={'?' + result}>
-        {file ? t('progress.view') : label('查閱學生成績', 'Check student results', 'Xem kết quả học sinh')}
-      </Link>
-    </>}
-  </div>;
+  const status = states[row.status] ?? row.status;
+  const ask = label('查詢原因', 'Check the reason', 'Xem nguyên nhân');
+  // The reason is looked up by class, so a recording without one has nothing to ask.
+  const canAsk = failed && Boolean(row.original.className) && (!requested || query.isError) && !query.isFetching;
+  const answered = failed && !query.isFetching && (!row.original.className || requested);
+  return (
+    <li className="col-span-full grid grid-cols-subgrid items-center gap-y-1 py-3">
+      <span className="col-span-full min-w-0 break-words sm:col-span-1">
+        {row.name} · {row.task}
+        <small className="block">{[row.className, row.exam].filter(Boolean).join(' / ')}</small>
+      </span>
+      <span data-cell="status" className="justify-self-start">
+        {canAsk ? (
+          // The status is the button: it names the state at rest and the action under the pointer or
+          // on focus. Both wordings share one cell, so the width stays put. A touch screen has no
+          // pointer to rest, so it shows both.
+          <button
+            type="button"
+            aria-label={status + label('，', ', ', ', ') + ask}
+            className="group inline-flex min-h-11 cursor-pointer items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            onClick={() => (requested ? void query.refetch() : setRequested(true))}
+          >
+            <span className={cn(PILL, tone('FAILED'), 'group-hover:border-brand group-hover:bg-white group-hover:text-brand group-focus-visible:border-brand group-focus-visible:bg-white group-focus-visible:text-brand [@media(hover:none)]:flex [@media(hover:none)]:gap-2')}>
+              <span data-rest className="[grid-area:1/1] group-hover:invisible group-focus-visible:invisible">{status}</span>
+              <span data-act className="invisible [grid-area:1/1] group-hover:visible group-focus-visible:visible [@media(hover:none)]:visible [@media(hover:none)]:underline">{ask}</span>
+            </span>
+          </button>
+        ) : (
+          <span className={cn(PILL, tone(row.status))}>{status}</span>
+        )}
+      </span>
+      <time dateTime={row.date} className="justify-self-end text-sm whitespace-nowrap tabular-nums">
+        {new Date(row.date).toLocaleString(locale, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </time>
+      {incidents && row.status === 'REVIEW_REQUIRED' && (
+        <Link className="col-span-full justify-self-start text-brand underline sm:col-span-1" to={'?section=review&case=' + encodeURIComponent(row.id)}>
+          {t('recording.review')}
+        </Link>
+      )}
+      {row.reason && <span className="col-span-full">{row.reason}</span>}
+      {failed && query.isFetching && <p role="status" className="col-span-full text-sm">{t('common.loading')}</p>}
+      {answered && (
+        <div className="col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <p role="status">{explanation}</p>
+          <Link className="inline-flex min-h-11 items-center rounded-md border border-line px-3 font-medium text-brand" to={'?' + result}>
+            {file ? t('progress.view') : label('查閱學生成績', 'Check student results', 'Xem kết quả học sinh')}
+          </Link>
+        </div>
+      )}
+    </li>
+  );
 }
 
 export function StaffMonitor({ incidents, locale }: { incidents: boolean; locale: string }) {
@@ -162,30 +225,10 @@ export function StaffMonitor({ incidents, locale }: { incidents: boolean; locale
           'Kiểm tra bản ghi trước. Chỉ học sinh mới có thể thử lại trong lịch sử nếu có nút thử lại.',
         )}</p>
       </div>}
-      <ul className="divide-y divide-line">
+      {/* The status column sits where the widest status needs it, the same for every row. */}
+      <ul className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 divide-y divide-line', incidents ? 'sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]' : 'sm:grid-cols-[minmax(0,1fr)_auto_auto]')}>
         {rows.map((row) => (
-          <li key={row.id} className="flex flex-wrap justify-between gap-3 py-3">
-            <span>
-              {row.name} · {row.task}
-              <small className="block">{[row.className, row.exam].filter(Boolean).join(' / ')}</small>
-            </span>
-            {/* The failure-details button sits on the same line as the status badge. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className={row.status === 'FAILED' ? 'rounded-md bg-danger-light px-2 py-1 font-semibold text-danger' : 'font-medium'}>
-                {states[row.status] ?? row.status}
-              </span>
-              {row.status === 'FAILED' && !incidents && (
-                <FailureDetails row={row.original} label={label} />
-              )}
-              {row.reason && <span className="basis-full">{row.reason}</span>}
-            </div>
-            {incidents && row.status === 'REVIEW_REQUIRED' && (
-              <Link className="text-brand underline" to={'?section=review&case=' + encodeURIComponent(row.id)}>
-                {t('recording.review')}
-              </Link>
-            )}
-            <time dateTime={row.date}>{new Date(row.date).toLocaleString(locale)}</time>
-          </li>
+          <MonitorRow key={row.id} row={row} incidents={incidents} locale={locale} states={states} label={label} />
         ))}
       </ul>
     </section>
