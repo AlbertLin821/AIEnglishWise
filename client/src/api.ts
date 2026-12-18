@@ -580,4 +580,12 @@ export const dashboardApi = {
   refresh: () => invalidateGetCache(['/dashboard/stats', '/adaptive/overview']),
 };
 
+export const outcomesApi = {
+  dashboard: () => api.get('/writing/outcomes'),
+  report: (classId: number, examId: number, questionId?: number) =>
+    api.get(`/writing/outcomes/classes/${classId}/exams/${examId}/report`, { params: questionId ? { questionId } : {} }),
+  insights: (classId: number, examId: number, questionId?: number) =>
+    api.get(`/writing/outcomes/classes/${classId}/exams/${examId}/insights`, { params: questionId ? { questionId } : {}, timeout: 200_000 }),
+};
+
 export default api;

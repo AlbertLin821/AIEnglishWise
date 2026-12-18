@@ -1,0 +1,11 @@
+# Demo seeding only: grade with the NKUST API, never fall back to OpenAI.
+# docker compose -f deploy/local/compose.yaml -f deploy/local/nkust-only.yaml up -d writing-api speaking-api
+services:
+  writing-api:
+    environment:
+      OPENAI_API_KEY: ""
+      GEMINI_API_KEY: ""
+  speaking-api:
+    environment:
+      OPENAI_API_KEY: ""
+      GEMINI_API_KEY: ""

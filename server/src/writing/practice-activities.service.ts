@@ -121,7 +121,7 @@ export class PracticeActivitiesService {
     // Record how much support this activity had, so the learning history can show it shrinking.
     const scaffoldCount = this.view(questions, grades, threshold)[index]?.scaffolds.length ?? 0;
     try {
-      await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, scaffoldCount, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });
+      await this.prisma.practiceActivityGrade.create({ data: { sessionId, questionId, scaffoldCount, answer, corrections: (graded.corrections ?? []) as unknown as Prisma.InputJsonValue, rows: graded.rows as unknown as Prisma.InputJsonValue, level: graded.level, model: graded.model, promptVersion: graded.promptVersion } });
     } catch (error) {
       if ((error as { code?: string }).code === 'P2002') throw new ConflictException('這個活動已經評分。');
       throw error;

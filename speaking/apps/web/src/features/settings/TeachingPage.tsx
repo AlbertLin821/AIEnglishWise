@@ -1,3 +1,4 @@
+import { SpeakingOutcomes } from '../outcomes/SpeakingOutcomes';
 import { ClassCredits } from './ClassCredits';
 import { useEffect, useRef, useState } from 'react';
 import { managementNav, managementSection } from '../../app/managementNav';
@@ -322,6 +323,7 @@ export function TeachingPage() {
         <StaffMonitor key={section} incidents={section === 'cheat'} locale={locale} />
       )}
       {section === 'review' && <RecordingReviewPanel />}
+      {section === 'outcomes' && <SpeakingOutcomes />}
       {section === 'system' && user?.role === 'ADMIN' && <Announcements manage />}
       {section === 'roles' && user?.role === 'ADMIN' && (
         <>

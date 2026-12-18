@@ -37,6 +37,7 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
       title: t('成績與覆核', 'Results & review', 'Kết quả và phúc khảo'),
       items: [
         item('results', t('學生成績', 'Results', 'Kết quả')),
+        ...(staff ? [item('outcomes', t('學習成果', 'Learning outcomes', 'Kết quả học tập'))] : []),
         ...(staff && speaking ? [item('review', t('錄音審查', 'Recording review', 'Kiểm tra bản ghi'))] : []),
       ],
     },

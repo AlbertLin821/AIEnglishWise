@@ -1,8 +1,11 @@
 import { assignedClass } from '../users/class-access.js';
-import { BadRequestException, Controller, Delete, ForbiddenException, Get, Header, Module, NotFoundException, Param, ParseUUIDPipe, Post, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Logger, Module, NotFoundException, Param, ParseUUIDPipe, Post, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
+import { FISH_VOICE_KEYS, fishConfigured, fishSynthesize, fishVoices } from '../ai/fish-tts.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -13,9 +16,16 @@ import { readableBanks, requireBankEditor } from './bank-access.js';
 
 type Actor = { id: string; role: string };
 const assetUrl = (id: string) => `/speaking/api/task-assets/${id}`;
+export const ttsInput = z.object({
+  text: z.string().trim().min(1).max(5000).refine(text => !/[\u3400-\u9fff]/.test(text), 'English text only'),
+  name: z.string().trim().max(120).optional(),
+  voice: z.enum(FISH_VOICE_KEYS).optional(),
+  speed: z.number().min(0.5).max(2).optional(),
+});
 @UseGuards(JwtAuthGuard)
 @Controller('task-assets')
 class TaskAssetsController {
+  private readonly logger = new Logger('TaskAssets');
   constructor(private readonly prisma: PrismaService, private readonly storage: StorageService, private readonly config: ConfigService) {}
   private admin(user: Actor) { if (user.role !== 'ADMIN') throw new ForbiddenException('Question bank editor required'); }
   private safe(row: { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; durationSeconds: number | null; width: number | null; height: number | null }) {
@@ -38,6 +48,22 @@ class TaskAssetsController {
     const name = (decoded.includes('\uFFFD') ? file.originalname : decoded).replace(/[\u0000-\u001f]/g, '').slice(0, 200);
     await this.storage.put(objectKey, file.buffer, metadata.mimeType);
     return this.safe(await this.prisma.taskAsset.create({ data: { id, examId, uploadedBy: user.id, objectKey, name, sizeBytes: file.size, ...metadata } }));
+  }
+  private fish() { return { apiKey: this.config.get<string>('FISH_AUDIO_API_KEY'), baseUrl: this.config.get<string>('FISH_AUDIO_BASE_URL'), model: this.config.get<string>('FISH_AUDIO_MODEL'), voiceId: this.config.get<string>('FISH_AUDIO_VOICE_ID') }; }
+  @Get('tts/status') ttsStatus() { return { enabled: fishConfigured(this.fish()), voices: FISH_VOICE_KEYS }; }
+  @Post('exam/:examId/tts')
+  async synthesize(@CurrentUser() user: Actor, @Param('examId', ParseUUIDPipe) examId: string, @Body(new ZodValidationPipe(ttsInput)) body: z.infer<typeof ttsInput>) {
+    await requireBankEditor(this.prisma, user, examId);
+    if (!await this.prisma.exam.findUnique({ where: { id: examId }, select: { id: true } })) throw new NotFoundException('Assessment not found');
+    const audio = await fishSynthesize(this.fish(), { text: body.text, format: 'mp3', voiceId: body.voice ? fishVoices(this.config.get<string>('FISH_AUDIO_VOICES'))[body.voice] : undefined, speed: body.speed });
+    const metadata = await probeTaskMedia(audio.bytes, audio.mime, this.config.get<string>('FFPROBE_PATH') || 'ffprobe');
+    const id = randomUUID();
+    const objectKey = `task-assets/${examId}/${id}`;
+    const fallback = body.text.replace(/\s+/g, ' ').slice(0, 40);
+    const name = `${(body.name || fallback).replace(/[\u0000-\u001f]/g, '').slice(0, 120)}.mp3`;
+    await this.storage.put(objectKey, audio.bytes, metadata.mimeType);
+    this.logger.log(`Fish TTS ${audio.model} ${body.voice ?? 'default'}: ${Buffer.byteLength(body.text, 'utf8')} bytes of text for exam ${examId}`);
+    return this.safe(await this.prisma.taskAsset.create({ data: { id, examId, uploadedBy: user.id, objectKey, name, sizeBytes: audio.bytes.length, ...metadata } }));
   }
   @Delete(':id') async archive(@CurrentUser() user: Actor, @Param('id', ParseUUIDPipe) id: string) {
     const asset = await this.prisma.taskAsset.findUnique({ where: { id }, select: { examId: true } });

@@ -992,7 +992,12 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 .adaptive-writing-editor .aw-preview p { white-space: pre-wrap; }
 .adaptive-writing-editor .aw-preview .staff-actions { justify-content: end; }
 
-.admin-workspace #speaking-main:has([data-teaching-section="results"]) {
+/* 預留捲軸位置：頁面長短不同時，置中的內容不會左右移動 */
+html:has(.admin-workspace) {
+  scrollbar-gutter: stable;
+}
+/* 學生成績、學習成果、錄音審查同一組頁籤：同寬，切換時頁籤列不移動 */
+.admin-workspace #speaking-main:has([data-teaching-section="results"], [data-teaching-section="outcomes"], [data-teaching-section="review"]) {
   max-width: 1648px;
 }
 .result-options > button {

@@ -1,0 +1,12 @@
+# Local preview of the ten outcome-dashboard prototypes.
+#   docker compose up -d   ->  http://localhost:8090/
+services:
+  dashboards:
+    image: nginx:1.27-alpine
+    container_name: aew-outcome-dashboards
+    ports:
+      - "8090:80"
+    volumes:
+      - ./:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

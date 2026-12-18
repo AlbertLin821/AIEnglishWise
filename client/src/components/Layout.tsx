@@ -33,6 +33,7 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
       cheat: ['考場異常', 'Exam incidents'], 'ai-queue': ['AI 批改進度', 'Grading progress'], system: ['系統管理', 'System settings'],
       exam: ['測驗作答', 'Assessment'], practice: ['寫作練習', 'Writing practice'],
       adaptive: ['適性練習', 'Adaptive practice'],
+      outcomes: ['學習成果', 'Learning outcomes'],
     };
     const key = pathname.split('/')[2] ?? 'overview';
     const name = names[key] ?? ['找不到頁面', 'Page not found'];

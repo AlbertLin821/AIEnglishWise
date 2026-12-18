@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIEnglishWise｜成長競技場 Growth Arena 學習成果儀表板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Sticky Arena Command Bar -->
+  <header class="arena-topbar">
+    <div class="arena-topbar-inner">
+      <div class="topbar-row-primary">
+        <div class="brand-lockup">
+          <div class="brand-crest" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M6 4H18V10C18 13.3137 15.3137 16 12 16C8.68629 16 6 13.3137 6 10V4Z" stroke="#091434" stroke-width="2.2" fill="#FEF3C7"/>
+              <path d="M6 6H3.5C3.5 9 4.5 11 6 11.5M18 6H20.5C20.5 9 19.5 11 18 11.5" stroke="#091434" stroke-width="2" stroke-linecap="round"/>
+              <path d="M12 16V20M8 20H16" stroke="#091434" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="brand-titles">
+            <div class="brand-name">
+              <span>AIEnglishWise</span>
+              <span class="brand-arena-tag">成長競技場 Growth Arena</span>
+            </div>
+            <div class="brand-term" id="brandTermNote">115 學年度第一學期 · 高中 AI 英寫／口說學習成果實證</div>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <div class="quick-jump-wrap">
+            <label class="quick-jump-label" for="quickJumpSelect">快速跳轉</label>
+            <select id="quickJumpSelect" class="quick-jump-select" aria-label="快速跳轉至學校或班級"></select>
+          </div>
+          <button type="button" id="btnBackLevel" class="btn-back-level" hidden>
+            ← 返回上一層
+          </button>
+          <button type="button" id="btnResetLevel" class="btn-reset-level" hidden>
+            回到全部學校
+          </button>
+        </div>
+      </div>
+
+      <nav class="breadcrumb-bar" id="breadcrumbBar" aria-label="階層導覽麵包屑"></nav>
+    </div>
+  </header>
+
+  <main class="arena-main" id="arenaMain">
+    <!-- Error fallback if data missing -->
+    <section id="dataErrorBanner" class="arena-card" hidden>
+      <h2 class="card-title">無法載入示範資料</h2>
+      <p class="card-caption">請確認 <code>../shared/data.js</code> 存在且可正常讀取。</p>
+    </section>
+
+    <!-- Stage 1: Hero Scoreboard & Milestones / Badges -->
+    <section class="hero-stage" aria-label="本層學習成果總覽">
+      <div class="hero-scoreboard">
+        <div class="hero-scope-header">
+          <div>
+            <div class="scope-badge-row">
+              <span class="scope-level-pill" id="scopeLevelPill">全平台競技場</span>
+              <span class="scope-meta-text" id="scopeMetaText">載入中...</span>
+            </div>
+            <h1 class="scope-title" id="scopeTitle">全部學校總覽</h1>
+          </div>
+          <div class="sample-pill tabular-nums" id="sampleCountPill">前後測樣本 n = 0</div>
+        </div>
+
+        <div class="score-duel-grid">
+          <div class="score-block">
+            <span class="score-block-label">前測平均分</span>
+            <span class="score-big pre tabular-nums" id="heroPreScore">--</span>
+            <span class="score-scale-sub">滿分 5.0 分（四向度平均）</span>
+          </div>
+
+          <div class="score-duel-center">
+            <div class="gain-hero-pill tabular-nums" id="heroGainPill">
+              <span id="heroGainDiff">+0.0 分</span>
+              <span class="gain-pct-chip" id="heroGainPct">+0%</span>
+            </div>
+            <div class="cefr-ruler" aria-label="0 至 5 分 CEFR 能力進階尺">
+              <div class="ruler-track">
+                <div class="ruler-fill-pre" id="rulerFillPre"></div>
+                <div class="ruler-fill-gain" id="rulerFillGain"></div>
+                <div class="ruler-marker pre" id="rulerMarkerPre" title="前測平均"></div>
+                <div class="ruler-marker post" id="rulerMarkerPost" title="後測平均"></div>
+              </div>
+              <div class="ruler-zones tabular-nums">
+                <span>0</span>
+                <span>A1</span>
+                <span>A2 (1.5)</span>
+                <span>B1 (2.3)</span>
+                <span>B2 (3.1)</span>
+                <span>C1 (3.9)</span>
+                <span>C2 (4.6)</span>
+                <span>5.0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="score-block" style="text-align: right;">
+            <span class="score-block-label">後測平均分</span>
+            <span class="score-big post tabular-nums" id="heroPostScore">--</span>
+            <span class="score-scale-sub" id="heroCefrShiftNote">對齊 CEFR 實力躍升</span>
+          </div>
+        </div>
+
+        <div class="ai-insight-box" role="region" aria-label="AI 洞察">
+          <span class="ai-coach-badge">AI 洞察</span>
+          <p class="ai-insight-text" id="aiInsightText">正在計算本層學習成效與成長亮點...</p>
+        </div>
+      </div>
+
+      <!-- Right Hero Card: Completion, Milestones & Badges -->
+      <div class="hero-arena-status">
+        <div>
+          <div class="panel-head-inline">
+            <h2 class="panel-title">完成情況與里程碑</h2>
+            <span class="panel-subtitle tabular-nums" id="uniqueStudentsNote">不重複學生 0 位</span>
+          </div>
+          <div class="completion-hero-row">
+            <span class="completion-big-pct tabular-nums" id="completionPctText">0%</span>
+            <span class="completion-fraction tabular-nums" id="completionFractionText">已完成 0 / 參與 0 筆</span>
+          </div>
+        </div>
+
+        <div class="milestone-track-wrap">
+          <div class="milestone-bar-bg" aria-label="完成率里程碑進度條">
+            <div class="milestone-seg-done" id="milestoneDoneBar" style="width: 0%"></div>
+            <div class="milestone-seg-prog" id="milestoneProgBar" style="width: 0%"></div>
+          </div>
+          <div class="milestone-markers tabular-nums" id="milestoneMarkers">
+            <span class="milestone-node" data-target="25">25% 起步</span>
+            <span class="milestone-node" data-target="50">50% 半程</span>
+            <span class="milestone-node" data-target="75">75% 衝刺</span>
+            <span class="milestone-node" data-target="90">90% 金牌達陣</span>
+          </div>
+        </div>
+
+        <div class="status-chips-row tabular-nums">
+          <div class="status-mini-chip">
+            <span class="status-mini-label"><span class="dot dot-done"></span>已完成</span>
+            <span class="status-mini-val" id="countCompleted">0</span>
+          </div>
+          <div class="status-mini-chip">
+            <span class="status-mini-label"><span class="dot dot-prog"></span>進行中</span>
+            <span class="status-mini-val" id="countInProgress">0</span>
+          </div>
+          <div class="status-mini-chip">
+            <span class="status-mini-label"><span class="dot dot-none"></span>未開始</span>
+            <span class="status-mini-val" id="countNotStarted">0</span>
+          </div>
+        </div>
+
+        <div class="extra-stats-strip tabular-nums" id="extraStatsStrip">
+          <span>平均投入時間：-- 分鐘</span>
+          <span>寫作／口說表現：--</span>
+        </div>
+
+        <div class="badges-section">
+          <div class="panel-head-inline">
+            <span class="panel-title" style="font-size: 0.88rem;">本層競技榮譽徽章</span>
+            <span class="panel-subtitle tabular-nums" id="badgesUnlockedSummary">已解鎖 0 / 5</span>
+          </div>
+          <div class="badges-grid" id="badgesGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stage 2: 3 Core Analytical Charts -->
+    <section class="analytics-grid" aria-label="核心學習成效指標圖表">
+      <!-- Card A: CEFR Distribution & Upgrade Rate -->
+      <article class="arena-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">CEFR 等級躍升分布</h2>
+            <div class="card-caption" id="cefrSampleCaption">依紀錄內前後測 CEFR 等級統計（n = 0）</div>
+          </div>
+        </div>
+        <div class="highlight-callout callout-emerald tabular-nums">
+          <span>CEFR 至少升一級</span>
+          <span class="callout-big-num" id="cefrUpgradeHero">0 人（0%）</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="cefrChart" aria-label="CEFR 前測與後測人數分布長條圖"></canvas>
+        </div>
+        <div class="card-caption tabular-nums" id="cefrBreakdownFoot">
+          升兩級以上 0 人 · 升一級 0 人 · 維持原級 0 人
+        </div>
+      </article>
+
+      <!-- Card B: 4 Criteria Pre vs Post -->
+      <article class="arena-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">四項寫作／口說向度表現</h2>
+            <div class="card-caption">前測 vs 後測平均（0–5 分）與強弱診斷</div>
+          </div>
+          <div class="toggle-pills" role="group" aria-label="切換四向度圖表形式">
+            <button type="button" class="toggle-pill-btn is-active" data-crit-chart="radar">雷達圖</button>
+            <button type="button" class="toggle-pill-btn" data-crit-chart="bar">長條圖</button>
+          </div>
+        </div>
+
+        <div class="criteria-diag-row">
+          <div class="diag-pill best">
+            <span class="diag-label">進步最多向度</span>
+            <span class="diag-val tabular-nums" id="bestCriterionText">--</span>
+          </div>
+          <div class="diag-pill focus">
+            <span class="diag-label">最需加強向度</span>
+            <span class="diag-val tabular-nums" id="focusCriterionText">--</span>
+          </div>
+        </div>
+
+        <div class="chart-box" style="height: 175px;">
+          <canvas id="criteriaChart" aria-label="四項向度前測與後測比較圖"></canvas>
+        </div>
+
+        <table class="criteria-mini-table tabular-nums" aria-label="四項向度分數明細">
+          <thead>
+            <tr>
+              <th>向度</th>
+              <th>前測</th>
+              <th>後測</th>
+              <th>變化</th>
+            </tr>
+          </thead>
+          <tbody id="criteriaTableBody"></tbody>
+        </table>
+      </article>
+
+      <!-- Card C: Scaffolding Decline -->
+      <article class="arena-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">AI 鷹架（提示）自主獨立曲線</h2>
+            <div class="card-caption">各活動階段平均使用鷹架數（0–4 個），越低越自主</div>
+          </div>
+        </div>
+        <div class="highlight-callout callout-sky tabular-nums">
+          <span id="scaffoldSummaryLabel">第 1 關 → 最終關提示減量</span>
+          <span class="callout-big-num" id="scaffoldDropHero">下降 0%</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="scaffoldChart" aria-label="各練習活動平均 AI 鷹架使用量趨勢圖"></canvas>
+        </div>
+        <div class="card-caption tabular-nums" id="scaffoldFootNote">
+          隨活動推進，學生逐步擺脫 AI 鷹架提示、達成獨立產出。
+        </div>
+      </article>
+    </section>
+
+    <!-- Stage 3: Level-Specific Drill-Down Competition Grid -->
+    <section id="drillDownSection" aria-label="下一階層競賽看板與下鑽">
+      <div class="section-header-bar" style="margin-bottom: 12px;">
+        <h2 class="section-heading">
+          <span id="drillSectionTitle">校際友善競賽看板</span>
+          <span class="section-count-pill tabular-nums" id="drillCountPill">0 項</span>
+        </h2>
+        <div class="sort-pills-bar" id="drillSortBar">
+          <span class="sort-label">排行依據：</span>
+          <button type="button" class="sort-btn is-active" data-drill-sort="gain">進步幅度（分）</button>
+          <button type="button" class="sort-btn" data-drill-sort="gainPct">成長率（%）</button>
+          <button type="button" class="sort-btn" data-drill-sort="cefrUp">CEFR 升級率</button>
+          <button type="button" class="sort-btn" data-drill-sort="completion">完成率</button>
+        </div>
+      </div>
+
+      <div class="competitor-grid" id="drillCardsGrid"></div>
+    </section>
+
+    <!-- Stage 4: Leaderboards (All / School / Teacher levels) -->
+    <section id="leaderboardsSection" class="leaderboard-split" aria-label="進步排行榜">
+      <div class="arena-table-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="leftBoardTitle">班級進步王排行榜</h2>
+            <div class="card-caption" id="leftBoardCaption">點擊任一列即可直接進入該班級競技場</div>
+          </div>
+        </div>
+        <div class="arena-table-scroll">
+          <table class="arena-table tabular-nums">
+            <thead id="leftBoardHead"></thead>
+            <tbody id="leftBoardBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="arena-table-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="rightBoardTitle">學生進步王 Top 10</h2>
+            <div class="card-caption" id="rightBoardCaption">依已完成練習之平均進步幅度排行（點擊可跳至所屬班級）</div>
+          </div>
+        </div>
+        <div class="arena-table-scroll">
+          <table class="arena-table tabular-nums">
+            <thead id="rightBoardHead"></thead>
+            <tbody id="rightBoardBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stage 5: Student Roster Table (Class & Practice levels) -->
+    <section id="rosterSection" class="arena-table-card" hidden aria-label="學生學習成效名單">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title" id="rosterTitle">學生戰績與前後測名單</h2>
+          <div class="card-caption" id="rosterCaption">點擊學生列可檢視個人四向度成長詳情</div>
+        </div>
+      </div>
+
+      <div class="table-toolbar">
+        <div class="filter-group" id="rosterStatusFilters">
+          <button type="button" class="filter-chip is-active" data-status-filter="all">全部學生</button>
+          <button type="button" class="filter-chip" data-status-filter="completed">已完成</button>
+          <button type="button" class="filter-chip" data-status-filter="in_progress">進行中</button>
+          <button type="button" class="filter-chip" data-status-filter="not_started">未開始</button>
+          <button type="button" class="filter-chip" data-status-filter="upgraded">CEFR 有升級</button>
+        </div>
+        <div class="filter-group">
+          <input type="search" id="rosterSearchInput" class="search-input" placeholder="搜尋學生姓名..." aria-label="搜尋學生姓名" />
+          <select id="rosterSortSelect" class="search-input" style="min-width: 155px;" aria-label="學生名單排序">
+            <option value="gainDesc">進步幅度：高 → 低</option>
+            <option value="postDesc">後測分數：高 → 低</option>
+            <option value="preDesc">前測分數：高 → 低</option>
+            <option value="nameAsc">學生姓名：A → Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="arena-table-scroll">
+        <table class="arena-table tabular-nums">
+          <thead id="rosterHead"></thead>
+          <tbody id="rosterBody"></tbody>
+        </table>
+      </div>
+      <div id="rosterEmptyState" class="empty-state-box" hidden>沒有符合篩選條件的學生紀錄。</div>
+    </section>
+  </main>
+
+  <footer class="arena-footer">
+    <span>AIEnglishWise 成長競技場原型 · 前後測成效比較均採已完成（completed）紀錄計算</span>
+    <span id="footerDataNote">示範資料，非真實學生成績</span>
+  </footer>
+
+  <!-- Student Detail Modal -->
+  <div class="modal-backdrop" id="studentModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <div>
+          <span class="scope-level-pill" style="background: #EEF2FF; color: #1E3A8A;" id="studentModalSub">學生個人成長戰報</span>
+          <h2 class="card-title" style="font-size: 1.25rem; margin-top: 4px;" id="studentModalTitle">學生姓名</h2>
+        </div>
+        <button type="button" class="modal-close-btn" id="studentModalClose" aria-label="關閉視窗">✕</button>
+      </div>
+      <div id="studentModalBody"></div>
+    </div>
+  </div>
+
+  <script src="../shared/data.js"></script>
+  <script src="../shared/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>學生星圖｜AIEnglishWise 學習成果</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath d=%22M16 2l2.6 10.4L29 16l-10.4 2.6L16 30l-2.6-11.4L3 16l10.4-3.6z%22 fill=%22%23F6C86B%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,600&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#" aria-label="回到平台總覽">
+    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M16 2l2.6 10.4L29 16l-10.4 2.6L16 30l-2.6-11.4L3 16l10.4-3.6z" fill="#F6C86B"/><circle cx="25" cy="6" r="1.6" fill="#AFC2F2"/><circle cx="6" cy="26" r="1.2" fill="#AFC2F2"/></svg>
+    <span><b>AIEnglishWise</b><small>學習成果星圖</small></span>
+  </a>
+  <nav class="crumbs" id="crumbs" aria-label="階層位置"></nav>
+  <div class="term" id="term"></div>
+  <div class="demo-badge">示範資料，非真實學生成績</div>
+</header>
+
+<main>
+  <section class="title-row">
+    <div>
+      <p class="kicker" id="kicker"></p>
+      <h1 id="title"></h1>
+    </div>
+    <div class="controls" role="group" aria-label="星圖顯示方式">
+      <div class="seg" id="modeSeg">
+        <button data-mode="scatter" class="on">前後測星移</button>
+        <button data-mode="cluster">CEFR 星團</button>
+      </div>
+      <div class="seg" id="phaseSeg" hidden>
+        <button data-phase="pre">前測</button>
+        <button data-phase="post" class="on">後測</button>
+      </div>
+      <button class="ghost" id="replay">重播星移</button>
+    </div>
+  </section>
+
+  <section class="hero">
+    <div class="sky-wrap">
+      <canvas id="sky" aria-label="學生星圖：每顆星是一筆完成前後測的練習紀錄"></canvas>
+      <div class="sky-legend">
+        <span>星星顏色＝進步幅度</span>
+        <i class="ramp"></i>
+        <span class="ends"><em>退步</em><em>持平</em><em>+1.4 分以上</em></span>
+      </div>
+      <p class="sky-n" id="skyN"></p>
+    </div>
+    <aside class="rail">
+      <div class="headline">
+        <p class="cap">平均分數，前測到後測</p>
+        <div class="big"><span id="bigPre">0.0</span><svg class="arc" viewBox="0 0 60 30" aria-hidden="true"><path d="M4 24 Q30 -6 56 20" fill="none" stroke="#F6C86B" stroke-width="1.6" stroke-dasharray="2 4"/><path d="M50 14 L57 21 L48 23" fill="none" stroke="#F6C86B" stroke-width="1.6"/></svg><span id="bigPost" class="gold">0.0</span></div>
+        <p class="gain"><b id="gainPts">+0.0 分</b><b id="gainPct">+0%</b></p>
+        <p class="note" id="bigNote"></p>
+      </div>
+      <div class="stat completion">
+        <svg viewBox="0 0 80 80" class="ring" aria-hidden="true"><circle cx="40" cy="40" r="33" class="track"/><circle cx="40" cy="40" r="33" class="fill" id="ringFill"/></svg>
+        <div>
+          <p class="v"><span id="compRate">0%</span><small>完成率</small></p>
+          <p class="d" id="compDetail"></p>
+        </div>
+      </div>
+      <div class="stat">
+        <p class="v"><span id="upRate">0%</span><small>CEFR 至少升一級</small></p>
+        <p class="d" id="upDetail"></p>
+      </div>
+      <div class="stat">
+        <p class="v"><span id="students">0</span><small>位學生參與</small></p>
+        <p class="d" id="studentDetail"></p>
+      </div>
+    </aside>
+  </section>
+
+  <section class="insight" aria-live="polite">
+    <div class="insight-mark"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 2l1.8 7.2L21 12l-7.2 1.8L12 22l-1.8-8.2L3 12l7.2-2.8z" fill="currentColor"/></svg>AI 洞察</div>
+    <div class="insight-text" id="insight"></div>
+  </section>
+
+  <section class="trio">
+    <article class="card">
+      <header><h2>CEFR 分布變化</h2><p id="cefrCap"></p></header>
+      <div id="cefrChart" class="chart"></div>
+    </article>
+    <article class="card">
+      <header><h2>四項向度</h2><p>完成者的前測與後測平均</p></header>
+      <div class="crit">
+        <div id="radar" class="radar"></div>
+        <ul id="critList" class="crit-list"></ul>
+      </div>
+    </article>
+    <article class="card">
+      <header><h2>AI 鷹架需求</h2><p>每個練習活動平均顯示幾個提示（0–4）</p></header>
+      <div id="scafChart" class="chart"></div>
+      <p class="scaf-sum" id="scafSum"></p>
+    </article>
+  </section>
+
+  <section class="kids" id="kidsSec">
+    <header class="sec-head"><h2 id="kidsTitle"></h2><p id="kidsCap"></p></header>
+    <div class="kid-head" aria-hidden="true"><span>名稱</span><span>前測 → 後測（0–5）</span><span>進步</span><span>完成率</span><span>CEFR 升級</span><span>紀錄</span></div>
+    <div id="kids" class="kid-list"></div>
+  </section>
+
+  <section class="roster" id="rosterSec" hidden>
+    <header class="sec-head"><h2 id="rosterTitle">學生名單</h2><p id="rosterCap">滑過一位學生，星圖會標出他的星星。點欄位標題可排序。</p></header>
+    <table class="roster-table">
+      <thead><tr>
+        <th data-sort="name">學生</th><th data-sort="status">狀態</th><th data-sort="pre" class="num">前測</th><th data-sort="post" class="num">後測</th>
+        <th data-sort="delta" class="num">進步</th><th data-sort="cefr">CEFR 變化</th><th data-sort="minutes" class="num">投入時間</th>
+      </tr></thead>
+      <tbody id="roster"></tbody>
+    </table>
+  </section>
+
+  <footer class="foot"><span id="demoNote">示範資料，非真實學生成績</span><span>AIEnglishWise 學習成果儀表板原型 v08</span></footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<script src="../shared/data.js"></script>
+<script src="agg.js"></script>
+<script src="sky.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

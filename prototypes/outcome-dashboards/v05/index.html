@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIEnglishWise・CEFR 升級之旅｜學習成果儀表板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="topo" aria-hidden="true" id="topo"></svg>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" class="logo" aria-hidden="true"><path d="M3 33 L15 13 L21 22 L27 9 L37 33 Z" fill="#14284B"/><path d="M27 9 L30.5 17 L27.5 15.5 L24.6 17.6 Z" fill="#fff"/><circle cx="31" cy="8" r="3" fill="#FF6A3D"/></svg>
+    <div><b>AIEnglishWise</b><span>CEFR 升級之旅・學習成果儀表板</span></div>
+  </div>
+  <div class="top-meta"><span id="term"></span><span class="demo-pill">示範資料，非真實學生成績</span></div>
+</header>
+
+<nav class="trail" id="trail" aria-label="層級導覽"></nav>
+
+<main id="app">
+  <section class="hero card-free">
+    <div class="hero-left">
+      <div class="kicker" id="kicker"></div>
+      <h1 id="title"></h1>
+      <p class="hero-sub" id="heroSub"></p>
+      <div class="summit">
+        <div class="summit-label">CEFR 至少升一級</div>
+        <div class="summit-num"><span id="upPct" class="num">0</span><i>%</i></div>
+        <div class="summit-foot" id="upFoot"></div>
+      </div>
+    </div>
+    <div class="hero-right">
+      <svg id="ridge" viewBox="0 0 720 360" preserveAspectRatio="xMidYMid meet" aria-label="前測到後測的攀升"></svg>
+    </div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="insight" id="insight"></section>
+
+  <section class="panel sankey-panel">
+    <header class="panel-head">
+      <div><h2>CEFR 升級流向</h2><p>每一條路線代表一群學生：左邊是前測時的出發點，右邊是後測抵達的高度。</p></div>
+      <div class="legend"><span class="lg up"></span>升級<span class="lg same"></span>持平<span class="lg down"></span>下降</div>
+    </header>
+    <div class="sankey-wrap">
+      <div class="sankey-box"><svg id="sankey" viewBox="0 0 880 440"></svg><div class="tip" id="tip"></div></div>
+      <aside class="sankey-side">
+        <h3>各級人數（前測 → 後測）</h3>
+        <div id="bandTable"></div>
+        <h3>熱門升級路線</h3>
+        <ol id="routes" class="routes"></ol>
+      </aside>
+    </div>
+  </section>
+
+  <section class="duo">
+    <div class="panel">
+      <header class="panel-head"><div><h2>四項向度：前測 → 後測</h2><p id="critNote"></p></div></header>
+      <svg id="crit" viewBox="0 0 560 300"></svg>
+    </div>
+    <div class="panel">
+      <header class="panel-head"><div><h2>鷹架提示用量：一路下坡</h2><p id="scafNote"></p></div></header>
+      <svg id="scaf" viewBox="0 0 560 300"></svg>
+    </div>
+  </section>
+
+  <section class="panel" id="childPanel">
+    <header class="panel-head"><div><h2 id="childTitle"></h2><p id="childNote"></p></div></header>
+    <div class="children" id="children"></div>
+  </section>
+
+  <section class="panel" id="studentPanel">
+    <header class="panel-head"><div><h2>學生名單</h2><p id="studentNote"></p></div></header>
+    <div class="table-wrap"><table class="students" id="students"></table></div>
+  </section>
+</main>
+
+<footer class="foot">AIEnglishWise・<span id="footNote"></span>｜分數 0–5（四項向度平均），前後測比較僅採「已完成」紀錄。</footer>
+
+<script src="../shared/data.js"></script>
+<script src="agg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

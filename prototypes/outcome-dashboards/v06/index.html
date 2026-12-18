@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIEnglishWise 學習成果儀表板 — Bento 成效總覽</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- Top Sticky Glass Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group" id="brandHomeBtn" role="button" tabindex="0" title="回到全部學校總覽">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <rect x="2" y="2" width="9" height="9" rx="2.5" fill="currentColor" opacity="0.95"/>
+            <rect x="13" y="2" width="9" height="5.5" rx="2" fill="currentColor" opacity="0.6"/>
+            <rect x="13" y="9.5" width="9" height="12.5" rx="2.5" fill="currentColor" opacity="0.82"/>
+            <rect x="2" y="13" width="9" height="9" rx="2.5" fill="currentColor" opacity="0.5"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">AIEnglishWise</span>
+          <span class="brand-sub" id="metaTerm">115 學年度第一學期 · 學習成效報告</span>
+        </div>
+      </div>
+
+      <nav class="breadcrumb-wrap" aria-label="階層導覽麵包屑">
+        <button class="back-btn hidden" id="backBtn" type="button">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M12.5 15L7.5 10L12.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>返回上一層</span>
+        </button>
+        <ol class="breadcrumb" id="breadcrumbList"></ol>
+      </nav>
+
+      <div class="topbar-meta">
+        <div class="scope-pill" id="scopePill">平台總覽</div>
+        <div class="demo-tag" id="demoTag">示範資料，非真實學生成績</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Bento Canvas -->
+  <main class="page-shell">
+    <!-- Context Header Banner -->
+    <section class="context-header" id="contextHeader"></section>
+
+    <!-- Bento Grid Container -->
+    <section class="bento-grid" id="bentoGrid">
+      <!-- Row 1: Hero Leap (5) + Completion (3) + AI Insight (4) -->
+      <article class="bento-card card-hero span-5" data-modal="score" tabindex="0" role="button" aria-label="展開前測與後測分數詳情">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">核心學習成效 · 四向度平均</span>
+            <h2 class="card-title">前測 → 後測分數躍升</h2>
+          </div>
+          <span class="expand-chip">
+            <span>詳情</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <div class="hero-score-stage">
+          <div class="score-leap-row">
+            <div class="score-block">
+              <span class="score-label">前測平均</span>
+              <span class="score-num pre-num" id="heroPre">--</span>
+            </div>
+            <div class="leap-arrow" aria-hidden="true">
+              <svg width="36" height="24" viewBox="0 0 36 24" fill="none">
+                <path d="M4 12H30M30 12L22 5M30 12L22 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="score-block">
+              <span class="score-label">後測平均</span>
+              <span class="score-num post-num" id="heroPost">--</span>
+            </div>
+            <div class="scale-note">/ 5.0</div>
+          </div>
+
+          <div class="delta-pills">
+            <span class="delta-badge" id="heroDeltaBadge">--</span>
+            <span class="sample-badge" id="heroSampleBadge">樣本數 n = --</span>
+          </div>
+        </div>
+
+        <div class="hero-foot-stats" id="heroFootStats"></div>
+      </article>
+
+      <article class="bento-card card-completion span-3" data-modal="completion" tabindex="0" role="button" aria-label="展開完成情況與投入時間詳情">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">學習參與度</span>
+            <h2 class="card-title">練習完成情況</h2>
+          </div>
+          <span class="expand-chip">
+            <span>詳情</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <div class="ring-stage">
+          <div class="ring-canvas-wrap">
+            <canvas id="completionChart"></canvas>
+            <div class="ring-center">
+              <strong id="completionPct">--%</strong>
+              <span>完成率</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="status-breakdown" id="statusBreakdown"></div>
+      </article>
+
+      <article class="bento-card card-ai span-4" data-modal="ai" tabindex="0" role="button" aria-label="展開 AI 深度診斷與教學建議">
+        <div class="ai-glow" aria-hidden="true"></div>
+        <div class="card-head">
+          <div class="ai-title-wrap">
+            <span class="ai-badge">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+              </svg>
+              <span>AI 洞察</span>
+            </span>
+            <h2 class="card-title ai-card-title" id="aiScopeLabel">即時成效判讀</h2>
+          </div>
+          <span class="expand-chip expand-chip-light">
+            <span>建議</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <p class="ai-narrative" id="aiNarrative">載入分析中…</p>
+
+        <div class="ai-highlights" id="aiHighlights"></div>
+      </article>
+
+      <!-- Row 2: Radar (4) + CEFR (4) + Scaffolding (4) -->
+      <article class="bento-card card-radar span-4" data-modal="criteria" tabindex="0" role="button" aria-label="展開四項向度詳細分析">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">能力向度剖面 · n = <span class="sample-n-inline">--</span></span>
+            <h2 class="card-title">四項向度前測 vs 後測</h2>
+          </div>
+          <span class="expand-chip">
+            <span>詳情</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <div class="chart-box chart-radar-box">
+          <canvas id="radarChart"></canvas>
+        </div>
+
+        <div class="criteria-mini-grid" id="criteriaMiniGrid"></div>
+      </article>
+
+      <article class="bento-card card-cefr span-4" data-modal="cefr" tabindex="0" role="button" aria-label="展開 CEFR 能力躍升矩陣">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">CEFR 等級遷移 · n = <span class="sample-n-inline">--</span></span>
+            <h2 class="card-title">CEFR 分布與升等</h2>
+          </div>
+          <span class="expand-chip">
+            <span>矩陣</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <div class="cefr-kpi-banner" id="cefrBanner"></div>
+
+        <div class="chart-box chart-cefr-box">
+          <canvas id="cefrChart"></canvas>
+        </div>
+      </article>
+
+      <article class="bento-card card-scaffold span-4" data-modal="scaffold" tabindex="0" role="button" aria-label="展開鷹架提示依賴度詳情">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">自主表達力驗證（0–4 個提示）</span>
+            <h2 class="card-title">鷹架（AI 提示）下降曲線</h2>
+          </div>
+          <span class="expand-chip">
+            <span>詳情</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+
+        <div class="scaffold-kpi-banner" id="scaffoldBanner"></div>
+
+        <div class="chart-box chart-scaffold-box">
+          <canvas id="scaffoldChart"></canvas>
+        </div>
+      </article>
+
+      <!-- Row 3: Drill-down Children (8) + Highlight / Skill Comparison (4) -->
+      <article class="bento-card card-drilldown span-8" id="drilldownCard">
+        <div class="card-head card-head-split">
+          <div>
+            <span class="eyebrow" id="drilldownEyebrow">下鑽比較</span>
+            <h2 class="card-title" id="drilldownTitle">下一層成果比較</h2>
+          </div>
+          <div class="sort-pills" id="drilldownSortPills"></div>
+        </div>
+        <div class="drilldown-list" id="drilldownList"></div>
+      </article>
+
+      <article class="bento-card card-spotlight span-4" id="spotlightCard" data-modal="spotlight" tabindex="0" role="button" aria-label="展開排行與技能比較詳情">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow" id="spotlightEyebrow">亮點與技能比較</span>
+            <h2 class="card-title" id="spotlightTitle">進步最多排行</h2>
+          </div>
+          <span class="expand-chip">
+            <span>詳情</span>
+            <svg width="13" height="13" viewBox="0 0 20 20" fill="none"><path d="M7 13L13 7M13 7H8M13 7V12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </div>
+        <div class="spotlight-body" id="spotlightBody"></div>
+      </article>
+
+      <!-- Row 4: Student Roster (Visible at Class and Practice Levels) -->
+      <article class="bento-card card-students span-12 hidden" id="studentsCard">
+        <div class="card-head card-head-split students-head">
+          <div>
+            <span class="eyebrow" id="studentsEyebrow">個別學生追蹤</span>
+            <h2 class="card-title" id="studentsTitle">學生學習成效名單</h2>
+          </div>
+          <div class="students-controls">
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <input type="search" id="studentSearch" placeholder="搜尋學生姓名…" aria-label="搜尋學生姓名" />
+            </div>
+            <div class="filter-pills" id="studentStatusFilters">
+              <button type="button" class="pill-btn active" data-status="all">全部</button>
+              <button type="button" class="pill-btn" data-status="completed">已完成</button>
+              <button type="button" class="pill-btn" data-status="in_progress">進行中</button>
+              <button type="button" class="pill-btn" data-status="not_started">未開始</button>
+            </div>
+            <select id="studentSortSelect" class="sort-select" aria-label="排序方式">
+              <option value="delta_desc">進步幅度由高到低</option>
+              <option value="post_desc">後測分數由高到低</option>
+              <option value="pre_asc">前測分數由低到高</option>
+              <option value="name_asc">依姓名筆畫</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="students-table" id="studentsTable">
+            <thead id="studentsThead"></thead>
+            <tbody id="studentsTbody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <footer class="page-footer">
+      <span>AIEnglishWise 學習成果儀表板 · <span id="footerTerm">115 學年度第一學期</span></span>
+      <span>示範資料，非真實學生成績 · 前後測平均僅採計已完成（completed）紀錄</span>
+    </footer>
+  </main>
+
+  <!-- Apple Keynote Detail Modal -->
+  <div class="modal-backdrop hidden" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow" id="modalEyebrow">深入檢視</span>
+          <h3 class="modal-title" id="modalTitle">詳細分析</h3>
+        </div>
+        <button class="modal-close" id="modalCloseBtn" type="button" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="../shared/data.js"></script>
+  <script src="../shared/chart.umd.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

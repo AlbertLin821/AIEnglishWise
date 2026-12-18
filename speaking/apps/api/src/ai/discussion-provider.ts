@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { fishConfigured, fishSynthesize } from './fish-tts.js';
 
 export const DISCUSSION_PROMPT_VERSION = 'outwise-discussion-v1';
 export interface DiscussionContext { topic: string; strategy: string; turns: Array<{ role: 'STUDENT' | 'EXAMINER'; text: string }> }
@@ -33,6 +34,11 @@ export class DiscussionProvider {
     return { question: question.trim(), model, promptVersion: DISCUSSION_PROMPT_VERSION };
   }
   async speak(text: string) {
+    const fish = { apiKey: this.config.get<string>('FISH_AUDIO_API_KEY'), baseUrl: this.config.get<string>('FISH_AUDIO_BASE_URL'), model: this.config.get<string>('FISH_AUDIO_MODEL'), voiceId: this.config.get<string>('FISH_AUDIO_VOICE_ID') };
+    if (fishConfigured(fish)) {
+      try { return await fishSynthesize(fish, { text, format: 'wav' }); }
+      catch { /* 額度用完或服務忙碌時改用下方的 OpenAI / Gemini 語音 */ }
+    }
     const openai = this.config.get<string>('OPENAI_TTS_API_KEY')?.trim() || this.config.get<string>('OPENAI_API_KEY')?.trim();
     if (openai) {
       const base = (this.config.get<string>('OPENAI_TTS_BASE_URL') || this.config.get<string>('OPENAI_BASE_URL') || 'https://api.openai.com/v1').replace(/\/+$/, '');

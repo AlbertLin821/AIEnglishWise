@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIEnglishWise // 任務指揮中心 — 學習成果戰情室</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;900&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <script src="../shared/data.js"></script>
+</head>
+<body>
+  <!-- Background telemetry grid & ambient glow -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-scanline" aria-hidden="true"></div>
+  <div class="bg-ambient-glow" aria-hidden="true"></div>
+
+  <div class="mission-shell">
+    <!-- Top Command Header -->
+    <header class="cmd-header">
+      <div class="cmd-brand-row">
+        <div class="brand-lockup">
+          <div class="brand-emblem" aria-hidden="true">
+            <svg viewBox="0 0 36 36" fill="none">
+              <circle cx="18" cy="18" r="15" stroke="currentColor" stroke-opacity="0.3" stroke-width="1.2" stroke-dasharray="3 3" />
+              <circle cx="18" cy="18" r="10" stroke="#00D2FF" stroke-width="1.5" />
+              <path d="M18 5V11M18 25V31M5 18H11M25 18H31" stroke="#00F5D4" stroke-width="1.5" stroke-linecap="round" />
+              <circle cx="18" cy="18" r="3.2" fill="#00F5D4" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-line">
+              <span class="brand-name">AIEnglishWise</span>
+              <span class="hud-chip chip-cyan">MISSION CONTROL</span>
+            </div>
+            <p class="brand-subtitle">高中 AI 英文寫作與口說學習成果戰情室</p>
+          </div>
+        </div>
+
+        <div class="cmd-meta-controls">
+          <div class="skill-filter-group" id="skillFilterGroup" role="group" aria-label="技能篩選">
+            <button type="button" class="filter-pill active" data-skill="all">全部領域</button>
+            <button type="button" class="filter-pill" data-skill="writing">寫作</button>
+            <button type="button" class="filter-pill" data-skill="speaking">口說</button>
+          </div>
+
+          <div class="telemetry-status">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span class="mono-label" id="termLabel">115 學年度第一學期</span>
+          </div>
+
+          <div class="demo-badge-top" title="本畫面採用系統模擬示範資料">示範資料</div>
+        </div>
+      </div>
+
+      <!-- Breadcrumb & Level Navigation Bar -->
+      <div class="breadcrumb-bar">
+        <div class="breadcrumb-left">
+          <button type="button" id="btnBackUp" class="btn-back-hud" disabled>
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>返回上一層</span>
+          </button>
+          <nav id="breadcrumbNav" class="breadcrumb-trail" aria-label="層級導覽麵包屑"></nav>
+        </div>
+        <div class="breadcrumb-right">
+          <span class="scope-tag" id="scopeLevelBadge">層級：全平台總覽</span>
+          <span class="scope-sample" id="scopeSampleBadge">有效樣本 n = --</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dashboard Workspace -->
+    <main class="cmd-main">
+      <!-- Row 1: Hero Telemetry Strip -->
+      <section class="hero-grid" aria-label="核心成效遙測">
+        <!-- Module 1: Pre -> Post Hero Score -->
+        <article class="hud-panel panel-hero-score">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SEC-01</span>
+              <h2 class="panel-title">前測 → 後測平均總分</h2>
+            </div>
+            <span class="panel-sub-badge" id="heroSampleNote">已完成 n = -- 筆</span>
+          </div>
+
+          <div class="hero-score-stage">
+            <div class="score-duel">
+              <div class="score-node pre-node">
+                <span class="node-label">前測基準 PRE</span>
+                <span class="node-value mono-num" id="kpiPreScore">--</span>
+                <span class="node-scale">/ 5.0</span>
+              </div>
+              <div class="score-vector" aria-hidden="true">
+                <div class="vector-line"></div>
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 12H19M19 12L13 6M19 12L13 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div class="score-node post-node">
+                <span class="node-label">後測成果 POST</span>
+                <span class="node-value mono-num glow-cyan" id="kpiPostScore">--</span>
+                <span class="node-scale">/ 5.0</span>
+              </div>
+            </div>
+
+            <div class="gain-callout">
+              <div class="gain-pill">
+                <span class="gain-label">平均進步幅度</span>
+                <div class="gain-numbers">
+                  <span class="gain-abs mono-num" id="kpiGainAbs">+-- 分</span>
+                  <span class="gain-pct mono-num" id="kpiGainPct">+--%</span>
+                </div>
+              </div>
+              <div class="skill-mini-split" id="skillMiniSplit"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Module 2: Completion Telemetry -->
+        <article class="hud-panel panel-completion">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SEC-02</span>
+              <h2 class="panel-title">任務完成率監控</h2>
+            </div>
+            <span class="panel-sub-badge" id="uniqueStudentsBadge">不重複 -- 人</span>
+          </div>
+
+          <div class="completion-body">
+            <div class="gauge-wrap">
+              <div id="chartCompletionGauge" class="echart-box gauge-box"></div>
+            </div>
+            <div class="completion-stats">
+              <div class="stat-line">
+                <span class="dot dot-teal"></span>
+                <span class="stat-name">已完成</span>
+                <span class="stat-val mono-num" id="statCompleted">--</span>
+              </div>
+              <div class="stat-line">
+                <span class="dot dot-blue"></span>
+                <span class="stat-name">進行中</span>
+                <span class="stat-val mono-num" id="statInProgress">--</span>
+              </div>
+              <div class="stat-line">
+                <span class="dot dot-slate"></span>
+                <span class="stat-name">未開始</span>
+                <span class="stat-val mono-num" id="statNotStarted">--</span>
+              </div>
+              <div class="stat-divider"></div>
+              <div class="stat-line total">
+                <span class="stat-name">參與紀錄</span>
+                <span class="stat-val mono-num" id="statTotalRecords">--</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Module 3: CEFR Upgrade & Engagement -->
+        <article class="hud-panel panel-cefr-kpi">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SEC-03</span>
+              <h2 class="panel-title">CEFR 躍遷與投入</h2>
+            </div>
+          </div>
+
+          <div class="cefr-kpi-body">
+            <div class="cefr-upgrade-hero">
+              <span class="cefr-tag">CEFR 至少升一級</span>
+              <div class="cefr-upgrade-nums">
+                <span class="upgrade-pct mono-num glow-amber" id="kpiCefrUpgradePct">--%</span>
+                <span class="upgrade-count mono-num" id="kpiCefrUpgradeCount">-- / -- 人次</span>
+              </div>
+              <div class="upgrade-bar-track">
+                <div class="upgrade-bar-fill" id="cefrUpgradeBar" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="engagement-mini-grid">
+              <div class="eng-cell">
+                <span class="eng-label">平均投入時間</span>
+                <span class="eng-val mono-num" id="kpiAvgMinutes">-- 分</span>
+              </div>
+              <div class="eng-cell">
+                <span class="eng-label">AI 建議採納</span>
+                <span class="eng-val mono-num" id="kpiAiAdvice">-- 次/生</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Module 4: AI Insight Terminal -->
+        <article class="hud-panel panel-ai-insight">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="ai-beacon" aria-hidden="true"></span>
+              <h2 class="panel-title">AI 洞察 // 智慧戰情簡報</h2>
+            </div>
+            <span class="panel-sub-badge chip-live">LIVE ANALYSIS</span>
+          </div>
+          <div class="ai-insight-content" id="aiInsightBox">
+            載入分析數據中...
+          </div>
+        </article>
+      </section>
+
+      <!-- Row 2: Three Core ECharts Glow Analytics -->
+      <section class="analytics-grid" aria-label="核心圖表分析">
+        <!-- Chart 1: CEFR Distribution -->
+        <article class="hud-panel chart-panel">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SIG-01</span>
+              <h2 class="panel-title">CEFR 等級分布遷移（前測 vs 後測）</h2>
+            </div>
+            <span class="panel-sub-badge" id="cefrChartNote">A1 – C2 分布</span>
+          </div>
+          <div id="chartCefr" class="echart-box main-chart-box"></div>
+        </article>
+
+        <!-- Chart 2: 4 Criteria Radar + Metrics -->
+        <article class="hud-panel chart-panel">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SIG-02</span>
+              <h2 class="panel-title">四項寫作／口說向度表現</h2>
+            </div>
+            <div class="criteria-highlights" id="criteriaHighlights"></div>
+          </div>
+          <div class="criteria-split">
+            <div id="chartRadar" class="echart-box radar-box"></div>
+            <div class="criteria-breakdown" id="criteriaBreakdown"></div>
+          </div>
+        </article>
+
+        <!-- Chart 3: Scaffolding Decay -->
+        <article class="hud-panel chart-panel">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">SIG-03</span>
+              <h2 class="panel-title">AI 鷹架（提示）使用量消退趨勢</h2>
+            </div>
+            <span class="panel-sub-badge chip-teal" id="scaffoldDecayBadge">消退率 --%</span>
+          </div>
+          <div id="chartScaffolds" class="echart-box main-chart-box"></div>
+        </article>
+      </section>
+
+      <!-- Row 3: Drill-down Comparison & Telemetry Scatter/Trend -->
+      <section class="operations-grid" aria-label="階層下鑽與明細遙測">
+        <!-- Left: Drill-down Table / Class Practices + Student Roster -->
+        <article class="hud-panel panel-drilldown" id="drilldownPanel">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">NAV-04</span>
+              <h2 class="panel-title" id="drilldownTitle">下鑽目標比較</h2>
+            </div>
+            <div class="panel-actions" id="drilldownControls"></div>
+          </div>
+          <div class="drilldown-body" id="drilldownBody"></div>
+        </article>
+
+        <!-- Right: Telemetry Scatter / Weekly Trend / Skill Comparison -->
+        <article class="hud-panel panel-telemetry">
+          <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+          <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+          <div class="panel-header">
+            <div class="panel-title-wrap">
+              <span class="panel-code">TEL-05</span>
+              <h2 class="panel-title" id="telemetryTitle">成效分布遙測</h2>
+            </div>
+            <div class="telemetry-tabs" id="telemetryTabs" role="tablist">
+              <button type="button" class="tab-btn active" data-tab="scatter" role="tab">前後測散點</button>
+              <button type="button" class="tab-btn" data-tab="trend" role="tab">週次成長</button>
+              <button type="button" class="tab-btn" data-tab="dist" role="tab">分數分布</button>
+            </div>
+          </div>
+          <div class="telemetry-subnote" id="telemetrySubnote">對角線以上點位代表後測超越前測（進步）</div>
+          <div id="chartTelemetry" class="echart-box telemetry-chart-box"></div>
+        </article>
+      </section>
+
+      <!-- Class-level Student Roster Section (Shown specifically at Class level alongside Practice cards above, or integrated cleanly) -->
+      <section class="hud-panel panel-class-roster hidden" id="classRosterSection" aria-label="班級學生表現名單">
+        <div class="hud-corner tl"></div><div class="hud-corner tr"></div>
+        <div class="hud-corner bl"></div><div class="hud-corner br"></div>
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-code">UNIT-ROSTER</span>
+            <h2 class="panel-title" id="classRosterTitle">本班學生學習成效名單</h2>
+          </div>
+          <div class="roster-toolbar" id="classRosterToolbar"></div>
+        </div>
+        <div class="roster-table-wrap" id="classRosterBody"></div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="cmd-footer">
+      <div class="footer-left">
+        <span>AIEnglishWise Mission Control Dashboard</span>
+        <span class="footer-sep">•</span>
+        <span id="footerNote">示範資料，非真實學生成績</span>
+      </div>
+      <div class="footer-right">
+        <span>計算口徑：前後測比較僅納入狀態為「已完成 (completed)」之有效紀錄；分數四捨五入至小數點後一位，比例取整數。</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -4716,7 +4716,8 @@ a.btn svg {
   max-width: 1168px;
   padding: 28px 24px;
 }
-.admin-workspace .teacher-layout__main:has(.staff-results) {
+/* 學生成績與學習成果（含活動報告）同一組頁籤：同寬，切換時頁籤列不移動 */
+.admin-workspace .teacher-layout__main:has(.staff-results, .class-report, iframe[src*="/outcomes/"]) {
   max-width: 1648px;
 }
 .teacher-sidebar .teacher-sidebar__header {

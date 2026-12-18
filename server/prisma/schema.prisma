@@ -365,6 +365,9 @@ model PracticeActivityGrade {
   rows Json
   /// Scaffolds (0-4) the student had while doing this activity; the learning-history trend reads it.
   scaffoldCount Int @default(0) @map("scaffold_count")
+  /** The answer that was graded, and the grader's corrections; class reports quote them. */
+  answer String? @db.Text
+  corrections Json?
   level String
   model String
   promptVersion String @map("prompt_version")

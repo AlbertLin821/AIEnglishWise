@@ -23,6 +23,8 @@ import '../../../../speaking/packages/ui/src/student-manager.css';
 const ExamManagement = React.lazy(() => import('./ExamManagement'));
 const QuestionManagement = React.lazy(() => import('./QuestionManagement'));
 const ResultsView = React.lazy(() => import('./ResultsView'));
+const TeacherOutcomes = React.lazy(() => import('./TeacherOutcomes'));
+const TeacherClassReport = React.lazy(() => import('./TeacherOutcomes').then((m) => ({ default: m.TeacherClassReport })));
 const AntiCheatMonitor = React.lazy(() => import('./AntiCheatMonitor'));
 const StudentResultDetail = React.lazy(() => import('./StudentResultDetail'));
 const SystemManagement = React.lazy(() => import('./SystemManagement'));
@@ -399,6 +401,8 @@ const TeacherDashboard: React.FC = () => {
             <Route path="questions" element={role === 'admin' || role === 'teacher' ? <QuestionManagement /> : <DashboardOverview />} />
             <Route path="publications" element={<ExamManagement key="publications" publishing />} />
             <Route path="results" element={<ResultsView />} />
+            <Route path="outcomes" element={role === 'admin' || role === 'teacher' ? <TeacherOutcomes /> : <DashboardOverview />} />
+            <Route path="outcomes/report/:classId/:examId" element={role === 'admin' || role === 'teacher' ? <TeacherClassReport /> : <DashboardOverview />} />
             <Route path="result/:studentId" element={<StudentResultDetail />} />
             <Route path="cheat" element={role === 'teacher' ? <DashboardOverview /> : <AntiCheatMonitor />} />
             <Route path="ai-queue" element={role==='admin'?<AiQueueMonitor />:<DashboardOverview />} />
