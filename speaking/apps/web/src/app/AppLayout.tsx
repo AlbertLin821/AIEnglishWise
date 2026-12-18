@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
@@ -9,7 +9,7 @@ import { AppShell, cn, StaffWorkspace, StaffAccount } from '@speakingwise/ui';
 import { LOCALES, LOCALE_LABELS, LOCALE_SHORT } from '@speakingwise/i18n';
 
 import { useLocale } from '../lib/locale';
-import { managementNav, managementSection } from './managementNav';
+import { hostPlatform, managementNav, managementSection, writingMenuTarget } from './managementNav';
 import { UserMenu } from './UserMenu';
 import { useSession } from '../lib/session';
 
@@ -32,6 +32,8 @@ export function AppLayout() {
   const setLocale = useLocale((state) => state.setLocale);
   const { pathname, search, hash, state: routeState } = useLocation();
   const notice = (routeState as { notice?: string } | null)?.notice;
+  // A roster page opened from Writing keeps Writing's menu and platform switch around it.
+  const host = hostPlatform(pathname, search, platformSwitchEntries(identity));
 
   useEffect(() => {
     const detail = locale === 'zh-TW'
@@ -47,8 +49,8 @@ export function AppLayout() {
               : pathname === '/roster/staff' ? t('roster.staff.title')
             : pathname === '/teaching' ? (managementNav(locale, role === 'ADMIN').find(([key]) => key === managementSection(new URLSearchParams(search), hash))?.[1] ?? t('manage.title'))
               : t(NAV_ITEMS.find((item) => item.to === pathname)?.labelKey ?? 'nav.home');
-    document.title = `${section} | AIEnglishWise Speaking`;
-  }, [pathname, search, hash, role, locale, t]);
+    document.title = `${section} | AIEnglishWise ${host === 'writing' ? 'Writing' : 'Speaking'}`;
+  }, [pathname, search, hash, role, locale, t, host]);
 
   const studentNav = NAV_ITEMS.filter(item => role === 'STUDENT' ? item.to !== '/materials' : item.to === '/materials');
   const navStyle = (active: boolean) => cn(
@@ -58,7 +60,15 @@ export function AppLayout() {
   );
   const staff = role === 'TEACHER' || role === 'ADMIN';
   const section = pathname==='/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname==='/roster' ? 'classes' : pathname==='/roster/staff' ? 'roles' : pathname.slice(1);
-  const workspace=(tabs=false)=><StaffWorkspace current={section} platform="speaking" tabs={tabs} locale={locale} role={role??''}
+  const writingLink = (key: string, label: ReactNode, active: boolean) => {
+    const target = writingMenuTarget(key);
+    return target.internal
+      ? <Link key={key} aria-current={active ? 'page' : undefined} to={target.to}>{label}</Link>
+      : <a key={key} aria-current={active ? 'page' : undefined} href={target.to}>{label}</a>;
+  };
+  const workspace=(tabs=false)=>host === 'writing'
+    ? <StaffWorkspace current={pathname === '/roster/staff' ? 'teachers' : 'classes'} platform="writing" tabs={tabs} locale={locale} role={role??''} link={writingLink}/>
+    : <StaffWorkspace current={section} platform="speaking" tabs={tabs} locale={locale} role={role??''}
     link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':key==='classes'?'/roster':key==='roles'?'/roster/staff':'/teaching?section='+key}>{label}</Link>}/>;
   const nav = staff ? workspace() : <>
     {studentNav.map((item) => (
@@ -77,15 +87,19 @@ export function AppLayout() {
       localeLabels={LOCALE_LABELS}
       localeShortLabels={LOCALE_SHORT}
       sidebar={staff}
-      platformSwitch={platformSwitchEntries(identity).length ? <PlatformSwitcher identity={identity} current="speaking" /> : undefined}
+      platformSwitch={platformSwitchEntries(identity).length ? <PlatformSwitcher identity={identity} current={host} /> : undefined}
       nav={nav}
       userArea={staff ? <StaffAccount name={user?.name??''} locale={locale}>
         <select className="staff-language" aria-label={t('settings.language')} value={locale} onChange={e=>setLocale(e.target.value as typeof locale)}>
           {LOCALES.map(value=><option key={value} value={value}>{LOCALE_LABELS[value]}</option>)}
         </select>
         <a href="/" className={navStyle(false)}>{locale === 'zh-TW' ? '首頁' : locale === 'vi' ? 'Trang chủ' : 'Home'}</a>
-        <Link to="/settings">{locale==='vi'?'Hồ sơ và tùy chọn':locale==='en'?'Profile & preferences':'個人資料與偏好'}</Link>
-        <Link to="/account-security">{locale==='vi'?'Đổi mật khẩu của tôi':locale==='en'?'Change my password':'修改我的密碼'}</Link>
+        {host === 'writing'
+          ? <a href="/teacher/security">{locale==='vi'?'Đổi mật khẩu của tôi':locale==='en'?'Change my password':'修改我的密碼'}</a>
+          : <>
+            <Link to="/settings">{locale==='vi'?'Hồ sơ và tùy chọn':locale==='en'?'Profile & preferences':'個人資料與偏好'}</Link>
+            <Link to="/account-security">{locale==='vi'?'Đổi mật khẩu của tôi':locale==='en'?'Change my password':'修改我的密碼'}</Link>
+          </>}
         <button type="button" className="admin-logout" disabled={signingOut} onClick={() => {
           setSigningOut(true);
           void signOut().then(() => window.location.assign('/speaking/login')).finally(() => setSigningOut(false));
