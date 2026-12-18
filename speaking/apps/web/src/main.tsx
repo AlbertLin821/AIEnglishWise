@@ -12,7 +12,9 @@ import './styles/index.css';
 
 async function bootstrap() {
   const teaching = location.pathname === import.meta.env.BASE_URL + 'teaching';
-  if (teaching) void useSession.getState().bootstrap().then(() => {
+  // Started before the first render so the token is on its way when the first requests go out.
+  const session = useSession.getState().bootstrap();
+  if (teaching) void session.then(() => {
     const user = useSession.getState().user;
     if (!user || !['ADMIN', 'TEACHER'].includes(user.role ?? '')) return;
     if (managementSection(new URLSearchParams(location.search), location.hash) !== 'overview') return;

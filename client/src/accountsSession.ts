@@ -96,6 +96,8 @@ async function loadPlatforms(token: string): Promise<WritingPlatformInfo | null>
 export function clearWritingSession() {
   for (const key of SESSION_KEYS) localStorage.removeItem(key);
   localStorage.removeItem(PLATFORMS_KEY);
+  // The Speaking app remembers who was signed in under this key (same origin).
+  localStorage.removeItem('speakingSession');
 }
 
 /** Ends the account center session and clears both apps' local state. */

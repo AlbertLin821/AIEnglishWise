@@ -132,9 +132,12 @@ services:
   speaking-web:
     <<: *runtime
     working_dir: /app/speaking/apps/web
-    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm dev --host 0.0.0.0']
+    # Served as a bundle, the way production is. The dev server sends about 150 separate files on every
+    # page load, which made each switch from Writing to Speaking take seconds. A source change is rebuilt
+    # in a few seconds; reload the page to see it.
+    command: [sh, -c, 'pnpm --filter @speakingwise/shared build && pnpm exec vite build && (while sleep 2; do if [ ! -f dist/index.html ] || [ -n "$$(find src index.html ../../packages/ui/src ../../packages/i18n/src ../../packages/shared/src -newer dist/index.html -print -quit)" ]; then pnpm exec vite build; fi; done &) && exec pnpm exec vite preview --host 0.0.0.0 --port 5174 --strictPort']
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
       VITE_LOCAL_TEST_ACCOUNTS: 'true'
       VITE_API_BASE_URL: /speaking/api
       SPEAKING_API_TARGET: http://speaking-api:3002

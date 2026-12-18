@@ -5,7 +5,8 @@ import { queryClient } from './queryClient';
 import { useSession } from './session';
 
 const removed: string[] = [];
-vi.stubGlobal('localStorage', { removeItem: (key: string) => removed.push(key), getItem: () => null, setItem: () => undefined });
+const stored: Record<string, string> = {};
+vi.stubGlobal('localStorage', { removeItem: (key: string) => { removed.push(key); delete stored[key]; }, getItem: () => null, setItem: (key: string, value: string) => { stored[key] = value; } });
 afterEach(() => { queryClient.clear(); useSession.setState({ status: 'anonymous', user: null }); vi.resetAllMocks(); });
 
 describe('private data across account changes', () => {
@@ -45,5 +46,15 @@ describe('private data across account changes', () => {
     await useSession.getState().signIn('KS-1302', 'pw');
     expect(authApi.me).toHaveBeenCalled();
     expect(useSession.getState().user?.id).toBe('r');
+  });
+  it('remembers who signed in, without the token, and forgets on sign out', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ accessToken: 'secret-token', identity: { id: 'n', role: 'TEACHER', name: 'N', account: 'n@example.com', platforms: ['writing'] } });
+    await useSession.getState().signIn('n@example.com', 'pw');
+    expect(JSON.parse(stored.speakingSession ?? 'null')?.identity.id).toBe('n');
+    expect(stored.speakingSession).not.toContain('secret-token');
+    expect(useSession.getState().confirmed).toBe(true);
+    vi.mocked(authApi.logout).mockResolvedValue(undefined);
+    await useSession.getState().signOut();
+    expect(stored.speakingSession).toBeUndefined();
   });
 });

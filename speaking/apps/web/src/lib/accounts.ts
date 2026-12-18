@@ -155,7 +155,7 @@ export async function establishWritingSession(
   if (!response.ok) throw new AccountsError('Writing session unavailable', response.status);
   const session = await response.json();
   if (!['admin', 'teacher', 'student'].includes(session?.role)) throw new AccountsError('Invalid Writing session', 500);
-  for (const key of ['studentToken', 'student', 'token', 'teacher']) localStorage.removeItem(key);
+  for (const key of ['studentToken', 'student', 'token', 'teacher', 'accountPlatforms']) localStorage.removeItem(key);
   if (session.role === 'student') {
     localStorage.setItem('studentToken', accessToken);
     localStorage.setItem('student', JSON.stringify(session.student));

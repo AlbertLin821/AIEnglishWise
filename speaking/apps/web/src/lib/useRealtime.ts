@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
 
 import { getAccessToken } from './api';
+import { useSession } from './session';
 
 export interface RealtimeEvents {
   'transcript:ready': (payload: {
@@ -55,6 +56,8 @@ function getSocket(token: string): Socket {
  * 頁面據此更新逐字稿與評分面板。
  */
 export function useRealtime(handlers: Partial<RealtimeEvents>): void {
+  // The token arrives after the first paint on a fresh load; connecting waits for it.
+  useSession((state) => state.confirmed);
   useEffect(() => {
     const token = getAccessToken();
     if (!token) return;

@@ -64,6 +64,8 @@ async function send<T>(
   if (!headers.has('Content-Type') && init.body && !(init.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
+  // On a fresh page load the token is still being fetched; waiting for it saves a refused request.
+  if (!accessToken && pendingRefresh) await pendingRefresh;
   if (accessToken) {
     headers.set('Authorization', `Bearer ${accessToken}`);
   }

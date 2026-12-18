@@ -22,6 +22,7 @@ export function LoginPage() {
   const location = useLocation();
   const locale = useLocale(state => state.locale);
   const status = useSession(state => state.status);
+  const confirmed = useSession(state => state.confirmed);
   const identity = useSession(state => state.identity);
   const signIn = useSession(state => state.signIn);
   const signOut = useSession(state => state.signOut);
@@ -40,7 +41,8 @@ export function LoginPage() {
 
   // One landing path for a fresh sign in and for a visitor who already has a session.
   useEffect(() => {
-    if (status !== 'authenticated' || !identity || landing.current) return;
+    // A session remembered from the last visit is not acted on until the account center confirms it.
+    if (status !== 'authenticated' || !confirmed || !identity || landing.current) return;
     landing.current = true;
     const target = resolvePlatformLanding(identity.platforms, requested, identity.historyPlatforms);
     if (!target.platform) {
@@ -65,7 +67,7 @@ export function LoginPage() {
       replace: true,
       state: target.notice ? { notice: target.notice } : null,
     });
-  }, [status, identity, requested, location.state, navigate, signOut]);
+  }, [status, confirmed, identity, requested, location.state, navigate, signOut]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
