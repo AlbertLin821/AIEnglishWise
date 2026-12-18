@@ -1,19 +1,10 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
+import { ConfigModule } from '@nestjs/config';
 
 import { RealtimeGateway } from './realtime.gateway.js';
 
 @Module({
-  imports: [
-    ConfigModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-      }),
-    }),
-  ],
+  imports: [ConfigModule],
   providers: [RealtimeGateway],
   exports: [RealtimeGateway],
 })

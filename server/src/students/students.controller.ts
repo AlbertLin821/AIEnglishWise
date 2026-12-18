@@ -2,10 +2,7 @@ import {
   Controller,
   Get,
   Post,
-  Put,
-  Delete,
   Param,
-  Body,
   Query,
   UseGuards,
   ParseIntPipe,
@@ -22,60 +19,8 @@ function optionalSessionId(value?: string): number | undefined {
   return id;
 }
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
-import { IsNotEmpty, IsString, IsInt, IsArray, ArrayUnique, ArrayMinSize, ArrayMaxSize, ValidateNested, IsOptional, MaxLength, Min } from 'class-validator';
-import { Type } from 'class-transformer';
 
-class StudentImportItem {
-  @IsOptional() @IsString() @MaxLength(72) initialPassword?: string;
-  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
-  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
-  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
-}
-
-class InitialPasswordDto {
-  @IsOptional() @IsString() @MaxLength(72)
-  initialPassword?: string;
-}
-
-export class BulkImportDto extends InitialPasswordDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => StudentImportItem)
-  students: StudentImportItem[];
-
-  @IsInt()
-  classId: number;
-
-  @IsOptional() @IsString()
-  importSessionId?: string;
-}
-
-export class CancelImportDto {
-  @IsNotEmpty() @IsString()
-  importSessionId: string;
-}
-
-export class CreateStudentDto extends InitialPasswordDto {
-  @IsNotEmpty() @IsString() @MaxLength(64) studentId: string;
-  @IsNotEmpty() @IsString() @MaxLength(128) name: string;
-  @IsNotEmpty() @IsString() @MaxLength(200) schoolName: string;
-  @IsInt() @Min(1) classId: number;
-}
-
-export class ResetStudentsDto {
-  @IsInt() @Min(1) classId: number;
-  @IsArray() @ArrayUnique() @ArrayMinSize(1) @ArrayMaxSize(50) @IsInt({ each: true }) @Min(1, { each: true })
-  studentIds: number[];
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(72) password?: string;
-  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(72, { each: true })
-  passwords?: string[];
-}
-
-export class UpdateStudentDto {
-  @IsOptional() @IsString() @IsNotEmpty() @MaxLength(128) name?: string;
-  @IsOptional() @IsString() @MaxLength(200) schoolName?: string;
-}
-
+/** Students and memberships are managed in the account center and pushed here; Writing only reads them. */
 @Controller('api/students')
 export class StudentsController {
   constructor(private studentsService: StudentsService) {}
@@ -205,58 +150,5 @@ export class StudentsController {
   @Roles('admin', 'teacher')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req: any) {
     return this.studentsService.findById(id, req.user);
-  }
-
-  @Post('import')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  bulkImport(@Body() dto: BulkImportDto, @Request() req: any) {
-    return this.studentsService.bulkImport(dto.students, dto.classId, req.user, dto.importSessionId, dto.initialPassword);
-  }
-
-  @Post('reset-passwords')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  resetPasswords(@Body() dto: ResetStudentsDto, @Request() req: any) {
-    return this.studentsService.resetPasswords(dto, req.user);
-  }
-
-  @Post('import/cancel')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  cancelBulkImport(@Body() dto: CancelImportDto) {
-    return this.studentsService.cancelBulkImport(dto.importSessionId);
-  }
-
-  @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  create(@Body() dto: CreateStudentDto, @Request() req: any) {
-    return this.studentsService.create(dto, req.user);
-  }
-
-  @Put(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStudentDto, @Request() req: any) {
-    return this.studentsService.update(id, dto, req.user);
-  }
-
-  @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin', 'teacher')
-  delete(
-    @Param('id', ParseIntPipe) id: number,
-    @Request() req: any,
-    @Query('classId') classId?: string,
-  ) {
-    if (classId !== undefined && (!/^\d+$/.test(classId) || Number(classId) < 1 || !Number.isSafeInteger(Number(classId)))) {
-      throw new BadRequestException('classId 無效');
-    }
-    return this.studentsService.delete(
-      id,
-      req.user,
-      classId && classId !== '' ? parseInt(classId, 10) : undefined,
-    );
   }
 }

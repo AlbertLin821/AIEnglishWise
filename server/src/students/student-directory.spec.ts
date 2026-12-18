@@ -4,7 +4,7 @@ import { StudentsController } from './students.controller';
 describe('staff student directory', () => {
   function setup() {
     const student = { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(42) };
-    const service = new StudentsService({ student } as never, {} as never, {} as never);
+    const service = new StudentsService({ student } as never, {} as never);
     return { student, controller: new StudentsController(service) };
   }
 

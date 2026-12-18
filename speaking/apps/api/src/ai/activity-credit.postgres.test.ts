@@ -18,7 +18,7 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
   afterAll(() => db.$disconnect());
 
   it('preserves legacy practice quotas and charges once for a multi-question SpeakWise exam', async () => {
-    const staff = new AccountSecurityService(db, {} as never);
+    const staff = new AccountSecurityService(db);
     const account = (role: 'ADMIN'|'TEACHER'|'STUDENT') => db.user.create({ data: { name: role, role, email: randomUUID()+'@example.invalid', passwordHash: 'fixture' } });
     const [admin, teacher, student] = await Promise.all([account('ADMIN'), account('TEACHER'), account('STUDENT')]);
     const actor = { id: admin.id, role: 'ADMIN' } as never;

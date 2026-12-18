@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
-import { getAccessToken, refreshSession } from '../lib/api';
-import { AppShell, cn, PlatformButton, StaffWorkspace, StaffAccount } from '@speakingwise/ui';
+import { PlatformSwitcher } from '../features/auth/PlatformSwitcher';
+import { platformSwitchEntries } from '../lib/accounts';
+import { ReadOnlyBanner } from '../features/auth/readOnly';
+import { AppShell, cn, StaffWorkspace, StaffAccount } from '@speakingwise/ui';
 import { LOCALES, LOCALE_LABELS, LOCALE_SHORT } from '@speakingwise/i18n';
 
 import { useLocale } from '../lib/locale';
@@ -25,9 +27,11 @@ export function AppLayout() {
   const user = useSession(state => state.user);
   const signOut = useSession(state => state.signOut);
   const role = useSession((state) => state.user?.role);
+  const identity = useSession((state) => state.identity);
   const locale = useLocale((state) => state.locale);
   const setLocale = useLocale((state) => state.setLocale);
-  const { pathname, search, hash } = useLocation();
+  const { pathname, search, hash, state: routeState } = useLocation();
+  const notice = (routeState as { notice?: string } | null)?.notice;
 
   useEffect(() => {
     const detail = locale === 'zh-TW'
@@ -39,6 +43,8 @@ export function AppLayout() {
       : pathname.startsWith('/progress/') ? detail.progress
         : pathname === '/settings' ? t('nav.settings')
           : pathname === '/account-security' ? t('security.title')
+            : pathname === '/roster' ? t('roster.title')
+              : pathname === '/roster/staff' ? t('roster.staff.title')
             : pathname === '/teaching' ? (managementNav(locale, role === 'ADMIN').find(([key]) => key === managementSection(new URLSearchParams(search), hash))?.[1] ?? t('manage.title'))
               : t(NAV_ITEMS.find((item) => item.to === pathname)?.labelKey ?? 'nav.home');
     document.title = `${section} | AIEnglishWise Speaking`;
@@ -51,16 +57,15 @@ export function AppLayout() {
     active ? 'bg-brand-light text-brand' : 'text-ink-soft hover:bg-slate-050 hover:text-brand',
   );
   const staff = role === 'TEACHER' || role === 'ADMIN';
-  const section = pathname==='/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname.slice(1);
+  const section = pathname==='/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname==='/roster' ? 'classes' : pathname==='/roster/staff' ? 'roles' : pathname.slice(1);
   const workspace=(tabs=false)=><StaffWorkspace current={section} platform="speaking" tabs={tabs} locale={locale} role={role??''}
-    link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':'/teaching?section='+key}>{label}</Link>}/>;
+    link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':key==='classes'?'/roster':key==='roles'?'/roster/staff':'/teaching?section='+key}>{label}</Link>}/>;
   const nav = staff ? workspace() : <>
     {studentNav.map((item) => (
       <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navStyle(isActive)}>
         {t(item.labelKey)}
       </NavLink>
     ))}
-    {!staff && <a href="/writing" className={navStyle(false)}>Writing</a>}
   </>;
 
   return (
@@ -72,10 +77,7 @@ export function AppLayout() {
       localeLabels={LOCALE_LABELS}
       localeShortLabels={LOCALE_SHORT}
       sidebar={staff}
-      platformSwitch={role === 'ADMIN' && <div className="platform-switch" role="group" aria-label="Switch platform">
-        <PlatformButton destination="Writing" locale={locale} getToken={getAccessToken} refresh={refreshSession} />
-        <button type="button" aria-pressed="true">Speaking</button>
-      </div> || undefined}
+      platformSwitch={platformSwitchEntries(identity).length ? <PlatformSwitcher identity={identity} current="speaking" /> : undefined}
       nav={nav}
       userArea={staff ? <StaffAccount name={user?.name??''} locale={locale}>
         <select className="staff-language" aria-label={t('settings.language')} value={locale} onChange={e=>setLocale(e.target.value as typeof locale)}>
@@ -91,6 +93,8 @@ export function AppLayout() {
       </StaffAccount> : <UserMenu />}
     >
       {staff && workspace(true)}
+      {(notice === 'writing' || notice === 'speaking') && <p role="status" className="mb-4 rounded-md border border-line bg-brand-lighter px-4 py-3 text-sm text-ink">{t('auth.platformNotEnabled', { platform: t(`platform.${notice}`) })}</p>}
+      <ReadOnlyBanner />
       <Outlet />
     </AppShell>
   );

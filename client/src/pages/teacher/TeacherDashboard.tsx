@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 
 import { useDrawerAlignment } from '../../../../speaking/packages/ui/src/components/useDrawerAlignment';
 import { dashboardApi, reviewApi, scoringApi, teachersApi } from '../../api';
+import { changeAccountPassword, clearWritingSession, LOGIN_URL } from '../../accountsSession';
 import { StaffWorkspace } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
 import '../../../../speaking/packages/ui/src/staff-workspace.css';
 import { getTeacherRole } from '../../utils/teacherRole';
@@ -14,21 +15,23 @@ import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useSidebar } from '../../components/SidebarContext';
+import { externalLink, ROSTER_URL, STAFF_URL } from './rosterLinks';
 
 import { StaffOverview, OverviewSkeleton } from '../../../../speaking/packages/ui/src/components/StaffOverview';
 import '../../../../speaking/packages/ui/src/staff-overview.css';
 import '../../../../speaking/packages/ui/src/student-manager.css';
-const ClassManagement = React.lazy(() => import('./ClassManagement'));
 const ExamManagement = React.lazy(() => import('./ExamManagement'));
 const QuestionManagement = React.lazy(() => import('./QuestionManagement'));
 const ResultsView = React.lazy(() => import('./ResultsView'));
 const AntiCheatMonitor = React.lazy(() => import('./AntiCheatMonitor'));
 const StudentResultDetail = React.lazy(() => import('./StudentResultDetail'));
 const SystemManagement = React.lazy(() => import('./SystemManagement'));
-const TeacherAccounts = React.lazy(() => import('./TeacherAccounts'));
 const AiQueueMonitor = React.lazy(() => import('./AiQueueMonitor'));
-const StudentPasswordRequests = React.lazy(() => import('./StudentPasswordRequests'));
 
+function ExternalRedirect({ to }: { to: string }) {
+  React.useEffect(() => { window.location.replace(to); }, [to]);
+  return <div className="spinner" role="status" aria-label="Loading" />;
+}
 const DashboardOverview = () => {
   const navigate = useNavigate();
   const role = getTeacherRole();
@@ -191,7 +194,6 @@ const DashboardOverview = () => {
 };
 
 const StaffAccountSecurity = () => {
-  const navigate = useNavigate();
   const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
   const [currentPassword, setCurrentPassword] = React.useState('');
@@ -210,17 +212,15 @@ const StaffAccountSecurity = () => {
     }
     setSavingPassword(true);
     try {
-      await teachersApi.updateOwnPassword(currentPassword, newPassword);
+      await changeAccountPassword(localStorage.getItem('token') ?? '', currentPassword, newPassword);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       notify(t('dashboard.passwordUpdated'), 'success');
-      localStorage.removeItem('token');
-      localStorage.removeItem('teacher');
-      navigate('/teacher/login', { replace: true });
+      clearWritingSession();
+      window.location.replace(LOGIN_URL);
     } catch (err: any) {
-      const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || t('dashboard.passwordUpdateFailed'), 'error');
+      notify(err.status === 403 ? (t('dashboard.passwordUpdateFailed')) : err.message || t('dashboard.passwordUpdateFailed'), 'error');
     } finally {
       setSavingPassword(false);
     }
@@ -344,7 +344,9 @@ const TeacherDashboard: React.FC = () => {
   const route = location.pathname.split('/')[2] || 'overview';
   const current = route==='result' ? 'results' : route==='dashboard'?'overview':route;
   const navigation = (tabs=false) => <StaffWorkspace tabs={tabs} locale={interfaceLocale} role={role} platform="writing" current={current}
-    link={(key,label,active)=><Link key={key} to={'/teacher/'+key} aria-current={active?'page':undefined} onClick={()=>setTeacherMenuOpen(false)}>{label}</Link>} />;
+    link={(key,label,active)=>externalLink(key)
+      ? <a key={key} href={externalLink(key)!} aria-current={active?'page':undefined}>{label}</a>
+      : <Link key={key} to={'/teacher/'+key} aria-current={active?'page':undefined} onClick={()=>setTeacherMenuOpen(false)}>{label}</Link>} />;
   const menuTitle = t('nav.menu');
 
   return (
@@ -388,10 +390,10 @@ const TeacherDashboard: React.FC = () => {
             <Route path="security" element={<StaffAccountSecurity />} />
             <Route path="overview" element={<DashboardOverview />} />
             <Route path="dashboard" element={<DashboardOverview />} />
-            <Route path="password-requests" element={<StudentPasswordRequests />} />
-            <Route path="classes" element={role === 'admin' || role === 'teacher' ? <ClassManagement /> : <DashboardOverview />} />
-            <Route path="students" element={role === 'admin' || role === 'teacher' ? <ClassManagement key="students" studentsOnly /> : <DashboardOverview />} />
-            <Route path="teachers" element={role === 'admin' ? <TeacherAccounts /> : <DashboardOverview />} />
+            <Route path="password-requests" element={<ExternalRedirect to={ROSTER_URL} />} />
+            <Route path="classes" element={role === 'admin' || role === 'teacher' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
+            <Route path="students" element={role === 'admin' || role === 'teacher' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
+            <Route path="teachers" element={role === 'admin' ? <ExternalRedirect to={STAFF_URL} /> : <DashboardOverview />} />
             <Route path="adaptive" element={role==='admin'||role==='teacher'?<ExamManagement adaptive/>:<DashboardOverview/>}/>
             <Route path="exams" element={role === 'admin' || role === 'teacher' ? <ExamManagement /> : <DashboardOverview />} />
             <Route path="questions" element={role === 'admin' || role === 'teacher' ? <QuestionManagement /> : <DashboardOverview />} />

@@ -4,6 +4,7 @@ import { phaseAt, taskUnits, type AssessmentTask, type AssessmentUnit } from '@s
 import { PrismaService } from '../prisma/prisma.service.js';
 import { studentTask, studentUnit } from './student-task.js';
 import { publicScore } from '../common/public-score.js';
+import { assertClassOpen } from '../identity/class-platform.js';
 
 export interface ItemState {
   task?: { title: string; prompt: string; taskType: string; content: unknown; teacherReference?: unknown; aiSettings?: unknown; learningMaterial?: unknown };
@@ -35,6 +36,7 @@ export class SessionsService {
       const publications = await tx.examPublication.findMany({ where: { examId, ...(classId ? { classId } : {}), active: true, exam: { archivedAt: null }, classroom: { deletedAt: null, members: { some: { userId, removedAt: null, user: { deletedAt: null } } } } } });
       if (publications.length !== 1) throw new ForbiddenException('Select an assigned class assessment');
       const publication = publications[0]!;
+      await assertClassOpen(tx, publication.classId);
       const student = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { locale: true } });
       const active = await tx.examSession.findFirst({ where: { userId, examId, classId: publication.classId, mode: 'EXAM', status: 'IN_PROGRESS', endsAt: { gt: new Date() } } });
       if (active) return { id: active.id };

@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import type { Scores } from './toolkit';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
+import { SessionClassOpenGuard } from '../identity/class-platform';
 import { WritingPracticeService } from './writing-practice.service';
 import { PracticeActivitiesService } from './practice-activities.service';
 import { parseRunSelection } from '../exams/run-selection';
@@ -59,14 +60,14 @@ export class WritingPracticeController {
   }
 
   @Post('sessions/:sessionId/questions/:questionId/activity')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   completeActivity(@Param('sessionId', ParseIntPipe) sessionId: number, @Param('questionId', ParseIntPipe) questionId: number, @Body() dto: PracticeWritingBodyDto, @Request() req: any) {
     return this.activities.complete(sessionId, req.user.id, questionId, dto.content);
   }
 
   @Post('sessions/:sessionId/questions/:questionId/activity/preview')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   preview(@Param('sessionId', ParseIntPipe) sessionId:number,@Param('questionId', ParseIntPipe) questionId:number,@Request() req:any) {
     return this.activities.preview(sessionId,req.user.id,questionId);
@@ -88,7 +89,7 @@ export class WritingPracticeController {
   }
 
   @Post('sessions/:sessionId/questions/:questionId/ai-revision')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   aiRevision(
     @Param('sessionId', ParseIntPipe) sessionId: number,
@@ -117,7 +118,7 @@ export class WritingPracticeController {
   }
 
   @Post('sessions/:sessionId/ai-usage/:usageLogId/adopt')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   adoptSuggestion(
     @Param('sessionId', ParseIntPipe) sessionId: number,
@@ -132,7 +133,7 @@ export class WritingPracticeController {
   }
 
   @Post('sessions/:sessionId/questions/:questionId/ai-score')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   aiScore(
     @Param('sessionId', ParseIntPipe) sessionId: number,

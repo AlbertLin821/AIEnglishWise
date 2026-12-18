@@ -1,4 +1,7 @@
-import type { AuthSession, AuthUser, Locale } from '@speakingwise/shared';
+import type { AuthUser, Locale } from '@speakingwise/shared';
+
+import { accountsLogin, accountsLogout, accountsRefresh, type Session } from './accounts';
+import { i18next } from './i18n';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? `${import.meta.env.BASE_URL}api`;
 
@@ -39,7 +42,14 @@ async function parseError(response: Response): Promise<ApiError> {
     // 回應不是 JSON，保留預設訊息
   }
 
-  return new ApiError(message, response.status, details);
+  return readOnlyAware(new ApiError(message, response.status, details));
+}
+
+/** A write refused because Speaking is read-only for this account gets the read-only notice, not a generic error. */
+export function readOnlyAware(error: ApiError): ApiError {
+  const code = (error.details as { code?: unknown } | undefined)?.code;
+  if (error.status !== 403 || code !== 'PLATFORM_READ_ONLY') return error;
+  return new ApiError(i18next.t('platform.readOnlyNotice'), error.status, error.details);
 }
 
 async function send<T>(
@@ -81,24 +91,13 @@ async function send<T>(
 }
 
 /**
- * 用 HttpOnly cookie 換新的 access token。
- * 沒有 cookie 時後端回 204，代表目前是訪客而不是錯誤。
+ * 用帳號中心的 HttpOnly cookie 換新的 access token。
+ * 沒有有效 cookie 時回 null，代表目前是訪客而不是錯誤。
  */
-export async function refreshSession(): Promise<AuthSession | null> {
-  try {
-    const session = await send<AuthSession | undefined>('/auth/refresh', { method: 'POST' }, false);
-
-    if (!session) {
-      setAccessToken(null);
-      return null;
-    }
-
-    setAccessToken(session.accessToken);
-    return session;
-  } catch {
-    setAccessToken(null);
-    return null;
-  }
+export async function refreshSession(): Promise<Session | null> {
+  const session = await accountsRefresh();
+  setAccessToken(session?.accessToken ?? null);
+  return session;
 }
 
 export const api = {
@@ -118,22 +117,9 @@ export const api = {
   delete: <T>(path: string) => send<T>(path, { method: 'DELETE' }, true),
 };
 
-export interface LoginPayload {
-  email: string;
-  password: string;
-}
-
-export interface RegisterPayload {
-  email: string;
-  password: string;
-  name: string;
-  locale: Locale;
-}
-
 export const authApi = {
-  login: (payload: LoginPayload) => api.post<AuthSession>('/auth/login', payload),
-  register: (payload: RegisterPayload) => api.post<AuthSession>('/auth/register', payload),
-  logout: () => api.post<void>('/auth/logout'),
+  login: (account: string, password: string) => accountsLogin(account, password),
+  logout: () => accountsLogout(),
   me: () => api.get<AuthUser>('/users/me'),
   updateProfile: (payload: { name?: string; locale?: Locale; level?: string }) =>
     api.patch<AuthUser>('/users/me', payload),

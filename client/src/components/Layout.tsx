@@ -4,6 +4,8 @@ import Header from './Header';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import { useLocation } from 'react-router-dom';
+import { useAccountPlatforms } from './PlatformSwitch';
+import { isWritingReadOnly, ReadOnlyBanner } from '../readOnly';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -18,6 +20,7 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
   const teacher = useTeacherLocale();
   const { pathname } = useLocation();
   const locale = pathname.startsWith('/teacher') ? teacher.locale : student.locale;
+  const readOnly = isWritingReadOnly(useAccountPlatforms());
   useModalDialogs();
   useEffect(() => {
     const names: Record<string, [string, string]> = {
@@ -41,6 +44,7 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
       <Header />
       <main id="main-content" className="content">
         <div className={`container${fluid ? ' container--fluid' : ''}`}>
+          <ReadOnlyBanner readOnly={readOnly} locale={locale} />
           {children}
         </div>
       </main>

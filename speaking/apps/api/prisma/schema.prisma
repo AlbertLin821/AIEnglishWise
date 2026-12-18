@@ -136,6 +136,10 @@ model User {
   passwordHash String
   passwordChangedAt DateTime?
   authVersion Int @default(0)
+  identityId String? @unique @db.Uuid
+  identityAuthVersion Int @default(0)
+  platformEnabled Boolean @default(true)
+  platformReadOnly Boolean @default(false)
   resetCodeHash String?
   resetCodeExpiresAt DateTime?
   resetCodeRequestedAt DateTime?
@@ -478,6 +482,8 @@ model ClassTeacher {
 model SpeakingClass {
   assistants ClassTeacher[]
   activityCredits Int? @map("activity_credits")
+  rosterClassId String? @unique @db.Uuid
+  platformEnabled Boolean @default(true)
   activityGrants ClassActivityGrant[]
   id String @id @default(uuid()) @db.Uuid
   name String

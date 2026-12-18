@@ -7,6 +7,7 @@ import type { ItemState } from '../exams/sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { previousTurn, speakWiseKind } from '../queue/speakwise.js';
 import { requireStudentBank, requirePracticeWindow } from '../exams/bank-access.js';
+import { assertClassOpen } from '../identity/class-platform.js';
 
 type Tx = Prisma.TransactionClient;
 type Role = 'STUDENT' | 'EXAMINER' | 'WAITING';
@@ -131,6 +132,7 @@ export class RecordingRunsService {
         const memberships = await tx.classMember.findMany({ where: { userId, removedAt: null, classroom: { deletedAt: null } }, select: { classId: true }, take: 2 });
         if (!classId && memberships.length === 1) classId = memberships[0]!.classId;
       }
+      await assertClassOpen(tx, classId);
       if (input.practiceActivityId) {
         if (input.mode !== 'PRACTICE') throw new BadRequestException('Invalid practice activity');
         const activity = await tx.examSession.upsert({

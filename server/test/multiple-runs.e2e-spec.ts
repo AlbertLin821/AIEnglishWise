@@ -1,9 +1,7 @@
-import { randomBytes as newPasswordBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import * as bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import { AuthModule } from '../src/auth/auth.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
@@ -16,6 +14,7 @@ import { WritingPracticeService } from '../src/writing/writing-practice.service'
 import { WritingPracticeController } from '../src/writing/writing-practice.controller';
 import { ScoringService } from '../src/scoring/scoring.service';
 import { configureApp } from '../src/configure-app';
+import { identityToken, installIdentityKey } from './identity-token.helper';
 const { deleteWritingFixtures } = require('../../scripts/test-fixture-cleanup.cjs');
 
 describe('Independent writing runs', () => {
@@ -32,6 +31,7 @@ describe('Independent writing runs', () => {
     const url = new URL(database);
     if (!['localhost', '127.0.0.1'].includes(url.hostname) || !url.pathname.includes('auth_test')) throw new Error('Isolated local test database required');
     process.env.DB_URL = process.env.DATABASE_URL = process.env.DIRECT_URL = database;
+    installIdentityKey();
     const module = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
       controllers: [ExamsController, StudentsController, WritingPracticeController],
@@ -45,9 +45,8 @@ describe('Independent writing runs', () => {
     teacher = await db.teacher.create({ data: { name: tag, email: `${tag}@example.com`, role: 'teacher', passwordHash: 'unused' } });
     classroom = await db.class.create({ data: { name: tag, createdBy: teacher.id, teachers: { create: { teacherId: teacher.id } } } });
     for (let index = 0; index < 2; index++) {
-      const password = newPasswordBytes(18).toString('base64url');
-      const student = await db.student.create({ data: { studentId: `${tag}-${index}`, accountKey: `${tag}-${index}`, name: 'Run student', passwordHash: await bcrypt.hash(password, 4), classes: { create: { classId: classroom.id } } } });
-      students.push(student); tokens.push((await request(app.getHttpServer()).post('/api/auth/student/verify').send({ studentId: student.studentId, password }).expect(201)).body.accessToken);
+      const student = await db.student.create({ data: { studentId: `${tag}-${index}`, accountKey: `${tag}-${index}`, name: 'Run student', classes: { create: { classId: classroom.id } } } });
+      students.push(student); tokens.push(await identityToken(db, { kind: 'student', id: student.id }));
     }
     exam = await db.exam.create({ data: { title: tag, createdBy: teacher.id, kind: 'practice', maxRuns: 2, status: 'published', timeLimit: 30, startTime: new Date(Date.now() - 1000), endTime: new Date(Date.now() + 86400000), aiSettings: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['private-teacher-prompt'], revisionTopics: ['both'], scorePrompt: 'private-teacher-score-prompt', feedbackLanguage: 'en-zh' }, examClasses: { create: { classId: classroom.id } }, questions: { create: { type: 'essay_writing', content: 'Describe a place.', answer: 'private-reference-answer', orderNum: 1 } } }, include: { questions: true } });
   });
@@ -114,14 +113,12 @@ describe('Independent writing runs', () => {
     expect(await db.examSession.count({ where: { examId: exam.id, studentId: students[0].id } })).toBe(2);
   });
   it('requires an explicit class for a shared paper and isolates results, history, student detail and research exports', async () => {
-    const passwordHash = await bcrypt.hash('Teacher123!', 4);
-    await db.teacher.update({ where: { id: teacher.id }, data: { passwordHash } });
-    secondTeacher = await db.teacher.create({ data: { name: 'Second teacher', email: `${tag}-b@example.com`, role: 'teacher', passwordHash } });
+    secondTeacher = await db.teacher.create({ data: { name: 'Second teacher', email: `${tag}-b@example.com`, role: 'teacher', passwordHash: 'unused' } });
     secondClass = await db.class.create({ data: { name: `${tag}-b`, createdBy: secondTeacher.id, teachers: { create: { teacherId: secondTeacher.id } }, students: { create: { studentId: students[0].id } } } });
     await db.examClass.create({ data: { examId: exam.id, classId: secondClass.id } });
     await db.exam.update({ where: { id: exam.id }, data: { maxRuns: 4 } });
-    const tokenA = (await request(app.getHttpServer()).post('/api/auth/login').send({ email: teacher.email, password: 'Teacher123!' }).expect(201)).body.accessToken;
-    const tokenB = (await request(app.getHttpServer()).post('/api/auth/login').send({ email: secondTeacher.email, password: 'Teacher123!' }).expect(201)).body.accessToken;
+    const tokenA = await identityToken(db, { kind: 'teacher', id: teacher.id });
+    const tokenB = await identityToken(db, { kind: 'teacher', id: secondTeacher.id });
     const preview = (await get(`students/${students[0].id}/exams/${exam.id}`, tokens[0]).expect(200)).body;
     expect(preview.classes.map((row: any) => row.id).sort()).toEqual([classroom.id, secondClass.id].sort());
     await post(`exams/${exam.id}/runs`, tokens[0]).send({ requestId: randomUUID() }).expect(400);

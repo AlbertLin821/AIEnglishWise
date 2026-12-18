@@ -3,12 +3,14 @@ import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 export const zhTW = {
   ...speakWise['zh-TW'],
   ...assessment['zh-TW'],
   ...security['zh-TW'],
   ...recording['zh-TW'],
   ...material['zh-TW'],
+  ...roster['zh-TW'],
   'credits.title': '口說評分次數',
   'auth.showPassword': '顯示密碼',
   'auth.hidePassword': '隱藏密碼',
@@ -73,6 +75,15 @@ export const zhTW = {
   'auth.enterValidEmail': '請輸入有效的電子郵件地址。',
   'auth.enterPassword': '請輸入密碼。',
   'auth.failed': '登入或註冊失敗，請確認資料後再試一次。',
+  'auth.accountHint': '老師與管理員用電子郵件登入，學生用「學校代碼-學號」，例如 KS-1301。',
+  'auth.platformNotEnabled': '你的班級尚未開通{{platform}}',
+  'auth.noPlatform': '這個帳號目前沒有可使用的平台，請聯絡老師或管理員。',
+  'platform.speaking': '口說',
+  'platform.writing': '寫作',
+  'platform.switchLabel': '切換平台',
+  'platform.switchFailed': '無法切換平台，請稍後再試。',
+  'platform.readOnlyNotice': '這個平台目前只能查看過去的作答與成績，無法開始新的練習或測驗。',
+  'platform.historyOnly': '僅查看紀錄',
   'auth.passwordHint': '密碼至少 8 個字元。',
 
   'home.title': '今天要練哪一題？',

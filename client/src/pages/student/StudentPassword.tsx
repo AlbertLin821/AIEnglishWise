@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import PasswordInput from '../../components/PasswordInput';
-import { authApi } from '../../api';
+import { changeAccountPassword, clearWritingSession, requestStudentPasswordReset } from '../../accountsSession';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { accountSecurityMessages } from '../../i18n/accountSecurity';
 
@@ -31,17 +31,17 @@ export default function StudentPassword({ change = false }: { change?: boolean }
     setBusy(true);
     try {
       if (change) {
-        await authApi.changeStudentPassword(current, next);
-        localStorage.removeItem('studentToken');
-        localStorage.removeItem('student');
+        await changeAccountPassword(localStorage.getItem('studentToken') ?? '', current, next);
+        clearWritingSession();
       } else {
-        await authApi.requestStudentPasswordReset(studentId.trim());
+        await requestStudentPasswordReset(studentId.trim());
       }
       setDone(true);
       setCurrent(''); setNext(''); setConfirmation('');
     } catch (caught: unknown) {
-      const message = (caught as { response?: { data?: { message?: string | string[] } } }).response?.data?.message;
-      setError(Array.isArray(message) ? message.join('；') : message || copy.error);
+      const status = (caught as { status?: number }).status;
+      const message = (caught as { message?: string }).message;
+      setError(status && status < 500 && status !== 401 && message ? message : copy.error);
     } finally { setBusy(false); }
   }
 

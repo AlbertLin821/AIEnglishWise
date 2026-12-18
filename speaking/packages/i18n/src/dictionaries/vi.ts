@@ -4,6 +4,7 @@ import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 
 export const vi: Dictionary = {
   ...speakWise['vi'],
@@ -11,6 +12,7 @@ export const vi: Dictionary = {
   ...security.vi,
   ...recording.vi,
   ...material.vi,
+  ...roster.vi,
   'credits.title': 'Lượt chấm nói',
   'auth.showPassword': 'Hiện mật khẩu',
   'auth.hidePassword': 'Ẩn mật khẩu',
@@ -75,6 +77,15 @@ export const vi: Dictionary = {
   'auth.enterValidEmail': 'Nhập địa chỉ email hợp lệ.',
   'auth.enterPassword': 'Nhập mật khẩu của bạn.',
   'auth.failed': 'Không thể đăng nhập. Kiểm tra lại thông tin rồi thử lại.',
+  'auth.accountHint': 'Giáo viên và quản trị viên đăng nhập bằng email. Học sinh dùng mã trường và mã số, ví dụ KS-1301.',
+  'auth.platformNotEnabled': 'Lớp của bạn chưa mở {{platform}}',
+  'auth.noPlatform': 'Tài khoản này chưa có nền tảng nào để dùng. Vui lòng liên hệ giáo viên hoặc quản trị viên.',
+  'platform.speaking': 'Nói',
+  'platform.writing': 'Viết',
+  'platform.switchLabel': 'Chuyển nền tảng',
+  'platform.switchFailed': 'Không thể chuyển nền tảng. Vui lòng thử lại.',
+  'platform.readOnlyNotice': 'Hiện bạn chỉ có thể xem bài làm và điểm trước đây trên nền tảng này, không thể bắt đầu bài luyện tập hoặc bài kiểm tra mới.',
+  'platform.historyOnly': 'Chỉ xem hồ sơ',
   'auth.passwordHint': 'Mật khẩu cần ít nhất 8 ký tự.',
 
   'home.title': 'Hôm nay bạn muốn luyện dạng nào?',

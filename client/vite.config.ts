@@ -38,6 +38,12 @@ export default defineConfig({
           rewrite: (value: string) => value.replace(/^\/speaking/, ''),
         }]),
       ) : {}),
+      ...(process.env.ACCOUNTS_API_TARGET ? {
+        '/accounts/api': {
+          target: process.env.ACCOUNTS_API_TARGET, changeOrigin: true, proxyTimeout: 300000,
+          rewrite: (value: string) => value.replace(/^\/accounts/, ''),
+        },
+      } : {}),
       ...(process.env.OUTWISE_BACKEND_TARGET ? Object.fromEntries(
         ['/api', '/socket.io', '/speaking/api', '/speaking/socket.io'].map(path => [path, {
           target: process.env.OUTWISE_BACKEND_TARGET,

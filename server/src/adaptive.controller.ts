@@ -21,6 +21,7 @@ import { AdaptiveDraftGenerator, type AdaptiveDraftInput } from './adaptive-draf
 import { assignedQuestion } from './adaptive-routing';
 import { JwtAuthGuard, Roles, RolesGuard } from './auth/guards';
 import { reserveCredit, spendCredit } from './teachers/ai-credits';
+import { assertLoadedClassOpen } from './identity/class-platform';
 type Actor = { id: number; role: string };
 type Input = {
   id: string;
@@ -67,12 +68,13 @@ export class AdaptiveController {
                 OR: [{ createdBy: u.id }, { teachers: { some: { teacherId: u.id } } }],
               }),
       },
-      select: { id: true, name: true, createdBy: true },
+      select: { id: true, name: true, createdBy: true, platformEnabled: true },
     });
     return rooms.map((c) => ({
       id: String(c.id),
       name: c.name,
       owner: c.createdBy,
+      platformEnabled: c.platformEnabled,
     }));
   }
   @Post('generate')
@@ -86,7 +88,9 @@ export class AdaptiveController {
     req.res?.once('close', cancel);
     try {
       const rooms = await this.rooms(req.user);
-      if (!rooms.some((room) => room.id === input?.room)) throw new ForbiddenException();
+      const room = rooms.find((r) => r.id === input?.room);
+      if (!room) throw new ForbiddenException();
+      assertLoadedClassOpen(room);
       return await this.drafts.generate(req.user.id, input, controller.signal);
     } finally {
       req.res?.off('close', cancel);
@@ -175,6 +179,7 @@ export class AdaptiveController {
     if (u.role.toLowerCase() !== 'student') {
       if (!['create', 'edit'].includes(b.action) || !rooms.some((c) => c.id === b.room))
         throw new ForbiddenException();
+      assertLoadedClassOpen(rooms.find((c) => c.id === b.room));
       if (typeof b.title !== 'string' || !b.title.trim() || b.title.length > 120)
         throw new BadRequestException();
       const data = {
@@ -213,6 +218,7 @@ export class AdaptiveController {
         const plan = await lockedPlan(tx, b.id);
         const room = rooms.find((r) => r.id === plan?.room);
         if (!plan || !room) throw new ForbiddenException();
+        assertLoadedClassOpen(room);
         if (b.revision !== undefined && b.revision !== revision(plan))
           throw new ConflictException('Plan changed');
         const key = { plan: plan.id, learner: String(u.id) };

@@ -22,6 +22,7 @@ import { TaskAssetsModule } from './exams/task-assets.module.js';
 import { BankManagementModule } from './exams/bank-management.module.js';
 import { DiscussionsModule } from './attempts/discussions.controller.js';
 import { AttemptAiModule } from './attempts/attempt-ai.module.js';
+import { IdentityModule } from './identity/identity.module.js';
 
 import { AdaptiveController } from './adaptive.controller.js';
 @Module({
@@ -38,6 +39,7 @@ import { AdaptiveController } from './adaptive.controller.js';
     AiModule,
     SpeakingQueueModule,
     AuthModule,
+    IdentityModule,
     UsersModule,
     TeachingModule,
     LearningMaterialsModule,

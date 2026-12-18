@@ -13,6 +13,7 @@ import { publicCafp, studentSpeakWise } from '../common/public-score.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe.js';
+import { assertClassOpen } from '../identity/class-platform.js';
 
 type Actor = { id: string; role?: string };
 const request = z.object({ requestId: z.string().uuid(), kind: z.enum(['advice', 'score']) }).strict();
@@ -55,6 +56,7 @@ export class AttemptAiService {
     if (attempt.mode !== 'PRACTICE' || attempt.sessionId || (attempt.assessmentSnapshot as {rubricVersion?:string} | null)?.rubricVersion === 'speakwise-v3')
       throw new BadRequestException('No separate AI advice is available for this submission');
     await requirePracticeWindow(this.db,actor.id,attempt.taskId);
+    await assertClassOpen(this.db, attempt.classId);
     if (attempt.practiceActivityId && body.kind !== 'advice') throw new BadRequestException('Additional advice and scoring apply to practice only');
     if (body.kind === 'advice' && await this.preTest(attempt)) throw new BadRequestException('The pre-test gives no AI advice');
     const recording = attempt.recordings.find(row => row.transcript?.text.trim() && row.transcript.provider !== 'synthetic' && !['BLANK','TOO_SHORT','NO_VALID_ANSWER'].includes(row.error ?? ''));

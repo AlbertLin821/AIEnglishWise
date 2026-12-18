@@ -1,6 +1,8 @@
 import { LOCALES } from '@speakingwise/shared';
 import { z } from 'zod';
 
+const blankAsMissing = (value: unknown) => (value === '' ? undefined : value);
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -16,6 +18,10 @@ const envSchema = z
     JWT_ACCESS_TTL: z.string().default('15m'),
     JWT_REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
     COOKIE_DOMAIN: z.string().optional(),
+
+    // Account center bridge: RS256 public key (PEM, "\n" may be escaped) and the internal push key.
+    ACCOUNTS_JWT_PUBLIC_KEY: z.preprocess(blankAsMissing, z.string().optional()),
+    ACCOUNTS_INTERNAL_KEY: z.preprocess(blankAsMissing, z.string().min(16, 'ACCOUNTS_INTERNAL_KEY 長度不足 16 個字元').optional()),
 
     AI_PROVIDER: z.enum(['auto', 'gemini', 'openai']).default('auto'),
     GEMINI_API_KEY: z.string().optional(),

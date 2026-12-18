@@ -8,6 +8,9 @@ import type { PortfolioData } from '../../../../speaking/packages/shared/src/por
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import ScaffoldTrend from '../../components/ScaffoldTrend';
 import { getStudentString } from '../../i18n/studentMessages';
+import { useAccountPlatforms } from '../../components/PlatformSwitch';
+import { isWritingReadOnly } from '../../readOnly';
+import { ExamCardActions } from './ExamCardActions';
 
 interface Exam {
   id: number;
@@ -49,6 +52,7 @@ const StudentExams: React.FC = () => {
   const tabRefs = useRef<Partial<Record<ExamZoneTab, HTMLButtonElement | null>>>({});
   const navigate = useNavigate();
   const { t, locale } = useStudentLocale();
+  const readOnly = isWritingReadOnly(useAccountPlatforms());
 
   const studentData = localStorage.getItem('student');
   const student = useMemo(() => {
@@ -191,30 +195,16 @@ const StudentExams: React.FC = () => {
 
       <div className="mt-xl">
         {exam.maxRuns && exam.maxRuns > 1 ? <p className="mb-sm text-sm text-secondary">{locale === 'en' ? 'Sessions' : '作答場次'}: {exam.usedRuns ?? 0} / {exam.maxRuns}</p> : null}
-        {exam.kind === 'practice' ? (
-          exam.sessionStatus === 'submitted' || exam.sessionStatus === 'graded' ? (
-            <button className="btn btn-secondary w-full" onClick={() => handleViewResult(exam.id)}>
-              {t('exams.done')}
-            </button>
-          ) : (
-            <button
-              className="btn btn-primary w-full"
-              onClick={() => handleStartPractice(exam.id, exam.sessionStatus)}
-            >
-              {exam.sessionStatus === 'in_progress' ? t('practice.continue') : t('practice.enter')}
-            </button>
-          )
-        ) : exam.sessionStatus === 'submitted' || exam.sessionStatus === 'graded' ? (
-          <button className="btn btn-secondary w-full" onClick={() => handleViewResult(exam.id)}>{t('exams.done')}</button>
-        ) : (
-          <button
-            className="btn btn-primary w-full"
-            onClick={() => handleStartExam(exam.id, exam.sessionStatus)}
-          >
-            {exam.sessionStatus === 'in_progress' ? t('exams.continue') : t('exams.readFirst')}
-          </button>
-        )}
-        {['submitted', 'graded'].includes(exam.sessionStatus) && exam.canStartNewRun && <button className="btn btn-primary w-full mt-sm" onClick={() => navigate(`/student/${exam.kind === 'practice' ? 'practice' : 'exam'}/${exam.id}/intro?newRun=${crypto.randomUUID()}`)}>{locale === 'en' ? 'Start another session' : '再作答一次'}</button>}
+        <ExamCardActions
+          exam={exam}
+          readOnly={readOnly}
+          t={t}
+          locale={locale}
+          onStartExam={handleStartExam}
+          onStartPractice={handleStartPractice}
+          onViewResult={handleViewResult}
+          onNewRun={(item) => navigate(`/student/${item.kind === 'practice' ? 'practice' : 'exam'}/${item.id}/intro?newRun=${crypto.randomUUID()}`)}
+        />
       </div>
     </div>
   );

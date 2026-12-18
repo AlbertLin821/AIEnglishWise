@@ -5,7 +5,7 @@ async function bootstrap() {
     return;
   }
   if (entry === '/writing') {
-    window.location.replace('/speaking/writing/login');
+    window.location.replace('/speaking/login?platform=writing');
     return;
   }
   if (/^\/teacher\/(overview|dashboard)\/?$/.test(entry) && localStorage.getItem('token')) {

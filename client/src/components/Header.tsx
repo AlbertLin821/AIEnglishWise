@@ -1,7 +1,6 @@
 import React from 'react';
 import { StaffAccount } from '../../../speaking/packages/ui/src/components/StaffWorkspace';
-import { PlatformButton } from '../../../speaking/packages/ui/src/components/PlatformNavigation';
-import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
@@ -9,10 +8,10 @@ import { useSidebar } from './SidebarContext';
 import StudentLanguageSwitch from './StudentLanguageSwitch';
 import TeacherLanguageSwitch from './TeacherLanguageSwitch';
 import { PLATFORM_NAME } from '../brand';
-import api from '../api';
+import { accountsLogout, LOGIN_URL } from '../accountsSession';
+import PlatformSwitch, { hasBothPlatforms, useAccountPlatforms } from './PlatformSwitch';
 
 const Header: React.FC = () => {
-  const navigate = useNavigate();
   const location = useLocation();
   const { locale: studentLocale, t: tStudent } = useStudentLocale();
   const { interfaceLocale: teacherLocale, t: tTeacher } = useTeacherLocale();
@@ -31,19 +30,12 @@ const Header: React.FC = () => {
   const tHeader = useTeacherI18n ? tTeacher : tStudent;
   const navI18n = useTeacherI18n || useStudentI18n;
 
+  const platformInfo = useAccountPlatforms();
   const handleLogout = async () => {
-    if (teacher?.role === 'admin' && localStorage.getItem('outwise-admin-linked')) {
-      await fetch('/speaking/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-      localStorage.removeItem('outwise-admin-linked');
-    }
-    try { await api.post('/auth/logout'); } catch { /* Local credentials are removed even after a lost logout response. */ }
-    if (studentSurface && localStorage.getItem('studentToken')) {
-      localStorage.removeItem('studentToken'); localStorage.removeItem('student'); navigate('/student/login');
-    } else {
-      localStorage.removeItem('token'); localStorage.removeItem('teacher'); navigate('/teacher/login');
-    }
+    // One sign out for both platforms: the cookie is revoked and both apps' local state is cleared.
+    await accountsLogout();
+    window.location.assign(LOGIN_URL);
   };
-
   // Signed-in students outside a running exam or practice get the full student menu.
   const signedInStudent = !authSurface && studentSurface && !!localStorage.getItem('studentToken');
   const studentNav = signedInStudent && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
@@ -99,11 +91,8 @@ const Header: React.FC = () => {
               <Menu size={22} aria-hidden="true" />
             </button>
           ) : null}
-          {teacherSurface && teacher?.role === 'admin' ? (
-            <div className="platform-switch" role="group" aria-label="Switch platform">
-              <button type="button" aria-pressed="true">Writing</button>
-              <PlatformButton destination="Speaking" locale={teacherLocale} getToken={() => localStorage.getItem('token')} />
-            </div>
+          {platformInfo && hasBothPlatforms(platformInfo) && ((teacherSurface && teacher) || signedInStudent) ? (
+            <PlatformSwitch info={platformInfo} locale={teacherSurface ? teacherLocale : studentLocale} />
           ) : (<Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
             <span className="brand-mark" aria-hidden="true" />
             <span className="brand-text">

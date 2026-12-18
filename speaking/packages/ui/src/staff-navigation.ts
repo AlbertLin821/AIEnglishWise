@@ -4,7 +4,7 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
   const admin = role.toLowerCase() === 'admin';
   const staff = admin || role.toLowerCase() === 'teacher';
   const speaking = platform === 'speaking';
-  const item = (key: string, label: string) => ({ key, label });
+  const item = (key: string, label: string, href?: string) => ({ key, label, href });
   const groups = [
     {
       key: 'overview',
@@ -16,9 +16,7 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
       title: t('班級與學生', 'Classes & students', 'Lớp và học sinh'),
       items: staff
         ? [
-            item('classes', t('班級', 'Classes', 'Lớp học')),
-            item('students', t('學生名單', 'Students', 'Học sinh')),
-            item('password-requests', t('密碼重設申請', 'Password requests', 'Yêu cầu đặt lại mật khẩu')),
+            item('classes', t('班級與學生', 'Classes & students', 'Lớp và học sinh'), '/speaking/roster'),
           ]
         : [],
     },
@@ -47,7 +45,7 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
       title: t('平台管理', 'Administration', 'Quản trị'),
       items: admin
         ? [
-            item(speaking ? 'roles' : 'teachers', t('教職員與權限', 'Staff & roles', 'Nhân sự và phân quyền')),
+            item(speaking ? 'roles' : 'teachers', t('帳號', 'Accounts', 'Tài khoản'), '/speaking/roster/staff'),
             item('system', t('公告管理', 'Announcements', 'Thông báo')),
           ]
         : [],

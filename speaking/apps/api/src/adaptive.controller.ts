@@ -23,6 +23,7 @@ import { pauses } from './adaptive-audio.js';
 import { prepareNkustAudio, type AiGateway } from '@speakingwise/ai';
 import { timingEvidence } from './queue/timing-evidence.js';
 import { spendSpeakingCredit } from './ai/speaking-credits.js';
+import { assertClassOpen } from './identity/class-platform.js';
 type Actor = { id: string; role: string };
 type Input = {
   id: string;
@@ -102,6 +103,7 @@ export class AdaptiveController {
     const rooms = await this.rooms(u);
     if (u.role.toLowerCase() !== 'student') {
       if (b.action !== 'create' || !rooms.some((c) => c.id === b.room)) throw new ForbiddenException();
+      await assertClassOpen(this.db, b.room);
       if (typeof b.title !== 'string' || !b.title.trim() || b.title.length > 120) throw new BadRequestException();
       await this.db.adaptivePlan.create({
         data: { id: randomUUID(), room: b.room, title: b.title.trim(), steps: planSteps(b.steps) },
@@ -112,6 +114,7 @@ export class AdaptiveController {
     const plan = await this.db.adaptivePlan.findUnique({ where: { id: b.id } });
     const room = rooms.find((r) => r.id === plan?.room);
     if (!plan || !room) throw new ForbiddenException();
+    await assertClassOpen(this.db, room.id);
     const learner = String(u.id);
     const key = { plan: plan.id, learner };
     const person = await this.db.user.findUniqueOrThrow({ where: { id: u.id }, select: { name: true } });

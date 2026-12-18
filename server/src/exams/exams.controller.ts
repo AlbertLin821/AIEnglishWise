@@ -5,6 +5,7 @@ import {
 import { ExamsService } from './exams.service';
 import { parseRunSelection } from './run-selection';
 import { JwtAuthGuard, RolesGuard, Roles } from '../auth/guards';
+import { SessionClassOpenGuard } from '../identity/class-platform';
 import { ValidateIf, IsNotEmpty, IsString, IsOptional, IsInt, IsDateString, IsArray, ArrayMinSize, Min, Max, IsUUID, ValidateNested, IsObject, MaxLength, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -283,7 +284,7 @@ export class ExamsController {
   }
 
   @Post('sessions/:sessionId/answer')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   submitAnswer(
     @Param('sessionId', ParseIntPipe) sessionId: number,
@@ -309,7 +310,7 @@ export class ExamsController {
   }
 
   @Post('sessions/:sessionId/submit')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, SessionClassOpenGuard)
   @Roles('student')
   submitExam(
     @Param('sessionId', ParseIntPipe) sessionId: number,

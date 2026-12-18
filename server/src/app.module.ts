@@ -13,6 +13,7 @@ import { QuestionsModule } from './questions/questions.module';
 import { ScoringModule } from './scoring/scoring.module';
 import { CheatModule } from './cheat/cheat.module';
 import { WritingModule } from './writing/writing.module';
+import { IdentityModule } from './identity/identity.module';
 
 import { AdaptiveController } from './adaptive.controller';
 @Module({
@@ -28,6 +29,7 @@ import { AdaptiveController } from './adaptive.controller';
     ScoringModule,
     CheatModule,
     WritingModule,
+    IdentityModule,
   ],
   controllers: [AppController, AdaptiveController],
   providers: [AppService, RolesGuard],

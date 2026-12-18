@@ -2,7 +2,7 @@ import { assignedClass } from '../users/class-access.js';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { accountSchema, EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
+import { EXAM_TYPES, TASK_TYPES, taskUnits, scoreLabel, speakingExamName, speakingTaskTitle, type AuthUser } from '@speakingwise/shared';
 import { gradeBookScore, latestReview, staffScore } from '../common/public-score.js';
 import { resolveLocale } from '../common/locale.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
@@ -16,12 +16,11 @@ import { classResultsQuery, classResultsWhere, type ClassResultsQuery } from './
 import { classResultRuns, exportResultRuns } from './class-result-runs.js';
 import { editableBanks, requireBankEditor } from '../exams/bank-access.js';
 import { teachingAiSettings } from '../ai/teaching-settings.js';
-const classInput = z.object({ name: z.string().trim().min(1).max(120), emails: z.array(accountSchema).max(500).optional(), assistantEmails: z.array(z.string().trim().toLowerCase().email()).max(50).optional(), teacherEmail: z.string().trim().toLowerCase().email().optional() });
+import { assertClassOpen } from '../identity/class-platform.js';
 const announcementInput = z.object({
   id:z.string().uuid().optional(), title:z.string().trim().min(1).max(150),
   content:z.string().trim().min(1).max(5000), isActive:z.boolean(),
 }).strict();
-const roleInput = z.object({ email: z.string().trim().toLowerCase().email(), role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']) });
 export const examInput = z.object({
   name: z.string().trim().min(1).max(120),
   type: z.enum(EXAM_TYPES, { error: 'Invalid assessment type' }).default('TOEIC'),
@@ -65,51 +64,6 @@ export class TeachingService {
     if (!classroom) throw new NotFoundException('Class not found');
     return classroom;
   }
-  async saveClass(user: AuthUser, body: z.infer<typeof classInput>, id?: string) {
-    teacher(user); if (!id) admin(user);
-    const existing = id ? await this.owned(user, id) : null;
-    if ((body.teacherEmail || body.assistantEmails) && user.role !== 'ADMIN') throw new ForbiddenException('Only administrators can assign teachers');
-    const assigned = body.teacherEmail ? await this.prisma.user.findFirst({ where: { email: body.teacherEmail, deletedAt: null, role: { in: ['TEACHER', 'ADMIN'] } }, select: { id: true } }) : null;
-    if (body.teacherEmail && !assigned) throw new BadRequestException('Teacher account not found');
-    const teacherId = assigned?.id ?? existing?.teacherId ?? user.id;
-    const assistants = [...new Set(body.assistantEmails)];
-    const team = assistants.length ? await this.prisma.user.findMany({ where: {
-      email: { in: assistants }, role: { in: ['TEACHER','ADMIN'] }, deletedAt: null,
-    }, select: { id:true } }) : [];
-    if (team.length !== assistants.length || team.some(t=>t.id===teacherId)) throw new BadRequestException('Check additional teachers');
-    const emails = [...new Set(body.emails)];
-    const students = emails.length ? await this.prisma.user.findMany({ where: { email: { in: emails }, role: 'STUDENT', deletedAt: null }, select: { id: true, email: true } }) : [];
-    const missing = emails.filter((email) => !students.some((student) => student.email === email));
-    if (missing.length) throw new BadRequestException(`Student accounts not found: ${missing.join(', ')}`);
-    if (user.role !== 'ADMIN' && students.some(student => !existing?.members.some(member => member.userId === student.id && !member.removedAt))) throw new ForbiddenException('Create new student accounts in your assigned class instead');
-    return this.prisma.$transaction(async (tx) => {
-      if (id && user.role !== 'ADMIN' && !await tx.speakingClass.findFirst({
-        where: {id,deletedAt:null,...assignedClass(user.id)},select:{id:true},
-      })) throw new ForbiddenException('Class access denied');
-      const classroom = id ? await tx.speakingClass.update({ where: { id }, data: { name: body.name, ...(assigned ? {teacherId} : {}) } }) : await tx.speakingClass.create({ data: { name: body.name, teacherId } });
-      if (body.assistantEmails) {
-        await tx.classTeacher.deleteMany({ where: { classId: classroom.id } });
-        if (team.length) await tx.classTeacher.createMany({ data: team.map(t=>({classId:classroom.id,teacherId:t.id})) });
-      }
-      // Editing class metadata must not replace the roster with a stale membership snapshot.
-      if (body.emails !== undefined) {
-        await tx.classMember.updateMany({ where: { classId: classroom.id, userId: { notIn: students.map(student => student.id) }, removedAt: null }, data: { removedAt: new Date() } });
-        for (const student of students) await tx.classMember.upsert({ where: { classId_userId: { classId: classroom.id, userId: student.id } }, create: { classId: classroom.id, userId: student.id }, update: { removedAt: null } });
-      }
-      return classroom;
-    });
-  }
-  async removeClass(user: AuthUser, id: string) {
-    await this.owned(user, id);
-    await this.prisma.$transaction(async tx => {
-      await tx.speakingClass.update({ where: { id, deletedAt: null, ...(user.role === 'ADMIN' ? {} : { ...assignedClass(user.id) }) }, data: { deletedAt: new Date() } });
-      await tx.classMember.updateMany({ where: { classId: id, removedAt: null }, data: { removedAt: new Date() } });
-      await tx.examSession.updateMany({ where: { classId: id, status: { in: ['NOT_STARTED', 'IN_PROGRESS'] } }, data: { status: 'EXPIRED' } });
-      await tx.recordingRun.updateMany({ where: { attempt: { classId: id }, status: { in: ['RESERVED','RECORDING','SUSPENDED'] } }, data: { status: 'CLOSED', reason: 'CLASS_DELETED', role: 'WAITING', roleStartedAt: null } });
-      await tx.examPublication.updateMany({ where: { classId: id, active: true }, data: { active: false } });
-    });
-    return { deleted: true, historyRetained: true };
-  }
   announcements(actor: AuthUser) {
     return this.prisma.staffAnnouncement.findMany({
       where: actor.role==='ADMIN'?{}:{isActive:true},
@@ -132,17 +86,6 @@ export class TeachingService {
     admin(actor);
     return this.prisma.user.findMany({where:{deletedAt:null,role:students?'STUDENT':{in:['ADMIN','TEACHER']}},
       select:{id:true,name:true,email:true,role:true,schoolName:true,memberships:{where:{removedAt:null,classroom:{deletedAt:null}},select:{classroom:{select:{id:true,name:true}}}}},orderBy:{email:'asc'}});
-  }
-
-  async importClasses(actor: AuthUser, names: string[]) {
-    admin(actor);
-    return this.prisma.$transaction(async tx=>{
-      const existing = await tx.speakingClass.findMany({ where: { name:{in:names}, deletedAt:null }, select: {name:true} });
-      const known = new Set(existing.map(item=>item.name));
-      const data = [...new Set(names)].filter(name=>!known.has(name)).map(name=>({name,teacherId:actor.id}));
-      if (data.length) await tx.speakingClass.createMany({data});
-      return {created:data.length,skipped:names.length-data.length};
-    },{isolationLevel:'Serializable'});
   }
 
   async monitor(actor: AuthUser, incidents: boolean) {
@@ -168,45 +111,6 @@ export class TeachingService {
       status:r.status==='FAILED'?'FAILED':r.attempt.score?'SCORED':r.scoreRequestedAt?'SCORING':r.status}));
   }
 
-  async clearRoster(actor: AuthUser, classId: string) {
-    teacher(actor);
-    return this.prisma.$transaction(async tx => {
-      const classroom = await tx.speakingClass.findFirst({ where: { id: classId, deletedAt: null,
-        ...(actor.role === 'ADMIN' ? {} : { ...assignedClass(actor.id) }) }, select: { id: true } });
-      if (!classroom) throw new NotFoundException('Class not found');
-      const result = await tx.classMember.updateMany({ where: { classId, removedAt: null }, data: { removedAt: new Date() } });
-      await tx.examSession.updateMany({ where: { classId, status: { in: ['NOT_STARTED','IN_PROGRESS'] } }, data: { status: 'EXPIRED' } });
-      await tx.recordingRun.updateMany({ where: { attempt: { classId }, status: { in: ['RESERVED','RECORDING','SUSPENDED'] } }, data: { status: 'CLOSED', reason: 'CLASS_ACCESS_REMOVED', role: 'WAITING', roleStartedAt: null } });
-      return result;
-    }, { isolationLevel: 'Serializable' });
-  }
-
-  async removeStudent(actor: AuthUser, classId: string, studentId: string, permanent: boolean) {
-    if (permanent) admin(actor);
-    teacher(actor);
-    return this.prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${studentId}))`;
-      const classroom = await tx.speakingClass.findFirst({ where: { id: classId, ...(actor.role === 'ADMIN' ? {} : { ...assignedClass(actor.id) }) } });
-      const member = await tx.classMember.findUnique({ where: { classId_userId: { classId, userId: studentId } } });
-      const student = await tx.user.findFirst({ where: { id: studentId, role: 'STUDENT' } });
-      if (!classroom || !member || !student) throw new NotFoundException('Student not found');
-      if (!permanent) {
-        await tx.classMember.update({ where: { classId_userId: { classId, userId: studentId } }, data: { removedAt: new Date() } });
-        await tx.examSession.updateMany({ where: { userId: studentId, classId, status: { in: ['NOT_STARTED','IN_PROGRESS'] } }, data: { status: 'EXPIRED' } });
-        await tx.recordingRun.updateMany({ where: { userId: studentId, attempt: { classId }, status: { in: ['RESERVED','RECORDING','SUSPENDED'] } }, data: { status: 'CLOSED', reason: 'CLASS_ACCESS_REMOVED', role: 'WAITING', roleStartedAt: null } });
-        return { removed: true, historyRetained: true };
-      }
-      if (!student.deletedAt) {
-        await tx.user.update({ where: { id: studentId }, data: { email: `deleted+${studentId}@outwise.invalid`, archivedEmail: student.email, accountEmail: null, deletedAt: new Date(), authVersion: { increment: 1 } } });
-        await tx.classMember.updateMany({ where: { userId: studentId, removedAt: null }, data: { removedAt: new Date() } });
-        await tx.refreshToken.updateMany({ where: { userId: studentId, revokedAt: null }, data: { revokedAt: new Date() } });
-        await tx.studentPasswordRequest.updateMany({ where: { userId: studentId, status: 'pending' }, data: { status: 'cancelled', handledBy: actor.id, handledAt: new Date() } });
-        await tx.examSession.updateMany({ where: { userId: studentId, status: { in: ['NOT_STARTED', 'IN_PROGRESS'] } }, data: { status: 'EXPIRED' } });
-        await tx.recordingRun.updateMany({ where: { userId: studentId, status: { in: ['RESERVED','RECORDING','SUSPENDED'] } }, data: { status: 'CLOSED', reason: 'STUDENT_DELETED', role: 'WAITING', roleStartedAt: null } });
-      }
-      return { deleted: true, historyRetained: true };
-    });
-  }
   async results(user: AuthUser, id: string, query: ClassResultsQuery) {
     const classroom = await this.owned(user, id, true);
     const scope = await this.classAttemptWhere(user, id, classroom.members.map(member => member.userId));
@@ -250,21 +154,6 @@ export class TeachingService {
     }
     return {AND:[where,{OR:[{sessionId:{in:[...sessions.values()]}},{id:{in:[...practice.values()]}}]}]};
   }
-  async role(user: AuthUser, body: z.infer<typeof roleInput>) {
-    admin(user);
-    const target = await this.prisma.user.findUnique({ where: { email: body.email }, select: { id: true } });
-    if (!target) throw new NotFoundException('Account not found');
-    if (target.id === user.id && body.role !== 'ADMIN') throw new BadRequestException('Cannot remove your own administrator access');
-    return this.prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('speaking-account-roles'))`;
-      const currentActor = await tx.user.findUnique({ where: { id: user.id }, select: { role: true } });
-      if (currentActor?.role !== 'ADMIN') throw new ForbiddenException('Administrator access required');
-      const updated = await tx.user.update({ where: { id: target.id }, data: { role: body.role, authVersion: { increment: 1 } }, select: { id: true, email: true, name: true, role: true } });
-      await tx.refreshToken.updateMany({ where: { userId: target.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      if (body.role !== 'STUDENT') await tx.studentPasswordRequest.updateMany({ where: { userId: target.id, status: 'pending' }, data: { status: 'cancelled', handledAt: new Date(), handledBy: user.id } });
-      return updated;
-    });
-  }
   async tasks(user: AuthUser) { teacher(user); return this.prisma.task.findMany({ where: { exam: editableBanks(user) }, orderBy: [{ examId: 'asc' }, { order: 'asc' }], include: { hints: { orderBy: { level: 'asc' } } } }); }
   async banks(user: AuthUser) { teacher(user); return this.prisma.exam.findMany({ where: editableBanks(user), orderBy: [{ schoolName: 'asc' }, { folderName: 'asc' }, { name: 'asc' }], include: { scopeClass: { select: { id: true, name: true } } } }); }
   private async classAttemptWhere(user: AuthUser, classId: string, members: string[]): Promise<Prisma.AttemptWhereInput> {
@@ -298,6 +187,7 @@ export class TeachingService {
     return this.prisma.$transaction(async tx => {
       const classroom = await tx.speakingClass.findFirst({ where: { id: classId, deletedAt: null, ...(user.role === 'ADMIN' ? {} : { ...assignedClass(user.id) }) } });
       if (!classroom) throw new NotFoundException('Class not found');
+      await assertClassOpen(tx, classId);
       const exam = await tx.exam.findUnique({ where: { id: input.examId }, include: { tasks: { include: { learningMaterial: true }, orderBy: [{ section: { order: 'asc' } }, { order: 'asc' }] } } });
       if (!exam || !exam.tasks.length) throw new BadRequestException('Assessment has no questions');
       if (exam.archivedAt || (exam.classId && exam.classId !== classId)) throw new ForbiddenException('Assessment belongs to another class');
@@ -363,13 +253,12 @@ export class TeachingService {
 }
 
 @UseGuards(JwtAuthGuard)
+// Class create/rename/delete/import, clear-roster, remove-student and role changes were removed:
+// rosters and roles now come only from the account center (internal/roster pushes).
 @Controller('teaching')
 class TeachingController {
   constructor(private readonly service: TeachingService, private readonly storage: StorageService) {}
   @Get('classes') classes(@CurrentUser() user: AuthUser, @Query('includeDeleted') includeDeleted?: string) { return this.service.classes(user, includeDeleted === 'true'); }
-  @Post('classes') create(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(classInput)) body: z.infer<typeof classInput>) { return this.service.saveClass(user, body); }
-  @Patch('classes/:id') save(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(classInput)) body: z.infer<typeof classInput>) { return this.service.saveClass(user, body, id); }
-  @Delete('classes/:id') remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.service.removeClass(user, id); }
   @Get('announcements')
   announcements(@CurrentUser() user:AuthUser){return this.service.announcements(user);}
   @Post('announcements')
@@ -381,17 +270,8 @@ class TeachingController {
   @Get('accounts')
   accounts(@CurrentUser() user:AuthUser,@Query('students') students?:string){return this.service.accounts(user,students==='true');}
 
-  @Post('classes/import')
-  importClasses(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(z.object({
-    names:z.array(z.string().trim().min(1).max(120)).min(1).max(500),
-  }).strict())) body: {names:string[]}) { return this.service.importClasses(user,body.names); }
   @Get('grading-progress') progress(@CurrentUser() user: AuthUser) { return this.service.monitor(user, false); }
   @Get('incidents') incidents(@CurrentUser() user: AuthUser) { return this.service.monitor(user, true); }
-  @Post('classes/:id/clear-roster')
-  clearRoster(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.service.clearRoster(user, id);
-  }
-  @Delete('classes/:id/students/:studentId') removeStudent(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Param('studentId', ParseUUIDPipe) studentId: string, @Query(new ZodValidationPipe(z.object({ permanent: z.enum(['true', 'false']).default('false') }))) query: { permanent: string }) { return this.service.removeStudent(user, id, studentId, query.permanent === 'true'); }
   @Get('classes/:id/results') results(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(classResultsQuery)) query: ClassResultsQuery) { return this.service.results(user, id, query); }
   @Get('classes/:id/result-options') resultOptions(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(classResultsQuery)) query: ClassResultsQuery) { return this.service.resultOptions(user, id, query); }
   @Get('classes/:id/publications') publications(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.service.publications(user, id); }
@@ -404,7 +284,6 @@ class TeachingController {
   }
   @Post('classes/:id/publications') publish(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(publicationInput)) body: z.infer<typeof publicationInput>) { return this.service.publish(user, id, body); }
   @Get('classes/:id/export') @Header('Content-Type', 'text/csv; charset=utf-8') export(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodValidationPipe(classResultsQuery)) query: ClassResultsQuery) { return this.service.export(user, id, query); }
-  @Patch('roles') role(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(roleInput)) body: z.infer<typeof roleInput>) { return this.service.role(user, body); }
   @Get('tasks') tasks(@CurrentUser() user: AuthUser) { return this.service.tasks(user); }
   @Get('exams') banks(@CurrentUser() user: AuthUser) { return this.service.banks(user); }
   @Post('exams') exam(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(examInput)) body: z.infer<typeof examInput>) { return this.service.exam(user, body); }

@@ -2,21 +2,15 @@ import { STUDENT_PRIVATE_FIELDS } from '../auth/public-student';
 import { PortfolioQuery, portfolioDates } from './portfolio-query';
 import { teacherSessionWhere, ensureSessionAccess } from '../auth/session-access';
 import { applyRunDefinition, applyAnswerDefinitions } from '../exams/run-definition';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ensureClassAccess,
-  ensureClassManageAccess,
   ensureExamAccess,
   ensureStudentAccess,
-  ensureStudentManageAccess,
   type TeacherActor,
 } from '../auth/access';
 import { ScoringService } from '../scoring/scoring.service';
-import * as bcrypt from 'bcryptjs';
-import { individualPasswords, resetPasswords, studentPassword } from '../auth/student-password';
-import { AuthService } from '../auth/auth.service';
-import { retireStudentAccounts, withStudentTransaction } from './student-retirement';
 
 const SERVER_VERSION_LABELS: Record<string, string> = {
   'server:save': 'Server save', 'server:submit': 'Submission', 'server:ai_request': 'Draft sent for advice',
@@ -26,12 +20,9 @@ const SERVER_VERSION_LABELS: Record<string, string> = {
 
 @Injectable()
 export class StudentsService {
-  private cancelledImportSessions = new Set<string>();
-
   constructor(
     private prisma: PrismaService,
     private scoringService: ScoringService,
-    private auth: AuthService,
   ) {}
 
   async portfolio(studentId: number, actor: TeacherActor, query: PortfolioQuery) {
@@ -52,18 +43,6 @@ export class StudentsService {
         feedback: answer.aiFeedback ?? 'No feedback', versions: session.writingSnapshots.filter(row => row.questionId === answer.questionId).map(row => ({ at: row.capturedAt.toISOString(), source: row.serverRecorded ? SERVER_VERSION_LABELS[row.snapshotType] ?? 'Server save' : 'Browser-reported snapshot', text: row.content ?? '' })),
       })),
     })) };
-  }
-
-  cancelBulkImport(importSessionId: string) {
-    const normalized = String(importSessionId || '').trim();
-    if (!normalized) {
-      return { ok: false };
-    }
-    this.cancelledImportSessions.add(normalized);
-    setTimeout(() => {
-      this.cancelledImportSessions.delete(normalized);
-    }, 10 * 60 * 1000);
-    return { ok: true };
   }
 
   private async getActorVisibleClassIds(actor: TeacherActor): Promise<number[] | null> {
@@ -223,252 +202,6 @@ export class StudentsService {
           include: { exam: true, answers: { include: { question: true } } },
         },
       },
-    });
-  }
-
-  async bulkImport(
-    students: { studentId: string; name: string; schoolName: string; initialPassword?: string }[],
-    classId: number,
-    actor: TeacherActor,
-    importSessionId?: string,
-    initialPassword?: string,
-  ) {
-    const credentials = new Map(students.map(row => [row.studentId.trim(), row.initialPassword]));
-    await ensureClassManageAccess(this.prisma, actor, classId);
-    const results = { created: 0, createdAccounts: [] as string[], updated: 0, errors: [] as string[] };
-    const normalizedImportSessionId = String(importSessionId || '').trim();
-    const isCancelled = () =>
-      normalizedImportSessionId.length > 0 && this.cancelledImportSessions.has(normalizedImportSessionId);
-    const throwIfCancelled = () => {
-      if (isCancelled()) {
-        throw new Error('IMPORT_CANCELLED');
-      }
-    };
-
-    if (isCancelled()) {
-      return { ...results, cancelled: true };
-    }
-    const dedupedRows = new Map<string, { studentId: string; name: string; schoolName: string }>();
-    const duplicateStudentIds = new Set<string>();
-
-    for (const row of students) {
-      const data = {
-        studentId: String(row.studentId || '').trim(),
-        name: String(row.name || '').trim(),
-        schoolName: String(row.schoolName || '').trim(),
-      };
-      if (!data.studentId || !data.name || !data.schoolName) {
-        results.errors.push(`${row.studentId || '（空白學號）'}: 校名、學號、姓名不可空白`);
-        continue;
-      }
-      if (dedupedRows.has(data.studentId)) {
-        duplicateStudentIds.add(data.studentId);
-        continue;
-      }
-      dedupedRows.set(data.studentId, data);
-    }
-
-    if (duplicateStudentIds.size > 0) {
-      results.errors.push(
-        `重複學號: ${[...duplicateStudentIds].sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })).join('、')}`,
-      );
-      return results;
-    }
-
-    const validRows = [...dedupedRows.values()];
-    if (validRows.length === 0) {
-      return results;
-    }
-
-    try {
-      throwIfCancelled();
-      const studentIds = validRows.map((row) => row.studentId);
-      const known = await this.prisma.student.findMany({
-        where: { accountKey: { in: studentIds }, deletedAt: null }, select: { studentId: true },
-      });
-      const knownIds = new Set(known.map(row => row.studentId));
-      const fresh = studentIds.filter(id => !knownIds.has(id));
-      const passwords = individualPasswords(fresh.map(id => credentials.get(id)), initialPassword, fresh);
-      const hashes = new Map(await Promise.all(fresh.map(async (id, i) =>
-        [id, await bcrypt.hash(passwords[i], 12)] as const)));
-      results.createdAccounts = await this.prisma.$transaction(async (tx) => {
-        throwIfCancelled();
-        await ensureClassManageAccess(tx, actor, classId);
-        const existingStudents = await tx.student.findMany({
-          where: { accountKey: { in: studentIds }, deletedAt: null },
-          select: { id: true, studentId: true, name: true, schoolName: true },
-        });
-        const existingByStudentId = new Map(
-          existingStudents.map((student) => [student.studentId, student] as const),
-        );
-
-        const rowsToCreate = validRows.filter((row) => !existingByStudentId.has(row.studentId));
-        const rowsToUpdate = validRows.filter((row) => existingByStudentId.has(row.studentId));
-
-        throwIfCancelled();
-
-        if (rowsToCreate.length > 0) {
-          if (rowsToCreate.some(row => !hashes.has(row.studentId))) throw new BadRequestException('名單已變更，請重新匯入');
-          await tx.student.createMany({
-            data: rowsToCreate.map(row => ({ ...row, accountKey: row.studentId, passwordHash: hashes.get(row.studentId)! })),
-          });
-        }
-
-        const changedRows = rowsToUpdate.filter((row) => {
-          const existing = existingByStudentId.get(row.studentId);
-          return existing && (existing.name !== row.name || existing.schoolName !== row.schoolName);
-        });
-
-        if (changedRows.length > 0) {
-          await Promise.all(
-            changedRows.map((row) =>
-              tx.student.update({
-                where: { accountKey: row.studentId, deletedAt: null },
-                data: { name: row.name, schoolName: row.schoolName },
-              })),
-          );
-        }
-
-        const allStudents = await tx.student.findMany({
-          where: { accountKey: { in: studentIds }, deletedAt: null },
-          select: { id: true },
-        });
-
-        throwIfCancelled();
-
-        if (allStudents.length > 0) {
-          await tx.studentClass.createMany({
-            data: allStudents.map((student) => ({
-              studentId: student.id,
-              classId,
-            })),
-            skipDuplicates: true,
-          });
-          await tx.studentClass.updateMany({ where: { classId, studentId: { in: allStudents.map(student => student.id) }, removedAt: { not: null } }, data: { removedAt: null } });
-        }
-
-        results.created += rowsToCreate.length;
-        results.updated += rowsToUpdate.length;
-        return rowsToCreate.map(row => row.studentId);
-      });
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message === 'IMPORT_CANCELLED') {
-        return { ...results, cancelled: true };
-      }
-      if (err instanceof BadRequestException) throw err;
-      results.created = results.updated = 0;
-      results.errors.push('批次匯入失敗，請確認名單後重試');
-    }
-
-    return isCancelled() ? { ...results, cancelled: true } : results;
-  }
-
-  async create(
-    data: { studentId: string; name: string; schoolName: string; classId: number; initialPassword?: string },
-    actor: TeacherActor,
-  ) {
-    await ensureClassManageAccess(this.prisma, actor, data.classId);
-    if (!data.studentId.trim() || !data.name.trim() || !data.schoolName.trim()) throw new BadRequestException('學號、姓名與校名不可空白');
-    return withStudentTransaction(this.prisma, async (tx) => {
-      await ensureClassManageAccess(tx, actor, data.classId);
-      const existing = await tx.student.findUnique({ where: { accountKey: data.studentId.trim() }, select: { id: true } });
-      if (existing && actor.role !== 'admin') await ensureStudentManageAccess(tx, actor, existing.id);
-      const student = await tx.student.upsert({
-        where: { accountKey: data.studentId.trim() },
-        update: actor.role === 'admin' ? {
-          name: data.name.trim(),
-          schoolName: data.schoolName.trim(),
-        } : {},
-        create: {
-          studentId: data.studentId.trim(),
-          accountKey: data.studentId.trim(),
-          name: data.name.trim(),
-          schoolName: data.schoolName.trim(),
-          passwordHash: await bcrypt.hash(studentPassword(data.initialPassword, data.studentId), 12),
-        },
-      });
-      await tx.studentClass.upsert({
-        where: {
-          studentId_classId: {
-            studentId: student.id,
-            classId: data.classId,
-          },
-        },
-        update: { removedAt: null },
-        create: {
-          studentId: student.id,
-          classId: data.classId,
-        },
-      });
-      return tx.student.findUniqueOrThrow({ omit: STUDENT_PRIVATE_FIELDS,
-        where: { id: student.id },
-        include: {
-          classes: {
-            where: { removedAt: null, class: { deletedAt: null, ...(actor.role === 'admin' ? {} : { teachers: { some: { teacherId: actor.id } } }) } },
-            include: {
-              class: { select: { id: true, name: true } },
-            },
-            orderBy: { classId: 'asc' },
-          },
-        },
-      });
-    });
-  }
-
-  async update(id: number, data: { name?: string; schoolName?: string }, actor: TeacherActor) {
-    if (data.name !== undefined && (typeof data.name !== 'string' || !data.name.trim())) throw new BadRequestException('姓名不可空白');
-    if (data.schoolName !== undefined && typeof data.schoolName !== 'string') throw new BadRequestException('校名格式錯誤');
-    return withStudentTransaction(this.prisma, async (tx) => {
-      const classIds = await ensureStudentManageAccess(tx, actor, id);
-      if (actor.role !== 'admin') for (const classId of classIds) await ensureClassManageAccess(tx, actor, classId);
-      return tx.student.update({ omit: STUDENT_PRIVATE_FIELDS,
-        where: { id, deletedAt: null },
-        data: {
-          ...(data.name !== undefined ? { name: data.name.trim() } : {}),
-          ...(data.schoolName !== undefined ? { schoolName: data.schoolName.trim() } : {}),
-        },
-      });
-    });
-  }
-
-  async resetPasswords(input: { classId: number; studentIds: number[]; password?: string; passwords?: string[] }, actor: TeacherActor) {
-    const { classId, studentIds } = input;
-    const where = { id: { in: studentIds }, deletedAt: null, classes: { some: { classId, removedAt: null } } };
-    await ensureClassManageAccess(this.prisma, actor, classId);
-    if (await this.prisma.student.count({ where }) !== studentIds.length) throw new ForbiddenException('請確認學生仍屬於此班級');
-    const hashes = await Promise.all(resetPasswords(input).map(password => bcrypt.hash(password, 12)));
-    const accounts = await withStudentTransaction(this.prisma, async tx => {
-      await ensureClassManageAccess(tx, actor, classId);
-      const current = await tx.student.findMany({where,select:{studentId:true}});
-      if (current.length !== studentIds.length) throw new ForbiddenException('班級名單已變更');
-      const now = new Date();
-      for (const [index, id] of studentIds.entries()) {
-        await tx.student.update({ where: { id }, data: { passwordHash: hashes[index], passwordChangedAt: now,
-          authVersion: { increment: 1 }, loginAttempts: 0, lockedUntil: null }, select: { id: true } });
-      }
-      await tx.studentPasswordResetRequest.updateMany({ where: { studentId: { in: studentIds }, status: 'pending' },
-        data: { status: 'resolved', handledBy: actor.id, handledAt: now } });
-      return current;
-    });
-    for (const row of accounts) this.auth.clearStudentLoginFailures(row.studentId);
-    return { updated: accounts.length };
-  }
-
-  async delete(id: number, actor: TeacherActor, classId?: number) {
-    return withStudentTransaction(this.prisma, async (tx) => {
-      const classIds = await ensureStudentManageAccess(tx, actor, id);
-      if (classId !== undefined) {
-        await ensureClassManageAccess(tx, actor, classId);
-        if (!classIds.includes(classId)) return { ok: true, removedClassId: classId, deletedStudent: false, historyRetained: true };
-        await tx.studentClass.update({ where: { studentId_classId: { studentId: id, classId } }, data: { removedAt: new Date() } });
-        await tx.examSession.updateMany({ where: { classId, studentId:id, status: { in: ['pending','in_progress','paused'] } },
-          data: { status:'cancelled', resultFlag:'class_access_removed' } });
-        return { ok: true, removedClassId: classId, deletedStudent: false, historyRetained: true };
-      } else if (actor.role !== 'admin') {
-        throw new ForbiddenException('老師刪除學生時必須指定所屬班級');
-      }
-      await retireStudentAccounts(tx, [id], actor.id);
-      return { ok: true, removedClassId: classId, deletedStudent: true, historyRetained: true };
     });
   }
 

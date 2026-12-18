@@ -18,7 +18,7 @@ export default function PlatformEntry({ writing = false }: { writing?: boolean }
     try { localStorage.setItem('outwise-home-locale', value); localStorage.setItem('sw.locale', value); } catch { /* Selection remains available without persistence. */ }
   }
   useEffect(() => {
-    if (writing) window.location.replace('/speaking/writing/login');
+    if (writing) window.location.replace('/speaking/login?platform=writing');
     document.title = `AIEnglishWise | ${title}`;
     document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : locale;
   }, [writing, locale, title]);

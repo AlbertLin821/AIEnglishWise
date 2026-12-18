@@ -1,14 +1,11 @@
-import { StudentRequestList, CreateAccountForm } from './AccountSecurityPage';
-import { ClassImport } from './ClassImport';
 import { ClassCredits } from './ClassCredits';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { managementNav, managementSection } from '../../app/managementNav';
 import { Link, useLocation, useHref, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
-  StaffPoints, ClassTools, ClassViews, type ClassLayout, StudentDirectory,
-  type DirectoryStudent,
+  StaffPoints, ClassTools, ClassViews, type ClassLayout,
   AdaptivePractice,
   StaffOverview,
   Button,
@@ -33,7 +30,6 @@ import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
 import { BankActions } from './BankActions';
 import { LearningMaterialsEditor, type MaterialHandle } from '../speaking/LearningMaterials';
-import { StudentRoster } from './StudentRoster';
 import { ClassPublications } from './ClassPublications';
 import { ClassAttemptDetail } from './ClassAttemptDetail';
 import { ClassResultRow, type ClassRun } from './ClassResultRow';
@@ -174,55 +170,6 @@ export function TeachingPage() {
     setMessage('');
   }
   const room = query.data?.find((row) => row.id === selected);
-  const school = useQuery({
-    queryKey: ['directory', true, user?.id],
-    queryFn: () =>
-      api.get<
-        Array<{
-          id: string;
-          name: string;
-          email: string;
-          schoolName: string;
-          memberships: { classroom: { id: string; name: string } }[];
-        }>
-      >('/teaching/accounts?students=true'),
-    enabled: admin && section === 'students' && !selected,
-  });
-  const searchStudents = useCallback(
-    async (q: string, page: number) => {
-      const rows = new Map<string, DirectoryStudent>();
-      if (admin)
-        for (const s of school.data ?? [])
-          rows.set(s.id, {
-            id: s.id,
-            name: s.name,
-            account: s.email,
-            schoolName: s.schoolName,
-            classes: s.memberships.map((m) => m.classroom).filter((c) => c.id),
-          });
-      for (const c of query.data ?? []) {
-        if (c.deletedAt) continue;
-        for (const m of c.members) {
-          const s = m.user;
-          if (m.removedAt || s.deletedAt) continue;
-          const row = rows.get(s.id) ?? {
-            id: s.id,
-            name: s.name,
-            account: s.email,
-            schoolName: s.schoolName,
-            classes: [] as DirectoryStudent['classes'],
-          };
-          if (!row.classes.some((r) => r.id === c.id)) row.classes.push({ id: c.id, name: c.name });
-          rows.set(s.id, row);
-        }
-      }
-      const matches = [...rows.values()].filter((s) =>
-        [s.name, s.account, s.schoolName].join(' ').toLowerCase().includes(q.toLowerCase()),
-      );
-      return { total: matches.length, items: matches.slice((page - 1) * 20, page * 20) };
-    },
-    [admin, school.data, query.data],
-  );
   useEffect(() => {
     setEditing(undefined);
     
@@ -357,7 +304,6 @@ export function TeachingPage() {
                 void client.invalidateQueries({queryKey:summaryKey});
                 await query.refetch();
               }}/>
-              <ClassImport locale={locale} />
               </>}
             </div>
           )}
@@ -376,12 +322,6 @@ export function TeachingPage() {
         <StaffMonitor key={section} incidents={section === 'cheat'} locale={locale} />
       )}
       {section === 'review' && <RecordingReviewPanel />}
-      {section === 'password-requests' && <>
-        <StudentRequestList />
-        <p className="text-sm leading-relaxed text-ink-soft">
-          {label('有新申請時，請按「重新整理」查看。', 'Use Refresh to check for new requests.', 'Chọn Làm mới để xem yêu cầu mới.')}
-        </p>
-      </>}
       {section === 'system' && user?.role === 'ADMIN' && <Announcements manage />}
       {section === 'roles' && user?.role === 'ADMIN' && (
         <>
@@ -407,10 +347,6 @@ export function TeachingPage() {
             ))}
           </div>
           {!editingRole && <div role="tabpanel" id="staff-panel" aria-labelledby={'staff-tab-' + staffTab}>
-          {addStaff && <>
-            <CreateAccountForm staffOnly />
-            <Button className="mt-3" variant="outline" onClick={() => chooseStaffTab(0)}>{t('common.cancel')}</Button>
-          </>}
           {!addStaff && !editingRole && (
             <StaffDirectory
               onEdit={(mail, old) => {
@@ -718,17 +654,7 @@ export function TeachingPage() {
             !showClassForm &&
             (room ? (
               <>
-                {params.has('classTab') || params.has('attempt') || resultSearch(params) ? (
-                  <ClassResults key={selected} id={selected} classroom={room} />
-                ) : (
-                  <StudentRoster
-                    key={selected}
-                    classId={selected}
-                    className={room.name}
-                    members={room.members}
-                    disabled={!!room.deletedAt}
-                  />
-                )}
+                <ClassResults key={selected} id={selected} classroom={room} />
 
               </>
             ) : (
@@ -738,61 +664,6 @@ export function TeachingPage() {
             <p role={failed ? 'alert' : 'status'}>{message}</p>
           )}
         </div>
-      )}
-      {section === 'students'&&!showClassForm && (
-        <>
-          {classStatus}
-          {query.isSuccess && (
-            <>
-              {chooseClass}
-              {!selected && (
-                <p className="text-sm text-ink-soft">
-                  {label(
-                    admin ? '選擇班級後可新增學生、匯入名單或管理密碼。' : '選擇班級後可新增學生或管理密碼。',
-                    'Select a class to add or manage students.',
-                    'Chọn lớp để thêm hoặc quản lý học sinh.',
-                  )}
-                </p>
-              )}
-              {!activeClasses?.length &&
-                (admin ? (
-                  <Link to="?section=classes">{label('前往建立班級', 'Create a class', 'Tạo lớp')}</Link>
-                ) : (
-                  <EmptyState title={t('security.noClasses')} />
-                ))}
-              {!selected ? (
-                admin && school.isError ? (
-                  <ErrorState
-                    title={t('common.error')}
-                    retryLabel={t('common.retry')}
-                    onRetry={() => void school.refetch()}
-                  />
-                ) : admin && school.isPending ? (
-                  <LoadingState label={t('common.loading')} />
-                ) : (
-                  <StudentDirectory
-                    key={params.get('q') ?? ''}
-                    speaking
-                    initial={params.get('q') ?? ''}
-                    locale={locale}
-                    load={searchStudents}
-                    choose={(room, focus) => setParams({ section: 'students', class: room, focus })}
-                  />
-                )
-              ) : room && !room.deletedAt ? (
-                <StudentRoster
-                  key={selected}
-                  classId={selected}
-                  className={room.name}
-                  members={room.members}
-                  disabled={false}
-                />
-              ) : (
-                <EmptyState title={t('common.empty')} />
-              )}
-            </>
-          )}
-        </>
       )}
       {(section === 'tasks' || section === 'exams') && (
         <TaskManager key={section + '-' + (params.get('examId') ?? '')} examsOnly={section === 'exams'} />
@@ -905,7 +776,7 @@ function ClassResults({
   const filters = resultSearch(params);
   const tab = resultsOnly
     ? 'results'
-    : (params.get('classTab') ?? (params.has('attempt') || filters ? 'results' : 'students'));
+    : (params.get('classTab') ?? (params.has('attempt') || filters ? 'results' : 'publications'));
   const setTab = (value: string) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);
@@ -981,7 +852,7 @@ function ClassResults({
       )}
       {!resultsOnly && !(attemptId && tab === 'results') && (
         <nav className="flex flex-wrap gap-2" aria-label={classroom?.name}>
-          {(['students', 'publications', 'results'] as const).map((value) => (
+          {(['publications', 'results'] as const).map((value) => (
             <Button
               key={value}
               variant={tab === value ? 'primary' : 'outline'}
@@ -993,16 +864,6 @@ function ClassResults({
           ))}
         </nav>
       )}
-      <div hidden={tab !== 'students'}>
-        {tab === 'students' && (
-          <StudentRoster
-            className={classroom?.name}
-            classId={id}
-            members={classroom?.members ?? []}
-            disabled={!classroom || !!classroom.deletedAt}
-          />
-        )}
-      </div>
       <div hidden={tab !== 'publications'}>
         {tab === 'publications' && (
           <ClassPublications

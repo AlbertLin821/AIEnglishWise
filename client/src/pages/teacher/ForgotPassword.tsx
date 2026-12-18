@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../../components/Layout';
-import { authApi } from '../../api';
+import { requestStaffPasswordReset } from '../../accountsSession';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 
 const ForgotPassword: React.FC = () => {
@@ -18,10 +18,10 @@ const ForgotPassword: React.FC = () => {
     setLoading(true);
 
     try {
-      const response = await authApi.requestPasswordReset(email);
-      setMessage(response.data.message);
+      await requestStaffPasswordReset(email.trim());
+      setMessage(t('forgot.checkInbox'));
     } catch (err: any) {
-      setError(err.response?.data?.message || t('forgot.error'));
+      setError(t('forgot.error'));
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,8 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
 import { clearRejectedSession } from './utils/rejectedSession';
+import { LOGIN_URL, renewWritingToken } from './accountsSession';
+import { readOnlyAwareError } from './readOnly';
 import type { WritingQuestionType } from './utils/writingQuestionMeta';
 import type { Scores } from './utils/efl';
 
@@ -145,43 +147,31 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (res) => res,
-  (err) => {
+  async (err) => {
     const status = err.response?.status;
     // Do not hard-redirect on 403: resource-level forbidden (e.g. one student)
     // must be handled by the page so teachers are not kicked to login/home.
     if (status === 401) {
-      const reqUrl = String(err.config?.url ?? '');
-      // POST /api/auth/login 的 401 為帳號或密碼錯誤，不可當成 Token 失效，否則會誤導向並顯示「登入已過期或無效」
-      const credentialRequest = ['/auth/login', '/auth/student/verify', '/auth/request-reset', '/auth/reset-password', '/auth/student/request-reset'];
-      if (!credentialRequest.includes(reqUrl)) {
-        const sent = String(err.config?.headers?.Authorization ?? '').replace(/^Bearer\s+/i, '');
-        const expired = clearRejectedSession(sent, localStorage);
-        if (expired === 'teacher' && window.location.pathname.startsWith('/teacher')) {
-          window.location.href = '/teacher/login?reason=session';
+      const config = err.config as (AxiosRequestConfig & { _renewed?: boolean }) | undefined;
+      const sent = String(config?.headers?.Authorization ?? '').replace(/^Bearer\s+/i, '');
+      // One silent renewal through the account center cookie, then replay the request.
+      if (config && !config._renewed && sent) {
+        const renewed = await renewWritingToken();
+        if (renewed) {
+          config._renewed = true;
+          config.headers = { ...(config.headers as Record<string, unknown>), Authorization: `Bearer ${renewed}` } as never;
+          return api.request(config);
         }
       }
+      const expired = clearRejectedSession(sent, localStorage);
+      if (expired === 'teacher' && window.location.pathname.startsWith('/teacher')) {
+        window.location.href = LOGIN_URL;
+      }
     }
-    return Promise.reject(err);
+    return Promise.reject(readOnlyAwareError(err));
   },
 );
-
-// Auth
-export const authApi = {
-  teacherLogin: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }),
-  studentVerify: (studentId: string, password: string) =>
-    api.post('/auth/student/verify', { studentId, password }),
-  requestStudentPasswordReset: (studentId: string) => api.post('/auth/student/request-reset', { studentId }),
-  changeStudentPassword: (currentPassword: string, newPassword: string) =>
-    api.post('/auth/student/change-password', { currentPassword, newPassword }),
-  getStudentResetRequests: () => api.get('/auth/student/reset-requests'),
-  resolveStudentResetRequest: (id: number, newPassword: string) => api.post(`/auth/student/reset-requests/${id}/resolve`, { newPassword }),
-  requestPasswordReset: (email: string) =>
-    api.post('/auth/request-reset', { email }),
-  resetPassword: (email: string, code: string, newPassword: string) =>
-    api.post('/auth/reset-password', { email, code, newPassword }),
-};
-
+// Sign in, password reset and sign out live in the account center, see accountsSession.ts.
 // Teachers
 export const teachersApi = {
   getProfile: () => cachedGet('/teachers/me'),
@@ -196,6 +186,7 @@ export const teachersApi = {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
     }),
+  // TODO(task 9): the account center has no admin reset for staff passwords yet, so this route is gone server side.
   updatePassword: (id: number, password: string) =>
     api.patch(`/teachers/${id}/password`, { password }),
   grantCredits: (id: number, amount: number, requestId: string) =>
@@ -208,8 +199,6 @@ export const teachersApi = {
       invalidateGetCache(['/teachers', '/dashboard']);
       return res;
     }),
-  updateOwnPassword: (currentPassword: string, newPassword: string) =>
-    api.patch('/teachers/me/password', { currentPassword, newPassword }),
   delete: (id: number) => api.delete(`/teachers/${id}`).then((res) => {
     invalidateGetCache(['/teachers', '/dashboard']);
     return res;

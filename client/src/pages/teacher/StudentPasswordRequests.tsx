@@ -1,30 +1,18 @@
 import { PasswordRequests } from '../../../../speaking/packages/ui/src/components/PasswordRequests';
-import { authApi } from '../../api';
+import { listStudentPasswordRequests, resetStudentPassword } from '../../accountsSession';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
-type ResetRequest = {
-  id: number;
-  requestedAt: string;
-  student: {
-    id: number;
-    studentId: string;
-    name: string;
-    classes: { class: { id: number; name: string } }[];
-  };
-};
-
 async function load() {
-  const rows: ResetRequest[] = (await authApi.getStudentResetRequests()).data;
+  const rows = await listStudentPasswordRequests(localStorage.getItem('token') ?? '');
   return rows.map((row) => ({
-    id: String(row.id),
-    name: row.student.name,
-    studentId: String(row.student.id),
-    classId: row.student.classes[0]?.class.id?.toString(),
-    account: row.student.studentId,
-    classes: row.student.classes.map((c) => c.class.name),
-    requestedAt: row.requestedAt,
+    id: row.studentId,
+    name: row.name,
+    studentId: row.studentId,
+    classId: row.classes[0]?.id,
+    account: row.account,
+    classes: row.classes.map((c) => c.name),
+    requestedAt: row.createdAt,
   }));
 }
-
 export default function StudentPasswordRequests() {
   const { interfaceLocale: locale } = useTeacherLocale();
   return (
@@ -32,7 +20,7 @@ export default function StudentPasswordRequests() {
       <PasswordRequests
         locale={locale}
         load={load}
-        resolve={(id, password) => authApi.resolveStudentResetRequest(Number(id), password)}
+        resolve={(id, password) => resetStudentPassword(localStorage.getItem('token') ?? '', id, password)}
         title={locale === 'en' ? 'Password reset requests' : locale === 'vi' ? 'Yêu cầu đặt lại mật khẩu' : '密碼重設申請'}
       />
     </section>

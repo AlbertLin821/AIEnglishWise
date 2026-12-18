@@ -9,6 +9,7 @@ import { AUTHORING_TASK_TYPES, speakingExamName, speakingTaskTitle, type TaskTyp
 import { api } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 import { taskLabels } from '../speaking/taskLabels';
+import { useSpeakingReadOnly } from '../auth/readOnly';
 
 interface ExamSummary {
   id: string;
@@ -27,6 +28,7 @@ interface ExamSummary {
 
 export function PracticePage() {
   const { t, i18n } = useTranslation();
+  const readOnly = useSpeakingReadOnly();
   const locale = useLocale((state) => state.locale);
   const searchRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
@@ -145,7 +147,9 @@ export function PracticePage() {
                   <li key={task.id}>
                     <Link
                       to={`/practice/${task.id}`}
-                      className="flex min-h-11 items-center justify-between gap-3 px-3 py-3 text-sm hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      aria-disabled={readOnly || undefined}
+                      onClick={readOnly ? (event) => event.preventDefault() : undefined}
+                      className={`flex min-h-11 items-center justify-between gap-3 px-3 py-3 text-sm hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand${readOnly ? ' cursor-not-allowed opacity-50' : ''}`}
                     >
                       <span className="min-w-0">
                         <span className="block break-words font-medium text-ink">

@@ -14,6 +14,7 @@ import { ScoringService } from '../scoring/scoring.service';
 import { computeTimeRemainingSeconds } from './exam-time.util';
 import { questionDeadline, questionStartsAt } from './question-time.util';
 import { mapSessionsWithReviewFlags } from './sessionReviewFlags';
+import { assertClassOpen, assertClassesOpen, assertPublishedToClass, openClassesOrThrow } from '../identity/class-platform';
 import {
   ensureClassAccess,
   ensureExamAccess,
@@ -220,6 +221,7 @@ export class ExamsService {
     for (const classId of uniqueClassIds) {
       await ensureClassManageAccess(this.prisma, actor, classId);
     }
+    await assertClassesOpen(this.prisma, uniqueClassIds);
     const kind = data.kind === 'practice' ? 'practice' : 'assessment';
     return this.prisma.$transaction(async (tx) => {
       const exam = await tx.exam.create({
@@ -298,6 +300,9 @@ export class ExamsService {
       await ensureExamManageAccess(tx, actor, id);
       if (targets) {
         for (const classId of targets) await ensureClassManageAccess(tx, actor, classId);
+        // Keeping a class that was closed later is fine; adding a closed class is a new assignment.
+        const assigned = new Set((await tx.examClass.findMany({ where: { examId: id }, select: { classId: true } })).map(row => row.classId));
+        await assertClassesOpen(tx, targets.filter(classId => !assigned.has(classId)));
         await tx.examClass.deleteMany({ where: { examId: id } });
         await tx.examClass.createMany({ data: targets.map(classId => ({ examId: id, classId })) });
       }
@@ -318,6 +323,7 @@ export class ExamsService {
     if (actor.role !== 'admin') throw new ForbiddenException('僅管理員可複製至指定班級');
     const targets = [...new Set(input.classIds ?? [])];
     for (const classId of targets) await ensureClassManageAccess(this.prisma, actor, classId);
+    await assertClassesOpen(this.prisma, targets);
     if (input.requestId) {
       const previous = await this.prisma.exam.findUnique({ where: { copyRequestId: input.requestId }, include: { examClasses: true } });
       if (previous) {
@@ -400,11 +406,12 @@ export class ExamsService {
   private async publishWithin(tx: Prisma.TransactionClient, id: number, actor: TeacherActor) {
     const exam = await tx.exam.findFirst({ where: { id, deletedAt: null }, include: { questions: { orderBy: { orderNum: 'asc' }, include: { learningMaterial: true } } } });
     if (!exam) throw new NotFoundException('考卷不存在或已移除');
+    const classIds = await openClassesOrThrow(tx, (await tx.examClass.findMany({ where: { examId: id }, select: { classId: true } })).map(row => row.classId));
     if (!exam.questions.length) throw new BadRequestException('考卷尚未建立題目，無法發放');
     if (exam.kind !== 'practice' && exam.endTime <= exam.startTime) throw new BadRequestException('結束時間須晚於開始時間');
     if (exam.kind !== 'practice' && (exam.questions.some(question => !question.timeLimit) || exam.questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0) !== exam.timeLimit)) throw new BadRequestException('請設定每題時間，各題總和須等於考卷總時間');
     const version = exam.publishedVersion + 1;
-    await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
+    await tx.examPublicationVersion.create({ data: { examId: id, version, createdBy: actor.id, classIds, content: createRunDefinition({ ...exam, status: 'published', publishedVersion: version }) } });
     return tx.exam.update({ where: { id }, data: { status: 'published', publishedVersion: version } });
   }
   async publish(id: number, actor: TeacherActor) {
@@ -509,6 +516,8 @@ export class ExamsService {
       if (selectedClassId && !eligibleClasses.includes(selectedClassId)) throw new ForbiddenException('此班級未指派此卷或學生不屬於此班級');
       if (!selectedClassId && eligibleClasses.length !== 1) throw new BadRequestException('請選擇本次作答所屬班級');
       const classId = selectedClassId ?? eligibleClasses[0];
+      await assertClassOpen(tx, classId);
+      assertPublishedToClass(publication?.classIds, classId);
       const aiSettingsSnapshot = {
         ...resolveRunAiSettings(exam.aiSettings, student.feedbackLanguage),
         // Practice sets use per-criterion scaffolds with AI advice; the EFL flow stays on pre/post tests.

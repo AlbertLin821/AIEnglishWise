@@ -14,7 +14,9 @@ describe('staff workspace', () => {
           ]);
         expect(labels(s)).toEqual(labels(w));
         expect(w.length).toBe(role === 'admin' ? 6 : 4);
-        expect(w[1]?.items.map((i) => i.key)).toEqual(['classes', 'students', 'password-requests']);
+        expect(w[1]?.items.map((i) => i.key)).toEqual(['classes']);
+        expect(w[1]?.items[0]?.href).toBe('/speaking/roster');
+        if (role === 'admin') expect(w[4]?.items[0]?.href).toBe('/speaking/roster/staff');
         expect(s[2]?.items.map((i) => i.key)).toEqual(['exams', 'tasks', 'publications', 'materials']);
         expect(s.flatMap((g) => g.items).some((i) => i.key === 'credits')).toBe(false);
       });

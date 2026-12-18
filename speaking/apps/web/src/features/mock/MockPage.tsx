@@ -14,6 +14,7 @@ import { DynamicDiscussion } from '../speaking/DynamicDiscussion';
 import { RecordingControls } from '../speaking/RecordingControls';
 import '../student-pages.css';
 import { LearningMaterialsView } from '../speaking/LearningMaterials';
+import { useSpeakingReadOnly } from '../auth/readOnly';
 
 interface Session {
   id: string; status: string; endsAt: string; serverNow: number; currentItemId: string | null;
@@ -25,6 +26,7 @@ interface Exam { id: string; examId: string; classId: string; className: string;
 
 export function MockPage() {
   const { t } = useTranslation();
+  const readOnly = useSpeakingReadOnly();
   const locale = useLocale((state) => state.locale);
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
@@ -52,7 +54,7 @@ export function MockPage() {
     {exams.isPending && <LoadingState label={t('common.loading')} />}
     {exams.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void exams.refetch()} />}
     {exams.data?.length === 0 && <EmptyState title={t('common.empty')} />}
-    <div className="student-session-grid grid gap-5">{exams.data?.map((exam) => <Panel key={exam.id} title={speakingExamName(exam.name, locale)} headerVariant="band"><p className="mb-3 text-ink">{exam.className}</p><p className="mb-5 text-sm text-ink-soft">{t('publication.maxRuns')}: {exam.usedRuns} / {exam.maxRuns}</p><Button disabled={busy || !exam.canStart} onClick={() => void start(exam.examId, exam.classId)}>{t(busy ? 'common.loading' : 'assessment.start')}</Button></Panel>)}</div>
+    <div className="student-session-grid grid gap-5">{exams.data?.map((exam) => <Panel key={exam.id} title={speakingExamName(exam.name, locale)} headerVariant="band"><p className="mb-3 text-ink">{exam.className}</p><p className="mb-5 text-sm text-ink-soft">{t('publication.maxRuns')}: {exam.usedRuns} / {exam.maxRuns}</p><Button disabled={busy || readOnly || !exam.canStart} onClick={() => void start(exam.examId, exam.classId)}>{t(busy ? 'common.loading' : 'assessment.start')}</Button></Panel>)}</div>
     {history.data && history.data.length > 0 && <Panel title={t('assessment.sessions')} headerVariant="band"><ul className="divide-y divide-line">{history.data.map((session) => <li key={session.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p>{speakingExamName(session.name, locale)}</p><p className="text-sm text-ink-soft">{new Date(session.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} · <span className={session.status === 'IN_PROGRESS' ? 'rounded-md bg-brand-lighter px-2 py-1 font-semibold text-brand' : ''}>{t(`assessment.${session.status}`)}</span></p></div><Button variant={session.status === 'IN_PROGRESS' ? 'primary' : 'outline'} onClick={() => setParams({ session: session.id })}>{t(session.status === 'IN_PROGRESS' ? 'assessment.resume' : 'assessment.result')}</Button></li>)}</ul></Panel>}
     {history.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void history.refetch()} />}
   </div>;

@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PasswordRequests, Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
-import { api, ApiError } from '../../lib/api';
+import { AccountsError, accountsChangePassword } from '../../lib/accounts';
+import { api, ApiError, getAccessToken } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
 interface ResetRequest {
@@ -52,12 +53,14 @@ function ChangePasswordForm() {
     }
     setBusy(true);
     try {
-      await api.post('/account-security/change-password', { currentPassword: current, newPassword: next });
+      const token = getAccessToken();
+      if (!token) throw new Error('not signed in');
+      await accountsChangePassword(token, current, next);
       await signOut().catch(() => undefined);
       navigate('/login?changed=1', { replace: true });
     } catch (caught) {
       setError(
-        t(caught instanceof ApiError && caught.status === 403 ? 'security.wrongCurrent' : 'security.failed'),
+        t(caught instanceof AccountsError && caught.status === 403 ? 'security.wrongCurrent' : 'security.failed'),
       );
     } finally {
       setBusy(false);

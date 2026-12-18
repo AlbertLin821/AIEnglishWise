@@ -4,6 +4,7 @@ import { assessment } from '../assessment.js';
 import { security } from '../security.js';
 import { recording } from '../recording.js';
 import { material } from '../material.js';
+import { roster } from '../roster.js';
 
 export const en: Dictionary = {
   ...speakWise['en'],
@@ -11,6 +12,7 @@ export const en: Dictionary = {
   ...security.en,
   ...recording.en,
   ...material.en,
+  ...roster.en,
   'credits.title': 'Speaking assessment credits',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
@@ -75,6 +77,15 @@ export const en: Dictionary = {
   'auth.enterValidEmail': 'Enter a valid email address.',
   'auth.enterPassword': 'Enter your password.',
   'auth.failed': 'We could not sign you in. Check the details and try again.',
+  'auth.accountHint': 'Staff sign in with email. Students use school code and student number, for example KS-1301.',
+  'auth.platformNotEnabled': 'Your class has not enabled {{platform}} yet',
+  'auth.noPlatform': 'This account has no platform available yet. Please contact your teacher or administrator.',
+  'platform.speaking': 'Speaking',
+  'platform.writing': 'Writing',
+  'platform.switchLabel': 'Switch platform',
+  'platform.switchFailed': 'Could not switch platform. Please try again.',
+  'platform.readOnlyNotice': 'This platform is view only for you now. You can see past answers and scores, but you cannot start new practice or tests.',
+  'platform.historyOnly': 'View records only',
   'auth.passwordHint': 'Use at least 8 characters.',
 
   'home.title': 'Which task will you practise today?',

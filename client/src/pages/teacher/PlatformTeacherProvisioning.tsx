@@ -45,13 +45,15 @@ export function PlatformTeacherProvisioning({ existing, onCreated, onClose }: {
     try {
       let token = '';
       if (platforms.includes('speaking') && results.speaking !== 'success') {
-        const response = await fetch('/speaking/api/auth/refresh', { method: 'POST', credentials: 'include' });
-        const session = response.ok && response.status !== 204 ? await response.json() : null;
-        if (session?.user?.role !== 'ADMIN' || !session.accessToken) {
+        // The Writing admin token is the account center token, which Speaking accepts too.
+        const saved = localStorage.getItem('token');
+        let admin: { role?: string } | null = null;
+        try { admin = JSON.parse(localStorage.getItem('teacher') ?? 'null'); } catch { /* treated as signed out */ }
+        if (!saved || admin?.role !== 'admin') {
           setLoginRequired(true);
           return;
         }
-        token = session.accessToken;
+        token = saved;
       }
       const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
       for (const platform of platforms) {

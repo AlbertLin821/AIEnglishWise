@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Link,useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button, Field } from '@speakingwise/ui';
-import { api, ApiError } from '../../lib/api';
+import { AccountsError, accountsForgot, accountsReset, requestStudentPassword } from '../../lib/accounts';
 import { PublicAuthLayout } from './PublicAuthLayout';
 
 export function PasswordRecoveryPage() {
@@ -24,9 +24,9 @@ export function PasswordRecoveryPage() {
     if (verify && new TextEncoder().encode(password).length > 72) { setError(t('security.passwordTooLong')); return; }
     setBusy(true);
     try {
-      if (verify) { await api.post('/account-security/reset-password', { email: email.trim().toLowerCase(), code, newPassword: password }); setDone(true); setPassword(''); setConfirmation(''); }
-      else { await api.post(kind === 'student' ? '/account-security/student-reset' : '/account-security/email-code', { email: email.trim() }); setSent(true); }
-    } catch (caught) { setError(t(caught instanceof ApiError && caught.status === 400 ? (verify ? 'security.invalidCode' : 'security.mailUnavailable') : 'security.failed')); }
+      if (verify) { await accountsReset(email.trim().toLowerCase(), code, password); setDone(true); setPassword(''); setConfirmation(''); }
+      else { if (kind === 'student') await requestStudentPassword(email.trim()); else await accountsForgot(email.trim().toLowerCase()); setSent(true); }
+    } catch (caught) { setError(t(caught instanceof AccountsError && caught.status === 400 ? (verify ? 'security.invalidCode' : 'security.mailUnavailable') : 'security.failed')); }
     finally { setBusy(false); }
   }
   return <PublicAuthLayout><h1 className="text-2xl font-semibold text-ink">{t('security.recovery')}</h1>
