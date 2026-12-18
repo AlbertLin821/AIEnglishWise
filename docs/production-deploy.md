@@ -92,13 +92,13 @@ sudo systemctl is-active caddy aew-identity
 
 前端可以單獨更新，要看 `index.html` 引用的 JS 檔名才知道版本。
 
-截至 2026-12-18 19:30：
+截至 2026-12-18 21:00：
 
 | 部分 | 版本 |
 | --- | --- |
-| 兩個靜態前端 | `rce375ba`（commit `ce375ba`） |
+| 兩個靜態前端 | `r13f3057`（commit `13f3057`） |
 | `aew-speaking`、VM 的 `speaking-api` 和 `speaking-dashboard-api` | `rce375ba` |
-| `aew-accounts` | `r5a7cf1a`（commit `5a7cf1a`） |
+| `aew-accounts` | `rac12453`（commit `ac12453`），帳號資料庫已套用到 `20261218210000_default_password_login_name` |
 | `aew-writing`、VM 的 `writing-api`、`writing-dashboard-api`、`accounts-sync` | `unified-1218a`（commit `362b76c`），這段期間它們的程式沒有變動 |
 
 靜態前端根目錄的名稱仍是 `/srv/aew-362b76c`，內容已是新版。
@@ -177,7 +177,7 @@ gcloud compute snapshots create aew-pre-<用途>-<日期> --project=$Project --s
 | 帳號中心 | `aew-accounts` | 同步邏輯有改才更新 `accounts-sync` |
 | 共用登入或跨平台協定 | 三個都更新 | 五個都更新 |
 
-寫作 API、帳號中心（2026-12-18，`r5a7cf1a`）和口說 API（2026-12-18，`rce375ba`）都有單獨發布的實際先例，步驟照下面走即可。
+寫作 API、帳號中心（2026-12-18，`r5a7cf1a`、`rac12453`）和口說 API（2026-12-18，`rce375ba`）都有單獨發布的實際先例，步驟照下面走即可。
 
 1. 本機跑對應的 build 和測試。
 2. 建映像並記錄 log。標籤沒有固定格式，建議用 `r<短commit>`。
