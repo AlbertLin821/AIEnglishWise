@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import WritingExamWorkspace from './WritingExamWorkspace';
 
-function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCount = 3, mode: 'exam' | 'practice' = 'practice'): string {
+function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCount = 3, mode: 'exam' | 'practice' = 'practice', extra: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
     React.createElement(WritingExamWorkspace, {
       question: {
@@ -47,6 +47,7 @@ function renderWorkspace(answer = '', type = 'general_paragraph_writing', hintCo
       onBlur: () => undefined,
       onCompositionStart: () => undefined,
       onCompositionEnd: () => undefined,
+      ...extra,
     }),
   );
 }
@@ -98,5 +99,28 @@ describe('WritingExamWorkspace practice tools', () => {
     expect(html).not.toContain('AI 批改');
     expect(html).not.toContain('Read the task before you write.');
     expect(html).not.toContain('Give two reasons and one example.');
+  });
+});
+
+const renderWith = (extra: Record<string, unknown>) => renderWorkspace('', 'general_paragraph_writing', 3, 'practice', extra);
+const corpusSearch = async () => ({ query: '', total: 0, capped: false, before: [], after: [], lines: [] });
+
+describe('corpus button', () => {
+  it('appears in the practice toolbar when the room hands over a search function', () => {
+    expect(renderWith({ corpusSearch })).toContain('data-corpus-toggle');
+  });
+  it.each([
+    ['there is no search function', {}],
+    ['the workspace is in exam mode', { corpusSearch, mode: 'exam' }],
+    ['the answer is read-only', { corpusSearch, readOnly: true }],
+    ['the EFL support panel replaces the toolbar', { corpusSearch, practiceSupport: React.createElement('div') }],
+  ])('is hidden when %s', (_name, extra) => {
+    expect(renderWith(extra)).not.toContain('data-corpus-toggle');
+  });
+  it('starts closed', () => {
+    const html = renderWith({ corpusSearch });
+    const button = html.match(/<button[^>]*data-corpus-toggle[^>]*>/)?.[0] ?? '';
+    expect(button).toContain('aria-expanded="false"');
+    expect(html).not.toContain('class="corpus-panel"');
   });
 });

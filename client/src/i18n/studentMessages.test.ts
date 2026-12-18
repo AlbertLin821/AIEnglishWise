@@ -7,4 +7,21 @@ describe('studentMessages', () => {
       getStudentString('zh-TW', 'exam.chartPlaceholderWithCount', { count: '70–100' }),
     ).toBe('請在此描述圖表…');
   });
+
+  it('has every corpus string in both languages, without an em dash', () => {
+    const keys = ['button', 'title', 'placeholder', 'search', 'close', 'collocates', 'before', 'after', 'examples', 'examplesCapped',
+      'empty', 'invalid', 'error', 'retry', 'loading', 'idle', 'noNeighbours'];
+    for (const locale of ['zh-TW', 'en'] as const)
+      for (const key of keys) {
+        const text = getStudentString(locale, `corpus.${key}`, { shown: 50, total: 43 });
+        expect(text).not.toBe(`corpus.${key}`);
+        expect(text.trim()).not.toBe('');
+        expect(text).not.toContain('—');
+        expect(text).not.toContain('{{');
+      }
+    expect(getStudentString('zh-TW', 'corpus.examples', { shown: 50, total: 43 })).toBe('例句（顯示 50 筆，共 43 筆）');
+    expect(getStudentString('zh-TW', 'corpus.button')).toBe('語料庫');
+    expect(getStudentString('en', 'corpus.button')).toBe('Corpus');
+    expect(getStudentString('zh-TW', 'corpus.empty')).toBe('語料庫裡找不到這個詞，請檢查拼字，或改查較短的片語');
+  });
 });

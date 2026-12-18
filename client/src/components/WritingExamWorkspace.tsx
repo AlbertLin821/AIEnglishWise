@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Expand, Eye, Lightbulb, Minimize2, ClipboardCheck, Sparkles, X } from 'lucide-react';
+import { BookOpen, Expand, Eye, Lightbulb, Minimize2, ClipboardCheck, Sparkles, X } from 'lucide-react';
 import QuestionRichContent from './QuestionRichContent';
 import { getStudentString, type StudentLocale } from '../i18n/studentMessages';
 import {
@@ -14,6 +14,8 @@ import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentRespo
 import { parseEmailAnswer, serializeEmailAnswer } from '../utils/emailAnswerFormat';
 import { renderAiFeedbackMarkup } from '../utils/aiFeedbackMarkup';
 import AdviceFeedback from './AdviceFeedback';
+import CorpusSearchPanel from './CorpusSearchPanel';
+import type { CorpusLabels, CorpusSearchResult } from '../utils/corpus';
 import { getWritingHintGuidance } from '../utils/writingHintGuidance';
 
 type WritingQuestion = {
@@ -82,6 +84,10 @@ type WritingExamWorkspaceProps = {
   scoreFeedbackOutdated?: boolean;
   revisionAiUsageLogId?: number;
   scoreAiUsageLogId?: number;
+  /** Present only when the room allows corpus lookup for this question. */
+  corpusSearch?: (query: string) => Promise<CorpusSearchResult>;
+  onCorpusOpen?: () => void;
+  onCorpusClose?: () => void;
 };
 
 export default function WritingExamWorkspace({
@@ -129,10 +135,14 @@ export default function WritingExamWorkspace({
   scoreFeedbackOutdated = false,
   revisionAiUsageLogId,
   scoreAiUsageLogId,
+  corpusSearch,
+  onCorpusOpen,
+  onCorpusClose,
 }: WritingExamWorkspaceProps) {
   const [focusWriting, setFocusWriting] = useState(false);
   const [openHintLevel, setOpenHintLevel] = useState<number | null>(null);
   const [aiPanel, setAiPanel] = useState<AiPanelState | null>(null);
+  const [corpusOpen, setCorpusOpen] = useState(false);
   const assistanceRef = useRef<HTMLElement>(null);
   const [usedHintsByQuestion, setUsedHintsByQuestion] = useState<Record<number, number[]>>({});
   const tr = (key: string, vars?: Record<string, string | number>) => getStudentString(locale, key, vars);
@@ -180,6 +190,7 @@ export default function WritingExamWorkspace({
     setFocusWriting(false);
     setOpenHintLevel(null);
     setAiPanel(null);
+    setCorpusOpen(false);
   }, [question.id]);
 
   useEffect(() => {
@@ -187,7 +198,7 @@ export default function WritingExamWorkspace({
     if (!panel) return;
     panel.scrollTop = 0;
     panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [openHintLevel, aiPanel]);
+  }, [openHintLevel, aiPanel, corpusOpen]);
 
   const emitAnswer = (next: string) => {
     onChange({
@@ -226,6 +237,36 @@ export default function WritingExamWorkspace({
     setOpenHintLevel(level);
     onHintOpen?.(level);
   };
+
+  // The corpus panel is independent of the hint and AI feedback panels: it never closes them and they never close it.
+  const toggleCorpus = () => {
+    if (corpusOpen) {
+      setCorpusOpen(false);
+      onCorpusClose?.();
+      return;
+    }
+    setCorpusOpen(true);
+    onCorpusOpen?.();
+  };
+
+  const corpusLabels: CorpusLabels = {
+    title: tr('corpus.title'),
+    placeholder: tr('corpus.placeholder'),
+    search: tr('corpus.search'),
+    close: tr('corpus.close'),
+    before: tr('corpus.before'),
+    after: tr('corpus.after'),
+    collocates: tr('corpus.collocates'),
+    examples: (shown, total, capped) => tr(capped ? 'corpus.examplesCapped' : 'corpus.examples', { shown, total }),
+    empty: tr('corpus.empty'),
+    invalid: tr('corpus.invalid'),
+    error: tr('corpus.error'),
+    retry: tr('corpus.retry'),
+    loading: tr('corpus.loading'),
+    idle: tr('corpus.idle'),
+    noNeighbours: tr('corpus.noNeighbours'),
+  };
+  const showCorpusPanel = Boolean(corpusSearch) && corpusOpen;
 
   const prepareAiRequest = () => {
     if (openHintLevel != null) {
@@ -501,6 +542,18 @@ export default function WritingExamWorkspace({
                     </span>
                   </div>
                 ) : null}
+                {corpusSearch ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm exam-ai-btn exam-ai-btn--outline"
+                    data-corpus-toggle
+                    aria-expanded={corpusOpen}
+                    onClick={toggleCorpus}
+                  >
+                    <BookOpen size={15} aria-hidden="true" />
+                    {tr('corpus.button')}
+                  </button>
+                ) : null}
               </div>
             </div>
           )}
@@ -517,7 +570,7 @@ export default function WritingExamWorkspace({
         </div>
 
         {practiceSupport}
-        <div className={`exam-writing-workbench${activeHint || aiPanel ? ' exam-writing-workbench--with-assist' : ''}`}>
+        <div className={`exam-writing-workbench${activeHint || aiPanel || showCorpusPanel ? ' exam-writing-workbench--with-assist' : ''}`}>
           <div className="exam-writing-compose">
             <div className="exam-writing-paper-wrap">
               {isEmail && emailParts ? (
@@ -647,12 +700,12 @@ export default function WritingExamWorkspace({
             </footer>
           </div>
 
-          {isPractice && (activeHint || aiPanel) ? (
+          {isPractice && (activeHint || aiPanel || showCorpusPanel) ? (
             <aside
               ref={assistanceRef}
               className="exam-assistance-panel"
               aria-live="polite"
-              aria-label={activeHint ? getWritingHintGuidance(activeHint.level, locale).label : aiPanel?.title}
+              aria-label={activeHint ? getWritingHintGuidance(activeHint.level, locale).label : aiPanel ? aiPanel.title : tr('corpus.title')}
             >
               {activeHint ? (
                 <div className="exam-hint-panel">
@@ -717,6 +770,10 @@ export default function WritingExamWorkspace({
                     </button>
                   </div>}
                 </div>
+              ) : null}
+
+              {showCorpusPanel && corpusSearch ? (
+                <CorpusSearchPanel search={corpusSearch} labels={corpusLabels} onClose={toggleCorpus} />
               ) : null}
             </aside>
           ) : null}

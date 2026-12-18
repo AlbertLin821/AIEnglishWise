@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { examsApi, getServerOrigin, writingApi } from '../../api';
+import { corpusApi, examsApi, getServerOrigin, writingApi } from '../../api';
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import { useConfirm } from '../../components/ConfirmProvider';
 import ChoiceQuestionOptions from '../../components/ChoiceQuestionOptions';
@@ -655,6 +655,11 @@ const WritingPracticeRoom: React.FC = () => {
               onCompositionEnd={() => undefined}
               onHintOpen={telemetry.openHint}
               onHintClose={telemetry.closeHint}
+              corpusSearch={session?.aiSettingsSnapshot?.corpusAvailable && !locked && !toolkit && !item?.preTest && q.type !== 'chinese_writing'
+                ? (text: string) => corpusApi.search(session.id, q.id, text).then((r) => r.data)
+                : undefined}
+              onCorpusOpen={telemetry.openCorpus}
+              onCorpusClose={telemetry.closeCorpus}
               onAiRevision={() => void handleAiRevision()}
               onAdoptRevision={usageLogId => void handleAdoptRevision(usageLogId)}
               onFeedbackPanelOpen={(kind, aiUsageLogId) => {
