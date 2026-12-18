@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Put, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -13,6 +13,8 @@ export const REFRESH_COOKIE_PATH = '/accounts/api/auth';
 
 const loginBody = z.object({ account: z.string().min(1).max(200), password: z.string().min(1).max(200) });
 const changeBody = z.object({ current: z.string().min(1).max(200), next: z.string().min(1).max(200) });
+const initialBody = z.object({ account: z.string().min(1).max(200), current: z.string().min(1).max(200), next: z.string().min(1).max(200) });
+const loginNameBody = z.object({ loginName: z.string().max(200).nullable() });
 const forgotBody = z.object({ email: z.string().min(1).max(200) });
 const resetBody = z.object({ email: z.string().min(1).max(200), code: z.string().min(1).max(20), password: z.string().min(1).max(200) });
 
@@ -58,6 +60,13 @@ export class AuthController {
     return this.respond(response, await this.auth.login(input.account, input.password));
   }
 
+  @Post('auth/initial-password')
+  @HttpCode(200)
+  async initialPassword(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
+    const input = parse(initialBody, body);
+    return this.respond(response, await this.auth.setInitialPassword(input.account, input.current, input.next));
+  }
+
   @Post('auth/refresh')
   @HttpCode(200)
   async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
@@ -75,6 +84,12 @@ export class AuthController {
   @UseGuards(JwtGuard)
   me(@CurrentActor() actor: Actor) {
     return this.auth.me(actor.id);
+  }
+
+  @Put('me/login-name')
+  @UseGuards(JwtGuard)
+  setLoginName(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.auth.setLoginName(actor.id, parse(loginNameBody, body).loginName);
   }
 
   @Post('auth/change-password')

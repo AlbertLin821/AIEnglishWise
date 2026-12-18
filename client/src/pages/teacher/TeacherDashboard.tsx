@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 
 import { useDrawerAlignment } from '../../../../speaking/packages/ui/src/components/useDrawerAlignment';
 import { dashboardApi, reviewApi, scoringApi, teachersApi } from '../../api';
-import { changeAccountPassword, clearWritingSession, LOGIN_URL } from '../../accountsSession';
+import { changeAccountPassword, clearWritingSession, fetchLoginName, LOGIN_URL, saveLoginName } from '../../accountsSession';
 import { StaffWorkspace } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
 import '../../../../speaking/packages/ui/src/staff-workspace.css';
 import { getTeacherRole } from '../../utils/teacherRole';
@@ -195,6 +195,84 @@ const DashboardOverview = () => {
   );
 };
 
+/** Staff may sign in with a name of their own besides the email. */
+const StaffLoginName = () => {
+  const { interfaceLocale: locale } = useTeacherLocale();
+  const { notify } = useToast();
+  const say = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
+  const [email, setEmail] = React.useState('');
+  const [saved, setSaved] = React.useState('');
+  const [value, setValue] = React.useState('');
+  const [state, setState] = React.useState<'loading' | 'ready' | 'failed' | 'saving'>('loading');
+  const load = React.useCallback(() => {
+    setState('loading');
+    fetchLoginName(localStorage.getItem('token') ?? '').then(
+      (me) => { setEmail(me.account); setSaved(me.loginName ?? ''); setValue(me.loginName ?? ''); setState('ready'); },
+      () => setState('failed'),
+    );
+  }, []);
+  React.useEffect(load, [load]);
+  const name = value.trim().toLowerCase();
+  const invalid = say(
+    '登入名稱要 3 到 30 個字元，只能用英文字母、數字、句點和底線，而且開頭要是字母或數字。',
+    'A login name has 3 to 30 letters, digits, dots or underscores, and starts with a letter or a digit.',
+    'Tên đăng nhập gồm 3 đến 30 chữ cái, chữ số, dấu chấm hoặc gạch dưới và bắt đầu bằng chữ cái hoặc chữ số.',
+  );
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (state !== 'ready') return;
+    if (name && !/^[a-z0-9][a-z0-9._]{2,29}$/.test(name)) {
+      notify(invalid, 'error');
+      return;
+    }
+    setState('saving');
+    try {
+      const result = (await saveLoginName(localStorage.getItem('token') ?? '', name || null)) ?? '';
+      setSaved(result);
+      setValue(result);
+      notify(result
+        ? say(`已儲存。現在可以用 ${result} 登入。`, `Saved. You can now sign in with ${result}.`, `Đã lưu. Giờ bạn có thể đăng nhập bằng ${result}.`)
+        : say('已取消登入名稱，之後請用電子郵件登入。', 'Login name removed. Sign in with your email.', 'Đã bỏ tên đăng nhập. Hãy đăng nhập bằng email.'), 'success');
+    } catch (err: any) {
+      notify(err.code === 'LOGIN_NAME_TAKEN'
+        ? say('這個名稱已經有人使用，請換一個。', 'That name is already in use. Try another.', 'Tên này đã có người dùng. Hãy chọn tên khác.')
+        : err.code === 'INVALID_LOGIN_NAME' ? invalid
+        : say('登入名稱沒有儲存，請再試一次。', 'The login name was not saved. Try again.', 'Chưa lưu được tên đăng nhập. Hãy thử lại.'), 'error');
+    } finally {
+      setState('ready');
+    }
+  };
+  return (
+    <div className="card mb-lg">
+      <h2 className="mb-md">{say('登入名稱', 'Login name', 'Tên đăng nhập')}</h2>
+      {state === 'loading' ? <p role="status">{say('載入中…', 'Loading…', 'Đang tải…')}</p> : state === 'failed' ? (
+        <div className="flex flex-col gap-md max-w-md">
+          <p role="alert">{say('無法載入登入名稱。', 'The login name could not be loaded.', 'Không tải được tên đăng nhập.')}</p>
+          <div className="action-group"><button type="button" className="btn btn-secondary" onClick={load}>{say('重試', 'Retry', 'Thử lại')}</button></div>
+        </div>
+      ) : (
+        <form className="flex flex-col gap-md max-w-md" onSubmit={submit}>
+          <p>{say(
+            `除了電子郵件 ${email}，也可以用這個名稱登入。3 到 30 個字元，只能用英文字母、數字、句點和底線。留空就是不使用。`,
+            `You can sign in with this name as well as your email ${email}. Use 3 to 30 letters, digits, dots or underscores. Leave it empty to turn it off.`,
+            `Ngoài email ${email}, bạn có thể đăng nhập bằng tên này. Dùng 3 đến 30 chữ cái, chữ số, dấu chấm hoặc gạch dưới. Để trống nếu không dùng.`,
+          )}</p>
+          <div>
+            <label className="form-label" htmlFor="security-loginName">{say('登入名稱', 'Login name', 'Tên đăng nhập')}</label>
+            <input id="security-loginName" className="form-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30}
+              value={value} onChange={(e) => setValue(e.target.value)} />
+          </div>
+          <div className="action-group">
+            <button type="submit" className="btn btn-primary" disabled={state === 'saving' || name === saved}>
+              {say('儲存登入名稱', 'Save login name', 'Lưu tên đăng nhập')}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+};
+
 const StaffAccountSecurity = () => {
   const { t, locale } = useTeacherLocale();
   const { notify } = useToast();
@@ -228,7 +306,8 @@ const StaffAccountSecurity = () => {
     }
   };
 
-  return <section ><h1>{locale === "en" ? "Account security" : "帳號安全"}</h1>      <div className="card">
+  return <section ><h1>{locale === "en" ? "Account security" : "帳號安全"}</h1>      <StaffLoginName />
+      <div className="card">
         <h2 className="mb-md">{t('dashboard.changePassword')}</h2>
         <form className="flex flex-col gap-md max-w-md" onSubmit={handleChangePassword}>
           <p>{locale==='en'?'Use at least 8 characters.':'新密碼至少 8 個字元。'}</p>

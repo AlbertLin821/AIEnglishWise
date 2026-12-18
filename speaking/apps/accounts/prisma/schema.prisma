@@ -25,6 +25,10 @@ model Identity {
   account         String       @unique
   name            String
   passwordHash    String
+  /// True while the password is still the shared default: signing in then asks for a new one first.
+  mustChangePassword Boolean   @default(false)
+  /// Staff only: a second name to sign in with besides the email. Lower-case.
+  loginName       String?      @unique
   authVersion     Int          @default(0)
   /// The two *Enabled flags apply to staff only; student access is derived from classes.
   speakingEnabled Boolean      @default(false)

@@ -174,13 +174,14 @@ export const rosterApi = {
   /** Admin only. The teacher's classes in the old school move along. */
   moveTeacher: (teacherId: string, fromSchoolId: string, toSchoolId: string) =>
     accounts<{ classIds: string[] }>('POST', `/roster/teachers/${teacherId}/move`, { fromSchoolId, toSchoolId }),
-  importStudents: (classId: string, body: { rows: { studentNumber: string; name: string }[]; initialPassword: string }) =>
+  importStudents: (classId: string, body: { rows: { studentNumber: string; name: string }[] }) =>
     accounts<ImportResult>('POST', `/roster/classes/${classId}/students/import`, body),
-  createStudent: (classId: string, body: { studentNumber: string; name: string; password: string }) =>
+  createStudent: (classId: string, body: { studentNumber: string; name: string }) =>
     accounts<unknown>('POST', `/roster/classes/${classId}/students`, body),
   removeStudent: (classId: string, studentId: string) => accounts<unknown>('DELETE', `/roster/classes/${classId}/students/${studentId}`),
   renameStudent: (studentId: string, name: string) => accounts<unknown>('PATCH', `/roster/students/${studentId}`, { name }),
-  resetPassword: (studentId: string, password: string) => accounts<unknown>('POST', `/roster/students/${studentId}/reset-password`, { password }),
+  /** Back to the default password; the student picks a new one at the next sign-in. */
+  resetPassword: (studentId: string) => accounts<unknown>('POST', `/roster/students/${studentId}/reset-password`),
 
   staffTree: () => accounts<StaffTree>('GET', '/staff/tree'),
   createStaff: (body: {

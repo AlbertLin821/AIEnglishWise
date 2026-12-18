@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PasswordRequests, Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
-import { AccountsError, accountsChangePassword } from '../../lib/accounts';
+import { AccountsError, accountsChangePassword, accountsMe, accountsSetLoginName } from '../../lib/accounts';
 import { api, ApiError, getAccessToken } from '../../lib/api';
 import { useSession } from '../../lib/session';
 
@@ -20,11 +20,80 @@ interface Classroom {
 
 export function AccountSecurityPage() {
   const { t } = useTranslation();
+  const staff = useSession((state) => !!state.identity && state.identity.role !== 'STUDENT');
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold text-ink">{t('security.title')}</h1>
+      {staff && <LoginNameForm />}
       <ChangePasswordForm />
     </div>
+  );
+}
+
+/** Staff may sign in with a name of their own besides the email. */
+function LoginNameForm() {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const me = useQuery({
+    queryKey: ['accounts', 'me'],
+    queryFn: () => {
+      const token = getAccessToken();
+      if (!token) throw new Error('not signed in');
+      return accountsMe(token);
+    },
+  });
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null);
+  const saved = me.data?.loginName ?? '';
+  const value = draft ?? saved;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const name = value.trim().toLowerCase();
+    setMessage(null);
+    if (name && !/^[a-z0-9][a-z0-9._]{2,29}$/.test(name)) {
+      setMessage({ kind: 'alert', text: t('security.loginNameInvalid') });
+      return;
+    }
+    setBusy(true);
+    try {
+      const token = getAccessToken();
+      if (!token) throw new Error('not signed in');
+      const result = await accountsSetLoginName(token, name || null);
+      client.setQueryData(['accounts', 'me'], (old: typeof me.data) => (old ? { ...old, loginName: result.loginName } : old));
+      setDraft(null);
+      setMessage({ kind: 'status', text: result.loginName ? t('security.loginNameSaved', { name: result.loginName }) : t('security.loginNameCleared') });
+    } catch (caught) {
+      const code = caught instanceof AccountsError ? caught.code : undefined;
+      setMessage({
+        kind: 'alert',
+        text: t(code === 'LOGIN_NAME_TAKEN' ? 'security.loginNameTaken' : code === 'INVALID_LOGIN_NAME' ? 'security.loginNameInvalid' : 'security.loginNameFailed'),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel title={t('security.loginName')} headerVariant="band">
+      {me.isPending ? <LoadingState label={t('common.loading')} /> : me.isError ? (
+        <ErrorState title={t('roster.loadFailed')} retryLabel={t('roster.retry')} onRetry={() => void me.refetch()} />
+      ) : (
+        <form className="mx-auto flex w-full max-w-lg flex-col gap-4" onSubmit={(event) => void submit(event)}>
+          <Field
+            id="security-login-name" label={t('security.loginName')} hint={t('security.loginNameHelp', { email: me.data.account })}
+            type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} required={false}
+            value={value} onChange={(event) => { setDraft(event.target.value); setMessage(null); }}
+          />
+          {message && <p role={message.kind} className={message.kind === 'alert' ? 'text-sm text-danger' : 'text-sm text-ink'}>{message.text}</p>}
+          <Button type="submit" disabled={busy || value.trim().toLowerCase() === saved}>
+            {busy ? t('auth.submitting') : t('security.loginNameSave')}
+          </Button>
+        </form>
+      )}
+    </Panel>
   );
 }
 

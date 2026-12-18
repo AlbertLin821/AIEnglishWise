@@ -1,4 +1,9 @@
 export const RESET_PASSWORD = '000000';
+/**
+ * The account center gives this password to every new student and to a student whose password a teacher resets;
+ * the student replaces it at the next sign-in. Kept equal to the account center's default-password.ts.
+ */
+export const DEFAULT_STUDENT_PASSWORD = 'Aa123!';
 
 /** A first password may be the student's own account at any length; otherwise it needs 6 or more characters. */
 export function validPassword(password: string, confirm: string, account?: string) {

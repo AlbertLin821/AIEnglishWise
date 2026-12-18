@@ -15,6 +15,7 @@ import bcrypt from 'bcryptjs';
 import type { Platform, Role } from '../access/rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { enqueueIdentity, identityView } from '../sync/outbox.js';
+import { DEFAULT_STUDENT_PASSWORD } from './default-password.js';
 import { signAccessToken } from './tokens.js';
 
 export const MAIL_SENDER = 'ACCOUNTS_MAIL_SENDER';
@@ -61,13 +62,19 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', BCRYPT_COST);
 
 const hashToken = (raw: string) => createHash('sha256').update(raw).digest('hex');
 
-/** Staff 8+ characters, students 6+; bcrypt only reads the first 72 bytes. */
+/** Staff 8+ characters, students 6+; bcrypt only reads the first 72 bytes. The shared default is never a new password. */
 export function checkNewPassword(role: Role, password: string): void {
   const min = role === 'STUDENT' ? 6 : 8;
   if (typeof password !== 'string' || password.length < min || Buffer.byteLength(password, 'utf8') > 72) {
-    throw new BadRequestException(`Password must contain at least ${min} characters and at most 72 UTF-8 bytes`);
+    throw new BadRequestException({ code: 'PASSWORD_TOO_SHORT', min, message: `Password must contain at least ${min} characters and at most 72 UTF-8 bytes` });
+  }
+  if (password === DEFAULT_STUDENT_PASSWORD) {
+    throw new BadRequestException({ code: 'PASSWORD_IS_DEFAULT', message: 'Choose a password other than the default one' });
   }
 }
+
+/** 3 to 30 characters: letters, digits, dot and underscore. No "@" or "-", so it never looks like an email or a student account. */
+export const LOGIN_NAME = /^[a-z0-9][a-z0-9._]{2,29}$/;
 
 @Injectable()
 export class AuthService {
@@ -87,10 +94,42 @@ export class AuthService {
       where: { account: { equals: account, mode: 'insensitive' } },
       include: { identity: true },
     });
-    return alias?.identity ?? null;
+    if (alias) return alias.identity;
+    return this.db.identity.findFirst({ where: { loginName: account.toLowerCase() } });
   }
 
   async login(account: string, password: string): Promise<IssuedSession> {
+    const identity = await this.verify(account, password);
+    // Right password, but it is still the shared default: no session until a new one is chosen.
+    if (identity.mustChangePassword) throw new ForbiddenException({ code: 'PASSWORD_CHANGE_REQUIRED', message: 'Choose a new password first' });
+    return this.issueSession(identity);
+  }
+
+  /**
+   * The first sign-in of an account that still has the default password: replaces it and signs in.
+   * authVersion stays as it is. An account in this state has no session to end (sign-in refuses it, and a
+   * reset already ended the old ones), and a new version would make both platforms refuse the session
+   * issued here until the roster sync reaches them.
+   */
+  async setInitialPassword(account: string, current: string, next: string): Promise<IssuedSession> {
+    const identity = await this.verify(account, current);
+    if (!identity.mustChangePassword) throw new ForbiddenException({ code: 'PASSWORD_CHANGE_NOT_REQUIRED', message: 'Sign in normally' });
+    checkNewPassword(identity.role, next);
+    const passwordHash = await bcrypt.hash(next, BCRYPT_COST);
+    const updated = await this.db.$transaction(async (tx) => {
+      const changed = await tx.identity.updateMany({
+        where: { id: identity.id, authVersion: identity.authVersion, mustChangePassword: true },
+        data: { passwordHash, mustChangePassword: false },
+      });
+      if (!changed.count) throw new ConflictException('Password changed. Sign in again');
+      await tx.refreshToken.updateMany({ where: { identityId: identity.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      return tx.identity.findUniqueOrThrow({ where: { id: identity.id } });
+    });
+    return this.issueSession(updated);
+  }
+
+  /** Checks the account and password, counting failures per account. Same error for every way it can fail. */
+  private async verify(account: string, password: string) {
     const key = account.trim().toLowerCase();
     const identity = await this.findByAccount(key);
     const now = Date.now();
@@ -107,7 +146,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
     this.loginFailures.delete(key);
-    return this.issueSession(identity);
+    return identity;
   }
 
   async refresh(rawToken: string | undefined): Promise<IssuedSession> {
@@ -151,10 +190,38 @@ export class AuthService {
       role: identity.role,
       name: identity.name,
       account: identity.account,
+      loginName: identity.loginName,
       platforms: view.enabled,
       historyPlatforms: view.readOnly,
       schools,
     };
+  }
+
+  /** Staff only. `null` or an empty name removes it. The name must not be anyone's account, old account or login name. */
+  async setLoginName(identityId: string, input: unknown): Promise<{ loginName: string | null }> {
+    const identity = await this.db.identity.findUnique({ where: { id: identityId } });
+    if (!identity || identity.disabledAt) throw new UnauthorizedException();
+    if (identity.role === 'STUDENT') throw new ForbiddenException({ code: 'STAFF_ONLY', message: 'Students sign in with their school account' });
+    const loginName = typeof input === 'string' ? input.trim().toLowerCase() : '';
+    if (!loginName) {
+      await this.db.identity.update({ where: { id: identityId }, data: { loginName: null } });
+      return { loginName: null };
+    }
+    if (!LOGIN_NAME.test(loginName)) throw new BadRequestException({ code: 'INVALID_LOGIN_NAME', message: 'Use 3 to 30 letters, digits, dots or underscores' });
+    const [account, alias, other] = await Promise.all([
+      this.db.identity.findFirst({ where: { account: { equals: loginName, mode: 'insensitive' } }, select: { id: true } }),
+      this.db.accountAlias.findFirst({ where: { account: { equals: loginName, mode: 'insensitive' } }, select: { account: true } }),
+      this.db.identity.findFirst({ where: { loginName, id: { not: identityId } }, select: { id: true } }),
+    ]);
+    if (account || alias || other) throw new ConflictException({ code: 'LOGIN_NAME_TAKEN', message: 'That login name is already in use' });
+    try {
+      await this.db.identity.update({ where: { id: identityId }, data: { loginName } });
+    } catch (error) {
+      // Two people saved the same name at once: the unique index let one through.
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException({ code: 'LOGIN_NAME_TAKEN', message: 'That login name is already in use' });
+      throw error;
+    }
+    return { loginName };
   }
 
   async changePassword(identityId: string, current: string, next: string): Promise<{ updated: true }> {
@@ -167,7 +234,7 @@ export class AuthService {
     await this.db.$transaction(async (tx) => {
       const changed = await tx.identity.updateMany({
         where: { id: identityId, authVersion: identity.authVersion },
-        data: { passwordHash, authVersion: { increment: 1 } },
+        data: { passwordHash, mustChangePassword: false, authVersion: { increment: 1 } },
       });
       if (!changed.count) throw new ConflictException('Password changed. Sign in again');
       await tx.refreshToken.updateMany({ where: { identityId, revokedAt: null }, data: { revokedAt: new Date() } });

@@ -160,7 +160,7 @@ export class RosterController {
   @Post('students/:id/reset-password')
   @HttpCode(200)
   @UseGuards(JwtGuard)
-  resetPassword(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
-    return this.roster.resetPassword(actor, id, body);
+  resetPassword(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.roster.resetPassword(actor, id);
   }
 }

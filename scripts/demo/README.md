@@ -95,7 +95,7 @@ MSYS_NO_PATHCONV=1 docker exec -e DEMO_POOL=6 aienglishwise-local-speaking-api-1
 
 給對外展示用的大班級，例如正式站的 Demo School／Demo Class（`DEMO-001` 到 `DEMO-500`）。分數是模擬的，作答文字與評語取自 `data/demo-pool.json`（本機由 AI 扮演學生、走真實批改產生的樣本），口說沒有錄音檔。**不是真實學生資料**，展示時請說明。
 
-1. **名單：** `setup-demo-school.mjs` 在有帳號中心程式的容器內執行（`plan`、`purge`、`create`），透過帳號中心的名冊邏輯建立學校、班級與學生，再由名冊同步送到兩個平台。班級需要一位兩個平台都開通的老師（`DEMO_TEACHER`）。
+1. **名單：** `setup-demo-school.mjs` 在有帳號中心程式的容器內執行（`plan`、`purge`、`create`），透過帳號中心的名冊邏輯建立學校、班級與學生，再由名冊同步送到兩個平台。班級需要一位兩個平台都開通的老師（`DEMO_TEACHER`）。新學生一律是系統預設密碼 `Aa123!`，第一次登入時要換成自己的密碼。
 2. **成績：** `node scripts/demo/build-demo-scores.cjs <輸出資料夾>` 產生 `demo-writing.sql` 與 `demo-speaking.sql`，各自是一個交易，分別用 psql 在 writing、speaking 資料庫執行。班級或學生不齊、或練習卷已存在時會停止，不寫入任何資料。
 
 每位學生的結果由帳號決定，重跑會得到相同的分數。約 84% 完成 5 個活動，其餘為進行中或未開始，用來呈現完成率。

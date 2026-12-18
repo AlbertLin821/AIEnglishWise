@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ConfirmDialog, ErrorState, LoadingState } from '@speakingwise/ui';
+import { ConfirmDialog, DEFAULT_STUDENT_PASSWORD, ErrorState, LoadingState } from '@speakingwise/ui';
 
 import { useSession } from '../../lib/session';
 
@@ -209,16 +209,16 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
       <FormDialog
         open={dialog?.kind === 'add-student'}
         title={t('roster.student.add')}
+        description={t('roster.import.passwordHint', { password: DEFAULT_STUDENT_PASSWORD })}
         fields={[
           { name: 'studentNumber', label: t('roster.student.number'), type: 'text' },
           { name: 'name', label: t('roster.student.name'), type: 'text' },
-          { name: 'password', label: t('roster.import.password'), type: 'text', hint: t('roster.import.passwordHint') },
         ]}
         submitLabel={t('roster.student.add')}
         busy={busy}
         error={error}
         onCancel={close}
-        onSubmit={(v) => void run(() => rosterApi.createStudent(classId, { studentNumber: text(v, 'studentNumber'), name: text(v, 'name'), password: String(v.password ?? '') }), close)}
+        onSubmit={(v) => void run(() => rosterApi.createStudent(classId, { studentNumber: text(v, 'studentNumber'), name: text(v, 'name') }), close)}
       />
       <FormDialog
         open={dialog?.kind === 'rename-student'}
@@ -233,13 +233,13 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
       <FormDialog
         open={dialog?.kind === 'reset'}
         title={t('roster.student.resetTitle', { account: dialog?.kind === 'reset' ? dialog.student.account : '' })}
-        description={t('roster.student.resetHint')}
-        fields={[{ name: 'password', label: t('roster.student.newPassword'), type: 'text' }]}
+        description={t('roster.student.resetHint', { password: DEFAULT_STUDENT_PASSWORD })}
+        fields={[]}
         submitLabel={t('roster.student.resetPassword')}
         busy={busy}
         error={error}
         onCancel={close}
-        onSubmit={(v) => dialog?.kind === 'reset' && void run(() => rosterApi.resetPassword(dialog.student.id, String(v.password ?? '')), close)}
+        onSubmit={() => dialog?.kind === 'reset' && void run(() => rosterApi.resetPassword(dialog.student.id), close)}
       />
       <FormDialog
         open={dialog?.kind === 'add-teacher'}

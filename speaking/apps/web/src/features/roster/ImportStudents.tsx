@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button, Field } from '@speakingwise/ui';
+import { Button, DEFAULT_STUDENT_PASSWORD } from '@speakingwise/ui';
 
 import { rosterApi, rosterErrorKey, type ImportResult } from './roster-api';
 
@@ -56,7 +56,6 @@ interface Props {
 export function ImportStudents({ classId, onImported, onClose }: Props) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -83,7 +82,7 @@ export function ImportStudents({ classId, onImported, onClose }: Props) {
     setBusy(true);
     setError(null);
     try {
-      setResult(await rosterApi.importStudents(classId, { rows: parsed.rows, initialPassword: password }));
+      setResult(await rosterApi.importStudents(classId, { rows: parsed.rows }));
       setText('');
       onImported();
     } catch (failure) {
@@ -111,7 +110,7 @@ export function ImportStudents({ classId, onImported, onClose }: Props) {
         {t('roster.import.upload')}
         <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => void load(e)} className="min-h-11 text-sm font-normal" />
       </label>
-      <Field label={t('roster.import.password')} hint={t('roster.import.passwordHint')} type="text" required autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <p className="text-sm text-ink-soft">{t('roster.import.passwordHint', { password: DEFAULT_STUDENT_PASSWORD })}</p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {result && <ImportSummary result={result} />}
       <div className="flex flex-wrap justify-end gap-3">

@@ -73,6 +73,7 @@ export { staffNavigation } from './staff-navigation.js';
 export { ClassReport, type ReportData, type Insights } from './components/outcomes/ClassReport.js';
 export { OutcomesFrame } from './components/outcomes/OutcomesFrame.js';
 export { PasswordRequests } from './components/PasswordRequests.js';
+export { DEFAULT_STUDENT_PASSWORD } from './components/StudentPasswords.js';
 export { StudentDirectory,type DirectoryStudent,type DirectoryPage } from './components/StudentDirectory.js';
 export { StudentManager } from './components/StudentManager.js';
 export { cn } from './lib/cn.js';

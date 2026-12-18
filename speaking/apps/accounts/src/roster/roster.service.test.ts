@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Actor } from '../access/rules.js';
+import { DEFAULT_STUDENT_PASSWORD } from '../auth/default-password.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RosterService } from './roster.service.js';
 
@@ -125,41 +126,47 @@ describe.skipIf(!url)('roster service', () => {
 
   it('a teacher resets own student password: authVersion increments, tokens revoked, requests resolved', async () => {
     const { t, cls } = await setup();
-    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     expect(created.account).toBe('KS-1301');
+    const fresh = await db.identity.findUniqueOrThrow({ where: { id: created.id } });
+    expect(await bcrypt.compare(DEFAULT_STUDENT_PASSWORD, fresh.passwordHash)).toBe(true);
+    expect(fresh.mustChangePassword).toBe(true);
+    // The student chose a password; a reset brings the default back.
+    await db.identity.update({ where: { id: created.id }, data: { passwordHash: hash, mustChangePassword: false } });
     await roster.requestPassword('ks-1301');
     await roster.requestPassword('KS-1301');
     expect(await db.passwordRequest.count({ where: { studentId: created.id, resolvedAt: null } })).toBe(1);
     expect((await roster.listPasswordRequests(actorOf(t))).map((r) => r.account)).toEqual(['KS-1301']);
     await db.refreshToken.create({ data: { identityId: created.id, tokenHash: n(), expiresAt: new Date(Date.now() + 1e6) } });
     const before = await db.identity.findUniqueOrThrow({ where: { id: created.id } });
-    await roster.resetPassword(actorOf(t), created.id, { password: 'newpass1' });
+    await roster.resetPassword(actorOf(t), created.id);
     const after = await db.identity.findUniqueOrThrow({ where: { id: created.id } });
     expect(after.authVersion).toBe(before.authVersion + 1);
-    expect(await bcrypt.compare('newpass1', after.passwordHash)).toBe(true);
+    expect(await bcrypt.compare(DEFAULT_STUDENT_PASSWORD, after.passwordHash)).toBe(true);
+    expect(after.mustChangePassword).toBe(true);
     expect(await db.refreshToken.count({ where: { identityId: created.id, revokedAt: null } })).toBe(0);
     expect(await db.passwordRequest.count({ where: { studentId: created.id, resolvedAt: null } })).toBe(0);
   });
 
   it('a teacher cannot reset a student of another teacher', async () => {
     const { s, t, cls } = await setup();
-    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     const other = await teacher(true, true);
     await join(s.id, other.id);
-    expect((await rejection(roster.resetPassword(actorOf(other), created.id, { password: 'newpass1' }))).status).toBe(404);
+    expect((await rejection(roster.resetPassword(actorOf(other), created.id))).status).toBe(404);
   });
 
   it('refuses an account that matches an existing one ignoring case', async () => {
     const { t, cls } = await setup();
-    await roster.createStudent(actorOf(t), cls.id, { studentNumber: 'ab1', name: 'Amy', password: 'abc123' });
-    const r = await rejection(roster.createStudent(actorOf(t), cls.id, { studentNumber: 'AB1', name: 'Dup', password: 'abc123' }));
+    await roster.createStudent(actorOf(t), cls.id, { studentNumber: 'ab1', name: 'Amy' });
+    const r = await rejection(roster.createStudent(actorOf(t), cls.id, { studentNumber: 'AB1', name: 'Dup' }));
     expect(r).toEqual({ status: 409, body: { code: 'ACCOUNT_TAKEN' } });
   });
 
   it('moving a student keeps the old account as an alias and drops old class memberships', async () => {
     const { a, s, t, cls } = await setup();
     const s2 = await school('NK', true, true);
-    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     const moved = await roster.moveStudent(created.id, { schoolId: s2.id, studentNumber: '77' });
     expect(moved.account).toBe('NK-77');
     expect((await db.accountAlias.findUnique({ where: { account: 'KS-1301' } }))?.identityId).toBe(created.id);
@@ -180,8 +187,7 @@ describe.skipIf(!url)('roster service', () => {
         { studentNumber: '2', name: 'Two' },
         { studentNumber: '2', name: 'Dup' },
         { studentNumber: 'bad number', name: 'Bad' },
-      ],
-      initialPassword: 'abc123',
+      ],
     });
     expect(first).toEqual({
       created: 2,
@@ -192,10 +198,15 @@ describe.skipIf(!url)('roster service', () => {
       ],
     });
     const one = await db.identity.findUniqueOrThrow({ where: { account: 'KS-1' } });
+    expect(await bcrypt.compare(DEFAULT_STUDENT_PASSWORD, one.passwordHash)).toBe(true);
+    expect(one.mustChangePassword).toBe(true);
+    await db.identity.update({ where: { id: one.id }, data: { passwordHash: hash, mustChangePassword: false } });
     await roster.removeStudent(actorOf(t), cls.id, one.id);
     expect((await roster.getClass(actorOf(t), cls.id)).students.map((x) => x.account)).toEqual(['KS-2']);
-    const second = await roster.importStudents(actorOf(t), cls.id, { rows: [{ studentNumber: '1', name: 'Uno' }], initialPassword: 'abc123' });
+    const second = await roster.importStudents(actorOf(t), cls.id, { rows: [{ studentNumber: '1', name: 'Uno' }] });
     expect(second).toEqual({ created: 0, updated: 1, rejected: [] });
+    // Importing a student who already exists leaves the password alone.
+    expect(await db.identity.findUniqueOrThrow({ where: { id: one.id } })).toMatchObject({ passwordHash: hash, mustChangePassword: false });
     const detail = await roster.getClass(actorOf(t), cls.id);
     expect(detail.students.map((x) => x.name).sort()).toEqual(['Two', 'Uno']);
     expect(await db.rosterClassStudent.count({ where: { classId: cls.id } })).toBe(2);
@@ -205,7 +216,7 @@ describe.skipIf(!url)('roster service', () => {
     const { t, cls } = await setup();
     const other = await school('NK', true, true);
     await db.identity.create({ data: { role: 'STUDENT', account: 'KS-9', name: 'Far', passwordHash: hash, schoolId: other.id } });
-    const out = await roster.importStudents(actorOf(t), cls.id, { rows: [{ studentNumber: '9', name: 'Far' }], initialPassword: 'abc123' });
+    const out = await roster.importStudents(actorOf(t), cls.id, { rows: [{ studentNumber: '9', name: 'Far' }] });
     expect(out.rejected).toEqual([{ row: 1, code: 'STUDENT_IN_OTHER_SCHOOL' }]);
   });
 
@@ -248,7 +259,7 @@ describe.skipIf(!url)('roster service', () => {
     const other = await teacher(true, true);
     await join(s.id, other.id);
     const otherClass = await roster.createClass(actorOf(other), { schoolId: s.id, name: 'Secret Class' });
-    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     await db.rosterClassStudent.create({ data: { classId: otherClass.id, studentId: created.id } });
     await roster.requestPassword('KS-1301');
     const mine = await roster.listPasswordRequests(actorOf(t));
@@ -295,7 +306,7 @@ describe.skipIf(!url)('roster service', () => {
 
   it('moving a student within the same school keeps class memberships and aliases the old account', async () => {
     const { s, t, cls } = await setup();
-    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const created = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     const moved = await roster.moveStudent(created.id, { schoolId: s.id, studentNumber: '1302' });
     expect(moved.account).toBe('KS-1302');
     expect((await db.accountAlias.findUnique({ where: { account: 'KS-1301' } }))?.identityId).toBe(created.id);
@@ -319,7 +330,7 @@ describe.skipIf(!url)('roster service', () => {
   it('moving a class to another school moves its students and teachers and keeps old accounts as aliases', async () => {
     const { s, t, cls } = await setup();
     const s2 = await school('NK', true, true);
-    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     await db.syncJob.deleteMany();
     await roster.moveClass(cls.id, { schoolId: s2.id });
     expect((await db.rosterClass.findUniqueOrThrow({ where: { id: cls.id } })).schoolId).toBe(s2.id);
@@ -334,7 +345,7 @@ describe.skipIf(!url)('roster service', () => {
   it('refuses to move a class when a student is also in a class that stays behind', async () => {
     const { s, t, cls } = await setup();
     const s2 = await school('NK', true, true);
-    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     const other = await roster.createClass(actorOf(t), { schoolId: s.id, name: 'Class 2' });
     await db.rosterClassStudent.create({ data: { classId: other.id, studentId: amy.id } });
     const r = await rejection(roster.moveClass(cls.id, { schoolId: s2.id }));
@@ -345,7 +356,7 @@ describe.skipIf(!url)('roster service', () => {
   it('refuses to move a class when a new account is already taken', async () => {
     const { t, cls } = await setup();
     const s2 = await school('NK', true, true);
-    await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     await db.identity.create({ data: { role: 'STUDENT', account: 'NK-1301', name: 'Other', passwordHash: hash, schoolId: s2.id } });
     const r = await rejection(roster.moveClass(cls.id, { schoolId: s2.id }));
     expect(r).toMatchObject({ status: 409, body: { code: 'ACCOUNT_TAKEN', accounts: ['NK-1301'] } });
@@ -354,7 +365,7 @@ describe.skipIf(!url)('roster service', () => {
   it('moving a teacher brings their classes and leaves the old school', async () => {
     const { s, t, cls } = await setup();
     const s2 = await school('NK', true, true);
-    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy' });
     const result = await roster.moveTeacher(t.id, { fromSchoolId: s.id, toSchoolId: s2.id });
     expect(result.classIds).toEqual([cls.id]);
     expect((await db.schoolTeacher.findMany({ where: { teacherId: t.id } })).map((m) => m.schoolId)).toEqual([s2.id]);

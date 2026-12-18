@@ -184,7 +184,7 @@ async function main() {
       const cls = await post('/roster/classes', { schoolId: school.id, name });
       if (platforms) await http(ACCOUNTS, 'PATCH', `/roster/classes/${cls.id}/platforms`, admin, platforms);
       await put(`/roster/classes/${cls.id}/teachers/${lead.id}`, { lead: true });
-      const result = await post(`/roster/classes/${cls.id}/students/import`, { rows, initialPassword: secrets.studentPassword });
+      const result = await post(`/roster/classes/${cls.id}/students/import`, { rows });
       check(!result.rejected?.length, `${name}: rejected rows ${JSON.stringify(result.rejected)}`);
       console.log(`class ${name}: created ${result.created}, updated ${result.updated}`);
       return cls;
@@ -194,6 +194,11 @@ async function main() {
     await makeClass(demo, '口說體驗班', teacher, rows(TRIAL_NAMES, 51), { speakingOverride: null, writingOverride: false });
     await makeClass(demo, LIN_DEMO_CLASS, lin, rows(MOCK_NAMES.slice(45), 46));
     await makeClass(demo2, '示範二班', lin, rows(DEMO2_NAMES, 1));
+
+    // New students start with the shared default password and are asked for a new one at the first sign-in.
+    // The scripts that play the students sign in on their own, so the demo students get the password from the secrets file.
+    const studentHash = await bcrypt.hash(secrets.studentPassword, BCRYPT_COST);
+    await accounts.query(`UPDATE identities SET "passwordHash" = $1, "mustChangePassword" = false WHERE role = 'STUDENT'`, [studentHash]);
 
     // 3. The admin was inserted directly, so ask for a full resync and wait for both platforms.
     await post('/sync/resync', {});

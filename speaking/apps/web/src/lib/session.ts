@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import type { AuthUser } from '@speakingwise/shared';
 
-import { clearWritingSession, type AccountIdentity } from './accounts';
+import { accountsSetInitialPassword, clearWritingSession, type AccountIdentity, type Session } from './accounts';
 import { authApi, refreshSession, setAccessToken } from './api';
 import { queryClient } from './queryClient';
 
@@ -47,6 +47,8 @@ interface SessionState {
   identity: AccountIdentity | null;
   bootstrap: () => Promise<void>;
   signIn: (account: string, password: string) => Promise<AccountIdentity>;
+  /** The first sign-in of an account that still has the default password. */
+  signInWithNewPassword: (account: string, current: string, next: string) => Promise<AccountIdentity>;
   signOut: () => Promise<void>;
   /** Reloads the Speaking profile after a failed load. */
   retryProfile: () => Promise<void>;
@@ -61,6 +63,18 @@ async function loadProfile(identity: AccountIdentity): Promise<AuthUser | null> 
   } catch {
     return null;
   }
+}
+
+/** Makes a freshly issued session the current one. */
+async function adopt(session: Session, set: (state: Partial<SessionState>) => void): Promise<AccountIdentity> {
+  // A previous user's Writing credentials must not survive into this session
+  clearWritingSession();
+  queryClient.clear();
+  setAccessToken(session.accessToken);
+  const user = await loadProfile(session.identity);
+  writeSnapshot(user, session.identity);
+  set({ status: 'authenticated', confirmed: true, user, identity: session.identity });
+  return session.identity;
 }
 
 export const useSession = create<SessionState>((set) => ({
@@ -90,15 +104,11 @@ export const useSession = create<SessionState>((set) => ({
   },
 
   async signIn(account, password) {
-    const session = await authApi.login(account, password);
-    // A previous user's Writing credentials must not survive into this session
-    clearWritingSession();
-    queryClient.clear();
-    setAccessToken(session.accessToken);
-    const user = await loadProfile(session.identity);
-    writeSnapshot(user, session.identity);
-    set({ status: 'authenticated', confirmed: true, user, identity: session.identity });
-    return session.identity;
+    return adopt(await authApi.login(account, password), set);
+  },
+
+  async signInWithNewPassword(account, current, next) {
+    return adopt(await accountsSetInitialPassword(account, current, next), set);
   },
 
   async signOut() {

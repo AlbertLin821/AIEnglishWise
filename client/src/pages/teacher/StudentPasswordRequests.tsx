@@ -20,7 +20,7 @@ export default function StudentPasswordRequests() {
       <PasswordRequests
         locale={locale}
         load={load}
-        resolve={(id, password) => resetStudentPassword(localStorage.getItem('token') ?? '', id, password)}
+        resolve={(id) => resetStudentPassword(localStorage.getItem('token') ?? '', id)}
         title={locale === 'en' ? 'Password reset requests' : locale === 'vi' ? 'Yêu cầu đặt lại mật khẩu' : '密碼重設申請'}
       />
     </section>

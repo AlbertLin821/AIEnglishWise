@@ -154,18 +154,32 @@ async function authorized(path: string, token: string, init: RequestInit = {}): 
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw Object.assign(new Error(typeof data?.message === 'string' ? data.message : 'Request failed'), { status: response.status });
+    throw Object.assign(new Error(typeof data?.message === 'string' ? data.message : 'Request failed'), {
+      status: response.status,
+      code: typeof data?.code === 'string' ? data.code : undefined,
+    });
   }
   return response;
+}
+
+/** Staff may sign in with a name of their own besides the email. */
+export async function fetchLoginName(token: string): Promise<{ account: string; loginName: string | null }> {
+  const me = await (await authorized('/me', token)).json();
+  return { account: String(me.account ?? ''), loginName: typeof me.loginName === 'string' ? me.loginName : null };
+}
+
+/** An empty name removes it. Fails with code LOGIN_NAME_TAKEN or INVALID_LOGIN_NAME. */
+export async function saveLoginName(token: string, loginName: string | null): Promise<string | null> {
+  const response = await authorized('/me/login-name', token, { method: 'PUT', body: JSON.stringify({ loginName }) });
+  const body = await response.json();
+  return typeof body.loginName === 'string' ? body.loginName : null;
 }
 
 export async function listStudentPasswordRequests(token: string): Promise<StudentPasswordRequest[]> {
   return (await authorized('/roster/password-requests', token)).json();
 }
 
-/** Sets a new password for the student, which also closes their open request. */
-export async function resetStudentPassword(token: string, studentId: string, password: string): Promise<void> {
-  await authorized(`/roster/students/${encodeURIComponent(studentId)}/reset-password`, token, {
-    method: 'POST', body: JSON.stringify({ password }),
-  });
+/** Puts the student back on the default password, which also closes their open request. They choose a new one at the next sign-in. */
+export async function resetStudentPassword(token: string, studentId: string): Promise<void> {
+  await authorized(`/roster/students/${encodeURIComponent(studentId)}/reset-password`, token, { method: 'POST' });
 }

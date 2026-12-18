@@ -11,7 +11,8 @@ import {
   type Actor,
   type Platform,
 } from '../access/rules.js';
-import { forbidden, conflict, isUuid, notFound, parseInput, passwordSchema } from '../http-errors.js';
+import { DEFAULT_STUDENT_PASSWORD } from '../auth/default-password.js';
+import { forbidden, conflict, isUuid, notFound, parseInput } from '../http-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { enqueueClass, enqueueIdentity, type Db } from '../sync/outbox.js';
@@ -35,12 +36,8 @@ const moveTeacherSchema = z.object({ fromSchoolId: z.string(), toSchoolId: z.str
 const createClassSchema =z.object({ schoolId: z.string(), name: nameSchema });
 const renameSchema = z.object({ name: nameSchema });
 const leadSchema = z.object({ lead: z.boolean() });
-const studentSchema = z.object({ studentNumber: studentNumberSchema, name: nameSchema, password: passwordSchema(6) });
-const importSchema = z.object({
-  rows: z.array(z.object({ studentNumber: z.string(), name: nameSchema })).max(1000),
-  initialPassword: passwordSchema(6),
-});
-const resetSchema = z.object({ password: passwordSchema(6) });
+const studentSchema = z.object({ studentNumber: studentNumberSchema, name: nameSchema });
+const importSchema = z.object({ rows: z.array(z.object({ studentNumber: z.string(), name: nameSchema })).max(1000) });
 
 const classInclude = {
   school: { include: { teachers: { select: { teacherId: true } } } },
@@ -428,10 +425,10 @@ export class RosterService {
     const account = studentAccount(cls.school.code, data.studentNumber);
     const { existing, aliases } = await this.lookupAccounts([account]);
     if (existing.has(account) || aliases.has(account)) throw conflict('ACCOUNT_TAKEN');
-    const passwordHash = await bcrypt.hash(data.password, BCRYPT_COST);
+    const passwordHash = await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, BCRYPT_COST);
     return uniqueOr409('ACCOUNT_TAKEN', () => this.db.$transaction(async (tx) => {
       const student = await tx.identity.create({
-        data: { role: 'STUDENT', account, name: data.name, passwordHash, schoolId: cls.schoolId, classStudents: { create: { classId } } },
+        data: { role: 'STUDENT', account, name: data.name, passwordHash, mustChangePassword: true, schoolId: cls.schoolId, classStudents: { create: { classId } } },
       });
       await this.touch(tx, [classId], [student.id]);
       return { id: student.id, account: student.account, name: student.name };
@@ -444,13 +441,13 @@ export class RosterService {
     const accounts = data.rows.flatMap((r) => (STUDENT_NUMBER.test(r.studentNumber.trim()) ? [studentAccount(cls.school.code, r.studentNumber.trim())] : []));
     const { existing, aliases } = await this.lookupAccounts(accounts);
     const plan = planImport(cls.school, data.rows, existing, aliases);
-    // One hash for the shared initial password: students are asked to change it anyway.
-    const passwordHash = plan.creates.length ? await bcrypt.hash(data.initialPassword, BCRYPT_COST) : '';
+    // One hash for the shared default password: each student has to replace it at the first sign-in.
+    const passwordHash = plan.creates.length ? await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, BCRYPT_COST) : '';
     await this.db.$transaction(async (tx) => {
       const ids: string[] = [];
       for (const c of plan.creates) {
         const created = await tx.identity.create({
-          data: { role: 'STUDENT', account: c.account, name: c.name, passwordHash, schoolId: cls.schoolId },
+          data: { role: 'STUDENT', account: c.account, name: c.name, passwordHash, mustChangePassword: true, schoolId: cls.schoolId },
         });
         ids.push(created.id);
       }
@@ -491,12 +488,12 @@ export class RosterService {
     return { classId, studentId };
   }
 
-  async resetPassword(actor: Actor, studentId: string, input: unknown) {
+  /** Back to the default password; the student chooses a new one at the next sign-in. */
+  async resetPassword(actor: Actor, studentId: string) {
     const student = await this.managedStudent(actor, studentId);
-    const { password } = parseInput(resetSchema, input);
-    const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+    const passwordHash = await bcrypt.hash(DEFAULT_STUDENT_PASSWORD, BCRYPT_COST);
     await this.db.$transaction(async (tx) => {
-      await tx.identity.update({ where: { id: student.id }, data: { passwordHash, authVersion: { increment: 1 } } });
+      await tx.identity.update({ where: { id: student.id }, data: { passwordHash, mustChangePassword: true, authVersion: { increment: 1 } } });
       const now = new Date();
       await tx.refreshToken.updateMany({ where: { identityId: student.id, revokedAt: null }, data: { revokedAt: now } });
       await tx.passwordRequest.updateMany({ where: { studentId: student.id, resolvedAt: null }, data: { resolvedAt: now, resolvedBy: actor.id } });

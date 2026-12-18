@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { RESET_PASSWORD } from './StudentPasswords.js';
+import { DEFAULT_STUDENT_PASSWORD } from './StudentPasswords.js';
 
 type ResetRow = {
   id: string;
@@ -61,7 +61,7 @@ export function PasswordRequests({ locale, load, resolve, title, manage }: Props
     setError(false);
     setDone(false);
     try {
-      await resolve(target.id, RESET_PASSWORD);
+      await resolve(target.id, DEFAULT_STUDENT_PASSWORD);
       setRows((old) => old.filter((r) => r.id !== target.id));
       setDone(true);
     } catch {
@@ -123,9 +123,9 @@ export function PasswordRequests({ locale, load, resolve, title, manage }: Props
         {done && (
           <p role="status">
             {t(
-              '已重設密碼，請通知學生登入後修改密碼。',
-              'Password reset. Ask the student to change it after signing in.',
-              'Đã đặt lại mật khẩu. Hãy đổi mật khẩu sau khi đăng nhập.',
+              `已重設為 ${DEFAULT_STUDENT_PASSWORD}。請通知學生，下次登入時系統會要求他換成自己的密碼。`,
+              `Password reset to ${DEFAULT_STUDENT_PASSWORD}. Tell the student. At the next sign-in they are asked to choose their own.`,
+              `Đã đặt lại thành ${DEFAULT_STUDENT_PASSWORD}. Hãy báo cho học sinh. Ở lần đăng nhập tiếp theo, học sinh được yêu cầu đặt mật khẩu riêng.`,
             )}
           </p>
         )}
@@ -168,9 +168,9 @@ export function PasswordRequests({ locale, load, resolve, title, manage }: Props
               </h2>
               <p>
                 {t(
-                  '密碼將重設為 000000，此學生的舊登入將立即失效。',
-                  'Reset the password to 000000 and end all active sessions.',
-                  'Đặt lại mật khẩu thành 000000 và kết thúc các phiên đăng nhập của học sinh.',
+                  `密碼將重設為 ${DEFAULT_STUDENT_PASSWORD}，此學生的舊登入將立即失效。下次登入時，系統會要求他換成自己的密碼。`,
+                  `Reset the password to ${DEFAULT_STUDENT_PASSWORD} and end all active sessions. At the next sign-in the student is asked to choose their own.`,
+                  `Đặt lại mật khẩu thành ${DEFAULT_STUDENT_PASSWORD} và kết thúc các phiên đăng nhập của học sinh. Ở lần đăng nhập tiếp theo, học sinh được yêu cầu đặt mật khẩu riêng.`,
                 )}
               </p>
               <div className="sm-tools">

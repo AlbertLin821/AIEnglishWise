@@ -3,10 +3,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Field, FormLayout } from '@speakingwise/ui';
-import { establishWritingSession, resolvePlatformLanding, writingHome } from '../../lib/accounts';
+import { establishWritingSession, needsNewPassword, resolvePlatformLanding, writingHome } from '../../lib/accounts';
 import { ApiError, getAccessToken } from '../../lib/api';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
+import { NewPasswordForm } from './NewPasswordForm';
 import { PublicAuthLayout } from './PublicAuthLayout';
 
 const helpLink = 'inline-flex min-h-11 min-w-11 items-center rounded-md px-2 text-base font-medium text-brand underline underline-offset-4 hover:bg-brand-lighter decoration-1';
@@ -38,6 +39,8 @@ export function LoginPage() {
   const accountError = account.trim() ? undefined : t('auth.enterAccount');
   const passwordError = password ? undefined : t('auth.enterPassword');
   const [submitting, setSubmitting] = useState(false);
+  // Set when the password was right but is still the default: the visitor chooses a new one before getting in.
+  const [replacing, setReplacing] = useState<{ account: string; current: string } | null>(null);
 
   // One landing path for a fresh sign in and for a visitor who already has a session.
   useEffect(() => {
@@ -61,7 +64,8 @@ export function LoginPage() {
     const from = (location.state as { from?: string } | null)?.from;
     const staff = identity.role !== 'STUDENT';
     const safePath = from?.startsWith('/') && !from.startsWith('//') && !from.includes('\\');
-    const restricted = /^\/teaching(?:[/?#]|$)/.test(from ?? '');
+    // Staff pages: a student who signs in after a teacher on the same computer goes to the student home instead.
+    const restricted = /^\/(?:teaching|roster)(?:[/?#]|$)/.test(from ?? '');
     const authPage = /^\/(?:login|register|forgot-password|reset-password)(?:[/?#]|$)/.test(from ?? '');
     navigate(safePath && !authPage && (!restricted || staff) ? from! : staff ? '/teaching' : '/', {
       replace: true,
@@ -81,8 +85,20 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await signIn(account.trim(), password);
-    } catch (caught) { setError(isUnauthorized(caught) ? 'auth.failed' : 'common.error'); }
+    } catch (caught) {
+      if (needsNewPassword(caught)) setReplacing({ account: account.trim(), current: password });
+      else setError(isUnauthorized(caught) ? 'auth.failed' : 'common.error');
+    }
     finally { setSubmitting(false); }
+  }
+  if (replacing) {
+    return <PublicAuthLayout section={requested === 'writing' ? 'Writing' : 'Speaking'}>
+      <NewPasswordForm
+        account={replacing.account} current={replacing.current}
+        onRejected={() => { setReplacing(null); setPassword(''); setError('auth.failed'); }}
+        onCancel={() => { setReplacing(null); setPassword(''); }}
+      />
+    </PublicAuthLayout>;
   }
   return <PublicAuthLayout section={requested === 'writing' ? 'Writing' : 'Speaking'}>
     <h1 className="min-w-0 wrap-anywhere text-2xl leading-tight font-semibold text-ink sm:text-[1.75rem]">{t('auth.loginTitle')}</h1>

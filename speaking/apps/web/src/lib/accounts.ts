@@ -12,6 +12,8 @@ export interface AccountIdentity {
   platforms: PlatformKey[];
   /** Read-only platforms: only past work can be viewed there. */
   historyPlatforms?: PlatformKey[];
+  /** Staff only, from `/me`: a second name to sign in with besides the email. */
+  loginName?: string | null;
 }
 
 export interface Session {
@@ -20,7 +22,7 @@ export interface Session {
 }
 
 export class AccountsError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly details: Record<string, unknown> = {}) {
     super(message);
     this.name = 'AccountsError';
   }
@@ -31,13 +33,17 @@ const ORDER: PlatformKey[] = ['speaking', 'writing'];
 
 async function failure(response: Response): Promise<AccountsError> {
   let message = `Request failed with status ${response.status}`;
+  let code: string | undefined;
+  let details: Record<string, unknown> = {};
   try {
     const body = await response.json();
     if (typeof body?.message === 'string') message = body.message;
+    if (typeof body?.code === 'string') code = body.code;
+    if (body && typeof body === 'object') details = body;
   } catch {
     // The body was not JSON, keep the default message.
   }
-  return new AccountsError(message, response.status);
+  return new AccountsError(message, response.status, code, details);
 }
 
 async function post<T>(path: string, body?: unknown, token?: string | null): Promise<T> {
@@ -56,6 +62,26 @@ async function post<T>(path: string, body?: unknown, token?: string | null): Pro
 
 export function accountsLogin(account: string, password: string): Promise<Session> {
   return post<Session>('/auth/login', { account, password });
+}
+
+/** True when the password was right but is still the shared default, so a new one has to be chosen first. */
+export const needsNewPassword = (error: unknown) => error instanceof AccountsError && error.code === 'PASSWORD_CHANGE_REQUIRED';
+
+/** Replaces the default password at the first sign-in and signs in with the new one. */
+export function accountsSetInitialPassword(account: string, current: string, next: string): Promise<Session> {
+  return post<Session>('/auth/initial-password', { account, current, next });
+}
+
+/** Staff only. An empty name removes it. */
+export async function accountsSetLoginName(token: string, loginName: string | null): Promise<{ loginName: string | null }> {
+  const response = await fetch(`${ACCOUNTS_BASE}/me/login-name`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    credentials: 'include',
+    body: JSON.stringify({ loginName }),
+  });
+  if (!response.ok) throw await failure(response);
+  return response.json();
 }
 
 /** Restores a session from the httpOnly cookie. Null means the visitor is a guest. */

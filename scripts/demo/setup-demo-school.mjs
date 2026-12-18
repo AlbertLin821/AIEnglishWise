@@ -5,7 +5,7 @@
 //
 //   node setup-demo-school.mjs plan      (read only: prints what purge and create would do)
 //   node setup-demo-school.mjs purge     (needs DEMO_CONFIRM=purge)
-//   node setup-demo-school.mjs create    (needs DEMO_STUDENT_PASSWORD)
+//   node setup-demo-school.mjs create    (students get the default password and choose their own at the first sign-in)
 //
 // Settings: DEMO_PURGE_SCHOOLS (JSON array of school names), DEMO_SCHOOL_NAME, DEMO_SCHOOL_CODE,
 // DEMO_CLASS_NAME, DEMO_COUNT, DEMO_ADMIN (account of the admin recorded as the class creator),
@@ -105,8 +105,6 @@ async function purge() {
 const numbers = () => Array.from({ length: COUNT }, (_, i) => String(i + 1).padStart(WIDTH, '0'));
 
 async function create() {
-  const password = process.env.DEMO_STUDENT_PASSWORD || '';
-  check(password.length >= 8, 'Set DEMO_STUDENT_PASSWORD (8 characters or more)');
   const admin = await db.identity.findFirst({ where: { account: ADMIN, role: 'ADMIN', disabledAt: null } });
   check(admin, 'DEMO_ADMIN must be the account of an active admin');
   const actor = { id: admin.id, role: 'ADMIN' };
@@ -127,7 +125,7 @@ async function create() {
   // 100 at a time keeps each import inside one short transaction.
   const rows = numbers().map((n) => ({ studentNumber: n, name: 'Student ' + n }));
   for (let i = 0; i < rows.length; i += 100) {
-    const result = await roster.importStudents(actor, cls.id, { rows: rows.slice(i, i + 100), initialPassword: password });
+    const result = await roster.importStudents(actor, cls.id, { rows: rows.slice(i, i + 100) });
     check(!result.rejected.length, 'Import rejected rows: ' + JSON.stringify(result.rejected.slice(0, 5)));
     console.log(`students ${i + 1}-${Math.min(i + 100, rows.length)}: created ${result.created}, already there ${result.updated}`);
     await synced('students');
