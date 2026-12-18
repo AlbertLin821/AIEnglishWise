@@ -42,7 +42,8 @@ describe('PlatformSwitcher', () => {
   });
   it('shows both entries for a user on two platforms', () => {
     const html = wrap(<PlatformSwitcher identity={who(['speaking', 'writing'])} current="speaking" />);
-    expect(html).toContain('口說');
-    expect(html).toContain('寫作');
+    expect(html).toContain('Speaking');
+    expect(html).toContain('Writing');
+    expect(html).not.toContain('口說');
   });
 });

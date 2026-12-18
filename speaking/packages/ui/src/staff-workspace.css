@@ -1000,6 +1000,10 @@ html:has(.admin-workspace) {
 .admin-workspace #speaking-main:has([data-teaching-section="results"], [data-teaching-section="outcomes"], [data-teaching-section="review"]) {
   max-width: 1648px;
 }
+/* 班級與學生：樹狀欄貼齊左側，右側資料欄用掉其餘寬度 */
+.admin-workspace #speaking-main:has([data-roster-page]) {
+  max-width: none;
+}
 .result-options > button {
   display: grid;
   place-items: center;

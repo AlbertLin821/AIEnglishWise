@@ -60,6 +60,7 @@ export {
   MicIcon,
   PauseIcon,
   PlayIcon,
+  PlusIcon,
   RewindIcon,
   SendIcon,
   SettingsIcon,

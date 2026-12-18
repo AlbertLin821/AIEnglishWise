@@ -54,15 +54,40 @@ export function renewWritingToken(): Promise<string | null> {
 /** `historyPlatforms`: read-only platforms where only past work can be viewed. */
 export interface WritingPlatformInfo { platforms: string[]; historyPlatforms: string[]; role: string }
 
+/** Shared with the Speaking app (same origin), which writes it before it sends the user here. */
+const PLATFORMS_KEY = 'accountPlatforms';
+
+/** The last known answer, so the switcher is there on the first paint instead of after a request. */
+export function cachedPlatforms(): WritingPlatformInfo | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(PLATFORMS_KEY) ?? 'null');
+    return Array.isArray(value?.platforms) && Array.isArray(value?.historyPlatforms) ? { platforms: value.platforms, historyPlatforms: value.historyPlatforms, role: String(value.role) } : null;
+  } catch {
+    return null;
+  }
+}
+
+let inFlight: { token: string; result: Promise<WritingPlatformInfo | null> } | null = null;
+
 /** Which platforms the signed-in account may use (or only read), for the switcher. Null when unavailable. */
-export async function fetchPlatforms(token: string): Promise<WritingPlatformInfo | null> {
+export function fetchPlatforms(token: string): Promise<WritingPlatformInfo | null> {
+  // The header, the layout and some pages all ask at once; one request answers them all.
+  if (inFlight?.token === token) return inFlight.result;
+  const result = loadPlatforms(token).finally(() => { if (inFlight?.result === result) inFlight = null; });
+  inFlight = { token, result };
+  return result;
+}
+
+async function loadPlatforms(token: string): Promise<WritingPlatformInfo | null> {
   try {
     const response = await fetch(`${ACCOUNTS_BASE}/me`, { headers: { Authorization: `Bearer ${token}` }, credentials: 'include' });
     if (!response.ok) return null;
     const me = await response.json();
     if (!Array.isArray(me?.platforms)) return null;
     const historyPlatforms = Array.isArray(me.historyPlatforms) ? me.historyPlatforms : [];
-    return { platforms: me.platforms, historyPlatforms, role: String(me.role) };
+    const info = { platforms: me.platforms, historyPlatforms, role: String(me.role) };
+    localStorage.setItem(PLATFORMS_KEY, JSON.stringify(info));
+    return info;
   } catch {
     return null;
   }
@@ -70,6 +95,7 @@ export async function fetchPlatforms(token: string): Promise<WritingPlatformInfo
 
 export function clearWritingSession() {
   for (const key of SESSION_KEYS) localStorage.removeItem(key);
+  localStorage.removeItem(PLATFORMS_KEY);
 }
 
 /** Ends the account center session and clears both apps' local state. */

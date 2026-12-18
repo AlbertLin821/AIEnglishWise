@@ -6,6 +6,8 @@ import { Button, Field } from '@speakingwise/ui';
 export type FormField =
   | { name: string; label: string; type: 'text' | 'password' | 'email'; hint?: string; initial?: string; required?: boolean }
   | { name: string; label: string; type: 'select'; options: { value: string; label: string }[]; initial?: string }
+  /** Free text with suggestions: pick one or type. May be left empty. */
+  | { name: string; label: string; type: 'combo'; options: string[]; hint?: string; placeholder?: string; initial?: string }
   | { name: string; label: string; type: 'checkbox'; initial?: boolean };
 
 export type FormValues = Record<string, string | boolean>;
@@ -69,6 +71,17 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
                 <select className="h-11 rounded-md border border-line bg-white px-3 text-base font-normal text-ink" value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)}>
                   {field.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
+              </label>
+            );
+          }
+          if (field.type === 'combo') {
+            return (
+              <label key={field.name} className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
+                {field.label}
+                <input list={`${id}-${field.name}`} autoComplete="off" placeholder={field.placeholder} className="h-11 rounded-md border border-line bg-white px-3 text-base font-normal text-ink"
+                  value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)} />
+                <datalist id={`${id}-${field.name}`}>{field.options.map((o) => <option key={o} value={o} />)}</datalist>
+                {field.hint && <span className="text-xs font-normal text-ink-soft">{field.hint}</span>}
               </label>
             );
           }

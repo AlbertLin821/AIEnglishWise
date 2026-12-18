@@ -8,7 +8,8 @@ describe('Writing platform switch', () => {
     const info = { platforms: ['writing'], historyPlatforms: ['speaking'], role: 'STUDENT' };
     expect(hasBothPlatforms(info)).toBe(true);
     const html = renderToStaticMarkup(createElement(PlatformSwitch, { info, locale: 'zh-TW' }));
-    expect(html).toContain('口說');
+    expect(html).toContain('Speaking');
+    expect(html).not.toContain('口說');
     expect(html).toContain('僅查看紀錄');
   });
 

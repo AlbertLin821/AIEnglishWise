@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -33,9 +33,12 @@ interface Props {
   classId: string;
   admin: boolean;
   onDeleted: () => void;
+  /** Opens a dialog from outside, such as the tree's right-click menu. */
+  request?: 'add-student' | 'delete' | null;
+  onRequestTaken?: () => void;
 }
 
-export function ClassPanel({ classId, admin, onDeleted }: Props) {
+export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken }: Props) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const viewerId = useSession((state) => state.identity?.id);
@@ -53,6 +56,19 @@ export function ClassPanel({ classId, admin, onDeleted }: Props) {
     queryFn: () => rosterApi.schoolTeachers(schoolId ?? ''),
     enabled: Boolean(schoolId) && dialog?.kind === 'add-teacher',
   });
+
+  useEffect(() => {
+    if (!request || !detail.data) return;
+    // Deleting is for an admin or a lead teacher, the same rule as the button.
+    const lead = admin || detail.data.teachers.some((x) => x.id === viewerId && x.lead);
+    if (request === 'add-student' || lead) {
+      setError(null);
+      setDialog({ kind: request });
+    }
+    onRequestTaken?.();
+    // Only a new request, once the class has loaded, should open a dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, detail.data]);
 
   const run = async (work: () => Promise<unknown>, after?: () => void): Promise<boolean> => {
     setBusy(true);

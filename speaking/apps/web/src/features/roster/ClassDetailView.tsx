@@ -35,15 +35,18 @@ interface Props {
 }
 
 const PLATFORMS: Platform[] = ['speaking', 'writing'];
-const chip = 'inline-flex min-h-7 items-center rounded-md bg-brand-light px-2 text-xs font-semibold text-brand';
+/** Green is on, red is off. */
+const PLATFORM_TONE = {
+  on: 'border-success bg-success/15 text-ink',
+  off: 'border-danger bg-danger-light text-danger',
+} as const;
+const chip ='inline-flex min-h-7 items-center rounded-md bg-brand-light px-2 text-xs font-semibold text-brand';
 const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand underline disabled:opacity-50';
 
 export function ClassDetailView({ detail, admin, viewerId, requests, busy = false, actions = {} }: Props) {
   const { t } = useTranslation();
   // Deleting the class, lead changes and removing another teacher are for an admin or a lead.
   const canLead = admin || detail.teachers.some((teacher) => teacher.id === viewerId && teacher.lead);
-  const override = (platform: Platform) => (platform === 'speaking' ? detail.speakingOverride : detail.writingOverride);
-  const mode = (platform: Platform) => (override(platform) === null ? 'inherit' : override(platform) ? 'on' : 'off');
 
   return (
     <div className="flex flex-col gap-6">
@@ -58,22 +61,26 @@ export function ClassDetailView({ detail, admin, viewerId, requests, busy = fals
       <section aria-labelledby="class-platforms" className="flex flex-col gap-2">
         <h3 id="class-platforms" className="text-sm font-semibold text-ink">{t('roster.class.platforms')}</h3>
         {admin ? (
-          <div className="flex flex-wrap gap-4">
-            {PLATFORMS.map((platform) => (
-              <label key={platform} className="flex items-center gap-2 whitespace-nowrap text-sm text-ink">
-                {t(`platform.${platform}`)}
-                <select
-                  className="h-11 rounded-md border border-line bg-white px-2 text-sm text-ink"
-                  value={mode(platform)}
+          <div className="flex flex-wrap gap-2">
+            {PLATFORMS.map((platform) => {
+              // A class that was never set follows its school; the button shows what is in effect, and a press sets the opposite.
+              const on = detail.platforms.includes(platform);
+              return (
+                <button
+                  key={platform}
+                  type="button"
+                  aria-pressed={on}
+                  data-platform={platform}
+                  data-state={on ? 'on' : 'off'}
                   disabled={busy}
-                  onChange={(event) => actions.setPlatform?.(platform, event.target.value === 'inherit' ? null : event.target.value === 'on')}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-semibold disabled:opacity-50 ${PLATFORM_TONE[on ? 'on' : 'off']}`}
+                  onClick={() => actions.setPlatform?.(platform, !on)}
                 >
-                  <option value="inherit">{t('roster.platform.inherit')}</option>
-                  <option value="on">{t('roster.platform.on')}</option>
-                  <option value="off">{t('roster.platform.off')}</option>
-                </select>
-              </label>
-            ))}
+                  <span>{t(`platform.${platform}`)}</span>
+                  <span className="font-normal">{t(on ? 'roster.platform.on' : 'roster.platform.closed')}</span>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">

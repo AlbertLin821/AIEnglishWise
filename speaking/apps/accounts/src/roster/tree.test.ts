@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { buildTree, type TreeSchoolRow } from './tree.js';
 
-const lin = { id: 't-lin', name: '林' };
-const wang = { id: 't-wang', name: '王' };
-const chen = { id: 't-chen', name: '陳' };
+const lin = { id: 't-lin', name: '林', account: 'lin@example.test' };
+const wang = { id: 't-wang', name: '王', account: 'wang@example.test' };
+const chen = { id: 't-chen', name: '陳', account: 'chen@example.test' };
 
 const cls = (id: string, teachers: { id: string; name: string }[], studentIds: string[], over: Partial<{ speakingOverride: boolean | null; writingOverride: boolean | null }> = {}) => ({
   id,

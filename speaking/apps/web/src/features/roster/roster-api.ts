@@ -16,6 +16,8 @@ export interface TreeClass {
 export interface TreeTeacher {
   id: string;
   name: string;
+  /** Sign-in account, used to tell namesakes apart. */
+  account: string;
   classes: TreeClass[];
 }
 export interface TreeSchool {
@@ -141,8 +143,8 @@ export function rosterErrorKey(error: unknown): string {
   const known = [
     'TEACHER_PLATFORM_MISSING', 'TEACHER_NOT_IN_SCHOOL', 'CLASS_PLATFORM_CLOSED', 'ACCOUNT_TAKEN', 'SCHOOL_EXISTS', 'LAST_LEAD',
     'TEACHER_HAS_CLASSES', 'TEACHER_PLATFORM_IN_USE', 'CANNOT_MODIFY_SELF', 'CONFLICT_RETRY', 'INVALID_INPUT', 'INVALID_SCHOOL_CODE',
-    'NOT_CLASS_TEACHER', 'LEAD_ONLY', 'FORBIDDEN', 'NOT_FOUND',
-    'INVALID_STUDENT_NUMBER', 'DUPLICATE_IN_FILE', 'STUDENT_IN_OTHER_SCHOOL',
+    'NOT_CLASS_TEACHER', 'LEAD_ONLY', 'FORBIDDEN', 'NOT_FOUND', 'SCHOOL_NOT_EMPTY',
+    'INVALID_STUDENT_NUMBER', 'DUPLICATE_IN_FILE', 'STUDENT_IN_OTHER_SCHOOL', 'STUDENT_IN_OTHER_CLASS',
   ];
   return `roster.error.${known.includes(code) ? code : 'UNKNOWN'}`;
 }
@@ -156,6 +158,7 @@ export const rosterApi = {
     accounts<{ id: string }>('POST', '/roster/schools', body),
   updateSchool: (id: string, body: { name?: string; speakingDefault?: boolean; writingDefault?: boolean }) =>
     accounts<unknown>('PATCH', `/roster/schools/${id}`, body),
+  deleteSchool: (id: string) => accounts<unknown>('DELETE', `/roster/schools/${id}`),
   addSchoolTeacher: (schoolId: string, teacherId: string) => accounts<unknown>('PUT', `/roster/schools/${schoolId}/teachers/${teacherId}`),
   removeSchoolTeacher: (schoolId: string, teacherId: string) => accounts<unknown>('DELETE', `/roster/schools/${schoolId}/teachers/${teacherId}`),
   createClass: (body: { schoolId: string; name: string }) => accounts<{ id: string }>('POST', '/roster/classes', body),
@@ -166,6 +169,11 @@ export const rosterApi = {
   putClassTeacher: (classId: string, teacherId: string, lead: boolean) =>
     accounts<unknown>('PUT', `/roster/classes/${classId}/teachers/${teacherId}`, { lead }),
   removeClassTeacher: (classId: string, teacherId: string) => accounts<unknown>('DELETE', `/roster/classes/${classId}/teachers/${teacherId}`),
+  /** Admin only. Students move with the class and get the new school code. */
+  moveClass: (classId: string, schoolId: string) => accounts<unknown>('POST', `/roster/classes/${classId}/move`, { schoolId }),
+  /** Admin only. The teacher's classes in the old school move along. */
+  moveTeacher: (teacherId: string, fromSchoolId: string, toSchoolId: string) =>
+    accounts<{ classIds: string[] }>('POST', `/roster/teachers/${teacherId}/move`, { fromSchoolId, toSchoolId }),
   importStudents: (classId: string, body: { rows: { studentNumber: string; name: string }[]; initialPassword: string }) =>
     accounts<ImportResult>('POST', `/roster/classes/${classId}/students/import`, body),
   createStudent: (classId: string, body: { studentNumber: string; name: string; password: string }) =>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,9 @@ interface Props {
   actorId: string;
   /** leadTeacherId is empty when the class has no teacher yet. */
   onClassCreated: (classId: string, leadTeacherId: string) => void;
+  /** Opens one of the dialogs from outside, such as the tree's right-click menu. */
+  request?: { kind: 'class' | 'teacher'; leadId?: string } | null;
+  onRequestTaken?: () => void;
 }
 
 interface Pending {
@@ -26,10 +29,21 @@ interface Pending {
 
 const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand underline disabled:opacity-50';
 
-export function SchoolPanel({ school, admin, actorId, onClassCreated }: Props) {
+export function SchoolPanel({ school, admin, actorId, onClassCreated, request, onRequestTaken }: Props) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [dialog, setDialog] = useState<'class' | 'teacher' | null>(null);
+  /** Lead teacher preselected in the new-class dialog. */
+  const [leadId, setLeadId] = useState('');
+  useEffect(() => {
+    if (!request) return;
+    setError(null);
+    setLeadId(request.leadId ?? '');
+    setDialog(request.kind === 'teacher' && !admin ? null : request.kind);
+    onRequestTaken?.();
+    // Only a new request should reopen a dialog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request]);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +55,20 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated }: Props) {
   const everyone = new Map<string, Staff>();
   for (const x of [...(staff.data?.unassigned ?? []), ...(staff.data?.schools.flatMap((s) => s.teachers) ?? [])]) everyone.set(x.id, x);
   const candidates = [...everyone.values()].filter((x) => !members.has(x.id) && !x.disabledAt);
+  // Lead teacher choices: this school first, then (admins) teachers elsewhere. Namesakes show their account.
+  const leadPool = [...school.teachers.map((x) => ({ id: x.id, name: x.name, account: x.account, member: true })), ...candidates.filter((x) => x.role === 'TEACHER').map((x) => ({ id: x.id, name: x.name, account: x.account, member: false }))];
+  const leadLabel = (x: { name: string; account: string }) => (leadPool.filter((y) => y.name.trim() === x.name.trim()).length > 1 ? `${x.name}（${x.account}）` : x.name);
+  /** The teacher a typed name means: the exact label, else the only name that contains it. */
+  const findLead = (text: string) => {
+    const exact = leadPool.filter((x) => leadLabel(x) === text || x.name.trim() === text);
+    if (exact.length === 1) return exact[0]!;
+    const partial = exact.length ? exact : leadPool.filter((x) => x.name.includes(text) || x.account.toLowerCase().includes(text.toLowerCase()));
+    return partial.length === 1 ? partial[0]! : partial.length ? 'many' as const : null;
+  };
+  /** Name of a teacher that does not exist yet; the new-class dialog then asks for an email and a password. */
+  const [newLead, setNewLead] = useState<string | null>(null);
   const close = () => {
+    setNewLead(null);
     setDialog(null);
     setError(null);
   };
@@ -62,11 +89,40 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated }: Props) {
   };
 
   const createClass = async (v: FormValues) => {
-    const leadId = admin ? String(v.teacherId ?? '') : actorId;
+    const typed = String(v.teacher ?? '').trim();
+    const lead = admin && typed ? findLead(typed) : null;
+    if (lead === 'many') {
+      setError(t('roster.school.leadAmbiguous', { name: typed }));
+      return;
+    }
+    const email = String(v.email ?? '').trim();
+    const password = String(v.password ?? '');
+    const creating = admin && Boolean(typed) && !lead;
+    if (creating && newLead !== typed) {
+      // First time this unknown name is submitted: ask for the account details.
+      setNewLead(typed);
+      setError(null);
+      return;
+    }
+    if (creating && (!email || password.length < 8)) {
+      setError(t('roster.school.newLeadMissing'));
+      return;
+    }
+    if (!creating) setNewLead(null);
+    let leadId = admin ? (lead ? lead.id : '') : actorId;
     setBusy(true);
     setError(null);
     let classId: string | null = null;
     try {
+      if (creating) {
+        // Enabled for the platforms this school gives its classes, so the new teacher can lead one.
+        const both = !school.speakingDefault && !school.writingDefault;
+        const created = await rosterApi.createStaff({ name: typed, email, password, role: 'TEACHER', speakingEnabled: both || school.speakingDefault, writingEnabled: both || school.writingDefault, schoolIds: [school.id] });
+        leadId = created.id;
+        setNewLead(null);
+      }
+      // A teacher from elsewhere joins this school first.
+      if (lead && !lead.member) await rosterApi.addSchoolTeacher(school.id, lead.id);
       classId = (await rosterApi.createClass({ schoolId: school.id, name: String(v.name ?? '').trim() })).id;
       if (admin && leadId) await rosterApi.putClassTeacher(classId, leadId, true);
       await refresh();
@@ -117,37 +173,19 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated }: Props) {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="text-xl font-semibold text-ink">{school.name}</h2>
           <p className="text-sm text-ink-soft">{t('roster.school.code', { code: school.code })}</p>
         </div>
-        <Button size="sm" disabled={busy} onClick={() => setDialog('class')}>{t('roster.school.addClass')}</Button>
+        <div className="flex flex-wrap gap-2">
+          {admin && <Button variant="outline" size="sm" disabled={busy} onClick={() => setDialog('teacher')}>{t('roster.school.addTeacher')}</Button>}
+          <Button size="sm" disabled={busy} onClick={() => { setLeadId(''); setDialog('class'); }}>{t('roster.school.addClass')}</Button>
+        </div>
       </header>
       {error && !dialog && !pending && <p role="alert" className="rounded-md border border-danger/40 bg-danger-light px-4 py-3 text-sm text-ink">{error}</p>}
 
-      <section aria-labelledby="school-platforms" className="flex flex-col gap-2">
-        <h3 id="school-platforms" className="text-sm font-semibold text-ink">{t('roster.school.defaults')}</h3>
-        <div className="flex flex-wrap gap-4">
-          {(['speaking', 'writing'] as const).map((platform) => {
-            const on = platform === 'speaking' ? school.speakingDefault : school.writingDefault;
-            return admin ? (
-              <label key={platform} className="flex min-h-11 items-center gap-2 text-sm text-ink">
-                <input type="checkbox" className="h-5 w-5" checked={on} disabled={busy}
-                  onChange={(e) => void run(() => rosterApi.updateSchool(school.id, platform === 'speaking' ? { speakingDefault: e.target.checked } : { writingDefault: e.target.checked }))} />
-                {t(`platform.${platform}`)}
-              </label>
-            ) : (
-              on && <span key={platform} data-chip={platform} className="inline-flex min-h-7 items-center rounded-md bg-brand-light px-2 text-xs font-semibold text-brand">{t(`platform.${platform}`)}</span>
-            );
-          })}
-        </div>
-      </section>
-
       <section aria-labelledby="school-teachers" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="school-teachers" className="text-sm font-semibold text-ink">{t('roster.school.teachers', { count: school.teachers.length })}</h3>
-          {admin && <Button variant="outline" size="sm" disabled={busy} onClick={() => setDialog('teacher')}>{t('roster.school.addTeacher')}</Button>}
-        </div>
+        <h3 id="school-teachers" className="text-sm font-semibold text-ink">{t('roster.school.teachers', { count: school.teachers.length })}</h3>
         {school.teachers.length === 0 ? (
           <EmptyState title={t('roster.school.noTeachers')} />
         ) : (
@@ -170,9 +208,14 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated }: Props) {
       <FormDialog
         open={dialog === 'class'}
         title={t('roster.school.addClass')}
+        description={newLead ? t('roster.school.newLead', { name: newLead }) : undefined}
                 fields={[
           { name: 'name', label: t('roster.class.name'), type: 'text' },
-          ...(admin ? [{ name: 'teacherId', label: t('roster.class.leadTeacher'), type: 'select' as const, options: [{ value: '', label: t('roster.school.noLead') }, ...school.teachers.map((x) => ({ value: x.id, label: x.name }))] }] : []),
+          ...(admin ? [{ name: 'teacher', label: t('roster.class.leadTeacher'), type: 'combo' as const, initial: leadPool.filter((x) => x.id === leadId).map(leadLabel)[0] ?? '', options: leadPool.map(leadLabel), placeholder: t('roster.school.noLead'), hint: t('roster.school.leadHint') }] : []),
+          ...(newLead ? [
+            { name: 'email', label: t('roster.staff.email'), type: 'email' as const, required: false },
+            { name: 'password', label: t('roster.staff.password'), type: 'password' as const, hint: t('roster.staff.passwordHint'), required: false },
+          ] : []),
         ]}
         submitLabel={t('roster.school.addClass')}
         busy={busy}

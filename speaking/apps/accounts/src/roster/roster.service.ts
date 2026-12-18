@@ -30,7 +30,9 @@ const createSchoolSchema = z.object({ name: nameSchema, speakingDefault: z.boole
 const updateSchoolSchema = z.object({ name: nameSchema.optional(), speakingDefault: z.boolean().optional(), writingDefault: z.boolean().optional() });
 const platformsSchema = z.object({ speakingOverride: z.boolean().nullable(), writingOverride: z.boolean().nullable() });
 const moveSchema = z.object({ schoolId: z.string(), studentNumber: studentNumberSchema });
-const createClassSchema = z.object({ schoolId: z.string(), name: nameSchema });
+const moveClassSchema = z.object({ schoolId: z.string() });
+const moveTeacherSchema = z.object({ fromSchoolId: z.string(), toSchoolId: z.string() });
+const createClassSchema =z.object({ schoolId: z.string(), name: nameSchema });
 const renameSchema = z.object({ name: nameSchema });
 const leadSchema = z.object({ lead: z.boolean() });
 const studentSchema = z.object({ studentNumber: studentNumberSchema, name: nameSchema, password: passwordSchema(6) });
@@ -127,7 +129,7 @@ export class RosterService {
       where: actor.role === 'TEACHER' ? { teachers: { some: { teacherId: actor.id } } } : {},
       orderBy: { name: 'asc' },
       include: {
-        teachers: { include: { teacher: { select: { id: true, name: true } } } },
+        teachers: { include: { teacher: { select: { id: true, name: true, account: true } } } },
         classes: {
           where: { deletedAt: null },
           orderBy: { name: 'asc' },
@@ -234,6 +236,26 @@ export class RosterService {
         return updated;
       }),
     );
+  }
+
+  /**
+   * Admin only. Only an empty school goes: no student, and no class at all, since a deleted
+   * class still carries its history. Teacher memberships go with the school, the accounts stay.
+   */
+  async deleteSchool(id: string) {
+    if (!isUuid(id)) throw notFound();
+    return serializable(this.db, async (tx) => {
+      await this.schoolOrThrow(id, tx);
+      const [classes, students] = await Promise.all([
+        tx.rosterClass.count({ where: { schoolId: id } }),
+        tx.identity.count({ where: { schoolId: id } }),
+      ]);
+      if (classes || students) throw conflict('SCHOOL_NOT_EMPTY');
+      const members = await tx.schoolTeacher.findMany({ where: { schoolId: id }, select: { teacherId: true } });
+      await tx.school.delete({ where: { id } });
+      for (const m of members) await enqueueIdentity(tx, m.teacherId);
+      return { id };
+    });
   }
 
   /** Every teacher must have each platform the class enables; reports the first failure set. */
@@ -512,6 +534,116 @@ export class RosterService {
       await enqueueIdentity(tx, studentId);
     }, TX);
     return { id: studentId, account, schoolId: school.id };
+  }
+
+  // ---- moving classes and teachers between schools ----------------------
+
+  /** Admin only. The class moves with its students; its teachers join the new school too. */
+  async moveClass(classId: string, input: unknown) {
+    if (!isUuid(classId)) throw notFound();
+    const { schoolId } = parseInput(moveClassSchema, input);
+    return serializable(this.db, async (tx) => {
+      const school = await this.schoolOrThrow(schoolId, tx);
+      if (!(await tx.rosterClass.findFirst({ where: { id: classId, deletedAt: null }, select: { id: true } }))) throw notFound();
+      await this.relocateClasses(tx, [classId], school);
+      return { id: classId, schoolId: school.id };
+    });
+  }
+
+  /** Admin only. Every class the teacher teaches in the old school moves along, then the teacher leaves it. */
+  async moveTeacher(teacherId: string, input: unknown) {
+    if (!isUuid(teacherId)) throw notFound();
+    const data = parseInput(moveTeacherSchema, input);
+    if (data.fromSchoolId === data.toSchoolId) throw new BadRequestException({ code: 'INVALID_INPUT' });
+    return serializable(this.db, async (tx) => {
+      const [from, to] = [await this.schoolOrThrow(data.fromSchoolId, tx), await this.schoolOrThrow(data.toSchoolId, tx)];
+      const member = await tx.schoolTeacher.findUnique({ where: { schoolId_teacherId: { schoolId: from.id, teacherId } } });
+      if (!member) throw notFound();
+      const classes = await tx.rosterClass.findMany({
+        where: { schoolId: from.id, deletedAt: null, teachers: { some: { teacherId } } },
+        select: { id: true },
+      });
+      await this.relocateClasses(tx, classes.map((c) => c.id), to);
+      await tx.schoolTeacher.upsert({
+        where: { schoolId_teacherId: { schoolId: to.id, teacherId } },
+        create: { schoolId: to.id, teacherId },
+        update: {},
+      });
+      await tx.schoolTeacher.delete({ where: { schoolId_teacherId: { schoolId: from.id, teacherId } } });
+      await enqueueIdentity(tx, teacherId);
+      return { teacherId, schoolId: to.id, classIds: classes.map((c) => c.id) };
+    });
+  }
+
+  /**
+   * Moves live classes into `school`. A student belongs to one school, so every active student
+   * moves too: the account takes the new school code and the old one stays as an alias.
+   * Refuses when a student is also in a class that stays behind, or a new account is taken.
+   */
+  private async relocateClasses(tx: Db, classIds: string[], school: { id: string; code: string; speakingDefault: boolean; writingDefault: boolean }) {
+    const classes = (
+      await tx.rosterClass.findMany({
+        where: { id: { in: classIds }, deletedAt: null },
+        include: {
+          school: { select: { code: true } },
+          teachers: { include: { teacher: true } },
+          students: { where: { removedAt: null }, include: { student: { select: { id: true, account: true, name: true } } } },
+        },
+      })
+    ).filter((c) => c.schoolId !== school.id);
+    if (!classes.length) return;
+    const movingIds = classes.map((c) => c.id);
+
+    await this.assertTeachersCover(classes.map((c) => ({ id: c.id, platforms: classPlatforms(c, school), teachers: c.teachers.map((t) => t.teacher) })));
+
+    const students = new Map<string, { id: string; account: string; name: string; next: string }>();
+    for (const c of classes) {
+      for (const { student } of c.students) {
+        const prefix = `${c.school.code}-`.toUpperCase();
+        const number = student.account.toUpperCase().startsWith(prefix) ? student.account.slice(prefix.length) : student.account.slice(student.account.indexOf('-') + 1);
+        students.set(student.id, { ...student, next: studentAccount(school.code, number) });
+      }
+    }
+    const ids = [...students.keys()];
+
+    const elsewhere = await tx.rosterClassStudent.findMany({
+      where: { studentId: { in: ids }, removedAt: null, classId: { notIn: movingIds }, class: { deletedAt: null } },
+      select: { studentId: true },
+    });
+    if (elsewhere.length) {
+      const names = [...new Set(elsewhere.map((e) => students.get(e.studentId)?.name ?? ''))];
+      throw conflict('STUDENT_IN_OTHER_CLASS', { students: names.slice(0, 10), count: names.length });
+    }
+
+    const wanted = [...students.values()].filter((s) => s.next !== s.account.toUpperCase()).map((s) => s.next);
+    if (wanted.length) {
+      const [holders, aliases] = await Promise.all([
+        tx.identity.findMany({ where: { account: { in: wanted, mode: 'insensitive' }, id: { notIn: ids } }, select: { account: true } }),
+        tx.accountAlias.findMany({ where: { account: { in: wanted, mode: 'insensitive' } }, select: { account: true, identityId: true } }),
+      ]);
+      const taken = [
+        ...holders.map((h) => h.account),
+        ...aliases.filter((a) => students.get(a.identityId)?.next.toUpperCase() !== a.account.toUpperCase()).map((a) => a.account),
+      ];
+      if (taken.length) throw conflict('ACCOUNT_TAKEN', { accounts: [...new Set(taken)].slice(0, 10) });
+    }
+
+    for (const s of students.values()) {
+      if (s.next !== s.account) {
+        await tx.accountAlias.deleteMany({ where: { account: s.next, identityId: s.id } });
+        await tx.accountAlias.upsert({ where: { account: s.account }, create: { account: s.account, identityId: s.id }, update: {} });
+      }
+      await tx.identity.update({ where: { id: s.id }, data: { account: s.next, schoolId: school.id } });
+    }
+    for (const teacherId of new Set(classes.flatMap((c) => c.teachers.map((t) => t.teacherId)))) {
+      await tx.schoolTeacher.upsert({
+        where: { schoolId_teacherId: { schoolId: school.id, teacherId } },
+        create: { schoolId: school.id, teacherId },
+        update: {},
+      });
+    }
+    await tx.rosterClass.updateMany({ where: { id: { in: movingIds } }, data: { schoolId: school.id } });
+    await this.touch(tx, movingIds);
   }
 
   // ---- password requests ------------------------------------------------

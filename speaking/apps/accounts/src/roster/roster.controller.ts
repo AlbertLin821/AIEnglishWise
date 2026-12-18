@@ -55,6 +55,12 @@ export class RosterController {
     return this.roster.updateSchool(id, body);
   }
 
+  @Delete('schools/:id')
+  @UseGuards(JwtGuard, AdminGuard)
+  deleteSchool(@Param('id') id: string) {
+    return this.roster.deleteSchool(id);
+  }
+
   @Put('schools/:id/teachers/:teacherId')
   @UseGuards(JwtGuard, AdminGuard)
   addSchoolTeacher(@Param('id') id: string, @Param('teacherId') teacherId: string) {
@@ -78,6 +84,20 @@ export class RosterController {
   @UseGuards(JwtGuard, AdminGuard)
   moveStudent(@Param('id') id: string, @Body() body: unknown) {
     return this.roster.moveStudent(id, body);
+  }
+
+  @Post('classes/:id/move')
+  @HttpCode(200)
+  @UseGuards(JwtGuard, AdminGuard)
+  moveClass(@Param('id') id: string, @Body() body: unknown) {
+    return this.roster.moveClass(id, body);
+  }
+
+  @Post('teachers/:id/move')
+  @HttpCode(200)
+  @UseGuards(JwtGuard, AdminGuard)
+  moveTeacher(@Param('id') id: string, @Body() body: unknown) {
+    return this.roster.moveTeacher(id, body);
   }
 
   // ---- admin or class teacher -------------------------------------------

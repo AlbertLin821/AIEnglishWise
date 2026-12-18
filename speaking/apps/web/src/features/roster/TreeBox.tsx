@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { ChevronDownIcon, cn } from '@speakingwise/ui';
 
@@ -13,11 +13,108 @@ export interface TreeNode {
   selectable: boolean;
 }
 
+/** Optional mouse drag and drop between nodes. */
+export interface TreeDrag {
+  canDrag: (node: TreeNode) => boolean;
+  canDrop: (sourceKey: string, target: TreeNode) => boolean;
+  onDrop: (sourceKey: string, target: TreeNode) => void;
+}
+
+/** One row of a node's context menu. */
+export interface TreeMenuItem {
+  key: string;
+  label: string;
+  /** Destructive actions are shown in the danger colour. */
+  danger?: boolean;
+  onSelect: () => void;
+}
+
 interface Props {
   label: string;
   nodes: TreeNode[];
   selectedKey: string | null;
   onSelect: (node: TreeNode) => void;
+  drag?: TreeDrag;
+  /** Context menu for a node (right click, the menu key or Shift+F10). No items means no menu. */
+  menu?: (node: TreeNode) => TreeMenuItem[];
+  /** Accessible name of the open menu. */
+  menuLabel?: string;
+}
+
+interface OpenMenu {
+  key: string;
+  x: number;
+  y: number;
+  items: TreeMenuItem[];
+}
+
+/** The context menu itself: fixed at the pointer, kept inside the viewport, closed by Escape or an outside press. */
+function TreeMenu({ at, label, onClose }: { at: OpenMenu; label?: string; onClose: (refocus: boolean) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - el.offsetWidth - 8))}px`;
+    el.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - el.offsetHeight - 8))}px`;
+    el.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [at]);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) onClose(false);
+    };
+    const away = () => onClose(false);
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('scroll', away, true);
+    window.addEventListener('resize', away);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('scroll', away, true);
+      window.removeEventListener('resize', away);
+    };
+  }, [onClose]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Escape' || event.key === 'Tab') onClose(true);
+    else if (event.key === 'ArrowDown') items[(index + 1) % items.length]?.focus();
+    else if (event.key === 'ArrowUp') items[(index - 1 + items.length) % items.length]?.focus();
+    else if (event.key === 'Home') items[0]?.focus();
+    else if (event.key === 'End') items[items.length - 1]?.focus();
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      onContextMenu={(event) => event.preventDefault()}
+      className="fixed z-50 min-w-44 rounded-md border border-line bg-white py-1 shadow-md"
+      style={{ left: at.x, top: at.y }}
+    >
+      {at.items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          role="menuitem"
+          className={cn(
+            'flex min-h-11 w-full items-center px-3 text-start text-sm hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            item.danger ? 'text-danger' : 'text-ink',
+          )}
+          onClick={() => {
+            onClose(false);
+            item.onSelect();
+          }}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function visible(nodes: TreeNode[], collapsed: Set<string>, parent: string | null, level: number, out: { node: TreeNode; parent: string | null; level: number }[]) {
@@ -29,9 +126,16 @@ function visible(nodes: TreeNode[], collapsed: Set<string>, parent: string | nul
 }
 
 /** WAI-ARIA tree: arrow keys move, right and left expand and collapse, Enter selects. */
-export function TreeBox({ label, nodes, selectedKey, onSelect }: Props) {
+export function TreeBox({ label, nodes, selectedKey, onSelect, drag, menu, menuLabel }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [menuAt, setMenuAt] = useState<OpenMenu | null>(null);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
+  const endDrag = () => {
+    setDragKey(null);
+    setOverKey(null);
+  };
   const root = useRef<HTMLUListElement>(null);
   const flat = visible(nodes, collapsed, null, 1, []);
   const tabKey = flat.some((f) => f.node.key === focusKey) ? focusKey : flat.some((f) => f.node.key === selectedKey) ? selectedKey : flat[0]?.node.key;
@@ -55,8 +159,33 @@ export function TreeBox({ label, nodes, selectedKey, onSelect }: Props) {
     else if (node.children?.length) toggle(node.key, collapsed.has(node.key));
   };
 
+  const openMenu = (node: TreeNode, x: number, y: number) => {
+    const items = menu?.(node) ?? [];
+    if (!items.length) return false;
+    setFocusKey(node.key);
+    setMenuAt({ key: node.key, x, y, items });
+    return true;
+  };
+  const closeMenu = useCallback((refocus: boolean) => {
+    setMenuAt((open) => {
+      if (open && refocus) {
+        const el = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-node]') ?? []).find((e) => e.dataset.node === open.key);
+        el?.focus();
+      }
+      return null;
+    });
+  }, []);
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, node: TreeNode) => {
     if (event.target !== event.currentTarget) return;
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      const rect = event.currentTarget.firstElementChild?.getBoundingClientRect();
+      if (rect && openMenu(node, rect.left + 24, rect.bottom)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
     const index = flat.findIndex((f) => f.node.key === node.key);
     const hasChildren = Boolean(node.children?.length);
     const open = !collapsed.has(node.key);
@@ -92,6 +221,8 @@ export function TreeBox({ label, nodes, selectedKey, onSelect }: Props) {
       const expandable = Boolean(node.children?.length);
       const open = !collapsed.has(node.key);
       const selected = node.key === selectedKey;
+      const draggable = Boolean(drag?.canDrag(node));
+      const droppable = (source: string | null) => Boolean(drag && source && source !== node.key && drag.canDrop(source, node));
       return (
         <li
           key={node.key}
@@ -108,9 +239,36 @@ export function TreeBox({ label, nodes, selectedKey, onSelect }: Props) {
             className={cn(
               'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
               selected ? 'bg-brand-light font-semibold text-brand' : 'text-ink hover:bg-slate-050',
+              draggable && 'cursor-grab',
+              dragKey === node.key && 'opacity-50',
+              overKey === node.key && 'bg-brand-light outline-2 outline-dashed outline-brand',
+              menuAt?.key === node.key && !selected && 'bg-slate-050',
             )}
             style={{ paddingInlineStart: `${(level - 1) * 16 + 8}px` }}
             onClick={() => activate(node)}
+            onContextMenu={menu ? (event) => {
+              if (openMenu(node, event.clientX, event.clientY)) event.preventDefault();
+            } : undefined}
+            draggable={draggable || undefined}
+            onDragStart={draggable ? (event) => {
+              event.dataTransfer.setData('text/plain', node.key);
+              event.dataTransfer.effectAllowed = 'move';
+              setDragKey(node.key);
+            } : undefined}
+            onDragEnd={drag ? endDrag : undefined}
+            onDragOver={drag ? (event) => {
+              if (!droppable(dragKey)) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              if (overKey !== node.key) setOverKey(node.key);
+            } : undefined}
+            onDragLeave={drag ? () => { if (overKey === node.key) setOverKey(null); } : undefined}
+            onDrop={drag ? (event) => {
+              event.preventDefault();
+              const source = dragKey;
+              endDrag();
+              if (source && droppable(source)) drag.onDrop(source, node);
+            } : undefined}
           >
             <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center" onClick={(event) => { if (expandable) { event.stopPropagation(); toggle(node.key, !open); } }}>
               {expandable && <ChevronDownIcon className={cn('h-4 w-4 transition-transform', !open && '-rotate-90')} />}
@@ -124,8 +282,11 @@ export function TreeBox({ label, nodes, selectedKey, onSelect }: Props) {
     });
 
   return (
-    <ul ref={root} role="tree" aria-label={label} className="m-0 p-0">
-      {render(nodes, 1)}
-    </ul>
+    <>
+      <ul ref={root} role="tree" aria-label={label} className="m-0 p-0">
+        {render(nodes, 1)}
+      </ul>
+      {menuAt && <TreeMenu at={menuAt} label={menuLabel} onClose={closeMenu} />}
+    </>
   );
 }

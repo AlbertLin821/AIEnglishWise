@@ -10,7 +10,8 @@ import {
 } from '../../lib/accounts';
 import { getAccessToken, refreshSession } from '../../lib/api';
 
-const LABEL_KEY = { speaking: 'platform.speaking', writing: 'platform.writing' } as const;
+/** Product names: the switcher shows them in English in every UI language. */
+const LABEL = { speaking: 'Speaking', writing: 'Writing' } as const;
 
 /**
  * Top-left platform switcher. Shows the platforms the account is enabled on plus read-only
@@ -34,7 +35,10 @@ export function PlatformSwitcher({ identity, current }: { identity: AccountIdent
       }
       const token = getAccessToken() ?? (await refreshSession())?.accessToken;
       if (!token) throw new Error('no session');
-      window.location.assign(writingHome(await establishWritingSession(token, async () => (await refreshSession())?.accessToken ?? null)));
+      const home = writingHome(await establishWritingSession(token, async () => (await refreshSession())?.accessToken ?? null));
+      // Writing reads this on its first paint, so its switcher is there at once instead of after a request.
+      localStorage.setItem('accountPlatforms', JSON.stringify({ platforms: identity.platforms, historyPlatforms: identity.historyPlatforms ?? [], role: identity.role }));
+      window.location.assign(home);
     } catch {
       setFailed(true);
       setBusy(null);
@@ -45,7 +49,7 @@ export function PlatformSwitcher({ identity, current }: { identity: AccountIdent
     <div className="platform-switch" role="group" aria-label={t('platform.switchLabel')}>
       {entries.map((key) => (
         <button key={key} type="button" aria-pressed={key === current} disabled={busy !== null} onClick={() => void open(key)}>
-          {t(LABEL_KEY[key])}
+          {LABEL[key]}
           {isHistoryOnly(identity, key) && <small className="ml-1 text-xs text-ink-soft">({t('platform.historyOnly')})</small>}
         </button>
       ))}

@@ -17,7 +17,7 @@ export interface TreeSchoolRow {
   speakingDefault: boolean;
   writingDefault: boolean;
   /** Everyone who belongs to the school, including teachers with no class yet. */
-  teachers: { id: string; name: string }[];
+  teachers: { id: string; name: string; account: string }[];
   /** Live (not deleted) classes. */
   classes: TreeClassRow[];
 }
@@ -32,6 +32,8 @@ export interface TreeClass {
 export interface TreeTeacher {
   id: string;
   name: string;
+  /** Sign-in account. Admins use it to tell namesakes apart. */
+  account: string;
   classes: TreeClass[];
 }
 
@@ -65,6 +67,7 @@ export function buildTree(actor: Actor, rows: TreeSchoolRow[]): TreeSchool[] {
     const teachers: TreeTeacher[] = visibleTeachers.map((t) => ({
       id: t.id,
       name: t.name,
+      account: t.account,
       classes: school.classes
         .filter((c) => c.teachers.some((ct) => ct.id === t.id))
         .map((c) => {

@@ -12,7 +12,7 @@ const student = (platforms: ('speaking' | 'writing')[], historyPlatforms: ('spea
 describe('PlatformSwitcher with read-only history', () => {
   it('lists a history-only platform as an entry marked 僅查看紀錄', () => {
     const html = render(<PlatformSwitcher identity={student(['speaking'], ['writing'])} current="speaking" />);
-    expect(html).toContain('寫作');
+    expect(html).toContain('Writing');
     expect(html).toContain('僅查看紀錄');
   });
 

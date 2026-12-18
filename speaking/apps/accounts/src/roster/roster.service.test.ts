@@ -315,4 +315,77 @@ describe.skipIf(!url)('roster service', () => {
     const ok = await roster.createSchool({ name: 'Good', code: 'ab12', speakingDefault: true, writingDefault: true });
     expect(ok.code).toBe('AB12');
   });
+
+  it('moving a class to another school moves its students and teachers and keeps old accounts as aliases', async () => {
+    const { s, t, cls } = await setup();
+    const s2 = await school('NK', true, true);
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    await db.syncJob.deleteMany();
+    await roster.moveClass(cls.id, { schoolId: s2.id });
+    expect((await db.rosterClass.findUniqueOrThrow({ where: { id: cls.id } })).schoolId).toBe(s2.id);
+    expect(await db.identity.findUniqueOrThrow({ where: { id: amy.id } })).toMatchObject({ account: 'NK-1301', schoolId: s2.id });
+    expect((await db.accountAlias.findUnique({ where: { account: 'KS-1301' } }))?.identityId).toBe(amy.id);
+    expect(await db.rosterClassStudent.count({ where: { studentId: amy.id, classId: cls.id, removedAt: null } })).toBe(1);
+    // the teacher now belongs to both schools
+    expect((await db.schoolTeacher.findMany({ where: { teacherId: t.id } })).map((m) => m.schoolId).sort()).toEqual([s.id, s2.id].sort());
+    expect(await db.syncJob.count({ where: { kind: 'class', refId: cls.id } })).toBeGreaterThan(0);
+  });
+
+  it('refuses to move a class when a student is also in a class that stays behind', async () => {
+    const { s, t, cls } = await setup();
+    const s2 = await school('NK', true, true);
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const other = await roster.createClass(actorOf(t), { schoolId: s.id, name: 'Class 2' });
+    await db.rosterClassStudent.create({ data: { classId: other.id, studentId: amy.id } });
+    const r = await rejection(roster.moveClass(cls.id, { schoolId: s2.id }));
+    expect(r).toMatchObject({ status: 409, body: { code: 'STUDENT_IN_OTHER_CLASS', students: ['Amy'] } });
+    expect((await db.rosterClass.findUniqueOrThrow({ where: { id: cls.id } })).schoolId).toBe(s.id);
+  });
+
+  it('refuses to move a class when a new account is already taken', async () => {
+    const { t, cls } = await setup();
+    const s2 = await school('NK', true, true);
+    await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    await db.identity.create({ data: { role: 'STUDENT', account: 'NK-1301', name: 'Other', passwordHash: hash, schoolId: s2.id } });
+    const r = await rejection(roster.moveClass(cls.id, { schoolId: s2.id }));
+    expect(r).toMatchObject({ status: 409, body: { code: 'ACCOUNT_TAKEN', accounts: ['NK-1301'] } });
+  });
+
+  it('moving a teacher brings their classes and leaves the old school', async () => {
+    const { s, t, cls } = await setup();
+    const s2 = await school('NK', true, true);
+    const amy = await roster.createStudent(actorOf(t), cls.id, { studentNumber: '1301', name: 'Amy', password: 'abc123' });
+    const result = await roster.moveTeacher(t.id, { fromSchoolId: s.id, toSchoolId: s2.id });
+    expect(result.classIds).toEqual([cls.id]);
+    expect((await db.schoolTeacher.findMany({ where: { teacherId: t.id } })).map((m) => m.schoolId)).toEqual([s2.id]);
+    expect((await db.rosterClass.findUniqueOrThrow({ where: { id: cls.id } })).schoolId).toBe(s2.id);
+    expect((await db.identity.findUniqueOrThrow({ where: { id: amy.id } })).account).toBe('NK-1301');
+  });
+
+  it('moving a teacher with no classes only changes the school membership', async () => {
+    const s = await school('KS', true, false);
+    const s2 = await school('NK', true, true);
+    const t = await teacher(true, true);
+    await join(s.id, t.id);
+    await roster.moveTeacher(t.id, { fromSchoolId: s.id, toSchoolId: s2.id });
+    expect((await db.schoolTeacher.findMany({ where: { teacherId: t.id } })).map((m) => m.schoolId)).toEqual([s2.id]);
+  });
+
+  it('deletes an empty school with its teacher memberships and keeps the teacher account', async () => {
+    const s = await school('KS', true, false);
+    const t = await teacher(true, true);
+    await join(s.id, t.id);
+    await roster.deleteSchool(s.id);
+    expect(await db.school.count({ where: { id: s.id } })).toBe(0);
+    expect(await db.schoolTeacher.count({ where: { teacherId: t.id } })).toBe(0);
+    expect(await db.identity.count({ where: { id: t.id } })).toBe(1);
+  });
+
+  it('refuses to delete a school that has a class, even a deleted one (409 SCHOOL_NOT_EMPTY)', async () => {
+    const { s, t, cls } = await setup();
+    expect(await rejection(roster.deleteSchool(s.id))).toMatchObject({ status: 409, body: { code: 'SCHOOL_NOT_EMPTY' } });
+    await roster.deleteClass(actorOf(t), cls.id);
+    expect(await rejection(roster.deleteSchool(s.id))).toMatchObject({ status: 409, body: { code: 'SCHOOL_NOT_EMPTY' } });
+    expect(await db.school.count({ where: { id: s.id } })).toBe(1);
+  });
 });

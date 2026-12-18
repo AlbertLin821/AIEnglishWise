@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { fetchPlatforms, type WritingPlatformInfo } from '../accountsSession';
+import { cachedPlatforms, fetchPlatforms, type WritingPlatformInfo } from '../accountsSession';
 
+/** Product names stay English in every UI language; only the surrounding copy is translated. */
 const LABELS = {
-  'zh-TW': { speaking: '口說', writing: '寫作', group: '切換平台', historyOnly: '僅查看紀錄' },
+  'zh-TW': { speaking: 'Speaking', writing: 'Writing', group: '切換平台', historyOnly: '僅查看紀錄' },
   en: { speaking: 'Speaking', writing: 'Writing', group: 'Switch platform', historyOnly: 'View records only' },
-  vi: { speaking: 'Nói', writing: 'Viết', group: 'Chuyển nền tảng', historyOnly: 'Chỉ xem hồ sơ' },
+  vi: { speaking: 'Speaking', writing: 'Writing', group: 'Chuyển nền tảng', historyOnly: 'Chỉ xem hồ sơ' },
 } as const;
 
 /** Account platforms for the signed-in Writing user. Null until known or when unavailable. */
 export function useAccountPlatforms(): WritingPlatformInfo | null {
-  const [info, setInfo] = useState<WritingPlatformInfo | null>(null);
   const token = localStorage.getItem('token') ?? localStorage.getItem('studentToken');
+  // Start from the last known answer so the switcher does not pop in after the page has painted.
+  const [info, setInfo] = useState<WritingPlatformInfo | null>(() => (token ? cachedPlatforms() : null));
   useEffect(() => {
     if (!token) { setInfo(null); return; }
     let live = true;
