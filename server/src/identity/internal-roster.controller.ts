@@ -53,6 +53,7 @@ export function parseClassPush(input: unknown): ClassPush {
     enabled: flag(body.enabled, 'enabled'),
     teachers,
     studentIds: uuids(body.studentIds, 'studentIds', 2000),
+    ...(body.preserveSchoolFor === undefined ? {} : { preserveSchoolFor: uuids(body.preserveSchoolFor, 'preserveSchoolFor', 2000) }),
   };
 }
 

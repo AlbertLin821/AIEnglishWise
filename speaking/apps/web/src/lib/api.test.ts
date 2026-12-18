@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, api, setAccessToken } from './api';
+import { ApiError, api, getAccessToken, refreshSession, setAccessToken } from './api';
 
 const jsonResponse = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -9,6 +9,7 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   setAccessToken(null);
 });
@@ -70,6 +71,39 @@ describe('api client', () => {
     expect(result).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[1]?.[0]).toContain('/auth/refresh');
+  });
+
+  it('shares one rotating refresh cookie between concurrent 401 responses', async () => {
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/auth/refresh')) return jsonResponse(200, { accessToken: 'fresh' });
+      return new Headers(init.headers).get('Authorization') === 'Bearer fresh'
+        ? jsonResponse(200, { ok: true })
+        : jsonResponse(401, { message: 'Unauthorized' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setAccessToken('expired');
+    await expect(Promise.all([api.get('/users/me'), api.get('/classes')]))
+      .resolves.toEqual([{ ok: true }, { ok: true }]);
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/refresh'))).toHaveLength(1);
+    expect(getAccessToken()).toBe('fresh');
+  });
+
+  it('allows a new refresh after an unsuccessful attempt', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(401, {}))
+      .mockResolvedValueOnce(jsonResponse(200, { accessToken: 'new' }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(Promise.all([refreshSession(), refreshSession()])).resolves.toEqual([null, null]);
+    await expect(refreshSession()).resolves.toMatchObject({ accessToken: 'new' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a refresh from a previous session after changing accounts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, { accessToken: 'old' })));
+    const pending = refreshSession();
+    setAccessToken('new');
+    await expect(pending).resolves.toBeNull();
+    expect(getAccessToken()).toBe('new');
   });
 
   it('refresh 也失敗時拋出 ApiError', async () => {

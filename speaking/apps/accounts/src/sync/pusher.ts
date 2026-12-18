@@ -111,7 +111,7 @@ export class PusherService implements OnModuleInit, OnModuleDestroy {
   private async pushClass(client: PlatformClient, platform: Platform, classId: string): Promise<void> {
     const cls = await this.db.rosterClass.findUnique({
       where: { id: classId },
-      include: { school: true, teachers: true, students: { where: { removedAt: null } } },
+      include: { school: true, teachers: true, students: { where: { removedAt: null }, include: { student: { select: { schoolId: true } } } } },
     });
     if (!cls) return;
     const enabled = !cls.deletedAt && classPlatforms(cls, cls.school).includes(platform);
@@ -129,12 +129,16 @@ export class PusherService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    const preserveSchoolFor = cls.students
+      .filter((s) => linked.has(s.studentId) && s.student.schoolId !== cls.schoolId)
+      .map((s) => s.studentId);
     const body: ClassPush = {
       name: cls.name,
       schoolName: cls.school.name,
       enabled,
       teachers: cls.teachers.filter((t) => linked.has(t.teacherId)).map((t) => ({ identityId: t.teacherId, lead: t.lead })),
       studentIds: cls.students.map((s) => s.studentId).filter((id) => linked.has(id)),
+      ...(preserveSchoolFor.length ? { preserveSchoolFor } : {}),
     };
     const { localId } = await client.putClass(platform, classId, body);
     // null: a closed class the platform never had, so there is no class id to remember.

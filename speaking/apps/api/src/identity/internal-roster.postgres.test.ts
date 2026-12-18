@@ -87,6 +87,24 @@ describe.skipIf(!url)('internal roster pushes with PostgreSQL', () => {
     await expect(strategy.validate(claims(student.id, 3))).resolves.toMatchObject({ id: student.localId, readOnly: false });
   });
 
+  it('keeps a migrated email and school through sync until the account changes', async () => {
+    const lead = await pushed('TEACHER');
+    const account = `legacy-${tag}@example.invalid`;
+    const made = identity('STUDENT', { account });
+    const legacy = await db.user.create({
+      data: { email: account, name: 'Legacy', role: 'STUDENT', passwordHash: 'fixture', identityId: made.id, schoolName: 'Old' },
+    });
+    await roster.putIdentity(made.id, { ...made.body, authVersion: 1 });
+    await putOpen(newClass(), {
+      name: 'Mixed', schoolName: 'Unclassified', enabled: true, teachers: [{ identityId: lead.id, lead: true }],
+      studentIds: [made.id], preserveSchoolFor: [made.id],
+    });
+    expect(await db.user.findUniqueOrThrow({ where: { id: legacy.id } })).toMatchObject({ email: account, schoolName: 'Old', identityAuthVersion: 1 });
+    const changed = `NEW-${tag}`;
+    await roster.putIdentity(made.id, { ...made.body, account: changed, authVersion: 2 });
+    expect((await db.user.findUniqueOrThrow({ where: { id: legacy.id } })).email).toBe(`${changed.toLowerCase()}@students.aienglishwise.local`);
+  });
+
   it('keeps a disabled identity row but rejects its tokens, and marks read-only identities', async () => {
     const student = await pushed('STUDENT');
     await roster.putIdentity(student.id, { ...student.body, disabled: true });

@@ -138,6 +138,21 @@ describe.skipIf(!url)('sync outbox and pusher', () => {
     expect(jobs.every((j) => j.attempts === 1 && !j.doneAt)).toBe(true);
   });
 
+  it('preserves each student school when syncing a mixed-school class', async () => {
+    const { student, cls } = await seed();
+    const other = await seed();
+    await db.identity.update({ where: { id: student.id }, data: { schoolId: other.school.id } });
+    await db.$transaction((tx) => enqueueClass(tx, cls.id));
+    const client = new FakeClient();
+    const result = await pusher.runPusher(client, new Date());
+    expect(result.failed).toBe(0);
+    const pushes = client.calls.filter(c => c.op === 'class');
+    expect(pushes).toHaveLength(2);
+    for (const call of pushes) {
+      expect(call.body).toMatchObject({ studentIds: [student.id], preserveSchoolFor: [student.id] });
+    }
+  });
+
   it('closing speaking on a class sends enabled:false and does not create accounts there', async () => {
     const { cls } = await seed();
     await db.rosterClass.update({ where: { id: cls.id }, data: { speakingOverride: false } });

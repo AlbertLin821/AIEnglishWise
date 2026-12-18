@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 
 import { useTranslation } from 'react-i18next';
 import { ErrorState, LoadingState } from '@speakingwise/ui';
@@ -27,7 +27,15 @@ export function AuthRoute({ children }: { children: ReactNode }) {
 
   // 已登入但沒有口說權限的帳號，交給登入頁依平台分流
   const gate = profileGate(identity, user);
-  if (gate === 'writing') return <Navigate to="/login?platform=writing" replace />;
+  if (gate === 'writing') {
+    const path = location.pathname.replace(/\/$/, '');
+    const staff = identity?.role === 'TEACHER' || identity?.role === 'ADMIN';
+    if (staff && identity.platforms.includes('writing') &&
+        (path === '/roster' || (identity.role === 'ADMIN' && path === '/roster/staff'))) {
+      return <Outlet />;
+    }
+    return <Navigate to="/login?platform=writing" replace />;
+  }
   if (gate === 'error') return <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void retryProfile()} />;
   const staff = role === 'ADMIN' || role === 'TEACHER';
   const studentPage = location.pathname === '/' || /^\/(practice|mock|progress)(?:\/|$)/.test(location.pathname);

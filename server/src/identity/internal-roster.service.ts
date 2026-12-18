@@ -22,6 +22,7 @@ export interface ClassPush {
   enabled: boolean;
   teachers: { identityId: string; lead: boolean }[];
   studentIds: string[];
+  preserveSchoolFor?: string[];
 }
 
 /** Password login now lives in the account center; local hashes are never valid bcrypt hashes. */
@@ -81,11 +82,11 @@ export class InternalRosterService {
     const account = body.account.trim();
     const data = { ...this.bridge(body), studentId: account, accountKey: account };
     if (await tx.teacher.findUnique({ where: { identityId }, select: { id: true } })) throw new ConflictException({ code: 'ROLE_MISMATCH', message: 'This identity is a staff account on Writing' });
-    const current = await tx.student.findUnique({ where: { identityId }, select: { id: true } });
+    const current = await tx.student.findUnique({ where: { identityId }, select: { id: true, accountKey: true, studentId: true } });
     const holder = await tx.student.findUnique({ where: { accountKey: account }, select: { id: true } });
     if (current) {
       if (holder && holder.id !== current.id) throw emailInUse();
-      await tx.student.update({ where: { id: current.id }, data });
+      await tx.student.update({ where: { id: current.id }, data: { ...data, studentId: current.accountKey === account ? current.studentId : account } });
       await this.closeRunsIfDisabled(tx, current.id, body);
       return current.id;
     }
@@ -184,7 +185,9 @@ export class InternalRosterService {
       if (students.length) {
         await tx.studentClass.createMany({ data: students.map((studentId) => ({ classId, studentId })), skipDuplicates: true });
         await tx.studentClass.updateMany({ where: { classId, studentId: { in: students }, removedAt: { not: null } }, data: { removedAt: null } });
-        await tx.student.updateMany({ where: { id: { in: students }, schoolName: { not: body.schoolName } }, data: { schoolName: body.schoolName } });
+        const preserve = new Set(body.preserveSchoolFor);
+        const sameSchool = studentIdentities.filter(id => !preserve.has(id)).map(id => studentIdsByIdentity.get(id)!);
+        await tx.student.updateMany({ where: { id: { in: sameSchool }, schoolName: { not: body.schoolName } }, data: { schoolName: body.schoolName } });
       }
       return classId;
     });

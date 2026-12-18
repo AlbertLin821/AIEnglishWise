@@ -19,6 +19,7 @@ export interface ClassPush {
   enabled: boolean;
   teachers: { identityId: string; lead: boolean }[];
   studentIds: string[];
+  preserveSchoolFor?: string[];
 }
 
 export interface PlatformClient {

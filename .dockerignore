@@ -9,8 +9,14 @@
 **/playwright-report
 **/coverage
 **/uploads
-.secrets
-_codex_artifacts
+**/.secrets
+**/_codex_artifacts
+**/.turbo
+**/*.local-secret.*
+**/*.pem
+**/*.key
+server/activity-ai-verification.json
+speaking/apps/accounts/src/generated
 review
 speaking/source
 **/skills

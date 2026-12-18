@@ -113,6 +113,17 @@ suite('writing internal roster pushes (PostgreSQL)', () => {
     expect(await db.teacher.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ role: 'viewer', name: `${tag} renamed` });
   });
 
+  it('preserves a legacy student number until an explicit account change', async () => {
+    const id = randomUUID();
+    const account = `${tag}-legacy`;
+    const original = await db.student.create({ data: { studentId: '002', accountKey: account, identityId: id, name: `${tag} Legacy` } });
+    await put(`identities/${id}`, identity('STUDENT', account, { authVersion: 1 })).expect(200);
+    expect(await db.student.findUniqueOrThrow({ where: { id: original.id } })).toMatchObject({ studentId: '002', identityAuthVersion: 1 });
+    const changed = `${tag}-changed`;
+    await put(`identities/${id}`, identity('STUDENT', changed, { authVersion: 2 })).expect(200);
+    expect(await db.student.findUniqueOrThrow({ where: { id: original.id } })).toMatchObject({ studentId: changed, accountKey: changed });
+  });
+
   it('keeps the row when an identity is disabled, and marks read-only when the platform is closed for all classes', async () => {
     const id = randomUUID();
     await put(`identities/${id}`, identity('STUDENT', `${tag}-S3`)).expect(200);
@@ -169,6 +180,13 @@ suite('writing internal roster pushes (PostgreSQL)', () => {
       expect(row.students.map((s) => s.studentId).sort()).toEqual([aliceId, bobId].sort());
       expect(row.students.every((s) => s.removedAt === null)).toBe(true);
       expect((await db.student.findUniqueOrThrow({ where: { id: aliceId } })).schoolName).toBe(`${tag} 高中`);
+    });
+
+    it('keeps the school for a student in a mixed-school class', async () => {
+      await put(`classes/${rosterClass}`, classBody({ schoolName: 'Unclassified', preserveSchoolFor: [alice] })).expect(200);
+      expect((await db.student.findUniqueOrThrow({ where: { id: aliceId } })).schoolName).toBe(`${tag} 高中`);
+      expect((await db.student.findUniqueOrThrow({ where: { id: bobId } })).schoolName).toBe('Unclassified');
+      await put(`classes/${rosterClass}`, classBody()).expect(200);
     });
 
     it('a push removing a student closes that student\'s open work in the class only', async () => {

@@ -21,6 +21,7 @@ const classPush = z.object({
   enabled: z.boolean(),
   teachers: z.array(z.object({ identityId: z.string().uuid(), lead: z.boolean() })).max(50),
   studentIds: z.array(z.string().uuid()).max(2000),
+  preserveSchoolFor: z.array(z.string().uuid()).max(2000).optional(),
 });
 
 const linkQuery = z.object({ link: z.string().uuid().optional() });

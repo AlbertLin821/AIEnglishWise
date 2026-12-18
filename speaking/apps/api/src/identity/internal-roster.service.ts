@@ -21,6 +21,7 @@ export interface ClassPush {
   enabled: boolean;
   teachers: { identityId: string; lead: boolean }[];
   studentIds: string[];
+  preserveSchoolFor?: string[];
 }
 
 export function localEmail(body: Pick<IdentityPush, 'role' | 'account'>): string {
@@ -50,9 +51,8 @@ export class InternalRosterService {
 
   /** Full-state upsert of one identity. `link` names an existing local user to adopt (legacy migration). */
   async putIdentity(identityId: string, body: IdentityPush, link?: string): Promise<{ localId: string }> {
-    const email = localEmail(body);
     const data = {
-      email,
+      email: localEmail(body),
       name: body.name,
       role: body.role,
       identityAuthVersion: body.authVersion,
@@ -61,8 +61,9 @@ export class InternalRosterService {
     };
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const current = await tx.user.findUnique({ where: { identityId }, select: { id: true } });
-        const holder = await tx.user.findUnique({ where: { email }, select: { id: true, identityId: true } });
+        const current = await tx.user.findUnique({ where: { identityId }, select: { id: true, email: true } });
+        if (body.role === 'STUDENT' && current?.email === body.account) data.email = body.account;
+        const holder = await tx.user.findUnique({ where: { email: data.email }, select: { id: true, identityId: true } });
         if (current) {
           if (holder && holder.id !== current.id) throw emailInUse();
           await tx.user.update({ where: { id: current.id }, data });
@@ -133,7 +134,9 @@ export class InternalRosterService {
       if (students.length) {
         await tx.classMember.createMany({ data: students.map((userId) => ({ classId, userId })), skipDuplicates: true });
         await tx.classMember.updateMany({ where: { classId, userId: { in: students }, removedAt: { not: null } }, data: { removedAt: null } });
-        await tx.user.updateMany({ where: { id: { in: students }, role: 'STUDENT', schoolName: { not: body.schoolName } }, data: { schoolName: body.schoolName } });
+        const preserve = new Set(body.preserveSchoolFor);
+        const sameSchool = studentIdentities.filter(id => !preserve.has(id)).map(id => local.get(id)!);
+        await tx.user.updateMany({ where: { id: { in: sameSchool }, role: 'STUDENT', schoolName: { not: body.schoolName } }, data: { schoolName: body.schoolName } });
       }
       return { localId: classId };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

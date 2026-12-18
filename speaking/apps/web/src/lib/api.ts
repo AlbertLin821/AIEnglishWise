@@ -17,8 +17,10 @@ export class ApiError extends Error {
 }
 
 let accessToken: string | null = null;
+let pendingRefresh: Promise<Session | null> | null = null;
 
 export function setAccessToken(token: string | null) {
+  pendingRefresh = null;
   accessToken = token;
 }
 
@@ -94,10 +96,17 @@ async function send<T>(
  * 用帳號中心的 HttpOnly cookie 換新的 access token。
  * 沒有有效 cookie 時回 null，代表目前是訪客而不是錯誤。
  */
-export async function refreshSession(): Promise<Session | null> {
-  const session = await accountsRefresh();
-  setAccessToken(session?.accessToken ?? null);
-  return session;
+export function refreshSession(): Promise<Session | null> {
+  if (pendingRefresh) return pendingRefresh;
+  const request = accountsRefresh().then((session) => {
+    if (pendingRefresh !== request) return null;
+    accessToken = session?.accessToken ?? null;
+    return session;
+  }).finally(() => {
+    if (pendingRefresh === request) pendingRefresh = null;
+  });
+  pendingRefresh = request;
+  return request;
 }
 
 export const api = {
