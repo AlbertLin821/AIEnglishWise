@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Button } from './Button.js';
 
+/*
+ * Confirmation before a dangerous action. Uses the shared dialog classes of staff-patterns.css
+ * (.staff-dialog.staff-confirm): the danger button in its footer is the only filled red button.
+ */
 export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel, confirmFirst = false, busy = false, onConfirm, onCancel }: {
   open: boolean; title: string; children: ReactNode; confirmLabel: string; cancelLabel: string;
   confirmFirst?: boolean; busy?: boolean; onConfirm: () => void; onCancel: () => void;
@@ -25,10 +29,10 @@ export function ConfirmDialog({ open, title, children, confirmLabel, cancelLabel
       const index = elements.indexOf(document.activeElement as HTMLElement);
       elements[(index + (event.shiftKey ? -1 : 1) + elements.length) % elements.length]?.focus();
     }}
-    className="m-auto w-[calc(100vw-2rem)] max-w-sm rounded-lg border border-line bg-white p-6 text-ink backdrop:bg-ink/40">
-    <h2 id={`${id}-title`} className="text-xl font-semibold">{title}</h2>
-    <div id={`${id}-description`} className="mt-4 break-words text-sm text-ink-soft">{children}</div>
-    <div className="mt-6 flex flex-wrap justify-end gap-3">
+    className="staff-dialog staff-confirm">
+    <div className="staff-dialog__header"><h2 id={`${id}-title`} className="staff-dialog__title">{title}</h2></div>
+    <div id={`${id}-description`} className="staff-dialog__body">{children}</div>
+    <div className="staff-dialog__footer">
       {!confirmFirst && cancel}<Button variant="danger" disabled={busy} onClick={onConfirm}>{confirmLabel}</Button>{confirmFirst && cancel}
     </div>
   </dialog>;

@@ -1,0 +1,858 @@
+/* Staff shell, identical on Writing and Speaking: dark top bar, white two-level sidebar (a drawer
+   under 1024px), left-aligned content on paper, and the page title position.
+
+   Loaded after aienglishwise-theme.css and the older staff sheets on both apps
+   (see _codex_artifacts/redesign/PATTERNS.md, "Shell and tokens").
+
+   The two apps build the shell from different markup, so most rules name both:
+     top bar   Writing header.header.staff-topbar           Speaking header.surface-header.staff-topbar
+     sidebar   Writing aside.teacher-sidebar.staff-sidebar  Speaking nav.staff-side-nav.staff-sidebar
+     drawer    Writing the same aside, off canvas           Speaking dialog#mobile-nav.staff-drawer
+     content   Writing #teacher-main.staff-main             Speaking main#speaking-main.staff-main
+   Selectors start with "html .admin-workspace" so they outrank the older rules in index.css,
+   styles.css, astryx.css and the theme file whatever the order. Page content is not styled here. */
+
+/* ---------- Canvas and base type ---------- */
+html:has(.admin-workspace) {
+  /* Long and short pages keep the same width, and anchors clear the sticky top bar. */
+  scrollbar-gutter: stable;
+  scroll-padding-top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+  background: var(--aew-paper);
+}
+html .admin-workspace {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+/* A bare <p> follows the staff base too. The astryx reset sizes paragraphs on the element itself,
+   `:where(p) { font-size: var(--text-body-size) }`, so the 14px above is not inherited by them:
+   the variable has to say 14px. Astryx declares it on :root and again on every
+   [data-astryx-theme] element (<html> and the wrapper around the app), 1rem in Writing and a
+   responsive expression in Speaking, so it is set on all of them, for the whole staff page:
+   dialogs and menus that render outside .admin-workspace follow as well. Student pages never
+   match. Do not replace this with an unlayered `p { font-size: inherit }`: that would beat the
+   Tailwind text-xs / text-sm classes on paragraphs. */
+html:has(.admin-workspace),
+html:has(.admin-workspace) [data-astryx-theme] {
+  --text-body-size: var(--aew-font-base);
+}
+/* Focus: one ring for the whole staff workspace. On the dark top bar the ring is white (see below). */
+html .admin-workspace :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: var(--aew-focus-offset);
+}
+
+/* Skip link: Writing .skip-link, Speaking .staff-skip */
+html .admin-workspace :is(.skip-link, .staff-skip) {
+  position: absolute;
+  top: 0;
+  left: var(--aew-space-4);
+  z-index: 1000;
+  transform: translateY(-140%);
+  padding: var(--aew-space-2) var(--aew-space-4);
+  border-radius: 0 0 var(--aew-radius-control) var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  text-decoration: none;
+}
+html .admin-workspace :is(.skip-link, .staff-skip):focus-visible {
+  transform: none;
+  box-shadow: var(--aew-shadow-overlay);
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: calc(var(--aew-focus-offset) * -1 - var(--aew-focus-width));
+}
+
+/* ---------- Frame ---------- */
+/* Speaking: the shell element itself is the grid. */
+html .admin-workspace.staff-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  min-height: 100vh;
+}
+/* Writing: .page > header + main.content > .container > .teacher-layout (the grid). */
+html .admin-workspace.page {
+  min-height: 100vh;
+}
+html .admin-workspace .content {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+html .admin-workspace .content > .container {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+/* A read-only notice above the Writing layout becomes a strip under the top bar. */
+html .admin-workspace .content > .container > [data-read-only] {
+  margin: 0;
+  padding: var(--aew-space-2) var(--aew-page-pad-x);
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+html .admin-workspace .teacher-layout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+html .admin-workspace .teacher-layout--pinned {
+  display: grid;
+  grid-template-columns: var(--aew-sidebar-w) minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  html .admin-workspace.staff-shell {
+    grid-template-columns: var(--aew-sidebar-w) minmax(0, 1fr);
+  }
+  html .admin-workspace.staff-shell > .staff-topbar {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Top bar ---------- */
+html .admin-workspace .staff-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  min-height: var(--aew-topbar-h);
+  padding: 0;
+  border: 0;
+  background: var(--aew-deep);
+  color: var(--aew-on-deep);
+  backdrop-filter: none;
+  font-size: var(--aew-font-base);
+}
+html .admin-workspace .staff-topbar__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--aew-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-height: var(--aew-topbar-h);
+  margin: 0;
+  /* The brand lines up with the sidebar icons (12px sidebar padding + 12px row padding). */
+  padding: 0 var(--aew-space-4) 0 var(--aew-space-5);
+}
+html .admin-workspace .staff-topbar__start {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--aew-space-5);
+  width: auto;
+  min-width: 0;
+  min-height: var(--aew-topbar-h);
+}
+html .admin-workspace .staff-topbar__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--aew-space-1);
+  width: auto;
+  min-height: var(--aew-topbar-h);
+  margin-left: auto;
+}
+/* The teal ring does not show on the dark bar: controls in the bar itself get a white one. */
+html .admin-workspace .staff-topbar__inner :is(a, button, select):focus-visible {
+  outline-color: var(--aew-on-deep);
+}
+
+/* Brand wordmark */
+html .admin-workspace .staff-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-height: 36px;
+  padding: 0;
+  border-radius: var(--aew-radius-control);
+  color: var(--aew-on-deep);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+html .admin-workspace .staff-brand:hover {
+  color: var(--aew-on-deep);
+  text-decoration: none;
+}
+.staff-brand__mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(var(--aew-teal-bright), var(--aew-teal-bright)) 1px 6px / 3px 7px no-repeat,
+    linear-gradient(var(--aew-on-deep), var(--aew-on-deep)) 7.5px 1px / 3px 16px no-repeat,
+    linear-gradient(var(--aew-teal-bright), var(--aew-teal-bright)) 14px 4px / 3px 10px no-repeat;
+}
+/* Shown in place of the switch when the account has one platform. */
+html .admin-workspace .staff-topbar__platform {
+  padding-left: var(--aew-space-4);
+  border-left: 1px solid var(--aew-on-deep-line);
+  color: var(--aew-on-deep-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Platform switch: a segmented control on the dark bar */
+html .admin-workspace .staff-topbar .platform-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-on-deep-hover);
+}
+html .admin-workspace .staff-topbar .platform-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 var(--aew-space-3);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aew-on-deep);
+  font: inherit;
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html .admin-workspace .staff-topbar .platform-switch button[aria-pressed='false']:hover {
+  background: var(--aew-on-deep-hover);
+}
+html .admin-workspace .staff-topbar .platform-switch button[aria-pressed='true'] {
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  cursor: default;
+}
+html .admin-workspace .staff-topbar .platform-switch button:disabled {
+  cursor: progress;
+}
+html .admin-workspace .staff-topbar .platform-switch small {
+  margin: 0;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+html .admin-workspace .staff-topbar .platform-switch [role='alert'] {
+  margin: 0;
+  padding: 0 var(--aew-space-2);
+  color: #ffd9d4;
+  font-size: var(--aew-font-caption);
+}
+
+/* Menu button (drawer sizes only) */
+html .admin-workspace .staff-topbar__menu {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-on-deep);
+  cursor: pointer;
+}
+html .admin-workspace .staff-topbar__menu:hover {
+  background: var(--aew-on-deep-hover);
+  border: 0;
+  color: var(--aew-on-deep);
+}
+
+/* Language: a quiet select on dark. In the bar from 640px up, inside the account menu below that. */
+html .admin-workspace .staff-topbar .staff-topbar__actions > select {
+  appearance: none;
+  width: auto;
+  max-width: 10rem;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 28px 0 var(--aew-space-3);
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    right 8px center / 14px no-repeat;
+  color: var(--aew-on-deep);
+  font: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+  line-height: 1.2;
+  cursor: pointer;
+}
+html .admin-workspace .staff-topbar .staff-topbar__actions > select:hover {
+  background-color: var(--aew-on-deep-hover);
+}
+html .admin-workspace .staff-topbar .staff-topbar__actions > select option {
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+}
+html .admin-workspace .staff-topbar .staff-account-panel select {
+  display: none;
+}
+
+/* Account menu */
+html .admin-workspace .staff-account {
+  position: relative;
+  flex: none;
+  margin: 0;
+}
+html .admin-workspace .staff-topbar .staff-account > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  height: 36px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-on-deep);
+  font: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html .admin-workspace .staff-topbar .staff-account > button:is(:hover, [aria-expanded='true']) {
+  background: var(--aew-on-deep-hover);
+}
+html .admin-workspace .staff-account > button > span {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .admin-workspace .staff-account > button > svg {
+  flex: none;
+}
+html .admin-workspace .staff-account-panel {
+  position: absolute;
+  top: calc(100% + var(--aew-space-2));
+  right: 0;
+  z-index: 120;
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--aew-topbar-h) - var(--aew-space-4));
+  padding: var(--aew-space-2);
+  overflow-y: auto;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  box-shadow: var(--aew-shadow-overlay);
+}
+html .admin-workspace .staff-account-panel > strong {
+  margin-bottom: var(--aew-space-1);
+  padding: var(--aew-space-2) 10px 10px;
+  border-bottom: 1px solid var(--aew-line);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+html .admin-workspace .staff-account-panel :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-ink);
+  font: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .admin-workspace .staff-account-panel :is(a, button):hover {
+  background: var(--aew-mint);
+  color: var(--aew-ink);
+  text-decoration: none;
+}
+html .admin-workspace .staff-account-panel :is(a, button, select):focus-visible {
+  outline-color: var(--aew-teal);
+  outline-offset: -2px;
+}
+html .admin-workspace .staff-account-panel :is(a, button):disabled {
+  color: var(--aew-muted);
+  cursor: progress;
+}
+
+/* ---------- Sidebar ---------- */
+html .admin-workspace .staff-sidebar {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+/* Speaking: nav.staff-side-nav is the pinned sidebar; under 1024px the drawer takes over. */
+html .admin-workspace .staff-side-nav {
+  display: none;
+}
+@media (min-width: 1024px) {
+  html .admin-workspace .staff-side-nav {
+    position: sticky;
+    top: var(--aew-topbar-h);
+    z-index: 1;
+    display: block;
+    height: calc(100dvh - var(--aew-topbar-h));
+    padding: var(--aew-space-3);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* Writing: the same aside is pinned from 1024px (teacher-layout--pinned) and a drawer below. */
+html .admin-workspace .teacher-layout--pinned .teacher-sidebar {
+  position: sticky;
+  top: var(--aew-topbar-h);
+  z-index: 1;
+  display: block;
+  width: auto;
+  height: calc(100dvh - var(--aew-topbar-h));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: none;
+}
+html .admin-workspace .teacher-sidebar > nav {
+  display: block;
+  padding: var(--aew-space-3);
+}
+
+/* The two-level list (StaffWorkspace). Rows are the anchors the apps pass in; no class on them. */
+html .admin-workspace .staff-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+}
+html .admin-workspace .staff-groups__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--aew-space-4);
+}
+html .admin-workspace .staff-groups__heading {
+  margin: 0;
+  padding: 0 var(--aew-space-3) var(--aew-space-1);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+html .admin-workspace .staff-groups a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  padding: 6px var(--aew-space-3);
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 500;
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+/* Destinations under a heading line up with the label of an icon row (12 + 18 + 10). */
+html .admin-workspace .staff-groups__group a {
+  padding-left: 40px;
+}
+html .admin-workspace .staff-groups a svg {
+  flex: none;
+  color: var(--aew-muted);
+}
+html .admin-workspace .staff-groups a:hover {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+  text-decoration: none;
+}
+html .admin-workspace .staff-groups a[aria-current='page'] {
+  position: relative;
+  background: var(--aew-mint);
+  box-shadow: none;
+  color: var(--aew-ink);
+  font-weight: 600;
+}
+/* The marker is a straight 3px bar at the left edge. It is its own box, not an inset shadow:
+   a shadow follows the row's 8px corners and reads as a bracket. Out of flow, so the row's
+   flex gap and the label position do not change. */
+html .admin-workspace .staff-groups a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--aew-teal);
+}
+html .admin-workspace .staff-groups a[aria-current='page'] svg {
+  color: var(--aew-teal);
+}
+html .admin-workspace .staff-groups a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------- Drawer (under 1024px) ---------- */
+/* Speaking: a modal <dialog>. */
+html .admin-workspace dialog#mobile-nav.staff-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: min(300px, 86vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-right: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  box-shadow: var(--aew-shadow-overlay);
+}
+html .admin-workspace dialog#mobile-nav.staff-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+html .admin-workspace dialog#mobile-nav.staff-drawer::backdrop {
+  background: var(--aew-scrim);
+}
+html .admin-workspace #mobile-nav.staff-drawer > nav {
+  display: block;
+  padding: var(--aew-space-3);
+}
+/* Writing: the aside slides in over a scrim button. */
+html .admin-workspace .teacher-layout:not(.teacher-layout--pinned) .teacher-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 210;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 86vw);
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-100%);
+  transition: transform 180ms ease;
+}
+html .admin-workspace .teacher-layout:not(.teacher-layout--pinned) .teacher-sidebar--open {
+  transform: none;
+  box-shadow: var(--aew-shadow-overlay);
+}
+html .admin-workspace .teacher-sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--aew-scrim);
+  cursor: pointer;
+}
+/* Drawer header: the close button sits exactly where the menu button was (useDrawerAlignment). */
+html .admin-workspace .teacher-sidebar > .teacher-sidebar__header,
+html .admin-workspace #mobile-nav > .staff-drawer__header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  min-height: var(--aew-topbar-h);
+  margin: 0;
+  padding: 0 var(--aew-space-3) 0 var(--toggle-x, 8px);
+  border: 0;
+  border-bottom: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+}
+html .admin-workspace .teacher-sidebar__title {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+}
+html .admin-workspace .teacher-sidebar > .teacher-sidebar__header > .teacher-sidebar__close,
+html .admin-workspace #mobile-nav > .staff-drawer__header > button {
+  order: -1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-ink);
+  cursor: pointer;
+}
+/* The close button appears exactly where the menu button was pressed. On a touch screen the hover
+   state sticks to that spot, so the tint is kept for devices that really hover; otherwise the
+   Speaking drawer (a dialog that opens at once) showed it and the Writing one did not. */
+@media (hover: hover) {
+  html .admin-workspace .teacher-sidebar > .teacher-sidebar__header > .teacher-sidebar__close:hover,
+  html .admin-workspace #mobile-nav > .staff-drawer__header > button:hover {
+    background: var(--aew-paper);
+  }
+}
+html .admin-workspace .teacher-sidebar > .teacher-sidebar__header > .teacher-sidebar__close:active,
+html .admin-workspace #mobile-nav > .staff-drawer__header > button:active {
+  background: var(--aew-paper);
+}
+html .admin-workspace .teacher-sidebar > .teacher-sidebar__header > .teacher-sidebar__close:focus-visible,
+html .admin-workspace #mobile-nav > .staff-drawer__header > button:focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: -2px;
+}
+
+/* ---------- Content ---------- */
+html .admin-workspace .staff-main {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: calc(var(--aew-content-max) + 2 * var(--aew-page-pad-x));
+  margin: 0;
+  padding: var(--aew-page-pad-top) var(--aew-page-pad-x) var(--aew-page-pad-bottom);
+}
+/* Data-heavy pages take the wide limit. New pages opt in with class "staff-page--wide" or
+   data-staff-width="wide" on any element inside the content; the rest of the list keeps the
+   pages that were already wide (results, outcomes, recording review, class report, roster). */
+html .admin-workspace .staff-main:has(
+    .staff-page--wide,
+    [data-staff-width='wide'],
+    .staff-results,
+    .class-report,
+    iframe[src*='/outcomes/'],
+    [data-teaching-section='results'],
+    [data-teaching-section='outcomes'],
+    [data-teaching-section='review'],
+    [data-roster-page]
+  ) {
+  max-width: calc(var(--aew-content-max-wide) + 2 * var(--aew-page-pad-x));
+}
+html .admin-workspace .staff-main:focus {
+  outline: none;
+}
+
+/* Page title: 22px / 1.3 / 700. The block padding makes a bare title as tall as a control, so it
+   sits at the same height with or without buttons beside it (.staff-heading centers its items). */
+html .admin-workspace .staff-main h1 {
+  margin: 0 0 var(--aew-space-4);
+  padding-block: calc((var(--aew-control-h) - var(--aew-font-title) * var(--aew-leading-title)) / 2);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-title);
+  font-weight: var(--aew-weight-title);
+  line-height: var(--aew-leading-title);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+/* Inside a header row or a flex column the parent owns the spacing under the title, and the title
+   stays at the top of the row however tall the buttons beside it are. */
+html .admin-workspace .staff-main :is(.staff-heading, header, .flex) > h1 {
+  align-self: flex-start;
+  margin-bottom: 0;
+}
+/* Page header: title (and an optional one-line description) left, actions right, primary last. */
+html .admin-workspace .staff-main .staff-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  min-height: var(--aew-control-h);
+  margin: 0 0 var(--aew-space-4);
+}
+/* The first content always starts 16px under the title block, whatever wraps the page.
+   A flex or grid wrapper with a gap class already spaces its children, so the title block drops
+   its own margin there (otherwise both add up: 32px in Speaking against 16px in Writing).
+   A column whose gap is wider than 16px gets the difference taken back under the title only. */
+html .admin-workspace .staff-main :is(.flex, .grid)[class*='gap-'] > :is(.staff-heading, h1) {
+  margin-bottom: 0;
+}
+html .admin-workspace .staff-main :is(.flex.flex-col, .grid:not([class*='grid-cols'])):is(.gap-5) > :is(.staff-heading, h1):first-child {
+  margin-bottom: -4px;
+}
+html .admin-workspace .staff-main :is(.flex.flex-col, .grid:not([class*='grid-cols'])):is(.gap-6, .gap-lg) > :is(.staff-heading, h1):first-child {
+  margin-bottom: -8px;
+}
+html .admin-workspace .staff-main :is(.flex.flex-col, .grid:not([class*='grid-cols'])):is(.gap-8, .gap-xl) > :is(.staff-heading, h1):first-child {
+  margin-bottom: -16px;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 1023.98px) {
+  html .admin-workspace .staff-topbar__inner {
+    padding: 0 var(--aew-space-2);
+  }
+  html .admin-workspace .staff-topbar__start {
+    gap: var(--aew-space-3);
+  }
+}
+@media (min-width: 1024px) {
+  html .admin-workspace .staff-topbar__menu {
+    display: none;
+  }
+}
+@media (max-width: 767.98px) {
+  /* The name moves into the account menu; the button keeps its icon. */
+  html .admin-workspace .staff-topbar .staff-account > button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  html .admin-workspace .staff-topbar .staff-account > button > span,
+  html .admin-workspace .staff-topbar .staff-account > button > .staff-account__caret {
+    display: none;
+  }
+  /* Platform switch: the segments keep their 30px look in the 56px bar, and each one takes
+     touches over 44px of height (7px above and below), like the menu and account buttons. */
+  html .admin-workspace .staff-topbar .platform-switch button {
+    position: relative;
+  }
+  html .admin-workspace .staff-topbar .platform-switch button::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+}
+@media (max-width: 639.98px) {
+  html .admin-workspace .staff-topbar .staff-topbar__actions > select {
+    display: none;
+  }
+  /* The language select inside the account menu looks like every other select (staff-patterns.css,
+     section 2): same border, same chevron, 16px text. */
+  html .admin-workspace .staff-topbar .staff-account-panel select {
+    appearance: none;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: var(--aew-control-h);
+    min-height: var(--aew-control-h);
+    margin: 0 0 var(--aew-space-1);
+    padding: 0 32px 0 12px;
+    border: 1px solid var(--aew-line-strong);
+    border-radius: var(--aew-radius-control);
+    background: var(--aew-surface) var(--aew-select-chevron) no-repeat right 10px center / 16px 16px;
+    color: var(--aew-ink);
+    font: inherit;
+    font-size: var(--aew-font-field);
+    font-weight: 400;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  html .admin-workspace .staff-topbar .staff-account-panel select:hover {
+    border-color: var(--aew-muted);
+  }
+  html .admin-workspace .staff-topbar .staff-account-panel select:focus {
+    border-color: var(--aew-teal);
+  }
+}
+@media (max-width: 479.98px) {
+  html .admin-workspace .staff-topbar__start {
+    gap: var(--aew-space-2);
+  }
+  html .admin-workspace .staff-brand {
+    font-size: 15px;
+  }
+  html .admin-workspace .staff-brand__mark {
+    display: none;
+  }
+  html .admin-workspace .staff-topbar .platform-switch button {
+    padding: 0 var(--aew-space-2);
+    font-size: 12.5px;
+  }
+}
+/* Small phones (360 to 399px): everything still fits on one 56px row. Narrower than that the bar
+   wraps to a second row instead of overflowing. */
+@media (max-width: 399.98px) {
+  html .admin-workspace .staff-topbar__inner {
+    gap: 0 var(--aew-space-1);
+  }
+  html .admin-workspace .staff-topbar__start {
+    gap: var(--aew-space-1);
+  }
+  html .admin-workspace .staff-brand {
+    font-size: 14px;
+  }
+  html .admin-workspace .staff-topbar .platform-switch button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .admin-workspace .teacher-layout:not(.teacher-layout--pinned) .teacher-sidebar {
+    transition: none;
+  }
+}

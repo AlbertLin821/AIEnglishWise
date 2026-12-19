@@ -11,6 +11,11 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   error?: ReactNode;
 }
 
+/*
+ * Both render paths look the same inside the staff workspace: staff-patterns.css styles the Astryx
+ * wrapper (.sw-astryx-input, .astryx-field-label), the native input and the sw-field__* hooks.
+ * On student and sign-in pages only the Tailwind classes apply.
+ */
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
   { label, hint, error, className, id, type = 'text', required, disabled, onChange, value, defaultValue, autoCapitalize, ...rest },
   ref,
@@ -28,13 +33,13 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         value={String(value ?? defaultValue ?? '')}
         onChange={(_value, event) => onChange?.(event)}
         controlClassName={cn('sw-astryx-input', className)} status={error ? { type: 'error' } : undefined} aria-describedby={describedBy} />
-      {error ? <p id={`${inputId}-error`} role="alert" className="mt-1 text-sm text-danger">{error}</p> : hint ? <p id={`${inputId}-hint`} className="mt-1 text-sm text-ink-soft">{hint}</p> : null}
+      {error ? <p id={`${inputId}-error`} role="alert" className="sw-field__error mt-1 text-sm text-danger">{error}</p> : hint ? <p id={`${inputId}-hint`} className="sw-field__hint mt-1 text-sm text-ink-soft">{hint}</p> : null}
     </div>;
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-semibold text-ink">
+    <div className="sw-field flex flex-col gap-1.5">
+      <label htmlFor={inputId} className="sw-field__label text-sm font-semibold text-ink">
         {label}
       </label>
       <input
@@ -53,11 +58,11 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         {...rest}
       />
       {error ? (
-        <p id={`${inputId}-error`} role="alert" className="text-sm text-danger">
+        <p id={`${inputId}-error`} role="alert" className="sw-field__error text-sm text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${inputId}-hint`} className="text-sm text-ink-soft">
+        <p id={`${inputId}-hint`} className="sw-field__hint text-sm text-ink-soft">
           {hint}
         </p>
       ) : null}

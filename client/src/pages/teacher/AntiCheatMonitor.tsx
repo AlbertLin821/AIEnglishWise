@@ -134,13 +134,7 @@ const AntiCheatMonitor: React.FC = () => {
 
   return (
     <div>
-      <div
-        role="status"
-        data-testid="monitor-ws-status"
-        className={`text-sm mb-md ${wsStatus === 'connected' ? 'text-secondary' : 'alert alert-warning'}`}
-      >
-        {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
-      </div>
+      {/* The page title comes first on every staff page; the connection status follows it. */}
       <div className="mb-lg">
         <h1>{locale==='en'?'Exam incidents':'考場異常'}</h1>
         {totalAlerts > alerts.length ? (
@@ -148,6 +142,13 @@ const AntiCheatMonitor: React.FC = () => {
             {t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts })}
           </p>
         ) : null}
+      </div>
+      <div
+        role="status"
+        data-testid="monitor-ws-status"
+        className={`text-sm mb-md ${wsStatus === 'connected' ? 'text-secondary' : 'alert alert-warning'}`}
+      >
+        {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
       </div>
 
       {loading ? <div className="spinner"></div> : alerts.length === 0 ? (

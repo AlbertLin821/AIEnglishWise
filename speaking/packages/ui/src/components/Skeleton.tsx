@@ -13,7 +13,7 @@ export function Skeleton({ className, style }: SkeletonProps) {
     <div
       aria-hidden="true"
       style={style}
-      className={cn('motion-safe:animate-pulse rounded-md bg-line/60', className)}
+      className={cn('sw-skeleton motion-safe:animate-pulse rounded-md bg-line/60', className)}
     />
   );
 }

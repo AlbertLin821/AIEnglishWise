@@ -1,5 +1,5 @@
 import React from 'react';
-import { StaffAccount } from '../../../speaking/packages/ui/src/components/StaffWorkspace';
+import { StaffAccount, StaffBrand } from '../../../speaking/packages/ui/src/components/StaffWorkspace';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useStudentLocale } from '../i18n/StudentLocaleContext';
@@ -39,7 +39,8 @@ const Header: React.FC = () => {
   // Signed-in students outside a running exam or practice get the full student menu.
   const signedInStudent = !authSurface && studentSurface && !!localStorage.getItem('studentToken');
   const studentNav = signedInStudent && !location.pathname.startsWith('/student/exam/') && !location.pathname.startsWith('/student/practice/');
-  const menuLabel = useTeacherI18n ? tTeacher('nav.menu') : '功能選單';
+  // The same name as the Speaking shell gives its menu button (AppShell labels.open), in three languages.
+  const menuLabel = vi ? 'Mở menu' : useTeacherI18n ? 'Open menu' : '開啟選單';
   const logoutButton = (
     <button type="button" onClick={handleLogout} className="btn btn-sm btn-secondary header-logout">
       {vi ? 'Đăng xuất' : navI18n ? tHeader('header.logout') : '登出'}
@@ -75,6 +76,42 @@ const Header: React.FC = () => {
     };
   }, [menuOpen]);
 
+  // Staff top bar: the same dark bar the Speaking app builds in AppShell, styled by staff-shell.css.
+  if (teacherSurface && teacher) {
+    const both = !!platformInfo && hasBothPlatforms(platformInfo);
+    return (
+      <header className="header staff-topbar">
+        <div className="container container--fluid header-inner header-inner--responsive staff-topbar__inner">
+          <div className="header-left staff-topbar__start">
+            {sidebarAvailable ? (
+              <button
+                type="button"
+                className="header-hamburger staff-topbar__menu"
+                onClick={toggleSidebar}
+                aria-controls="teacher-dashboard-menu"
+                aria-expanded={sidebarOpen}
+                aria-label={menuLabel}
+              >
+                <Menu size={22} aria-hidden="true" />
+              </button>
+            ) : null}
+            <Link to="/teacher/overview" className="staff-brand" aria-label={PLATFORM_NAME}><StaffBrand /></Link>
+            {both ? <PlatformSwitch info={platformInfo} locale={teacherLocale} /> : <span className="staff-topbar__platform">Writing</span>}
+          </div>
+          <div className="staff-topbar__actions">
+            <TeacherLanguageSwitch />
+            <StaffAccount name={teacher.name} locale={teacherLocale}>
+              <TeacherLanguageSwitch />
+              <Link to="/">{vi?'Trang chủ':useTeacherI18n?'Home':'首頁'}</Link>
+              <Link to="/teacher/security">{vi?'Đổi mật khẩu của tôi':useTeacherI18n?'Change my password':'修改我的密碼'}</Link>
+              <button type="button" onClick={handleLogout}>{vi?'Đăng xuất':useTeacherI18n?'Sign out':'登出'}</button>
+            </StaffAccount>
+          </div>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className={studentNav ? 'header header--student' : authSurface ? 'header header--auth' : 'header'}>
       <div className={`container header-inner header-inner--responsive${sidebarAvailable || studentNav ? ' container--fluid' : ''}`}>
@@ -91,8 +128,8 @@ const Header: React.FC = () => {
               <Menu size={22} aria-hidden="true" />
             </button>
           ) : null}
-          {platformInfo && hasBothPlatforms(platformInfo) && ((teacherSurface && teacher) || signedInStudent) ? (
-            <PlatformSwitch info={platformInfo} locale={teacherSurface ? teacherLocale : studentLocale} />
+          {platformInfo && hasBothPlatforms(platformInfo) && signedInStudent ? (
+            <PlatformSwitch info={platformInfo} locale={studentLocale} />
           ) : (<Link to="/" className="header-logo" aria-label={`${PLATFORM_NAME} · Writing`}>
             <span className="brand-mark" aria-hidden="true" />
             <span className="brand-text">
@@ -101,12 +138,7 @@ const Header: React.FC = () => {
             </span>
           </Link>)}
         </div>
-        {teacherSurface && teacher ? <StaffAccount name={teacher.name} locale={teacherLocale}>
-          <TeacherLanguageSwitch/>
-          <Link to="/">{vi?'Trang chủ':useTeacherI18n?'Home':'首頁'}</Link>
-          <Link to="/teacher/security">{vi?'Đổi mật khẩu của tôi':useTeacherI18n?'Change my password':'修改我的密碼'}</Link>
-          <button type="button" onClick={handleLogout}>{vi?'Đăng xuất':useTeacherI18n?'Sign out':'登出'}</button>
-        </StaffAccount> : <div className="header-actions">
+        <div className="header-actions">
           {teacherSurface ? <TeacherLanguageSwitch /> : studentSurface && !studentNav ? <StudentLanguageSwitch variant={authSurface ? 'select' : 'default'} /> : null}
           {studentNav && (
             <button type="button" className="header-hamburger student-nav-toggle" ref={toggleRef}
@@ -137,7 +169,7 @@ const Header: React.FC = () => {
             </ul>
           </nav>
           {studentNav && logoutButton}
-        </div>}
+        </div>
       </div>
     </header>
   );

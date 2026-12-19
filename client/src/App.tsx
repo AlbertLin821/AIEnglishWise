@@ -1,9 +1,9 @@
+// Keep this import first: it fixes the order of the global stylesheets (see ./styles/global.ts).
+import './styles/global';
 import { DelayedStatus } from '../../speaking/packages/ui/src/components/PlatformNavigation';
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
-import './index.css';
-import './styles/polish.css';
 import { StudentLocaleProvider } from './i18n/StudentLocaleContext';
 import { TeacherLocaleProvider } from './i18n/TeacherLocaleContext';
 import { ToastProvider } from './components/ToastProvider';

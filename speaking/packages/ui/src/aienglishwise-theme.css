@@ -1,65 +1,230 @@
-/* AIEnglishWise theme layer — loaded after index.css and astryx.css.
-   Direction: calm paper-white workspace, deep-ink text, one teal accent taken from the
-   exam waveform. Fewer boxes: hairlines and whitespace do the grouping. */
+/* AIEnglishWise theme layer. Holds the design tokens of the 2026-12 redesign and the older
+   theme overrides that student and public pages still use.
 
+   Load order (fixed, see _codex_artifacts/redesign/PATTERNS.md):
+     Writing : index.css > polish.css > astryx.css > THIS FILE > staff-workspace.css > staff-overview.css
+               > student-manager.css > staff-shell.css > page stylesheets
+     Speaking: tailwind > styles.css > staff-overview.css > student-manager.css > staff-workspace.css
+               > class-report.css > THIS FILE > staff-shell.css > page stylesheets
+
+   Tokens live on :root because menus, dialogs and toasts render outside .admin-workspace. */
+
+/* ---------- Design tokens: the single source. Use these names in new CSS. ---------- */
 :root:root {
-  --aew-ink: #0f1f2e;
-  --aew-ink-soft: #4a5b6a;
-  --aew-paper: #f4f8f7;
-  --aew-mint: #e3f2ee;
-  --aew-line: #d5e0dd;
-  --aew-teal: #086f7b;      /* AA on white for text */
-  --aew-teal-bright: #0fb5c9; /* waveform teal, decoration only */
-  --aew-deep: #123a52;
+  /* color */
+  --aew-ink: #10212e;            /* text */
+  --aew-deep: #123a52;           /* primary buttons, top bar, active emphasis */
+  --aew-deep-hover: #0d2c40;
+  --aew-teal: #0a6f7a;           /* links, focus ring, active nav marker (AA on white) */
+  --aew-mint: #e4f1ee;           /* selected / active background, info tint */
+  --aew-paper: #f3f6f5;          /* app canvas */
+  --aew-surface: #ffffff;        /* tables, panels, dialogs */
+  --aew-line: #dde5e3;           /* dividers */
+  --aew-line-strong: #9aa9ad;    /* control borders */
+  --aew-muted: #56666f;          /* secondary text */
+  /* status pairs: text / tint */
+  --aew-success: #17705a;  --aew-success-tint: #e3f3ec;
+  --aew-warn: #8a5300;     --aew-warn-tint: #fcf1d8;
+  --aew-danger: #b3372b;   --aew-danger-tint: #fcecea;
+  --aew-neutral: #3d4a52;  --aew-neutral-tint: #eceff0;
+  --aew-info: var(--aew-deep);  --aew-info-tint: var(--aew-mint);
+  /* on the dark top bar */
+  --aew-on-deep: #ffffff;
+  --aew-on-deep-muted: #c3d3dc;
+  --aew-on-deep-line: rgba(255, 255, 255, 0.24);
+  --aew-on-deep-hover: rgba(255, 255, 255, 0.12);
 
+  /* type (Inter + Noto Sans TC) */
+  --aew-font-base: 14px;     --aew-leading-base: 1.55;
+  --aew-font-small: 13px;
+  --aew-font-caption: 12px;
+  --aew-font-title: 22px;    --aew-leading-title: 1.3;   --aew-weight-title: 700;
+  --aew-font-section: 16px;  --aew-weight-section: 650;
+  --aew-font-th: 12.5px;     --aew-weight-th: 600;
+  /* text typed into a field: the base size, 16px under 768px so iOS does not zoom on focus */
+  --aew-font-field: var(--aew-font-base);
+
+  /* space */
+  --aew-space-1: 4px;
+  --aew-space-2: 8px;
+  --aew-space-3: 12px;
+  --aew-space-4: 16px;
+  --aew-space-5: 24px;
+  --aew-space-6: 32px;
+  --aew-space-7: 48px;
+
+  /* radius: controls 8, surfaces 12, pill only for status badges and avatars */
+  --aew-radius-control: 8px;
+  --aew-radius-surface: 12px;
+  --aew-radius-pill: 999px;
+
+  /* control heights (44px under 768px, see the media query below) */
+  --aew-control-h: 36px;
+  --aew-control-h-compact: 32px;
+
+  /* elevation and focus: surfaces have a 1px line and no shadow, only overlays get the shadow */
+  --aew-shadow-overlay: 0 12px 32px rgba(16, 33, 46, 0.16);
+  --aew-scrim: rgba(16, 33, 46, 0.45);
+  --aew-focus-width: 2px;
+  --aew-focus-offset: 2px;
+  /* space between a dialog and the edge of the screen (12px under 768px) */
+  --aew-dialog-gutter: 16px;
+  /* the one chevron of every select (staff-patterns.css section 2, account menu in staff-shell.css) */
+  --aew-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%2356666f' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+
+  /* shell */
+  --aew-topbar-h: 56px;
+  --aew-sidebar-w: 248px;
+  --aew-content-max: 1200px;
+  --aew-content-max-wide: 1440px;
+  --aew-page-pad-x: 32px;
+  --aew-page-pad-top: 24px;
+  --aew-page-pad-bottom: 48px;
+
+  /* kept for older rules; do not use in new CSS */
+  --aew-ink-soft: var(--aew-muted);
+  --aew-teal-bright: #0fb5c9;    /* waveform teal on student screens, decoration only */
+  --aew-mint-soft: #f0f7f5;
+}
+@media (max-width: 767.98px) {
+  :root:root {
+    --aew-control-h: 44px;
+    --aew-control-h-compact: 44px;
+    --aew-font-field: 16px;
+    --aew-dialog-gutter: 12px;
+    --aew-page-pad-x: 16px;
+    --aew-page-pad-top: 16px;
+    --aew-page-pad-bottom: 32px;
+  }
+}
+
+/* ---------- Older aliases, all pointed at the tokens above so existing rules follow. ----------
+   Astryx redeclares some of these on [data-astryx-theme], so they are set there as well. */
+:root:root,
+:root:root [data-astryx-theme] {
+  /* Astryx theme inputs (Writing: styles/astryx.css, Speaking: packages/ui styles.css) */
   --theme-color-accent: var(--aew-deep);
   --theme-color-text-accent: var(--aew-deep);
   --theme-color-accent-muted: var(--aew-mint);
   --theme-color-background-body: var(--aew-paper);
+  --theme-color-background-surface: var(--aew-surface);
+  --theme-color-background-card: var(--aew-surface);
   --theme-color-text-primary: var(--aew-ink);
-  --theme-color-text-secondary: var(--aew-ink-soft);
+  --theme-color-text-secondary: var(--aew-muted);
   --theme-color-border: var(--aew-line);
+  --theme-color-border-control: var(--aew-line-strong);
   --theme-color-focus: var(--aew-teal);
+  --astryx-color-accent: var(--aew-deep);
+  --astryx-color-text-accent: var(--aew-deep);
+  --astryx-color-accent-muted: var(--aew-mint);
+  --astryx-color-text-primary: var(--aew-ink);
+  --astryx-color-text-secondary: var(--aew-muted);
+  --astryx-color-border: var(--aew-line);
+  --astryx-color-border-control: var(--aew-line-strong);
+  --astryx-color-border-strong: var(--aew-line-strong);
+  --astryx-color-focus: var(--aew-teal);
+  --color-accent: var(--aew-deep);
+  --color-text-accent: var(--aew-deep);
+  --color-accent-muted: var(--aew-mint);
+  --color-background-body: var(--aew-paper);
+  --color-background-surface: var(--aew-surface);
+  --color-background-card: var(--aew-surface);
+  --color-text-primary: var(--aew-ink);
+  --color-focus: var(--aew-teal);
 
+  /* semantic colors used by both apps' own CSS */
   --color-primary: var(--aew-deep);
-  --color-primary-ink: #0c2a3c;
-  --color-primary-hover: #0c2a3c;
+  --color-primary-ink: var(--aew-deep-hover);
+  --color-primary-hover: var(--aew-deep-hover);
+  --color-primary-active: var(--aew-deep-hover);
   --color-primary-light: var(--aew-mint);
-  --color-bg-alt: #edf3f1;
-  --color-border: var(--aew-line);
+  --color-primary-lighter: var(--aew-mint-soft);
   --color-text: var(--aew-ink);
-  --color-text-secondary: var(--aew-ink-soft);
-  --radius-container: 14px;
+  --color-text-secondary: var(--aew-muted);
+  --color-bg-card: var(--aew-surface);
+  --color-bg-alt: var(--aew-neutral-tint);
+  --color-bg-header: var(--aew-surface);
+  --color-border: var(--aew-line);
+  --color-border-control: var(--aew-line-strong);
+  --color-border-strong: var(--aew-line-strong);
+  --color-success: var(--aew-success);
+  --color-danger: var(--aew-danger);
+  --color-danger-hover: #962c22;
+  --color-danger-strong: var(--aew-danger);
+  --color-danger-light: var(--aew-danger-tint);
+  --color-warning-ink: var(--aew-warn);
+
+  /* primitives behind the Speaking app's Tailwind colors (brand, ink, line, canvas, ...) */
+  --ww-ink-900: var(--aew-ink);
+  --ww-ink-600: var(--aew-muted);
+  --ww-slate-050: var(--aew-paper);
+  --ww-slate-200: var(--aew-line);
+  --ww-white: var(--aew-surface);
+  --ww-blue-600: var(--aew-deep);
+  --ww-blue-700: var(--aew-deep-hover);
+  --ww-blue-100: var(--aew-mint);
+  --sw-teal-700: var(--aew-deep);
+  --sw-teal-800: var(--aew-deep-hover);
+  --sw-teal-100: var(--aew-mint);
+  --sw-teal-050: var(--aew-mint-soft);
+
+  /* radius */
+  --radius-md: var(--aew-radius-control);
+  --radius-lg: var(--aew-radius-surface);
+  --radius-element: var(--aew-radius-control);
+  --radius-container: var(--aew-radius-surface);
+  --admin-radius: var(--aew-radius-control);
+  --admin-space: var(--aew-space-5);
+
+  /* staff workspace, overview and student manager aliases */
+  --staff-accent: var(--aew-deep);
+  --staff-ink: var(--aew-ink);
+  --staff-muted: var(--aew-muted);
+  --staff-line: var(--aew-line);
+  --staff-control: var(--aew-line-strong);
+  --staff-active: var(--aew-mint);
+  --staff-paper: var(--aew-surface);
+  --ops-blue: var(--aew-deep);
+  --ops-line: var(--aew-line);
+  --ops-soft: var(--aew-paper);
+  --ops-ink: var(--aew-ink);
+  --ops-muted: var(--aew-muted);
+  --sm-accent: var(--aew-deep);
+}
+@media (max-width: 640px) {
+  :root:root,
+  :root:root [data-astryx-theme] { --admin-space: var(--aew-space-4); }
 }
 
 body { background: var(--aew-paper); color: var(--aew-ink); }
 
-/* ---------- Header: brand mark + one quiet bar ---------- */
+/* ---------- Header of student and sign-in pages (the staff top bar is in staff-shell.css) ---------- */
 html .header { background: rgba(255, 255, 255, .88); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--aew-line); padding: 10px 0; }
 .header-logo { gap: 10px; }
 .header-logo .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .header-logo .brand-text strong { font-size: 1.05rem; letter-spacing: -.01em; color: var(--aew-ink); }
-.header-logo .brand-text small { font-size: .72rem; color: var(--aew-ink-soft); letter-spacing: .02em; }
+.header-logo .brand-text small { font-size: .72rem; color: var(--aew-muted); letter-spacing: .02em; }
 .header .header-left .header-logo,
 .header .header-left .header-logo strong { color: var(--aew-ink); }
-.header-nav a { font-weight: 500; color: var(--aew-ink-soft); }
+.header-nav a { font-weight: 500; color: var(--aew-muted); }
 .header-nav a:hover { color: var(--aew-ink); text-decoration: none; }
-.header .header-hamburger { background: #fff; border-color: var(--aew-line); border-radius: 10px; }
+.header .header-hamburger { background: var(--aew-surface); border-color: var(--aew-line); border-radius: var(--aew-radius-control); }
 .header .btn-secondary { background: transparent; border: 1px solid var(--aew-line); color: var(--aew-ink); min-height: 36px; }
 .header .btn-secondary:hover { background: var(--aew-mint); }
 
 /* ---------- Surfaces: fewer heavy boxes ---------- */
-html .card { background: #fff; border: 1px solid var(--aew-line); border-radius: var(--radius-container); }
+html .card { background: var(--aew-surface); border: 1px solid var(--aew-line); border-radius: var(--aew-radius-surface); }
 .card-clickable { transition: border-color .15s, transform .15s; }
 .card-clickable:hover { border-color: var(--aew-teal); transform: translateY(-1px); }
 h1 { letter-spacing: -.02em; color: var(--aew-ink); }
-html .btn.btn-primary { background: var(--aew-deep); border-color: var(--aew-deep); color: #fff; border-radius: 999px; padding-inline: 1.4rem; }
-.btn.btn-primary:hover { background: #0c2a3c; border-color: #0c2a3c; }
-html .btn.btn-secondary { border-radius: 999px; border-color: var(--aew-line); background: #fff; color: var(--aew-ink); }
+/* Buttons: 8px corners everywhere, no pills. */
+html .btn.btn-primary { background: var(--aew-deep); border-color: var(--aew-deep); color: #fff; border-radius: var(--aew-radius-control); }
+.btn.btn-primary:hover { background: var(--aew-deep-hover); border-color: var(--aew-deep-hover); }
+html .btn.btn-secondary { border-radius: var(--aew-radius-control); border-color: var(--aew-line-strong); background: var(--aew-surface); color: var(--aew-ink); }
 .btn.btn-secondary:hover { border-color: var(--aew-teal); color: var(--aew-deep); }
-.badge { border-radius: 999px; }
-.form-input { border-color: #8aa0a8; background: #fff; }
-.table th { background: #edf3f1; color: var(--aew-ink-soft); font-size: .82rem; }
+.badge { border-radius: var(--aew-radius-pill); }
+.form-input { border-color: var(--aew-line-strong); background: var(--aew-surface); }
+.table th { background: var(--aew-neutral-tint); color: var(--aew-muted); font-size: .82rem; }
 
 /* ---------- Student home: greeting as a page header, exam cards as a list ---------- */
 html .writing-student-welcome {
@@ -71,9 +236,9 @@ html .exam-zone-tabs { background: transparent; border: 0; border-bottom: 1px so
 html .exam-zone-tabs__btn { padding: 12px 2px; background: transparent; border-radius: 0; box-shadow: none; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 html .exam-zone-tabs__btn--active { background: transparent; color: var(--aew-ink); box-shadow: inset 0 -3px var(--aew-teal); }
 html .exam-zone-tabs__desc { display: none; }
-html .exam-card-grid > .card { border-radius: 16px; }
+html .exam-card-grid > .card { border-radius: var(--aew-radius-surface); }
 html .exam-card-grid > .card:hover { border-color: var(--aew-teal); }
-html .exam-card-grid ~ details, .exam-card-grid + details, details.card { border-radius: 14px; background: #fff; }
+html .exam-card-grid ~ details, .exam-card-grid + details, details.card { border-radius: var(--aew-radius-surface); background: var(--aew-surface); }
 
 /* Management pages: title left, search + primary action on one row */
 html .page-header { align-items: center; justify-content: space-between; }
@@ -82,29 +247,23 @@ html .page-header input[type=search] { min-width: min(16rem, 100%); max-width: 1
 
 /* ---------- Staff workspace (shared with the speaking app) ---------- */
 .dash-bar { display: flex; justify-content: flex-start; margin-top: -8px; }
-.credit-chip { display: inline-flex; align-items: baseline; gap: 10px; margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--aew-mint); color: var(--aew-deep); font-size: .88rem; }
+.credit-chip { display: inline-flex; align-items: baseline; gap: 10px; margin: 0; padding: 6px 14px; border-radius: var(--aew-radius-control); background: var(--aew-mint); color: var(--aew-deep); font-size: .88rem; }
 .credit-chip strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 
-html .admin-workspace { --staff-accent: var(--aew-deep); --staff-active: var(--aew-mint); --staff-line: var(--aew-line); }
-html .admin-workspace .staff-groups a { border-radius: 10px; font-weight: 500; }
-html .admin-workspace .staff-groups a[aria-current] { background: var(--aew-deep); color: #fff; }
-html .admin-workspace .staff-groups a[aria-current] svg { color: var(--aew-teal-bright); }
-html .admin-workspace .staff-tabs { gap: 4px 22px; }
-html .admin-workspace .staff-tabs a:hover, .admin-workspace .staff-tabs a[aria-current] { color: var(--aew-ink); border-bottom-color: var(--aew-teal); }
 
 /* Overview: four numbers become one band; panels lose their boxes */
-html .ops .ops-metrics { gap: 0; background: #fff; border: 1px solid var(--aew-line); border-radius: 18px; overflow: hidden; }
+html .ops .ops-metrics { gap: 0; background: var(--aew-surface); border: 1px solid var(--aew-line); border-radius: var(--aew-radius-surface); overflow: hidden; }
 html .ops .ops-metrics button { border: 0; border-radius: 0; background: transparent; padding: 22px 24px; border-left: 1px solid var(--aew-line); }
 html .ops .ops-metrics button:first-child { border-left: 0; }
-html .ops .ops-metrics button:hover { background: #f0f7f5; }
+html .ops .ops-metrics button:hover { background: var(--aew-mint-soft); }
 html .ops .ops-metrics strong { font-size: 2.6rem; letter-spacing: -.03em; color: var(--aew-deep); }
-html .ops .ops-metrics button > span { font-size: .9rem; color: var(--aew-ink-soft); font-weight: 600; }
+html .ops .ops-metrics button > span { font-size: .9rem; color: var(--aew-muted); font-weight: 600; }
 html .ops .ops-panel { border: 0; border-top: 2px solid var(--aew-ink); border-radius: 0; background: transparent; padding: 16px 0 0; }
 html .ops .ops-panel h2 { font-size: 1.05rem; letter-spacing: -.01em; }
 html .ops .ops-row { border-top-color: var(--aew-line); }
 html .ops .ops-link, .ops .ops-refresh { color: var(--aew-teal); }
-html .ops .ops-refresh { border-radius: 999px; }
-html .ops .ops-top b { font-size: .95rem; color: var(--aew-ink-soft); font-weight: 600; }
+html .ops .ops-refresh { border-radius: var(--aew-radius-control); }
+html .ops .ops-top b { font-size: .95rem; color: var(--aew-muted); font-weight: 600; }
 @media (max-width: 900px) {
   html .ops .ops-metrics button { border-left: 0; border-top: 1px solid var(--aew-line); }
   html .ops .ops-metrics button:first-child { border-top: 0; }
@@ -121,7 +280,7 @@ html .admin-workspace .card#writing-reviews { border: 0; border-top: 2px solid v
 html .card:has(> .content-section) { max-width: 52rem; margin-inline: auto; }
 html .card > .content-section[style] { background: transparent !important; padding: 4px 18px; border-inline: 3px solid var(--aew-teal-bright); }
 html .card > .content-section.mt-lg { padding-inline: 0; }
-html .text-danger { color: #a63a28; }
+html .text-danger { color: var(--aew-danger); }
 
 /* Shared logo */
 html .header .brand-mark, .aew-logo__mark {
@@ -134,16 +293,14 @@ html .header .brand-mark, .aew-logo__mark {
 }
 .aew-logo__text { display: flex; flex-direction: column; line-height: 1.15; }
 .aew-logo__text strong { font-size: 1.05rem; letter-spacing: -.01em; color: var(--aew-ink); }
-.aew-logo__text small { font-size: .72rem; color: var(--aew-ink-soft); letter-spacing: .02em; }
+.aew-logo__text small { font-size: .72rem; color: var(--aew-muted); letter-spacing: .02em; }
 /* Tailwind-token palette used by the speaking app */
-:root:root { --ww-slate-050: var(--aew-paper); --ww-slate-200: var(--aew-line); --sw-teal-100: var(--aew-mint); --sw-teal-050: #f0f7f5; --sw-teal-700: var(--aew-deep); --sw-teal-800: #0c2a3c; }
-html .sw-astryx-panel { border-radius: 16px; box-shadow: none; border-color: var(--aew-line); }
-html .sw-astryx-button { border-radius: 999px; }
-:root:root, :root:root [data-astryx-theme] { --color-accent: var(--aew-deep); --color-text-accent: var(--aew-deep); --color-accent-muted: var(--aew-mint); --color-focus: var(--aew-teal); }
+html .sw-astryx-panel { border-radius: var(--aew-radius-surface); box-shadow: none; border-color: var(--aew-line); }
+html .sw-astryx-button { border-radius: var(--aew-radius-control); }
 
 /* ---------- Exam room: always know where you are, always reach the next button ---------- */
 html .exam-steps { width: min(1280px, 100% - 32px); box-sizing: border-box; margin: 0 auto; padding: 14px 0 0; }
-html .exam-steps__label { margin: 0 0 8px; font-size: .9rem; font-weight: 600; color: var(--aew-ink-soft); }
+html .exam-steps__label { margin: 0 0 8px; font-size: .9rem; font-weight: 600; color: var(--aew-muted); }
 html .exam-steps__bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: min(6px, .65%); margin: 0; padding: 0; list-style: none; }
 html .exam-steps__bar li { height: 6px; border-radius: 999px; background: var(--aew-line); }
 html .exam-steps__bar li[data-state='done'] { background: var(--aew-teal-bright); }
@@ -159,41 +316,41 @@ html .exam-panel--writing .exam-actions-bar {
   border-top: 1px solid var(--aew-line); border-radius: 0; padding: 12px 4px;
 }
 html .exam-zone-header { background: transparent; }
-html .exam-question-zone, html .exam-writing-zone { border-radius: 18px; border-color: var(--aew-line); }
+html .exam-question-zone, html .exam-writing-zone { border-radius: var(--aew-radius-surface); border-color: var(--aew-line); }
 
 /* ---------- Result page: a short summary first, details second ---------- */
 html .card:has(> .exam-result-questions) { max-width: 52rem; margin-inline: auto; padding: clamp(20px, 4vw, 40px); }
 html .card:has(> .exam-result-questions) > .flex.justify-center.text-success { justify-content: flex-start; margin-bottom: 8px; }
 html .card:has(> .exam-result-questions) > .flex.justify-center.text-success svg { width: 40px; height: 40px; }
 html .card:has(> .exam-result-questions) > h1 { text-align: left; font-size: clamp(1.6rem, 3vw, 2.1rem); margin-bottom: 8px; }
-html .card:has(> .exam-result-questions) > p.text-center { text-align: left; margin: 0 0 12px; color: var(--aew-ink-soft); }
+html .card:has(> .exam-result-questions) > p.text-center { text-align: left; margin: 0 0 12px; color: var(--aew-muted); }
 html .card:has(> .exam-result-questions) > .flex.flex-col.gap-sm.text-sm { flex-direction: row; flex-wrap: wrap; gap: 6px 24px; padding-bottom: 20px; border-bottom: 1px solid var(--aew-line); }
-html .content-section[style*='bg-alt'] { background: var(--aew-mint) !important; border-radius: 14px; padding: 18px 20px; }
-html .exam-result-question { background: #fff; border: 1px solid var(--aew-line); border-radius: 16px; padding: 18px 20px; }
-html .exam-result-block__label { font-size: .85rem; color: var(--aew-ink-soft); }
-html .exam-result-answer, html .exam-result-block > div { background: var(--aew-paper); border-radius: 10px; }
+html .content-section[style*='bg-alt'] { background: var(--aew-mint) !important; border-radius: var(--aew-radius-surface); padding: 18px 20px; }
+html .exam-result-question { background: var(--aew-surface); border: 1px solid var(--aew-line); border-radius: var(--aew-radius-surface); padding: 18px 20px; }
+html .exam-result-block__label { font-size: .85rem; color: var(--aew-muted); }
+html .exam-result-answer, html .exam-result-block > div { background: var(--aew-paper); border-radius: var(--aew-radius-control); }
 html .exam-result-score-pill { background: var(--aew-mint); color: var(--aew-deep); }
 html .exam-result-questions { gap: 14px; }
-html .exam-result-answer--empty { background: transparent; border: 1px dashed var(--aew-line); color: var(--aew-ink-soft); }
+html .exam-result-answer--empty { background: transparent; border: 1px dashed var(--aew-line); color: var(--aew-muted); }
 html .exam-result-question .question-rich-content { background: transparent !important; padding: 0; }
 
 /* ---------- Teacher: student result detail ---------- */
 html .staff-score-summary, html .staff-score-summary table { width: 100%; }
-html .staff-score-summary th { border-inline: 0 !important; background: transparent; color: var(--aew-ink-soft); font-weight: 600; }
+html .staff-score-summary th { border-inline: 0 !important; background: transparent; color: var(--aew-muted); font-weight: 600; }
 html .staff-score-summary td { padding-block: 12px; }
-html .p-md.flex.flex-col.gap-md > .text-xs.flex.flex-wrap { background: transparent !important; padding: 0 !important; font-size: .88rem; color: var(--aew-ink-soft); gap: 4px 24px; }
+html .p-md.flex.flex-col.gap-md > .text-xs.flex.flex-wrap { background: transparent !important; padding: 0 !important; font-size: .88rem; color: var(--aew-muted); gap: 4px 24px; }
 html .p-md.flex.flex-col.gap-md > .text-xs.flex.flex-wrap strong, html .p-md.flex.flex-col.gap-md > .text-xs.flex.flex-wrap .font-bold { color: var(--aew-ink); }
-html .p-md.flex.flex-col.gap-md h5.text-xs { font-size: .88rem; letter-spacing: 0; color: var(--aew-ink-soft); }
-html .p-md.flex.flex-col.gap-md > div[class*="rounded-md"][style] { border-radius: 12px; }
-html .p-md.flex.flex-col.gap-md .badge, html .badge { font-size: .8rem; padding: 3px 10px; border-radius: 999px; }
-html .badge-warning { background: #fdf3d7; color: #7a5200; }
-html .badge-success { background: var(--aew-mint); color: var(--aew-deep); }
-html .badge-secondary { background: #e9efee; color: var(--aew-ink-soft); }
+html .p-md.flex.flex-col.gap-md h5.text-xs { font-size: .88rem; letter-spacing: 0; color: var(--aew-muted); }
+html .p-md.flex.flex-col.gap-md > div[class*="rounded-md"][style] { border-radius: var(--aew-radius-surface); }
+html .p-md.flex.flex-col.gap-md .badge, html .badge { font-size: .8rem; padding: 3px 10px; border-radius: var(--aew-radius-pill); }
+html .badge-warning { background: var(--aew-warn-tint); color: var(--aew-warn); }
+html .badge-success { background: var(--aew-success-tint); color: var(--aew-success); }
+html .badge-secondary { background: var(--aew-neutral-tint); color: var(--aew-neutral); }
 
 /* error / empty states: left aligned, one clear action */
 html .card.text-center.py-3xl { max-width: 40rem; margin: 48px auto; text-align: left; padding: 32px; }
 html .card.text-center.py-3xl .card-actions { justify-content: flex-start; }
-html .alert-danger { border-radius: 12px; }
+html .alert-danger { border-radius: var(--aew-radius-surface); }
 
 /* practice room: same sticky action bar as the exam room */
 html .practice-room .exam-actions-bar { position: sticky; bottom: 0; z-index: 5; background: rgba(255,255,255,.96); border-top: 1px solid var(--aew-line); padding: 12px 16px; margin-top: 24px; }
@@ -202,10 +359,10 @@ html .practice-room .exam-actions-bar { position: sticky; bottom: 0; z-index: 5;
 html .aew-modeswitch { width: min(100%, 20rem); border-radius: 999px; padding: 4px; background: #fff; }
 html .aew-modeswitch button { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; border-radius: 999px; }
 html .aew-phases { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
-html .aew-phases li { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 10px; border-top: 4px solid var(--aew-line); font-size: .9rem; font-weight: 600; color: var(--aew-ink-soft); }
+html .aew-phases li { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: 10px; border-top: 4px solid var(--aew-line); font-size: .9rem; font-weight: 600; color: var(--aew-muted); }
 html .aew-phases li[data-state='done'] { border-color: var(--aew-teal-bright); color: var(--aew-deep); }
 html .aew-phases li[data-state='current'] { border-color: var(--aew-deep); color: var(--aew-ink); }
-html .aew-recorder { margin-top: 12px; padding: clamp(16px, 3vw, 28px); background: #fff; border-radius: 20px; }
+html .aew-recorder { margin-top: 12px; padding: clamp(16px, 3vw, 28px); background: var(--aew-surface); border-radius: var(--aew-radius-surface); }
 html .aew-recorder canvas { background: linear-gradient(var(--aew-mint), var(--aew-mint)) center / 100% 1px no-repeat; }
 html .aew-aids { border-top: 1px solid var(--aew-line); padding-top: 8px; }
 html .aew-aids > summary { cursor: pointer; padding: 10px 0; font-weight: 600; color: var(--aew-deep); list-style: none; }
@@ -217,10 +374,10 @@ html .aew-aids > summary::-webkit-details-marker { display: none; }
 html .aew-exams > * { min-width: 0; overflow-wrap: anywhere; }
 html .aew-exams { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
 html .aew-section { padding-block: 4px; }
-html .aew-section > summary { padding-block: 10px 4px; font-size: .95rem; color: var(--aew-ink-soft); font-weight: 600; }
+html .aew-section > summary { padding-block: 10px 4px; font-size: .95rem; color: var(--aew-muted); font-weight: 600; }
 html .aew-section > summary::marker { color: var(--aew-teal); }
 html .aew-section[data-single='true'] > summary span { display: none; }
 html .aew-section ul { margin-top: 0; }
-html .aew-section li a { border-radius: 12px; }
+html .aew-section li a { border-radius: var(--aew-radius-control); }
 html .aew-section li a:hover { background: var(--aew-mint); }
 html .aew-exams details > summary { min-height: 44px; }

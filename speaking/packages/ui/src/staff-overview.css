@@ -1,9 +1,9 @@
 .ops {
-  --ops-blue: var(--color-primary);
-  --ops-line: var(--color-border);
-  --ops-soft: var(--color-bg-alt);
-  --ops-ink: var(--color-text);
-  --ops-muted: var(--color-text-secondary);
+  --ops-blue: var(--aew-deep);
+  --ops-line: var(--aew-line);
+  --ops-soft: var(--aew-paper);
+  --ops-ink: var(--aew-ink);
+  --ops-muted: var(--aew-muted);
   display: grid;
   gap: 20px;
   min-width: 0;

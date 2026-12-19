@@ -1439,59 +1439,6 @@ body.table-resizing {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 25%, transparent);
 }
 
-.teacher-menu,
-.teacher-menu__group {
-  display: flex;
-  flex-direction: column;
-}
-
-.teacher-menu {
-  gap: var(--space-md);
-}
-
-.teacher-menu__group {
-  gap: var(--space-sm);
-}
-
-.teacher-menu__heading {
-  margin: 0;
-  padding-inline-start: var(--spacing-0p25rem);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.teacher-menu__link {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  padding: var(--spacing-0p75rem) var(--spacing-1rem);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    border-color var(--transition-fast);
-}
-
-.teacher-menu__link:hover {
-  background: var(--color-bg-alt);
-  color: var(--color-text);
-}
-
-.teacher-menu__link--active {
-  background: var(--color-primary-light);
-  color: var(--color-primary-ink);
-  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
-}
-
 .admin-workspace h1.student-management-title {
   margin: 0;
   overflow-wrap: anywhere;
@@ -3654,116 +3601,7 @@ a.btn svg {
   }
 }
 
-/* --- 教師後台：左側漢堡選單 --- */
-.teacher-layout {
-  position: relative;
-  min-height: min(600px, 85dvh);
-}
-
-.teacher-layout__main {
-  min-width: 0;
-}
-
-.teacher-sidebar-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-lg);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.teacher-sidebar-toggle:hover {
-  background: var(--color-bg-alt);
-  border-color: color-mix(in srgb, var(--color-primary) 25%, var(--color-border));
-  color: var(--color-primary-ink);
-}
-
-.teacher-sidebar-toggle__label {
-  max-width: 12rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.teacher-sidebar-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  border: none;
-  padding: 0;
-  background: var(--palette-rgba-45-52-54-0-45);
-  cursor: pointer;
-}
-
-.teacher-sidebar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 210;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  width: min(280px, 86vw);
-  height: 100dvh;
-  padding: var(--space-lg) var(--space-md);
-  border-right: 1px solid var(--color-border);
-  background: var(--color-bg-card);
-  box-shadow: none;
-  overflow-y: auto;
-  transform: translateX(-100%);
-  transition: transform var(--transition-base);
-}
-
-.teacher-sidebar--open {
-  transform: translateX(0);
-}
-
-.teacher-sidebar__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding-bottom: var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.teacher-sidebar__title {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.teacher-sidebar__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-alt);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
-}
-
-.teacher-sidebar__close:hover {
-  background: var(--color-primary-light);
-  color: var(--color-primary-ink);
-}
+/* 教師後台的外殼（頂列、側欄、抽屜、內容寬度）在 speaking/packages/ui/src/staff-shell.css。 */
 
 /* --- 首頁：身分卡片 --- */
 .home-role-cards {
@@ -4579,43 +4417,20 @@ a.btn svg {
 .exam-system-dialog { margin: auto; max-width: min(30rem, calc(100vw - 2rem)); }
 .exam-system-dialog::backdrop { background: var(--palette-rgba-45-52-54-0-45); }
 
-.teacher-layout__main { width: 100%; max-width: 1120px; margin-inline: auto; }
-
-.admin-workspace {
-  --admin-space: 24px;
-  --admin-radius: 8px;
-}
+/* --admin-space and --admin-radius are aliases of the --aew-* tokens, set on :root in aienglishwise-theme.css. */
 .admin-workspace main { min-width: 0; }
-.admin-workspace h1 { font-size: 24px; line-height: 1.4; font-weight: 600; margin-bottom: 24px; }
-.admin-workspace h2 { font-size: 18px; line-height: 1.5; font-weight: 600; }
-.admin-workspace :is(input, select, textarea) { max-width: 100%; min-width: 0; font-size: 16px; border-radius: var(--admin-radius); }
-.admin-workspace :is(input:not([type=checkbox]):not([type=radio]), select) { min-height: 44px; }
+/* Staff controls (buttons, inputs, cards, tables, dialogs) get their look and their sizes from
+   speaking/packages/ui/src/staff-patterns.css. Only layout safety rules stay here: the page title is
+   in staff-shell.css, and there is no blanket 44px control size any more (it is 44px under 768px,
+   set from the --aew-control-h token). */
+.admin-workspace h2 { font-size: var(--aew-font-section); line-height: 1.4; font-weight: var(--aew-weight-section); }
+.admin-workspace :is(input, select, textarea) { max-width: 100%; min-width: 0; }
 .admin-workspace textarea { width: 100%; }
-.admin-workspace button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 640px) {
-  .admin-workspace { --admin-space: 16px; }
-  .admin-workspace h1 { font-size: 22px; margin-bottom: 16px; }
-}
+.admin-workspace button { max-width: 100%; }
 
-.admin-workspace .header { padding-block: 12px; }
-.admin-workspace .content { padding-block: 32px; }
-.admin-workspace .teacher-layout__main { max-width: 1120px; margin-inline: auto; }
 .admin-workspace .teacher-layout__main > :first-child { min-width: 0; }
-.admin-workspace .card { padding: var(--admin-space); box-shadow: none; border-radius: var(--admin-radius); }
-.admin-workspace .btn { min-height: 44px; padding: 10px 16px; border-radius: var(--admin-radius); font-size: 14px; font-weight: 600; }
-.admin-workspace .btn-secondary { border-color: var(--color-border-control, var(--color-primary)); background: var(--color-bg-card); color: var(--color-primary); }
-.admin-workspace .teacher-menu__link { min-height: 44px; font-size: 14px; font-weight: 600; }
-.admin-workspace .teacher-sidebar { padding: 16px; }
 .admin-workspace .form-input { width: 100%; }
-@media (max-width: 640px) { .admin-workspace .content { padding-block: 24px; } }
-
-.admin-workspace button { min-height: 44px; min-width: 44px; }
 .admin-workspace :is(form, fieldset, label) { min-width: 0; }
-.admin-workspace select { width: 100%; }
-.admin-workspace header select { width: auto; }
-
-.admin-workspace .form-label { font-weight: 600; }
-.admin-workspace .form-input { background: var(--color-bg-card); }
 
 .platform-switch {
   display: inline-flex;
@@ -4658,99 +4473,6 @@ a.btn svg {
   transform: none;
 }
 
-
-.admin-workspace .teacher-sidebar {
-  padding: 0 16px 16px;
-  gap: 16px;
-  transition: none;
-  overscroll-behavior: contain;
-}
-.admin-workspace .content:has(.teacher-layout--pinned) {
-  padding-block: 0;
-}
-.container--fluid:has(> .teacher-layout--pinned) {
-  padding-inline: 0;
-}
-.teacher-layout--pinned {
-  display: grid;
-  grid-template-columns: clamp(208px, 18vw, 252px) minmax(0, 1fr);
-  align-items: start;
-}
-.teacher-layout--pinned .teacher-sidebar {
-  position: sticky;
-  top: var(--header-height, 76px);
-  height: calc(100dvh - var(--header-height, 76px));
-  width: 100%;
-  transform: none;
-  z-index: 1;
-  padding: 16px 12px;
-}
-.teacher-layout--pinned .teacher-menu__group { gap: 4px; }
-.admin-workspace .header-inner {
-  max-width: none;
-  padding-inline: 16px;
-}
-.admin-workspace .teacher-menu__heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 4px 4px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  letter-spacing: .08em;
-}
-.teacher-menu__heading::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--color-border);
-}
-.teacher-layout--pinned .teacher-menu__link {
-  padding: 8px 16px;
-  border-color: transparent;
-}
-.teacher-layout--pinned .teacher-menu__link--active {
-  border-color: var(--color-border);
-}
-.admin-workspace .teacher-layout--pinned .teacher-layout__main {
-  max-width: 1168px;
-  padding: 28px 24px;
-}
-/* 學生成績與學習成果（含活動報告）同一組頁籤：同寬，切換時頁籤列不移動 */
-.admin-workspace .teacher-layout__main:has(.staff-results, .class-report, iframe[src*="/outcomes/"]) {
-  max-width: 1648px;
-}
-.teacher-sidebar .teacher-sidebar__header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: var(--toggle-y,16px) 0 8px calc(var(--toggle-x,24px) - 16px);
-  background: var(--color-bg-card);
-  border-bottom: 1px solid var(--color-border);
-}
-.teacher-sidebar .teacher-sidebar__close {
-  order: -1;
-  width: var(--toggle-size,44px);
-  height: var(--toggle-size,44px);
-  display: grid;
-  place-items: center;
-  flex: none;
-  padding: 0;
-  color: var(--color-text-secondary);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.teacher-sidebar .teacher-sidebar__close:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: 2px;
-}
 
 @media (max-width: 385px) {
   .admin-workspace .header-actions, .admin-workspace .header-nav { column-gap: 8px; }

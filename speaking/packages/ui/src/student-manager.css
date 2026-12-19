@@ -21,25 +21,21 @@
 }
 .admin-workspace .student-workspace > label select {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   background: white;
   border: 1px solid #cdd7df;
   border-radius: 6px;
   padding: 8px 12px;
   font-size: 16px;
 }
-.admin-workspace:has(.student-workspace),
-.admin-workspace main:has(.student-workspace) {
-  background: white;
-}
 .student-manager .sm-tools button,
 .student-manager .sm-tools a {
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   display: inline-flex;
   align-items: center;
 }
 .student-manager {
-  --sm-accent: var(--color-brand, var(--color-primary, #1e3a8a));
+  --sm-accent: var(--aew-deep);
   display: grid;
   gap: 1rem;
   min-width: 0;

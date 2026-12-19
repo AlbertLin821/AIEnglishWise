@@ -1,3 +1,5 @@
+// Keep this import first: it fixes the order of the staff stylesheets (see ../../styles/staff.ts).
+import '../../styles/staff';
 import React from 'react';
 import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
 import Layout from '../../components/Layout';
@@ -8,8 +10,8 @@ import { X } from 'lucide-react';
 import { useDrawerAlignment } from '../../../../speaking/packages/ui/src/components/useDrawerAlignment';
 import { dashboardApi, reviewApi, scoringApi, teachersApi } from '../../api';
 import { changeAccountPassword, clearWritingSession, fetchLoginName, LOGIN_URL, saveLoginName } from '../../accountsSession';
-import { StaffWorkspace } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
-import '../../../../speaking/packages/ui/src/staff-workspace.css';
+import { StaffWorkspace, staffLabel } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
+import { staffNavigation } from '../../../../speaking/packages/ui/src/staff-navigation';
 import { getTeacherRole } from '../../utils/teacherRole';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
@@ -18,8 +20,6 @@ import { useSidebar } from '../../components/SidebarContext';
 import { externalLink, ROSTER_URL, STAFF_URL } from './rosterLinks';
 
 import { StaffOverview, OverviewSkeleton } from '../../../../speaking/packages/ui/src/components/StaffOverview';
-import '../../../../speaking/packages/ui/src/staff-overview.css';
-import '../../../../speaking/packages/ui/src/student-manager.css';
 const ExamManagement = React.lazy(() => import('./ExamManagement'));
 const QuestionManagement = React.lazy(() => import('./QuestionManagement'));
 const ResultsView = React.lazy(() => import('./ResultsView'));
@@ -349,7 +349,6 @@ const TeacherDashboard: React.FC = () => {
   const [desktop] = React.useState(() => window.matchMedia('(min-width: 1024px)'));
   const [pinned, setPinned] = React.useState(desktop.matches);
   const teacherMenuOpen = !pinned && open;
-  const layoutRef = React.useRef<HTMLDivElement>(null);
 
   React.useLayoutEffect(() => {
     const sync = () => setPinned(desktop.matches);
@@ -357,16 +356,6 @@ const TeacherDashboard: React.FC = () => {
     return () => desktop.removeEventListener('change', sync);
   }, [desktop]);
 
-  React.useLayoutEffect(() => {
-    const layout = layoutRef.current;
-    const header = layout?.closest('.admin-workspace')?.querySelector('.header');
-    if (!pinned || !layout || !header) return;
-    const measure = () => layout.style.setProperty('--header-height', `${header.clientHeight + 1}px`);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, [pinned]);
   const role = getTeacherRole();
 
   const { locale, t, interfaceLocale } = useTeacherLocale();
@@ -422,28 +411,30 @@ const TeacherDashboard: React.FC = () => {
     );
   }
 
-  const route = location.pathname.split('/')[2] || 'overview';
-  const current = route==='result' ? 'results' : route==='dashboard'?'overview':route;
-  const navigation = (tabs=false) => <StaffWorkspace tabs={tabs} locale={interfaceLocale} role={role} platform="writing" current={current}
+  // StaffWorkspace lights up one row for every route: its own row, or the one named in staffRowFor.
+  const current = location.pathname.split('/')[2] || 'overview';
+  const navigation = <StaffWorkspace locale={interfaceLocale} role={role} platform="writing" current={current}
     link={(key,label,active)=>externalLink(key)
       ? <a key={key} href={externalLink(key)!} aria-current={active?'page':undefined}>{label}</a>
       : <Link key={key} to={'/teacher/'+key} aria-current={active?'page':undefined} onClick={()=>setTeacherMenuOpen(false)}>{label}</Link>} />;
   const menuTitle = t('nav.menu');
+  // The same words as the Speaking shell (AppShell labels.close), in three languages.
+  const closeMenuLabel = interfaceLocale === 'vi' ? 'Đóng menu' : interfaceLocale === 'en' ? 'Close menu' : '關閉選單';
 
   return (
     <Layout fluid>
-      <div ref={layoutRef} className={`teacher-layout${pinned ? ' teacher-layout--pinned' : ''}`}>
+      <div className={`teacher-layout${pinned ? ' teacher-layout--pinned' : ''}`}>
         {teacherMenuOpen ? (
           <button
             type="button"
             className="teacher-sidebar-overlay"
-            aria-label={locale === 'en' ? 'Close menu' : '關閉選單'}
+            aria-label={closeMenuLabel}
             onClick={() => setTeacherMenuOpen(false)}
           />
         ) : null}
 
         <aside
-          className={`teacher-sidebar ${teacherMenuOpen ? 'teacher-sidebar--open' : ''}`}
+          className={`teacher-sidebar staff-sidebar${teacherMenuOpen ? ' teacher-sidebar--open' : ''}`}
           inert={!pinned && !teacherMenuOpen}
           aria-hidden={!pinned && !teacherMenuOpen}
         >
@@ -453,18 +444,17 @@ const TeacherDashboard: React.FC = () => {
               type="button"
               className="teacher-sidebar__close"
               onClick={() => setTeacherMenuOpen(false)}
-              aria-label={locale === 'en' ? 'Close menu' : '關閉選單'}
+              aria-label={closeMenuLabel}
             >
               <X size={18} aria-hidden="true" />
             </button>
           </div>}
           <nav aria-label={menuTitle} id="teacher-dashboard-menu" className="teacher-menu">
-            {navigation()}
+            {navigation}
           </nav>
         </aside>
 
-        <div className="teacher-layout__main" id="teacher-main" tabIndex={-1}>
-          {navigation(true)}
+        <div className="teacher-layout__main staff-main" id="teacher-main" tabIndex={-1}>
           <React.Suspense fallback={<div className="spinner" role="status" aria-label={t('nav.menu')} />}>
           <Routes>
             <Route path="credits" element={role === 'admin' ? <LegacyCredits /> : <DashboardOverview />} />
@@ -480,7 +470,10 @@ const TeacherDashboard: React.FC = () => {
             <Route path="questions" element={role === 'admin' || role === 'teacher' ? <QuestionManagement /> : <DashboardOverview />} />
             <Route path="publications" element={<ExamManagement key="publications" publishing />} />
             <Route path="results" element={<ResultsView />} />
-            <Route path="outcomes" element={role === 'admin' || role === 'teacher' ? <TeacherOutcomes /> : <DashboardOverview />} />
+            {/* The outcomes dashboard is an embedded frame without a heading: the shell gives it the page title, as Speaking does. */}
+            <Route path="outcomes" element={role === 'admin' || role === 'teacher'
+              ? <><h1>{staffLabel(staffNavigation(interfaceLocale, role, 'writing'), 'outcomes')}</h1><TeacherOutcomes /></>
+              : <DashboardOverview />} />
             <Route path="outcomes/report/:classId/:examId" element={role === 'admin' || role === 'teacher' ? <TeacherClassReport /> : <DashboardOverview />} />
             <Route path="result/:studentId" element={<StudentResultDetail />} />
             <Route path="cheat" element={role === 'teacher' ? <DashboardOverview /> : <AntiCheatMonitor />} />

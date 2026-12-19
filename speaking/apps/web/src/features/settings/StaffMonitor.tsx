@@ -47,7 +47,7 @@ type Label = (zh: string, en: string, vi: string) => string;
 const PILL = 'badge inline-grid border border-transparent font-semibold whitespace-nowrap';
 
 function tone(status: string) {
-  if (status === 'FAILED') return 'bg-danger-light text-danger';
+  if (status === 'FAILED') return 'badge-danger';
   if (status === 'SCORED') return 'badge-success';
   return ['SUSPENDED', 'REVIEW_REQUIRED'].includes(status) ? 'badge-warning' : 'badge-secondary';
 }

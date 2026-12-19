@@ -5,7 +5,6 @@ import { Navigate, useLocation, useNavigate, useNavigationType, useSearchParams 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorState, LoadingState, Panel } from '@speakingwise/ui';
 
-import { writingHome } from '../../lib/accounts';
 import { useSession } from '../../lib/session';
 import { ClassPanel } from './ClassPanel';
 import {
@@ -295,9 +294,6 @@ export function RosterPage() {
     <div data-roster-page className="flex w-full flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-ink">{t('roster.title')}</h1>
-        {params.get('from') === 'writing' && (
-          <a href={writingHome('teacher')} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">{t('roster.backToWriting')}</a>
-        )}
       </header>
       <Panel bodyClassName="flex flex-col gap-5 p-4">
         {/* A teacher with one school has a single step, the school's own name, which its heading already says. */}

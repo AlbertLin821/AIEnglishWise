@@ -43,7 +43,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     if (!pending) return;
 
     const previousFocus = document.activeElement as HTMLElement | null;
-    (pending.focusCancel ? cancelButtonRef : confirmButtonRef).current?.focus();
+    // A destructive confirmation starts on 取消, like the Speaking ConfirmDialog, so Enter never
+    // deletes by accident. Pass focusCancel explicitly to choose otherwise.
+    ((pending.focusCancel ?? pending.tone === 'danger') ? cancelButtonRef : confirmButtonRef).current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -95,17 +97,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             <p id="confirm-dialog-desc" className="text-secondary mb-lg text-pre-wrap">
               {pending.message}
             </p>
+            {/* staff-btn classes are styled by staff-patterns.css on staff pages; student pages keep the Astryx look. */}
             <div className="modal-actions">
-              {pending.confirmFirst ? null : <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action" onClick={() => close(false)} />}
+              {pending.confirmFirst ? null : <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action staff-btn" onClick={() => close(false)} />}
               <Button
                 ref={confirmButtonRef}
                 type="button"
                 label={pending.confirmLabel ?? '確定'}
                 variant={pending.tone === 'danger' ? 'destructive' : 'primary'}
-                className="ww-astryx-action"
+                className={`ww-astryx-action staff-btn ${pending.tone === 'danger' ? 'staff-btn--danger-solid' : 'staff-btn--primary'}`}
                 onClick={() => close(true)}
               />
-              {pending.confirmFirst ? <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action" onClick={() => close(false)} /> : null}
+              {pending.confirmFirst ? <Button ref={cancelButtonRef} label={pending.cancelLabel ?? '取消'} className="ww-astryx-action staff-btn" onClick={() => close(false)} /> : null}
             </div>
           </div>
         </div>

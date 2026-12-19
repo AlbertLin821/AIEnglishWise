@@ -20,10 +20,15 @@ async function bootstrap() {
       Promise.allSettled([dashboardApi.getStats(), dashboardApi.getOverview()]),
     ).catch(() => {});
   }
-  const dashboard = /^\/teacher\/(overview|dashboard|exams|classes|publications|results|questions|credits|teachers|students|cheat|ai-queue|security|system|password-requests)\/?$/.test(entry)
+  // Stylesheets load in one fixed order. App.tsx imports ./styles/global first (index.css, polish.css,
+  // astryx.css, aienglishwise-theme.css) and the staff chunk imports ./styles/staff, which pulls in
+  // ./styles/global before its own sheets. Never import a stylesheet from here with import(): sheets
+  // requested side by side land in a different order on every reload.
+  const app = import('./App.tsx');
+  const dashboard = /^\/teacher\/(overview|dashboard|exams|classes|publications|results|questions|credits|teachers|students|cheat|ai-queue|security|system|password-requests|adaptive|outcomes)\/?$/.test(entry)
     ? import('./pages/teacher/TeacherDashboard') : undefined;
-  const [{ default: App }, { default: DesignProvider }, { default: StartupBoundary }, { createRoot }, { StrictMode, createElement }, , , initial] = await Promise.all([
-    import('./App.tsx'), import('./components/DesignProvider'), import('./components/StartupBoundary'), import('react-dom/client'), import('react'), import('./styles/astryx.css'), import('../../speaking/packages/ui/src/aienglishwise-theme.css'), dashboard,
+  const [{ default: App }, { default: DesignProvider }, { default: StartupBoundary }, { createRoot }, { StrictMode, createElement }, initial] = await Promise.all([
+    app, import('./components/DesignProvider'), import('./components/StartupBoundary'), import('react-dom/client'), import('react'), dashboard,
   ]);
 
   createRoot(document.getElementById('root')!).render(

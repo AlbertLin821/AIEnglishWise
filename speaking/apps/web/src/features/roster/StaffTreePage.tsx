@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, EmptyState, ErrorState, LoadingState, Panel } from '@speakingwise/ui';
 
-import { writingHome } from '../../lib/accounts';
 import { useSession } from '../../lib/session';
 import { FormDialog, type FormValues } from './FormDialog';
 import { rosterApi, rosterErrorKey, type Staff, type StaffTree } from './roster-api';
@@ -44,7 +43,6 @@ export function StaffTreeView({ tree, selectedKey, onSelect }: ViewProps) {
 export function StaffTreePage() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [params] = useSearchParams();
   const identity = useSession((state) => state.identity);
   const [selected, setSelected] = useState<{ key: string; id: string } | null>(null);
   const [creating, setCreating] = useState(false);
@@ -91,9 +89,6 @@ export function StaffTreePage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-ink">{t('roster.staff.title')}</h1>
         <span className="flex flex-wrap items-center gap-3">
-          {params.get('from') === 'writing' && (
-            <a href={writingHome('teacher')} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">{t('roster.backToWriting')}</a>
-          )}
           <Button size="sm" disabled={!tree.data} onClick={() => setCreating(true)}>{t('roster.staff.add')}</Button>
         </span>
       </header>

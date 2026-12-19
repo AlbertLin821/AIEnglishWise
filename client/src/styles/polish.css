@@ -3,7 +3,7 @@
  * fixes win without rewriting the older stylesheets. Keep rules here scoped and few.
  */
 
-/* Buttons follow DESIGN.md: 8px element radius everywhere, not a mix of pills and squares. */
+/* Buttons: 8px corners everywhere, no pills. Staff sizes and variants are in staff-patterns.css. */
 .btn { border-radius: var(--radius-element, 8px); }
 
 /* Writing student header: readable controls and a visible current page. */
@@ -115,13 +115,7 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 .admin-workspace .writing-ai-settings p { margin-block: 0.4rem 1rem; }
 .admin-workspace .writing-ai-settings summary { padding-block: 0.75rem; cursor: pointer; }
 .admin-workspace .staff-select.queue-search { display: grid; width: min(100%, 32rem); margin-bottom: 1.25rem; gap: 6px; }
-.admin-workspace :is(.staff-results, .monitor-event, #writing-reviews) .badge {
-  display: inline-block;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  padding: 3px 8px;
-  white-space: normal;
-}
+/* Status badges are one line, 12px / 600: see .badge in staff-patterns.css. */
 .admin-workspace .monitor-event > summary { padding-block: 14px; line-height: 1.85; }
 .admin-workspace .monitor-event small { display: block; margin: 4px 0 0; }
 .admin-workspace .staff-results .badge { margin-block: 2px; }
@@ -131,8 +125,7 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 .admin-workspace .card .staff-notices { border-block: 0; }
 .admin-workspace .form-grid.announcement-fields { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: flex-end; }
 .admin-workspace .announcement-fields > div { flex: 1 1 16rem; }
-.admin-workspace .announcement-fields > label { display: flex; flex-direction: row; min-height: 44px; align-items: center; }
-.admin-workspace .announcement-fields input[type="checkbox"] { width: 18px; height: 18px; }
+.admin-workspace .announcement-fields > label { display: flex; flex-direction: row; gap: 8px; min-height: var(--aew-control-h); align-items: center; }
 .admin-workspace .staff-session .staff-score-summary { width: 100%; max-width: 100%; }
 .admin-workspace .staff-session .staff-score-summary .table { width: 100%; font-size: 0.9375rem; }
 .admin-workspace .staff-session p.text-sm { line-height: 1.6; font-size: 0.9375rem; }

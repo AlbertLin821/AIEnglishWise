@@ -1,0 +1,2374 @@
+/* Staff controls and page patterns, identical on Writing and Speaking.
+
+   Loaded last of the shared staff sheets on both apps, right after staff-shell.css
+   (Writing: client/src/styles/staff.ts, Speaking: apps/web/src/styles/index.css).
+   How to use every class: _codex_artifacts/redesign/PATTERNS.md, "Controls and patterns".
+
+   Two kinds of rules live here:
+   1. New pattern classes, all named .staff-*. They start with "html" only (0,1,1), so they also work
+      inside overlays that render outside .admin-workspace, and a page stylesheet can outrank them.
+   2. The one look for controls that already exist (.btn, .form-input, .card, .badge, .table,
+      .modal-*, .action-menu*, .search-multi*, .toast*, .sw-astryx-*, native inputs and dialogs).
+      They are scoped to staff content: ".staff-main" (only the staff shell renders it) or one of the
+      overlays the Writing app portals to <body> (.modal-overlay, .search-multi__menu,
+      .action-menu__panel, .toast-region). Student pages never match.
+
+   Sizes come from the tokens: --aew-control-h is 36px and --aew-control-h-compact 32px from 768px up,
+   both 44px below. Nothing in this file hard-codes a control height. */
+
+/* The hidden attribute always wins over a display value set below. */
+html :is(.staff-main, .modal-overlay, .search-multi__menu, .staff-dialog) [hidden]:not([hidden='until-found']) {
+  display: none !important;
+}
+
+/* =====================================================================================
+   1. Buttons
+   primary  = deep fill, white text          secondary = white, strong line, ink text (default)
+   quiet    = no border, teal text           danger    = quiet with danger text
+   danger-solid = red fill, only for the confirm button of a confirmation dialog
+   ===================================================================================== */
+html .staff-btn,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) :is(.btn, .ww-astryx-action),
+html .staff-main .sw-astryx-button:not([data-variant='record']),
+html .staff-main :is(.staff-actions > a:not(.btn), .staff-notices button, .staff-import > summary),
+html .staff-main .student-manager :is(button, .sm-tools a),
+html .staff-main :is(button.ct-money, button.ct-add, .ct-dialog fieldset > footer button) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  box-shadow: none;
+  color: var(--aew-ink);
+  font-family: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  filter: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+html .staff-btn:hover:not(:disabled, [aria-disabled='true']),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) :is(.btn, .ww-astryx-action):hover:not(:disabled),
+html .staff-main .sw-astryx-button:not([data-variant='record']):hover:not(:disabled),
+html .staff-main :is(.staff-actions > a:not(.btn), .staff-notices button, .staff-import > summary):hover,
+html .staff-main .student-manager :is(button:enabled, .sm-tools a):hover,
+html .staff-main :is(button.ct-money, button.ct-add, .ct-dialog fieldset > footer button):hover {
+  border-color: var(--aew-teal);
+  background: var(--aew-surface);
+  box-shadow: none;
+  color: var(--aew-deep);
+  text-decoration: none;
+  filter: none;
+}
+html .staff-btn:is(:disabled, [aria-disabled='true']),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) :is(.btn, .ww-astryx-action):disabled,
+html .staff-main .sw-astryx-button:disabled,
+html .staff-main :is(.staff-notices, .student-manager) button:disabled,
+html .staff-main :is(button.ct-money, button.ct-add, .ct-dialog fieldset > footer button):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+html .staff-btn svg,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn svg {
+  flex: none;
+}
+
+/* primary */
+html .staff-btn.staff-btn--primary,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn.btn-primary,
+html .staff-main .sw-astryx-button[data-variant='primary'],
+html .staff-main .student-manager :is(button, .sm-tools a).sm-primary,
+html .staff-main :is(button.ct-add.ct-add, .ct-dialog fieldset > footer button.ct-add) {
+  border-color: var(--aew-deep);
+  background: var(--aew-deep);
+  color: var(--aew-on-deep);
+}
+html .staff-btn.staff-btn--primary:hover:not(:disabled, [aria-disabled='true']),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn.btn-primary:hover:not(:disabled),
+html .staff-main .sw-astryx-button[data-variant='primary']:hover:not(:disabled),
+html .staff-main .student-manager :is(button:enabled, .sm-tools a).sm-primary:hover,
+html .staff-main :is(button.ct-add.ct-add, .ct-dialog fieldset > footer button.ct-add):hover {
+  border-color: var(--aew-deep-hover);
+  background: var(--aew-deep-hover);
+  color: var(--aew-on-deep);
+}
+
+/* quiet */
+html .staff-btn.staff-btn--quiet,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn:is(.btn-ghost, .btn-ghost-secondary),
+html .staff-main .sw-astryx-button[data-variant='ghost'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--aew-teal);
+}
+html .staff-btn.staff-btn--quiet:hover:not(:disabled, [aria-disabled='true']),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn:is(.btn-ghost, .btn-ghost-secondary):hover:not(:disabled),
+html .staff-main .sw-astryx-button[data-variant='ghost']:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--aew-mint);
+  color: var(--aew-deep);
+}
+
+/* danger: quiet with danger text. Never a red fill in page chrome. */
+html .staff-btn.staff-btn--danger,
+html :is(.staff-main, .modal-overlay) .btn:is(.btn-danger, .btn-ghost-danger),
+html .staff-main .sw-astryx-button[data-variant='danger'],
+html .staff-main .student-manager button.sm-danger,
+html .staff-main .staff-notices button[data-danger],
+html .staff-main .staff-notices .staff-actions > button:last-child:not(:first-child) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--aew-danger);
+}
+html .staff-btn.staff-btn--danger:hover:not(:disabled, [aria-disabled='true']),
+html :is(.staff-main, .modal-overlay) .btn:is(.btn-danger, .btn-ghost-danger):hover:not(:disabled),
+html .staff-main .sw-astryx-button[data-variant='danger']:hover:not(:disabled),
+html .staff-main .student-manager button.sm-danger:enabled:hover,
+html .staff-main .staff-notices button[data-danger]:hover,
+html .staff-main .staff-notices .staff-actions > button:last-child:not(:first-child):hover {
+  border-color: transparent;
+  background: var(--aew-danger-tint);
+  color: var(--aew-danger);
+}
+
+/* danger-solid: the confirm button of a confirmation dialog, nowhere else. */
+html .staff-btn.staff-btn--danger-solid,
+html .modal-overlay .modal-actions > .btn.btn-danger,
+html .staff-dialog.staff-confirm .staff-dialog__footer .sw-astryx-button[data-variant='danger'] {
+  border-color: var(--aew-danger);
+  background: var(--aew-danger);
+  color: #fff;
+}
+html .staff-btn.staff-btn--danger-solid:hover:not(:disabled, [aria-disabled='true']),
+html .modal-overlay .modal-actions > .btn.btn-danger:hover:not(:disabled),
+html .staff-dialog.staff-confirm .staff-dialog__footer .sw-astryx-button[data-variant='danger']:hover:not(:disabled) {
+  border-color: var(--color-danger-hover, #962c22);
+  background: var(--color-danger-hover, #962c22);
+  color: #fff;
+}
+
+/* sizes: compact for row actions and dense toolbars; icon-only is a square. */
+html .staff-btn.staff-btn--compact,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .btn:is(.btn-sm, .btn-xs),
+html .staff-main .sw-astryx-button[data-size='sm']:not([data-variant='record']),
+html :is(.staff-table, .staff-list__actions) :is(.staff-btn, .btn, .sw-astryx-button),
+html .staff-main .staff-list > li :is(.btn, .sw-astryx-button:not([data-variant='record']), .staff-actions > a:not(.btn), .staff-actions > button),
+html .staff-main :is(.table, table) td :is(.btn, .sw-astryx-button:not([data-variant='record'])) {
+  min-height: var(--aew-control-h-compact);
+  padding: 4px 10px;
+  font-size: var(--aew-font-small);
+}
+html :is(.staff-main, .modal-overlay) .btn.btn-lg {
+  min-height: var(--aew-control-h);
+  padding: 6px 14px;
+  font-size: var(--aew-font-base);
+}
+html .staff-btn.staff-btn--icon {
+  width: var(--aew-control-h);
+  padding: 0;
+}
+html .staff-btn.staff-btn--icon.staff-btn--compact {
+  width: var(--aew-control-h-compact);
+}
+html .staff-btn.staff-btn--block {
+  display: flex;
+  width: 100%;
+}
+/* A link-button that is the current view (older .staff-actions switches). */
+html .staff-main .staff-actions > a[aria-current='page'] {
+  border-color: var(--aew-teal);
+  background: var(--aew-mint);
+  color: var(--aew-ink);
+}
+/* Close "x" of the older class dialogs. */
+html .staff-main .ct-dialog > header button {
+  width: var(--aew-control-h);
+  min-width: 0;
+  min-height: var(--aew-control-h);
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+html .staff-main .ct-dialog > header button:hover {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+
+/* Speaking pages still carry Tailwind's 44px control heights (h-11 / min-h-11) on raw buttons,
+   links and labels. In the staff workspace those follow the control height token instead. */
+html .staff-main :is(a, button, summary, label, [role='button'], [role='tab']).min-h-11 {
+  min-height: var(--aew-control-h);
+}
+/* The Button component also carries h-11, but its height comes from the button rules above
+   (min-height from the token, compact inside rows), so it is left out here: a fixed 36px on it made
+   "更多" taller than the 32px links beside it in a list row. */
+html .staff-main :is(a, button, summary, [role='button'], [role='tab']).h-11:not(.sw-astryx-button) {
+  height: var(--aew-control-h);
+}
+html .staff-main :is(a, button, summary, [role='button']).h-11.w-11 {
+  width: var(--aew-control-h);
+}
+html .staff-main :is(a, button, summary, [role='button']).min-h-11.min-w-11 {
+  min-width: var(--aew-control-h);
+}
+/* Inside a table cell or a list row those are row actions: the compact height, like the buttons. */
+html .staff-main :is(td, .staff-list > li) :is(a, button, summary, [role='button']).min-h-11 {
+  min-height: var(--aew-control-h-compact);
+}
+html .staff-main :is(td, .staff-list > li) :is(a, button, summary, [role='button']).h-11:not(.sw-astryx-button) {
+  height: var(--aew-control-h-compact);
+}
+html .staff-main :is(td, .staff-list > li) :is(a, button, summary, [role='button']).h-11.w-11 {
+  width: var(--aew-control-h-compact);
+}
+html .staff-main :is(td, .staff-list > li) :is(a, button, summary, [role='button']).min-h-11.min-w-11 {
+  min-width: var(--aew-control-h-compact);
+}
+
+/* =====================================================================================
+   2. Text inputs, selects, textareas, checkboxes, radios, file inputs
+   ===================================================================================== */
+html .staff-input,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .form-input,
+html .staff-main :is(
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden'], [type='image'], [type='submit'], [type='button'], [type='reset']),
+    select,
+    textarea
+  ):not(.staff-raw, .staff-raw *, .question-student-preview-modal__body *),
+html .staff-main .sw-astryx-input {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  outline-offset: var(--aew-focus-offset);
+  background-color: var(--aew-surface);
+  box-shadow: none;
+  color: var(--aew-ink);
+  font-family: inherit;
+  /* 14px, and 16px under 768px (iOS zooms the page when a focused field is smaller). The size is a
+     token so no narrow-screen rule has to outrank this selector. */
+  font-size: var(--aew-font-field);
+  font-weight: 400;
+  line-height: 1.4;
+}
+/* One-line controls have the exact control height; a textarea grows. */
+html .staff-input:is(input, select),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) :is(input, select).form-input,
+html .staff-main :is(
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden'], [type='image'], [type='submit'], [type='button'], [type='reset']),
+    select:not([multiple], [size])
+  ):not(.staff-raw, .staff-raw *, .question-student-preview-modal__body *),
+html .staff-main .sw-astryx-input {
+  height: var(--aew-control-h);
+  padding-block: 0;
+}
+html .staff-input:is(textarea),
+html :is(.staff-main, .modal-overlay) textarea.form-input,
+html .staff-main textarea:not(.staff-raw, .staff-raw *, .question-student-preview-modal__body *) {
+  height: auto;
+  min-height: 88px;
+  padding-block: 8px;
+  line-height: var(--aew-leading-base);
+  resize: vertical;
+}
+/* Width: a control never runs across the page: 640px at most, 320px for a search box, the dialog
+   width inside a dialog. Add .staff-input--full to opt out (a title field inside a wide editor). */
+html .staff-input,
+html .form-input,
+html .sw-astryx-input {
+  max-width: 100%;
+}
+html .staff-main :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, .sw-astryx-field, .search-multi):not(.staff-input--full, .staff-raw, .staff-raw *) {
+  max-width: min(100%, 640px);
+}
+html .staff-main textarea:not(.staff-input--full, .staff-raw, .staff-raw *) {
+  max-width: min(100%, 640px);
+}
+/* A search box is at most 320px. */
+html .staff-main input[type='search']:not(.staff-input--full, .staff-raw, .staff-raw *) {
+  max-width: min(100%, 320px);
+}
+/* Inside a dialog the dialog sets the width, so controls fill it. */
+html .staff-main :is(.modal-overlay, dialog) :is(input:not([type='checkbox'], [type='radio']), select, textarea, .sw-astryx-field, .search-multi):not(.staff-raw),
+html .staff-dialog :is(input:not([type='checkbox'], [type='radio']), select, textarea, .sw-astryx-field, .search-multi):not(.staff-raw, .staff-raw *) {
+  max-width: 100%;
+}
+/* Focus: the ring sits on the border, so a focused field reads as one 2px teal line. */
+html .admin-workspace .staff-main :is(input, select, textarea):focus-visible,
+html .staff-dialog :is(input, select, textarea):focus-visible,
+html .modal-overlay .form-input:focus-visible {
+  outline-offset: -1px;
+}
+
+html .staff-main select:not([multiple], [size], .staff-raw, .staff-raw *),
+html .staff-input:is(select),
+html :is(.staff-main, .modal-overlay) select.form-input {
+  appearance: none;
+  padding-right: 32px;
+  background-image: var(--aew-select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+html .staff-input::placeholder,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) :is(input, textarea)::placeholder {
+  color: var(--aew-muted);
+  opacity: 0.75;
+}
+html .staff-input:hover:not(:disabled),
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .form-input:hover:not(:disabled),
+html .staff-main :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea):not(.staff-raw, .staff-raw *, .sw-astryx-input *):hover:not(:disabled),
+html .staff-main .sw-astryx-input:hover {
+  border-color: var(--aew-muted);
+}
+html .staff-input:focus,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) .form-input:focus,
+html .staff-main :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea):not(.staff-raw, .staff-raw *, .sw-astryx-input *):focus,
+html .staff-main .sw-astryx-input:has(input:focus) {
+  border-color: var(--aew-teal);
+  box-shadow: none;
+}
+html .staff-input:focus-visible,
+html :is(.modal-overlay, .search-multi__menu) :is(.form-input, .btn, button, a):focus-visible,
+html .staff-main .sw-astryx-input:has(input:focus-visible) {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: var(--aew-focus-offset);
+}
+/* On a field the ring sits on the border: one 2px teal line, no gap. */
+html .staff-input:focus-visible,
+html :is(.modal-overlay, .search-multi__menu) .form-input:focus-visible,
+html .staff-main .sw-astryx-input:has(input:focus-visible) {
+  outline-offset: -1px;
+}
+html .staff-input:is(:disabled, [readonly]),
+html :is(.staff-main, .modal-overlay) .form-input:is(:disabled, [readonly]),
+html .staff-main :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea):is(:disabled, [readonly]):not(.staff-raw, .staff-raw *, .sw-astryx-input *) {
+  border-color: var(--aew-line);
+  background-color: var(--aew-paper);
+  color: var(--aew-muted);
+}
+html .staff-input:disabled,
+html .staff-main :is(input, select, textarea):disabled {
+  cursor: not-allowed;
+}
+html .staff-input[aria-invalid='true'],
+html :is(.staff-main, .modal-overlay) .form-input[aria-invalid='true'],
+html .staff-main :is(input, select, textarea)[aria-invalid='true']:not(.staff-raw, .staff-raw *, .sw-astryx-input *),
+html .staff-main .sw-astryx-input:has(input[aria-invalid='true']) {
+  border-color: var(--aew-danger);
+}
+/* The Astryx text input draws its border on the wrapper; the inner input is bare. */
+html .staff-main .sw-astryx-input {
+  display: flex;
+  align-items: center;
+  padding-inline: 12px;
+}
+html .staff-main .sw-astryx-field .sw-astryx-input input:not(.staff-raw) {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+html .staff-main .sw-astryx-field {
+  width: 100%;
+}
+/* Older touch-only overrides (48px on coarse pointers) follow the token as well. */
+html .staff-main .results-filter-grid :is(input, select, button).form-input {
+  min-height: var(--aew-control-h);
+}
+/* A password field keeps room for its show/hide button. */
+html :is(.staff-main, .modal-overlay) .password-input > input {
+  padding-right: 40px;
+}
+/* The multi-select trigger is a button that looks like a select. */
+html .staff-main .search-multi__trigger.form-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding-block: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* labels */
+html .staff-field__label,
+html .staff-main .sw-field__label,
+html :is(.staff-main, .modal-overlay) .form-label,
+html .staff-main .astryx-field-label,
+html .staff-main :is(.staff-select, .staff-filters > label, .student-manager label) {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+html :is(.staff-main, .modal-overlay) .form-label {
+  display: block;
+  margin: 0 0 6px;
+}
+/* Speaking pages write a label as a flex column around its control: same label type. */
+html .staff-main label.flex-col {
+  gap: 6px;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main label.flex-col > :is(small, p, .text-ink-soft) {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: 400;
+}
+html .staff-main .astryx-field-label > span {
+  color: var(--aew-muted);
+  font-weight: 400;
+}
+
+/* checkbox and radio */
+html .staff-check,
+html :is(.staff-main, .modal-overlay, .search-multi__menu) input:is([type='checkbox'], [type='radio']):not(.staff-raw, .staff-raw *, .question-student-preview-modal__body *) {
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--aew-deep);
+  cursor: pointer;
+}
+/* file input: the browser button becomes a compact secondary button */
+html .staff-main input[type='file']:not(.staff-raw, .staff-raw *) {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--aew-muted);
+  font-family: inherit;
+  font-size: var(--aew-font-small);
+}
+html .staff-main input[type='file']:not(.staff-raw, .staff-raw *)::file-selector-button {
+  box-sizing: border-box;
+  min-height: var(--aew-control-h-compact);
+  margin: 0 12px 0 0;
+  padding: 4px 10px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-family: inherit;
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+html .staff-main input[type='file']:not(.staff-raw, .staff-raw *)::file-selector-button:hover {
+  border-color: var(--aew-teal);
+  color: var(--aew-deep);
+}
+
+/* =====================================================================================
+   3. Surfaces: panels and cards. 1px line, 12px corners, no shadow.
+   ===================================================================================== */
+html .staff-panel,
+html .staff-main :is(.card, .sw-astryx-panel) {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  box-shadow: none;
+  color: var(--aew-ink);
+}
+html .staff-panel,
+html .staff-main .card {
+  padding: var(--aew-space-5);
+}
+html .staff-main .card:hover {
+  box-shadow: none;
+}
+html .staff-main .card.table-card {
+  padding: 0;
+  overflow: hidden;
+}
+html .staff-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  margin: 0 0 var(--aew-space-4);
+}
+html .staff-panel--flush {
+  padding: 0;
+  overflow: clip;
+}
+html .staff-panel--flush > .staff-panel__header {
+  margin: 0;
+  padding: var(--aew-space-4) var(--aew-space-5);
+  border-bottom: 1px solid var(--aew-line);
+}
+html .staff-main .sw-astryx-panel > header {
+  min-height: 0;
+  padding: var(--aew-space-5) var(--aew-space-5) 0;
+  border: 0;
+  background: transparent;
+}
+html .staff-main .sw-astryx-panel > div:last-child {
+  padding: var(--aew-space-5);
+}
+html .staff-main .sw-astryx-panel > header + div {
+  padding-top: var(--aew-space-4);
+}
+/* In staff content the brand-colored tab title of a Panel is a plain section heading. */
+html .staff-main .sw-astryx-panel > header .sw-panel__tab {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+/* A section heading directly above a list, a table or a panel keeps a small gap. */
+html .staff-main :is(h2, h3) + :is(.staff-list, .table-container, .staff-table-wrap, .card, .staff-panel, .sw-astryx-panel) {
+  margin-top: var(--aew-space-3);
+}
+/* Section heading: 16px / 650. */
+html .staff-section-title,
+html .staff-panel__title,
+html .staff-main .sw-astryx-panel > header :is(h2, .sw-panel__tab),
+html .staff-main .card-title {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+html .staff-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  margin: var(--aew-space-5) 0 var(--aew-space-3);
+}
+html .staff-section-head:first-child {
+  margin-top: 0;
+}
+
+/* =====================================================================================
+   4. Status badge: 12px / 600, one line, tone by meaning.
+   ===================================================================================== */
+html .staff-badge,
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--aew-radius-pill);
+  background: var(--aew-neutral-tint);
+  color: var(--aew-neutral);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  line-height: 22px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+html .staff-badge[data-tone='success'],
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.badge-success {
+  background: var(--aew-success-tint);
+  color: var(--aew-success);
+}
+html .staff-badge[data-tone='warn'],
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.badge-warning {
+  background: var(--aew-warn-tint);
+  color: var(--aew-warn);
+}
+html .staff-badge[data-tone='danger'],
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.badge-danger {
+  background: var(--aew-danger-tint);
+  color: var(--aew-danger);
+}
+html .staff-badge[data-tone='info'],
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.badge-primary {
+  background: var(--aew-info-tint);
+  color: var(--aew-info);
+}
+html .staff-badge[data-tone='neutral'],
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.badge-secondary {
+  background: var(--aew-neutral-tint);
+  color: var(--aew-neutral);
+}
+/* A status that is also a button (Speaking AI queue: a failed status looks up the reason).
+   Markup: <button><span class="badge badge-danger inline-grid"><span data-rest>處理失敗</span>
+   <span data-act>查詢原因</span></span></button>. Both wordings share one grid cell, so the width
+   stays put; the badge keeps its tone at rest and turns into a teal outline on white under the
+   pointer or on keyboard focus. A touch screen has no pointer to rest, so it shows both. */
+html :is(.staff-main, .modal-overlay, .action-menu__panel) .badge.inline-grid {
+  display: inline-grid;
+}
+html .staff-main button > :is(.badge, .staff-badge) {
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: pointer;
+}
+html .staff-main button:is(:hover, :focus-visible) > :is(.badge, .staff-badge) {
+  background: var(--aew-surface);
+  box-shadow: inset 0 0 0 1px var(--aew-teal);
+  color: var(--aew-teal);
+}
+@media (hover: none) {
+  html .staff-main button > .badge.inline-grid {
+    display: inline-flex;
+    gap: var(--aew-space-2);
+  }
+}
+
+/* =====================================================================================
+   5. Page header, breadcrumb
+   <header class="staff-heading"><div class="staff-heading__text">[crumbs]<h1/>[desc]</div>
+   <div class="staff-heading__actions">…primary last</div></header>
+   The shell (staff-shell.css) owns the flex row and the h1 type.
+   ===================================================================================== */
+html .staff-heading__text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+html .admin-workspace .staff-main .staff-heading__text > h1 {
+  margin: 0;
+}
+html .staff-heading__desc {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-heading__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: flex-end;
+  gap: var(--aew-space-2);
+  min-width: 0;
+}
+html .staff-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0 0 2px;
+  padding: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 1.4;
+  list-style: none;
+}
+html .staff-crumbs a {
+  color: var(--aew-teal);
+  font-weight: 600;
+  text-decoration: none;
+}
+html .staff-crumbs a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html .staff-crumbs [aria-current='page'] {
+  color: var(--aew-muted);
+}
+
+/* =====================================================================================
+   6. Toolbar: search (max 320px), selects (160 to 240px), a quiet "清除篩選".
+   Small 12px labels above each control. Wraps under 720px.
+   ===================================================================================== */
+html .staff-toolbar,
+html .staff-main .staff-filters:not(.adaptive-writing-editor *) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--aew-space-3);
+  margin: 0 0 var(--aew-space-4);
+}
+html .staff-toolbar__field,
+html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label {
+  display: grid;
+  flex: 0 1 200px;
+  gap: 4px;
+  min-width: 160px;
+  max-width: 240px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-toolbar__field--search,
+html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label:has(input[type='search'], input[type='text']) {
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+html .staff-toolbar__field > :is(input, select, .staff-input, .search-multi),
+html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  font-weight: 400;
+}
+/* Older filter rows written as a grid (Writing results, question bank): same toolbar, nothing stretched. */
+html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--aew-space-3);
+}
+html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) > * {
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 280px;
+}
+html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) > :has(input[type='search']) {
+  max-width: 320px;
+}
+html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) .form-label,
+html .staff-main .staff-select.queue-search {
+  margin: 0 0 4px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+}
+html .staff-main .staff-select.queue-search {
+  width: min(100%, 320px);
+  margin: 0 0 var(--aew-space-4);
+}
+html .staff-toolbar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2);
+  margin-left: auto;
+}
+
+/* =====================================================================================
+   7. The shared table
+   <div class="staff-table-wrap"><table class="staff-table" data-narrow="rows">…</table></div>
+   Cells: data-cell="name | status | fact | actions"; numbers: class staff-table__num.
+   ===================================================================================== */
+html .staff-table-wrap {
+  box-sizing: border-box;
+  max-width: 100%;
+  /* clip keeps the rounded corners without making a scroll box, so the header stays sticky to the page */
+  overflow: clip;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-table-wrap--scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+html .staff-table {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.4;
+  table-layout: auto;
+}
+html .staff-table :is(th, td) {
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  text-align: left;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html .staff-table :is(th, td):first-child {
+  padding-left: var(--aew-space-4);
+}
+html .staff-table :is(th, td):last-child {
+  padding-right: var(--aew-space-4);
+}
+html .staff-table thead th {
+  position: sticky;
+  top: var(--aew-topbar-h);
+  z-index: 2;
+  height: 40px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: var(--aew-weight-th);
+  white-space: nowrap;
+}
+html .staff-table-wrap--scroll .staff-table thead th,
+html .staff-dialog .staff-table thead th,
+html .modal-overlay .staff-table thead th {
+  position: static;
+}
+html .staff-table tbody td {
+  height: 48px;
+}
+html .staff-table tbody tr:last-child > td {
+  border-bottom: 0;
+}
+html .staff-table tbody tr:hover > td {
+  background: var(--aew-paper);
+}
+html .staff-table tbody tr:is([aria-selected='true'], [data-selected='true'], .is-selected) > td {
+  background: var(--aew-mint);
+}
+html .staff-table tbody tr:is([data-href], .staff-table__row--link) {
+  cursor: pointer;
+}
+html .staff-table td[data-cell='name'] {
+  color: var(--aew-ink);
+  font-weight: 600;
+}
+html .staff-table td[data-cell='name'] a {
+  color: inherit;
+  text-decoration: none;
+}
+html .staff-table td[data-cell='name'] a:hover {
+  color: var(--aew-teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html .staff-table td :is(small, .staff-table__sub) {
+  display: block;
+  margin-top: 2px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 400;
+}
+html .staff-table td[data-cell='status'] {
+  white-space: nowrap;
+}
+html .staff-table :is(th, td).staff-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-table :is(th, td)[data-cell='actions'] {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+html .staff-table td[data-cell='actions'] > * {
+  vertical-align: middle;
+}
+html .staff-table td[data-cell='actions'] > * + * {
+  margin-left: 4px;
+}
+html .staff-table :is(.staff-btn, .btn, .sw-astryx-button) {
+  white-space: nowrap;
+}
+html .staff-table__empty > td {
+  height: auto;
+  padding: 0;
+}
+html .staff-table tbody tr.staff-table__empty:hover > td {
+  background: var(--aew-surface);
+}
+
+/* The same look for the tables that already exist (.table). Their wrappers keep their scrolling. */
+html .staff-main .table {
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.4;
+}
+html .staff-main .table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: var(--aew-weight-th);
+  vertical-align: middle;
+}
+html .staff-main .table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aew-line);
+  /* Set here, not inherited: an older phone rule (client/src/index.css, max-width 768px) shrinks
+     every .table cell to 12px, and that rule still serves the student pages. */
+  font-size: var(--aew-font-base);
+  vertical-align: middle;
+}
+html .staff-main .table tbody tr:hover > td {
+  background: var(--aew-paper);
+}
+html .staff-main .table tbody tr:has(.action-menu__trigger[aria-expanded='true']) > td {
+  background: var(--aew-mint);
+}
+html .staff-main :is(.table-container, .sm-scroll):not(.card *, .staff-panel *) {
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-main .student-manager :is(th, td) {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--aew-line);
+}
+html .staff-main .student-manager th {
+  background: var(--aew-surface);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: var(--aew-weight-th);
+}
+
+/* Tables that Speaking pages write with Tailwind classes (table.w-full): same header, rows and hover. */
+html .staff-main table.w-full:not(.staff-table, .staff-raw, .staff-raw *) thead {
+  background: var(--aew-surface);
+}
+html .staff-main table.w-full:not(.staff-table, .staff-raw, .staff-raw *) th {
+  height: 40px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: var(--aew-weight-th);
+}
+html .staff-main table.w-full:not(.staff-table, .staff-raw, .staff-raw *) tbody td {
+  height: 48px;
+  font-size: var(--aew-font-base);
+}
+html .staff-main table.w-full:not(.staff-table, .staff-raw, .staff-raw *) tbody tr:hover > td {
+  background: var(--aew-paper);
+}
+/* Text-only row actions written as underlined buttons become quiet buttons: teal, no underline. */
+html .staff-main button.underline:not(.staff-raw, .staff-raw *) {
+  min-height: var(--aew-control-h-compact);
+  padding: 4px 8px;
+  border-radius: var(--aew-radius-control);
+  color: var(--aew-teal);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+html .staff-main button.underline:not(.staff-raw, .staff-raw *):hover:not(:disabled) {
+  background: var(--aew-mint);
+  color: var(--aew-deep);
+}
+html .staff-main button.underline:is(.text-danger, .text-red-700):not(.staff-raw, .staff-raw *) {
+  color: var(--aew-danger);
+}
+html .staff-main button.underline:is(.text-danger, .text-red-700):not(.staff-raw, .staff-raw *):hover:not(:disabled) {
+  background: var(--aew-danger-tint);
+  color: var(--aew-danger);
+}
+
+/* The shared list (rows that are not a table): name left, status and actions right. */
+html .staff-main .staff-list {
+  overflow: clip;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-main .staff-list > li {
+  min-height: 48px;
+  padding: 10px var(--aew-space-4);
+  gap: var(--aew-space-2) var(--aew-space-3);
+}
+html .staff-main .staff-list > li:hover {
+  background: var(--aew-paper);
+}
+html .staff-main .staff-list > li:has(.action-menu__trigger[aria-expanded='true']) {
+  outline: 0;
+  background: var(--aew-mint);
+}
+html .staff-main .staff-list :is(small, .text-secondary) {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .card .staff-list {
+  border: 0;
+  border-radius: 0;
+}
+
+/* =====================================================================================
+   8. Pagination: "第 1–25 筆，共 49 筆" left, 上一頁 / 下一頁 right.
+   ===================================================================================== */
+html .staff-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  margin: var(--aew-space-3) 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-pager__range {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-pager__buttons {
+  display: flex;
+  gap: var(--aew-space-2);
+  margin-left: auto;
+}
+
+/* =====================================================================================
+   9. Empty, loading and error states
+   ===================================================================================== */
+html .staff-empty,
+html .staff-main :is(.empty-guide, .sw-empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--aew-space-1);
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--aew-space-6) var(--aew-space-5);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+  text-align: left;
+}
+html .staff-empty--plain {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+html .staff-empty__title,
+html .staff-main :is(.empty-guide h2, .sw-empty__title) {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html .staff-empty__text,
+html .staff-main :is(.empty-guide p, .sw-empty__text) {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+}
+html .staff-empty__action,
+html .staff-main :is(.empty-guide .btn, .sw-empty > .sw-astryx-button, .sw-empty > a, .sw-empty > button) {
+  margin-top: var(--aew-space-3);
+}
+html .staff-main .empty-guide > svg {
+  display: none;
+}
+html .staff-error,
+html .staff-main .sw-error,
+html .staff-main .alert {
+  box-sizing: border-box;
+  margin: 0 0 var(--aew-space-4);
+  padding: 10px 12px;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-neutral-tint);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-error,
+html .staff-main .sw-error,
+html .staff-main .alert.alert-danger {
+  border-color: color-mix(in srgb, var(--aew-danger) 28%, var(--aew-line));
+  background: var(--aew-danger-tint);
+}
+html .staff-main .alert.alert-warning {
+  border-color: color-mix(in srgb, var(--aew-warn) 28%, var(--aew-line));
+  background: var(--aew-warn-tint);
+}
+html .staff-main .alert.alert-success {
+  border-color: color-mix(in srgb, var(--aew-success) 28%, var(--aew-line));
+  background: var(--aew-success-tint);
+}
+html .staff-main .alert.alert-info {
+  border-color: color-mix(in srgb, var(--aew-teal) 24%, var(--aew-line));
+  background: var(--aew-mint);
+}
+html .staff-error,
+html .staff-main .sw-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--aew-space-1);
+  padding: var(--aew-space-4) var(--aew-space-5);
+  border-radius: var(--aew-radius-surface);
+  text-align: left;
+}
+html .staff-error__title,
+html .staff-main .sw-error__title {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+}
+html .staff-error__text,
+html .staff-main .sw-error__text {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+}
+html :is(.staff-error, .staff-main .sw-error) > :is(.staff-btn, .sw-astryx-button, .btn) {
+  margin-top: var(--aew-space-2);
+}
+html .staff-loading,
+html .staff-main .sw-loading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--aew-space-2);
+  padding: var(--aew-space-5) 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+}
+html .staff-spinner,
+html .staff-main :is(.spinner, .sw-spinner) {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--aew-line);
+  border-top-color: var(--aew-deep);
+  border-radius: 50%;
+  animation: staff-spin 0.7s linear infinite;
+}
+html .staff-main .teacher-layout__main .spinner:not(button *),
+html .staff-main.teacher-layout__main .spinner:not(button *) {
+  animation: staff-spin 0.7s linear infinite, reveal-loader 350ms step-end;
+}
+@keyframes staff-spin {
+  to { transform: rotate(360deg); }
+}
+html .staff-skeleton,
+html .staff-main .sw-skeleton {
+  border-radius: 6px;
+  background: var(--aew-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html .staff-skeleton,
+  html .staff-main .sw-skeleton {
+    animation: staff-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes staff-pulse {
+  50% { opacity: 0.5; }
+}
+/* The .sw-* names above are what Speaking's shared EmptyState / ErrorState / LoadingState / Skeleton
+   render. They keep their Tailwind classes for student pages; inside staff content these rules win. */
+
+/* =====================================================================================
+   10. Forms: one column, 640px, labels above, help under the field, 必填 after the label.
+   ===================================================================================== */
+html .staff-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  max-width: 640px;
+  margin: 0;
+}
+html .staff-form--wide {
+  max-width: 880px;
+}
+html .staff-form__section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--aew-space-5) 0 0;
+  border: 0;
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-form__section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+html .staff-form__title {
+  margin: 0;
+  padding: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html .staff-form__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--aew-space-4);
+}
+html .staff-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+html .staff-field > :is(input:not([type='checkbox'], [type='radio']), select, textarea, .staff-input) {
+  width: 100%;
+}
+html .staff-field__label {
+  display: block;
+  margin: 0;
+}
+html .staff-field__required {
+  margin-left: 6px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 400;
+}
+html .staff-field__help,
+html .staff-main .sw-field__hint,
+html :is(.staff-main, .modal-overlay) .form-hint {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+html .staff-field__error,
+html .staff-main .sw-field__error,
+html :is(.staff-main, .modal-overlay) .form-error {
+  margin: 0;
+  color: var(--aew-danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+/* a checkbox or radio with its label on one line */
+html .staff-field--inline {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-height: var(--aew-control-h-compact);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+  cursor: pointer;
+}
+/* sticky bar at the bottom of a long form: 取消 then the save button, right-aligned */
+html .staff-formbar,
+html .staff-main .staff-editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--aew-space-2);
+  margin: var(--aew-space-5) 0 0;
+  padding: var(--aew-space-3) 0;
+  border-top: 1px solid var(--aew-line);
+  background: var(--aew-paper);
+}
+html :is(.staff-panel, .card, .staff-dialog, .modal-card, .sw-astryx-panel, td) :is(.staff-formbar, .staff-editor-actions) {
+  background: var(--aew-surface);
+}
+html .staff-formbar > :is(small, span, p):first-child,
+html .staff-main .staff-editor-actions > :is(small, span) {
+  margin: 0 auto 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+/* Older form sections of the new-exam dialog: a 16px heading and a line, no tinted band. */
+html :is(.staff-main, .modal-overlay) .exam-setup-section {
+  padding: var(--aew-space-5) 0;
+  border-top: 1px solid var(--aew-line);
+}
+html :is(.staff-main, .modal-overlay) .exam-setup-section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+html :is(.staff-main, .modal-overlay) .exam-setup-section__title {
+  gap: var(--aew-space-2);
+  margin: 0 0 var(--aew-space-4);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html :is(.staff-main, .modal-overlay) .exam-setup-section__title span {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--aew-radius-pill);
+  background: var(--aew-mint);
+  color: var(--aew-deep);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+}
+html :is(.staff-main, .modal-overlay) .form-group {
+  margin-bottom: var(--aew-space-4);
+}
+html :is(.staff-main, .modal-overlay) .exam-class-options {
+  padding: var(--aew-space-2);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  gap: 2px;
+}
+html :is(.staff-main, .modal-overlay) .exam-class-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-height: var(--aew-control-h-compact);
+  padding: 4px var(--aew-space-2);
+  border-radius: 6px;
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+}
+html :is(.staff-main, .modal-overlay) .exam-class-options label:has(input:checked) {
+  background: var(--aew-mint);
+  font-weight: 600;
+}
+
+/* =====================================================================================
+   11. Dialogs: one style. Title + close, body, footer with 取消 and the action right-aligned.
+   560px wide, 880px for editors (--wide), 12px corners, scrim --aew-scrim.
+   ===================================================================================== */
+html .staff-dialog,
+html .staff-main dialog:not(.staff-dialog, .staff-drawer, .speaking-nav-drawer),
+html .modal-overlay .modal-card {
+  /* One width formula for every dialog: the wide variant only changes --staff-dialog-w, and the
+     distance to the screen edge is a token (16px, 12px under 768px). */
+  --staff-dialog-w: 560px;
+  box-sizing: border-box;
+  width: min(var(--staff-dialog-w), calc(100vw - 2 * var(--aew-dialog-gutter)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--aew-dialog-gutter));
+  margin: auto;
+  padding: var(--aew-space-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  box-shadow: var(--aew-shadow-overlay);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-dialog--wide,
+html .staff-main dialog.aw-import,
+html .modal-overlay .modal-card:is(.modal-card--lg, .exam-setup-modal, .question-student-preview-modal) {
+  --staff-dialog-w: 880px;
+}
+html .staff-dialog::backdrop,
+html .staff-main dialog:not(.staff-drawer, .speaking-nav-drawer)::backdrop {
+  background: var(--aew-scrim);
+}
+html .modal-overlay {
+  z-index: 1000;
+  padding: var(--aew-dialog-gutter);
+  background: var(--aew-scrim);
+}
+html .modal-overlay .modal-card:hover {
+  box-shadow: var(--aew-shadow-overlay);
+}
+/* The canonical dialog is a column: header and footer stay put, the body scrolls. */
+html .staff-dialog {
+  padding: 0;
+  overflow: hidden;
+}
+html .staff-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+html .staff-dialog > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+html .staff-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-3);
+  /* No rules between header, body and footer: the older dialogs (one padded box) look the same. */
+  padding: 18px 14px 0 var(--aew-space-5);
+}
+html .staff-dialog__header:not(:has(.staff-dialog__close)) {
+  padding-top: var(--aew-space-5);
+  padding-right: var(--aew-space-5);
+}
+html .staff-dialog__title,
+html .staff-main dialog:not(.staff-dialog, .staff-drawer, .speaking-nav-drawer) :is(h2, h3):first-of-type,
+html .modal-overlay .modal-card > :is(h2, h3):first-child,
+html .modal-overlay .modal-card > :is(header, .flex):first-child :is(h2, h3) {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+html .modal-overlay .modal-card > :is(h2, h3):first-child {
+  margin-bottom: var(--aew-space-3);
+}
+html .staff-dialog__close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--aew-control-h);
+  height: var(--aew-control-h);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+/* A dialog often opens under the finger that pressed its opener, and on a touch screen the hover
+   state sticks to that spot: the tint is for devices that really hover. */
+@media (hover: hover) {
+  html .staff-dialog__close:hover {
+    background: var(--aew-paper);
+    color: var(--aew-ink);
+  }
+}
+html .staff-dialog__close:active {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+html .staff-dialog__close:focus-visible,
+html .staff-dialog :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: var(--aew-focus-offset);
+}
+html .staff-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--aew-space-3) var(--aew-space-5) 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+html .staff-dialog__body:last-child {
+  padding-bottom: var(--aew-space-5);
+}
+html .staff-dialog__body > :first-child {
+  margin-top: 0;
+}
+html .staff-dialog__body > :last-child {
+  margin-bottom: 0;
+}
+html .staff-dialog__footer,
+html .modal-overlay .modal-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--aew-space-2);
+}
+html .staff-dialog__footer {
+  padding: var(--aew-space-5);
+}
+html .modal-overlay .modal-actions {
+  margin-top: var(--aew-space-5);
+}
+/* Footer buttons: at least 72px wide on both apps, so 取消 is the same size everywhere. Under
+   768px they share the row (see "Narrow screens"). The selectors carry .staff-dialog so they
+   outrank the button rules of section 1 (flex: none). */
+html .staff-dialog .staff-dialog__footer > :is(.staff-btn, .btn, .sw-astryx-button),
+html .modal-overlay .modal-actions > :is(.btn, .ww-astryx-action) {
+  flex: 0 0 auto;
+  min-width: 72px;
+}
+html .staff-dialog__footer > :is(small, span, p):first-child {
+  margin: 0 auto 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+/* Text of a confirmation. */
+html .staff-confirm .staff-dialog__body,
+html .modal-overlay #confirm-dialog-desc {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .modal-overlay #confirm-dialog-desc {
+  margin: 0;
+}
+
+/* =====================================================================================
+   12. Menus: the "⋯" trigger, the panel and its items
+   ===================================================================================== */
+/* The trigger: .staff-menu-trigger in new markup; the Writing ActionMenu, the Speaking results
+   menu and the Speaking roster folder menu (an icon-only button[aria-haspopup='menu'] with h-11 w-11)
+   are mapped to it. 32px, 44px under 768px (the compact token), mint while its menu is open. */
+html .staff-menu-trigger,
+html .staff-main .action-menu__trigger,
+html .staff-main .result-options > button,
+html .staff-main button[aria-haspopup='menu'].h-11.w-11 {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--aew-control-h-compact);
+  height: var(--aew-control-h-compact);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-muted);
+  cursor: pointer;
+  transform: none;
+}
+html .staff-menu-trigger:hover,
+html .staff-main .action-menu__trigger:hover,
+html .staff-main .result-options > button:hover,
+html .staff-main button[aria-haspopup='menu'].h-11.w-11:hover {
+  border-color: transparent;
+  background: var(--aew-neutral-tint);
+  color: var(--aew-ink);
+}
+html .staff-menu-trigger[aria-expanded='true'],
+html .staff-main .action-menu__trigger[aria-expanded='true'],
+html .staff-main button[aria-haspopup='menu'].h-11.w-11[aria-expanded='true'] {
+  border-color: transparent;
+  background: var(--aew-mint);
+  color: var(--aew-ink);
+}
+html .staff-main .action-menu__trigger:active {
+  border-color: transparent;
+  transform: none;
+}
+html .staff-menu,
+html .action-menu__panel,
+html .staff-main .result-options [popover],
+html .staff-main [role='menu'] {
+  box-sizing: border-box;
+  min-width: min(184px, calc(100vw - 16px));
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  box-shadow: var(--aew-shadow-overlay);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .staff-menu__item,
+html .action-menu__panel .action-menu__item,
+html .staff-main .result-options [popover] button,
+html .staff-main [role='menu'] [role='menuitem'] {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: var(--aew-control-h-compact);
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aew-ink);
+  font-family: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+html .staff-menu__item:hover:not(:disabled),
+html .staff-menu__item:focus-visible,
+html .action-menu__panel .action-menu__item:hover:not(:disabled),
+html .action-menu__panel .action-menu__item:focus-visible,
+html .staff-main .result-options [popover] button:hover,
+html .staff-main [role='menu'] [role='menuitem']:hover:not(:disabled),
+html .staff-main [role='menu'] [role='menuitem']:focus-visible {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+html .staff-menu__item:focus-visible,
+html .action-menu__panel .action-menu__item:focus-visible,
+html .staff-main [role='menu'] [role='menuitem']:focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: -2px;
+}
+html .staff-menu__item:disabled,
+html .action-menu__panel .action-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* A destructive item is red at rest, and red on the danger tint under the pointer and on keyboard
+   focus. Three spellings are honoured: .staff-menu__item--danger, .action-menu__item--danger, and
+   the class "text-danger" on an .action-menu__item or on any [role='menuitem'] (the Speaking roster
+   menu marks its item that way; the Tailwind colour alone loses to the item rule above).
+   These selectors must stay more specific than the hover and focus rules above. */
+html .staff-menu__item--danger,
+html .action-menu__panel .action-menu__item:is(.action-menu__item--danger, .text-danger),
+html .staff-main [role='menu'] [role='menuitem'].text-danger {
+  color: var(--aew-danger);
+}
+html .staff-menu__item--danger:is(:hover, :focus-visible):not(:disabled),
+html .action-menu__panel .action-menu__item:is(.action-menu__item--danger, .text-danger):is(:hover, :focus-visible):not(:disabled),
+html .staff-main [role='menu'] [role='menuitem'].text-danger:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--aew-danger-tint);
+  color: var(--aew-danger);
+}
+html .staff-menu__sep {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--aew-line);
+}
+html .action-menu__panel .action-menu__context {
+  max-width: none;
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--aew-line);
+  background: transparent;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+}
+
+/* Multi-select (Writing results filters): trigger above, this is its popup. */
+html .search-multi__menu {
+  padding: var(--aew-space-2);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  box-shadow: var(--aew-shadow-overlay);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .search-multi__menu .search-multi__tools {
+  gap: 6px;
+}
+html .search-multi__menu .search-multi__tools .form-input {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
+}
+html .search-multi__menu .search-multi__tools .btn {
+  width: var(--aew-control-h);
+  min-width: 0;
+  padding: 0;
+}
+html .search-multi__menu .search-multi__options {
+  margin-top: 6px;
+}
+html .search-multi__menu .search-multi__option {
+  min-height: var(--aew-control-h-compact);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: var(--aew-font-base);
+}
+html .search-multi__menu .search-multi__option:is(:hover, :focus-visible) {
+  background: var(--aew-paper);
+}
+html .search-multi__menu .search-multi__option:focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: -2px;
+}
+html .search-multi__menu .search-multi__check {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: 4px;
+  background: var(--aew-surface);
+}
+html .search-multi__menu .search-multi__option[aria-selected='true'] .search-multi__check {
+  border-color: var(--aew-deep);
+  background: var(--aew-deep);
+  color: #fff;
+}
+html .search-multi__menu > p[role='status'] {
+  margin: 0;
+  padding: var(--aew-space-3) var(--aew-space-2);
+  color: var(--aew-muted);
+}
+html .staff-main .search-multi > [role='status'] {
+  display: block;
+  margin-top: 4px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+}
+
+/* =====================================================================================
+   13. Toasts (Writing ToastProvider renders them outside the workspace)
+   ===================================================================================== */
+html .toast-region {
+  top: calc(var(--aew-topbar-h) + var(--aew-space-3));
+  right: var(--aew-space-4);
+  gap: var(--aew-space-2);
+  width: min(360px, calc(100vw - 32px));
+}
+html .toast-region .toast {
+  align-items: flex-start;
+  gap: var(--aew-space-2);
+  padding: 10px 8px 10px 14px;
+  border: 1px solid var(--aew-line);
+  border-left: 3px solid var(--aew-muted);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  box-shadow: var(--aew-shadow-overlay);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .toast-region .toast--success { border-left-color: var(--aew-success); }
+html .toast-region .toast--error { border-left-color: var(--aew-danger); }
+html .toast-region .toast--warning { border-left-color: var(--aew-warn); }
+html .toast-region .toast--info { border-left-color: var(--aew-teal); }
+html .toast-region .toast__close {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--aew-muted);
+  font-size: 18px;
+}
+html .toast-region .toast__close:hover {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+html .toast-region .toast__close:focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: 1px;
+}
+
+/* =====================================================================================
+   14. Tabs inside a page, and segmented switches
+   ===================================================================================== */
+html .staff-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--aew-space-5);
+  margin: 0 0 var(--aew-space-4);
+  padding: 0;
+  border-bottom: 1px solid var(--aew-line);
+  list-style: none;
+}
+html .staff-subtabs :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--aew-control-h);
+  margin: 0 0 -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--aew-muted);
+  font-family: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .staff-subtabs :is(a, button):hover {
+  color: var(--aew-ink);
+}
+html .staff-subtabs :is(a, button):is([aria-selected='true'], [aria-current='page'], [aria-pressed='true']) {
+  border-bottom-color: var(--aew-teal);
+  color: var(--aew-ink);
+}
+html .staff-segments,
+html .staff-main :is(.class-views, .view-toggle) {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+}
+html .staff-segments > :is(a, button),
+html .staff-main :is(.class-views, .view-toggle) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-width: calc(var(--aew-control-h) - 6px);
+  min-height: calc(var(--aew-control-h) - 6px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aew-muted);
+  font-family: inherit;
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .staff-segments > :is(a, button):hover,
+html .staff-main :is(.class-views, .view-toggle) button:hover {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+html .staff-segments > :is(a, button):is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']),
+html .staff-main :is(.class-views, .view-toggle) button:is([aria-pressed='true'], .active, .view-toggle__btn--active) {
+  background: var(--aew-mint);
+  color: var(--aew-ink);
+}
+
+/* =====================================================================================
+   15. Collapsible sections: one style for every <details> in staff content.
+   ===================================================================================== */
+html .staff-collapse,
+html .staff-main :is(.staff-fold, .staff-display) {
+  min-width: 0;
+  margin: 0;
+}
+html .staff-collapse {
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-collapse:last-of-type {
+  border-bottom: 1px solid var(--aew-line);
+}
+html .staff-collapse > summary,
+html .staff-main details:not(.staff-raw, .staff-raw *) > summary:not(.staff-raw, .btn, .staff-btn, .sw-astryx-button, .action-menu__trigger, [role='button']) {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+  list-style: none;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .staff-main .staff-import > summary {
+  list-style: none;
+}
+html .staff-collapse > summary::-webkit-details-marker,
+html .staff-main details > summary::-webkit-details-marker {
+  display: none;
+}
+html .staff-collapse > summary::before,
+html .staff-main details:not(.staff-raw, .staff-raw *) > summary:not(.staff-raw, .btn, .staff-btn, .sw-astryx-button, .action-menu__trigger, [role='button'])::before {
+  content: '';
+  flex: none;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 3px;
+  border: 0;
+  border-right: 1.75px solid var(--aew-muted);
+  border-bottom: 1.75px solid var(--aew-muted);
+  color: inherit;
+  transform: translateY(-1px) rotate(-45deg);
+  transition: transform 140ms ease-out;
+}
+html .staff-collapse[open] > summary::before,
+html .staff-main details[open]:not(.staff-raw, .staff-raw *) > summary:not(.staff-raw, .btn, .staff-btn, .sw-astryx-button, .action-menu__trigger, [role='button'])::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+html .staff-collapse > summary:hover,
+html .staff-main details:not(.staff-raw, .staff-raw *) > summary:not(.staff-raw, .btn, .staff-btn, .sw-astryx-button, .action-menu__trigger, [role='button']):hover {
+  color: var(--aew-teal);
+}
+html .staff-collapse__body {
+  padding: var(--aew-space-2) 0 var(--aew-space-4);
+}
+html .staff-main .staff-import > summary::before {
+  content: none;
+}
+
+/* =====================================================================================
+   16. Detail panes: definition rows, two-column layout, stat tiles
+   ===================================================================================== */
+html .staff-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+}
+html .staff-facts > div {
+  display: grid;
+  grid-template-columns: minmax(88px, 132px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--aew-space-3);
+  padding: var(--aew-space-2) 0;
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-facts > div:first-child {
+  border-top: 0;
+}
+html .staff-facts dt {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 400;
+}
+html .staff-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  overflow-wrap: anywhere;
+}
+html .staff-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  align-items: start;
+  gap: var(--aew-space-5);
+}
+html .staff-split > * {
+  min-width: 0;
+}
+html .staff-split__side {
+  position: sticky;
+  top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+}
+html .staff-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 0;
+  margin: 0 0 var(--aew-space-5);
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  list-style: none;
+}
+html .staff-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 -1px -1px 0;
+  padding: var(--aew-space-4) var(--aew-space-5);
+  border: 0;
+  border-right: 1px solid var(--aew-line);
+  border-bottom: 1px solid var(--aew-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--aew-ink);
+  font-family: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+html :is(a, button).staff-stat {
+  cursor: pointer;
+}
+html :is(a, button).staff-stat:hover {
+  background: var(--aew-paper);
+}
+html .staff-stat__label {
+  order: -1;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-stat__value {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-stat__note {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  line-height: 1.4;
+}
+/* Zero is not news: a tile with nothing to report stays quiet. */
+html .staff-stat[data-zero='true'] .staff-stat__value {
+  color: var(--aew-muted);
+  font-weight: 600;
+}
+html .staff-stat[data-tone='warn']:not([data-zero='true']) .staff-stat__value { color: var(--aew-warn); }
+html .staff-stat[data-tone='danger']:not([data-zero='true']) .staff-stat__value { color: var(--aew-danger); }
+html .staff-stat[data-tone='success']:not([data-zero='true']) .staff-stat__value { color: var(--aew-success); }
+
+/* =====================================================================================
+   17. Small helpers
+   ===================================================================================== */
+html .staff-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+  white-space: nowrap;
+}
+html .staff-muted { color: var(--aew-muted); }
+html .staff-num { font-variant-numeric: tabular-nums; }
+html .staff-link {
+  color: var(--aew-teal);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+html .staff-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html .staff-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-width: 0;
+}
+html .staff-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+html .staff-only-narrow { display: none; }
+
+/* =====================================================================================
+   18. Narrow screens
+   ===================================================================================== */
+@media (max-width: 1023.98px) {
+  html .staff-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .staff-split__side {
+    position: static;
+  }
+}
+@media (max-width: 767.98px) {
+  /* Touch targets: every control is at least 44px. Text in fields is 16px so iOS does not zoom:
+     that comes from --aew-font-field (aienglishwise-theme.css), not from a rule here. */
+  html .staff-main :is(button, [role='button'], summary):not(.staff-raw, .staff-raw *, .ops-plot *, .table-resizable__handle) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  html .staff-check,
+  html :is(.staff-main, .modal-overlay, .search-multi__menu) input:is([type='checkbox'], [type='radio']):not(.staff-raw, .staff-raw *) {
+    width: 20px;
+    height: 20px;
+  }
+  html .staff-menu__item,
+  html .action-menu__panel .action-menu__item,
+  html .staff-main [role='menu'] [role='menuitem'],
+  html .search-multi__menu .search-multi__option {
+    min-height: 44px;
+  }
+  /* Menu triggers and the dialog close button are 44px here through their height tokens. */
+  html .staff-segments > :is(a, button),
+  html .staff-main :is(.class-views, .view-toggle) button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  html .staff-panel,
+  html .staff-main .card {
+    padding: var(--aew-space-4);
+  }
+  html .staff-main .sw-astryx-panel > header {
+    padding: var(--aew-space-4) var(--aew-space-4) 0;
+  }
+  html .staff-main .sw-astryx-panel > div:last-child {
+    padding: var(--aew-space-4);
+  }
+  /* Dialogs: the width and the 12px distance to the screen edge follow --aew-dialog-gutter. */
+  html .staff-main dialog:not(.staff-dialog, .staff-drawer, .speaking-nav-drawer),
+  html .modal-overlay .modal-card {
+    padding: var(--aew-space-4);
+  }
+  html .staff-dialog__header {
+    padding-left: var(--aew-space-4);
+  }
+  html .staff-dialog__header:not(:has(.staff-dialog__close)) {
+    padding-top: var(--aew-space-4);
+    padding-right: var(--aew-space-4);
+  }
+  html .staff-dialog__body {
+    padding: var(--aew-space-3) var(--aew-space-4) 0;
+  }
+  html .staff-dialog__body:last-child {
+    padding-bottom: var(--aew-space-4);
+  }
+  html .staff-dialog__footer {
+    padding: var(--aew-space-5) var(--aew-space-4) var(--aew-space-4);
+  }
+  /* 取消 and the action share the row, the same way on both apps. */
+  html .staff-dialog .staff-dialog__footer > :is(.staff-btn, .btn, .sw-astryx-button),
+  html .modal-overlay .modal-actions > :is(.btn, .ww-astryx-action) {
+    flex: 1 1 120px;
+  }
+  html .toast-region {
+    right: var(--aew-space-3);
+    width: calc(100vw - 24px);
+  }
+  html .staff-form__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .staff-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html .staff-stat {
+    padding: var(--aew-space-3) var(--aew-space-4);
+  }
+  html .staff-stat__value {
+    font-size: 20px;
+  }
+}
+@media (max-width: 719.98px) {
+  html .staff-only-narrow { display: revert; }
+  html .staff-only-wide { display: none !important; }
+  /* Toolbar: search takes a row, the selects share rows two by two. */
+  html .staff-toolbar__field,
+  html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label {
+    flex: 1 1 calc(50% - var(--aew-space-3));
+    min-width: 132px;
+    max-width: none;
+  }
+  html .staff-toolbar__field--search,
+  html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label:has(input[type='search'], input[type='text']) {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  html .staff-toolbar__end {
+    margin-left: 0;
+  }
+  html .staff-heading__actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  html .staff-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  html .staff-table-wrap:not(:has(> .staff-table[data-narrow='rows'])) {
+    overflow-x: auto;
+  }
+  html .staff-table-wrap:not(:has(> .staff-table[data-narrow='rows'])) thead th {
+    position: static;
+  }
+  /* Two-line rows: name + status, then up to two facts; actions sit at the right behind "⋯". */
+  html .staff-table[data-narrow='rows'],
+  html .staff-table[data-narrow='rows'] > tbody {
+    display: block;
+    width: 100%;
+  }
+  html .staff-table[data-narrow='rows'] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px var(--aew-space-2);
+    box-sizing: border-box;
+    min-height: 56px;
+    padding: 10px var(--aew-space-3);
+    border-bottom: 1px solid var(--aew-line);
+    background: var(--aew-surface);
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr:has(> td[data-cell='actions']) {
+    padding-right: 60px;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr::before {
+    content: '';
+    order: 2;
+    flex: 0 0 100%;
+    height: 0;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td {
+    display: none;
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='name'] {
+    display: block;
+    order: 1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='status'] {
+    display: block;
+    order: 1;
+    flex: none;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='fact'] {
+    display: block;
+    order: 3;
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--aew-muted);
+    font-size: var(--aew-font-small);
+    white-space: normal;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='fact'][data-label]::before {
+    content: attr(data-label) ' ';
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='fact'] ~ td[data-cell='fact'] {
+    padding-left: var(--aew-space-2);
+    border-left: 1px solid var(--aew-line);
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr > td[data-cell='actions'] {
+    position: absolute;
+    top: 50%;
+    right: var(--aew-space-2);
+    display: flex;
+    width: auto;
+    transform: translateY(-50%);
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr.staff-table__empty {
+    display: block;
+    min-height: 0;
+    padding: 0;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr.staff-table__empty::before {
+    content: none;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr.staff-table__empty > td {
+    display: block;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr:hover > td {
+    background: transparent;
+  }
+  html .staff-table[data-narrow='rows'] > tbody > tr:is([aria-selected='true'], [data-selected='true'], .is-selected) {
+    background: var(--aew-mint);
+  }
+}
+
+/* The Writing question editor card sets a grey background inline; inside it the sticky save bar is
+   white. Keep the card on the surface color so both match (page builders: drop the inline style). */
+html .staff-main .card:has(> .question-editor-form) {
+  background: var(--aew-surface) !important;
+}
+
+/* Speaking lists written with Tailwind (ul.divide-y) sit on a surface like .staff-list, unless they
+   are already inside a panel, a card or a dialog. */
+html .staff-main ul.divide-y:not(.staff-raw, .staff-raw *, .sw-astryx-panel *, .card *, .staff-panel *, dialog *, li *) {
+  overflow: clip;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-main ul.divide-y:not(.staff-raw, .staff-raw *, .sw-astryx-panel *, .card *, .staff-panel *, dialog *, li *) > li {
+  padding: 10px var(--aew-space-4);
+}
+html .staff-main ul.divide-y:not(.staff-raw, .staff-raw *, .sw-astryx-panel *, .card *, .staff-panel *, dialog *, li *) > li:hover {
+  background: var(--aew-paper);
+}
+
+/* Narrow screens: a field fills the row, so the width caps of the wide layout do not apply. */
+@media (max-width: 719.98px) {
+  html .staff-main input[type='search']:not(.staff-input--full, .staff-raw, .staff-raw *),
+  html .staff-main .staff-select.queue-search {
+    width: 100%;
+    max-width: 100%;
+  }
+  html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) > * {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  html .staff-main :is(.results-filter-grid, .form-grid:not(dl, .announcement-fields, .card *, .modal-overlay *)) > :has(input[type='search']) {
+    max-width: none;
+  }
+  html .staff-toolbar__field--search,
+  html .staff-main .staff-filters:not(.adaptive-writing-editor *) > label:has(input[type='search'], input[type='text']) {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

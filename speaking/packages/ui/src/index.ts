@@ -69,8 +69,40 @@ export {
   SpeakerIcon,
   UserIcon,
 } from './components/icons.js';
-export { StaffWorkspace, StaffAccount } from './components/StaffWorkspace.js';
+export {
+  StaffWorkspace,
+  StaffAccount,
+  StaffBrand,
+  staffActiveKey,
+  staffLabel,
+  staffRowFor,
+} from './components/StaffWorkspace.js';
 export { staffNavigation } from './staff-navigation.js';
+export {
+  StaffPageHeader,
+  StaffBadge,
+  StaffEmpty,
+  StaffPager,
+  StaffField,
+  StaffStats,
+  StaffDialog,
+  usePagination,
+  pageWindow,
+  pageRangeText,
+} from './components/StaffPatterns.js';
+export type {
+  StaffCrumb,
+  StaffPageHeaderProps,
+  StaffTone,
+  StaffBadgeProps,
+  StaffEmptyProps,
+  StaffPagerProps,
+  StaffFieldProps,
+  StaffStat,
+  StaffDialogProps,
+  PageWindow,
+  Pagination,
+} from './components/StaffPatterns.js';
 export { ClassReport, type ReportData, type Insights } from './components/outcomes/ClassReport.js';
 export { OutcomesFrame } from './components/outcomes/OutcomesFrame.js';
 export { PasswordRequests } from './components/PasswordRequests.js';
