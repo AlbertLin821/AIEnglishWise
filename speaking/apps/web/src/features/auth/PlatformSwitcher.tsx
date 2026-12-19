@@ -21,7 +21,8 @@ export function PlatformSwitcher({ identity, current }: { identity: AccountIdent
   const { t } = useTranslation();
   const [busy, setBusy] = useState<PlatformKey | null>(null);
   const [failed, setFailed] = useState(false);
-  const entries = platformSwitchEntries(identity);
+  // Writing first, Speaking second, on both platforms.
+  const entries = [...platformSwitchEntries(identity)].sort((a, b) => Number(a !== 'writing') - Number(b !== 'writing'));
   if (!identity || entries.length === 0) return null;
 
   async function open(target: PlatformKey) {

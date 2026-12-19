@@ -8,6 +8,10 @@
 @import '../../../../packages/ui/src/staff-workspace.css';
 @import '../../../../packages/ui/src/class-report.css';
 @import '../../../../packages/ui/src/aienglishwise-theme.css';
+/* Redesign sheets come after the theme (tokens) and the older staff sheets, in this fixed order.
+   Append new shared staff stylesheets here; a page's own stylesheet is imported by the page component. */
+@import '../../../../packages/ui/src/staff-shell.css';
+@import '../../../../packages/ui/src/staff-patterns.css';
 
 @source '../../../../packages/ui/src';
 @source '../';
@@ -17,23 +21,34 @@
  * 元件只用工具類別，不直接寫色碼。
  */
 @theme inline {
-  --color-brand: var(--color-primary);
-  --color-brand-hover: var(--color-primary-hover);
-  --color-brand-active: var(--color-primary-active);
-  --color-brand-light: var(--sw-teal-100);
-  --color-brand-lighter: var(--sw-teal-050);
+  /* Every color here resolves to an --aew-* token (aienglishwise-theme.css). */
+  --color-brand: var(--aew-deep);
+  --color-brand-hover: var(--aew-deep-hover);
+  --color-brand-active: var(--aew-deep-hover);
+  --color-brand-light: var(--aew-mint);
+  --color-brand-lighter: var(--aew-mint-soft);
 
-  --color-header: var(--color-bg-header);
-  --color-ink: var(--ww-ink-900);
-  --color-ink-soft: var(--ww-ink-600);
+  --color-header: var(--aew-surface);
+  --color-ink: var(--aew-ink);
+  --color-ink-soft: var(--aew-muted);
   --color-ink-light: var(--ww-ink-300);
-  --color-line: var(--ww-slate-200);
-  --color-line-strong: var(--color-border-strong);
-  --color-slate-050: var(--ww-slate-050);
-  --color-canvas: var(--ww-slate-050);
+  --color-line: var(--aew-line);
+  --color-line-strong: var(--aew-line-strong);
+  --color-slate-050: var(--aew-paper);
+  --color-canvas: var(--aew-paper);
+  --color-surface: var(--aew-surface);
+  --color-teal: var(--aew-teal);
 
-  --color-danger: var(--sw-red-600);
-  --color-danger-light: var(--ww-coral-100);
+  /* status pairs: text-success on bg-success-light, and so on */
+  --color-success: var(--aew-success);
+  --color-success-light: var(--aew-success-tint);
+  --color-warn: var(--aew-warn);
+  --color-warn-light: var(--aew-warn-tint);
+  --color-danger: var(--aew-danger);
+  --color-danger-light: var(--aew-danger-tint);
+  --color-neutral: var(--aew-neutral);
+  --color-neutral-light: var(--aew-neutral-tint);
+  /* the record button on student screens keeps its brighter red */
   --color-record: var(--sw-red-600);
 
   --font-sans: var(--font-family);
@@ -59,7 +74,7 @@
 
   /* 鍵焦指示只移除預設外框，換成品牌色外框 */
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--aew-teal);
     outline-offset: 2px;
   }
 }

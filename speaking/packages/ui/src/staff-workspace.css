@@ -1,151 +1,16 @@
-/* Shared by the two staff applications, including their mobile drawers. */
-.admin-workspace {
-  --staff-accent: var(--color-brand, #1e3a8a);
-  --staff-ink: var(--color-ink, #0f172a);
-  --staff-muted: var(--color-ink-soft, #475569);
-  --staff-line: var(--color-border, #cbd5e1);
-  --staff-control: #64748b;
-  --staff-active: #eef4fb;
-  --staff-paper: var(--color-bg-card, #fff);
+/* Page parts shared by the two staff applications.
+   The shell (top bar, sidebar, drawer, account menu, content width, page title) is in staff-shell.css.
+   The --staff-* names are aliases of the --aew-* tokens, set on :root in aienglishwise-theme.css. */
+.admin-workspace :is(.staff-list, .staff-actions) :focus-visible {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: var(--aew-focus-offset);
 }
-.admin-workspace .staff-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.admin-workspace .staff-groups a {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 11px 12px;
-  min-height: 48px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--staff-muted);
-  line-height: 1.45;
-  font-size: 16px;
-  font-weight: 600;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-.staff-groups svg {
-  flex: none;
-}
-.admin-workspace .staff-groups a:hover,
-.admin-workspace .staff-groups a[aria-current] {
-  color: var(--staff-accent);
-  background: var(--staff-active);
-}
-.staff-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 4px 16px;
-  flex-wrap: wrap;
-  border-bottom: 1px solid var(--staff-line);
-  margin-bottom: 24px;
-}
-.admin-workspace .staff-tabs a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--staff-muted);
-  text-decoration: none;
-  padding: 7px 4px;
-  border-bottom: 3px solid transparent;
-}
-.admin-workspace .staff-tabs a:hover,
-.admin-workspace .staff-tabs a[aria-current] {
-  color: var(--staff-accent);
-  border-bottom-color: currentColor;
-}
-.admin-workspace :is(.staff-tabs, .staff-groups, .staff-account, .staff-list, .staff-actions) :focus-visible {
-  outline: 2px solid var(--staff-accent);
-  outline-offset: 2px;
-}
-.staff-account {
-  position: relative;
-  margin-left: auto;
-  flex: none;
-}
-.admin-workspace .staff-account > button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--staff-line);
-  border-radius: 6px;
-  padding: 8px 12px;
-  min-height: 44px;
-  background: var(--staff-paper);
-  color: var(--staff-accent);
-  cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
-}
-.staff-account > button span {
-  max-width: 14vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.admin-workspace .staff-account-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 50;
-  background: var(--staff-paper);
-  border: 1px solid var(--staff-line);
-  padding: 14px;
-  box-shadow: 0 6px 20px rgb(15 23 42 / 0.12);
-  width: min(260px, 90vw);
-  border-radius: 8px;
-  display: grid;
-  gap: 6px;
-  max-height: calc(100dvh - 96px);
-  overflow-y: auto;
-}
-.admin-workspace .staff-account-panel :is(a, button, select) {
-  width: 100%;
-  margin: 0;
-  min-height: 44px;
-  justify-content: flex-start;
-  display: flex;
-  align-items: center;
-  text-align: left;
-  font-size: 16px;
-  cursor: pointer;
-  padding-inline: 10px;
-  color: var(--staff-ink);
-  border-radius: 6px;
-}
-.staff-account-panel strong {
-  overflow-wrap: anywhere;
-  padding: 6px 10px;
-}
-.admin-workspace .staff-account-panel :is(a, button):hover {
-  background: var(--staff-active);
-}
-.admin-workspace .staff-account-panel select {
-  border: 1px solid var(--staff-control);
-  background: var(--staff-paper);
-}
-.staff-select select,
-.admin-workspace .student-manager :is(input:not([type='checkbox']), textarea),
-.admin-workspace .student-workspace select {
-  font-size: 16px;
-  min-width: 0;
-  background: var(--staff-paper);
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--staff-control);
-  min-height: 44px;
-}
+/* Buttons, inputs, selects, tables, dialogs and menus get their look and sizes from staff-patterns.css. */
 .staff-actions a,
 .staff-class-name {
   color: var(--staff-accent);
   font-weight: 600;
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   cursor: pointer;
 }
 .staff-actions a {
@@ -177,21 +42,8 @@
 .admin-workspace .staff-filters :is(input, select) {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  font-size: 16px;
   font-weight: 400;
   margin: 0;
-}
-.admin-workspace :is(.staff-actions, .staff-list) .staff-import > summary {
-  min-height: 44px;
-  cursor: pointer;
-  padding: 10px 12px;
-  list-style: none;
-  font-size: 14px;
-  font-weight: 600;
-  background: var(--staff-paper);
-  border: 1px solid var(--staff-line);
-  border-radius: 6px;
 }
 .staff-import[open],
 .staff-actions:has(.staff-import[open]) {
@@ -267,7 +119,7 @@
   font-weight: 600;
   font-size: 15px;
   color: var(--staff-accent);
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   cursor: pointer;
 }
 .staff-fold[open] > summary {
@@ -278,7 +130,7 @@
   --sm-accent: var(--staff-accent);
 }
 .admin-workspace .student-manager button {
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   font-weight: 600;
   font-size: 14px;
 }
@@ -329,26 +181,14 @@
 .admin-workspace .ops-columns .staff-pending {
   order: -1;
 }
-.admin-workspace :is(.teacher-layout__main, #speaking-main) h1 {
-  font-size: 24px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.admin-workspace
-  :is(.teacher-layout__main, #speaking-main)
-  :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
-  font-size: 16px;
-  border-color: var(--staff-control);
-  max-width: 100%;
-}
 .admin-workspace .class-toolbar .btn {
   width: auto;
   display: inline-flex;
   gap: 6px;
 }
 .admin-workspace .class-toolbar .view-toggle__btn {
-  height: 44px;
-  width: 44px;
+  height: var(--aew-control-h);
+  width: var(--aew-control-h);
 }
 .admin-workspace .teacher-layout__main .table-container {
   max-width: 100%;
@@ -375,7 +215,7 @@
 }
 .staff-display > summary,
 .staff-jump {
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   padding: 10px 0;
   cursor: pointer;
   color: var(--staff-accent);
@@ -432,6 +272,15 @@
     color: var(--staff-muted);
     font-size: 14px;
   }
+  /* The "nothing here" row is one td[colspan]. Rows are blocks at this width, so the cell is a block
+     too: its text fills the row instead of squeezing into the width of a first column. */
+  .admin-workspace .staff-results tr:not([aria-hidden]) > td[colspan] {
+    display: block;
+    width: auto;
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+  }
 }
 .admin-workspace .staff-fold,
 .admin-workspace .staff-list,
@@ -464,12 +313,8 @@
 .admin-workspace .exam-setup-modal .exam-class-options {
   max-height: none;
   overflow: visible;
-  border: 1px solid var(--staff-line);
-  padding: 8px;
-  gap: 4px;
 }
 .admin-workspace .exam-setup-modal .exam-class-options label {
-  min-height: 44px;
   overflow-wrap: anywhere;
 }
 .admin-workspace .exam-setup-modal fieldset[hidden] {
@@ -479,11 +324,6 @@
   min-width: 0;
 }
 @media (max-width: 760px) {
-  .admin-workspace header.header {
-    padding-block: 0 !important;
-    height: auto;
-    min-height: 0;
-  }
   .admin-workspace #writing-reviews .table-actions {
     display: flex;
     flex-wrap: wrap;
@@ -562,50 +402,6 @@
   .admin-workspace .staff-editor-actions > :is(small, span) {
     width: 100%;
   }
-  .admin-workspace .staff-account > button span {
-    display: none;
-  }
-  .admin-workspace .staff-account > button {
-    padding: 9px;
-  }
-  .admin-workspace .header .header-inner,
-  .admin-workspace .surface-header > div:first-child {
-    display: flex;
-    align-items: center;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    gap: 6px;
-    min-height: 64px;
-    padding: 8px 12px;
-  }
-  .admin-workspace .header .header-left {
-    flex: 1 1 auto;
-    gap: 6px;
-    width: auto;
-    display: flex;
-    align-items: center;
-  }
-  .admin-workspace .surface-header .admin-header-actions {
-    width: auto;
-    margin-left: auto;
-  }
-  .admin-workspace .platform-switch {
-    gap: 2px;
-    width: auto;
-  }
-  .admin-workspace .platform-switch button {
-    padding-inline: 7px;
-    min-height: 44px;
-    font-size: 14px;
-  }
-  .staff-tabs {
-    gap: 4px 12px;
-    margin-bottom: 18px;
-  }
-  .admin-workspace .staff-tabs a {
-    font-size: 14px;
-    padding-inline: 2px;
-  }
   .student-manager .sm-roster :is(table, tbody) {
     display: block;
   }
@@ -668,7 +464,7 @@
   margin-top: 8px;
 }
 .staff-notices button {
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   padding: 8px 12px;
   border: 1px solid var(--staff-line);
   border-radius: 6px;
@@ -815,7 +611,7 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 .admin-workspace .staff-actions .class-icon,
 .admin-workspace .class-views button {
   display:inline-flex; align-items:center; justify-content:center;
-  width:44px; height:44px; min-width:44px; padding:0; flex:none; cursor:pointer;
+  width:var(--aew-control-h); height:var(--aew-control-h); min-width:var(--aew-control-h); padding:0; flex:none; cursor:pointer;
 }
 .class-views { display:inline-flex; border:1px solid var(--staff-line); border-radius:9px; background:var(--staff-paper); }
 .admin-workspace .class-views button { background:transparent; color:var(--staff-muted); border:0; border-radius:8px; }
@@ -992,23 +788,11 @@ button.ct-money:hover,button.ct-add:hover{filter:brightness(.94)}
 .adaptive-writing-editor .aw-preview p { white-space: pre-wrap; }
 .adaptive-writing-editor .aw-preview .staff-actions { justify-content: end; }
 
-/* 預留捲軸位置：頁面長短不同時，置中的內容不會左右移動 */
-html:has(.admin-workspace) {
-  scrollbar-gutter: stable;
-}
-/* 學生成績、學習成果、錄音審查同一組頁籤：同寬，切換時頁籤列不移動 */
-.admin-workspace #speaking-main:has([data-teaching-section="results"], [data-teaching-section="outcomes"], [data-teaching-section="review"]) {
-  max-width: 1648px;
-}
-/* 班級與學生：樹狀欄貼齊左側，右側資料欄用掉其餘寬度 */
-.admin-workspace #speaking-main:has([data-roster-page]) {
-  max-width: none;
-}
 .result-options > button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--aew-control-h-compact);
+  height: var(--aew-control-h-compact);
   color: var(--staff-accent);
   border-radius: 6px;
   cursor: pointer;
@@ -1034,7 +818,7 @@ html:has(.admin-workspace) {
   }
 }
 .result-options [popover] button {
-  min-height: 44px;
+  min-height: var(--aew-control-h);
   padding-inline: 14px;
   cursor: pointer;
   white-space: nowrap;

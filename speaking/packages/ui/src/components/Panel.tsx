@@ -45,7 +45,7 @@ export function Panel({
         >
           {title !== undefined &&
             (headerVariant === 'tab' ? (
-              <span className="-mb-px inline-flex min-h-12 min-w-0 max-w-full items-center break-words py-2 rounded-t-md bg-brand px-4 text-base font-semibold text-white">
+              <span className="sw-panel__tab -mb-px inline-flex min-h-12 min-w-0 max-w-full items-center break-words py-2 rounded-t-md bg-brand px-4 text-base font-semibold text-white">
                 {title}
               </span>
             ) : (

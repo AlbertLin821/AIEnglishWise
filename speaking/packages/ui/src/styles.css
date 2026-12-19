@@ -264,57 +264,18 @@ input:not([type=checkbox]):not([type=radio]), select, textarea { border-color: v
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-.admin-workspace {
-  --admin-space: 24px;
-  --admin-radius: 8px;
-}
+/* The staff shell (top bar, sidebar, drawer, content width, page title) is in staff-shell.css.
+   --admin-space and --admin-radius are aliases of the --aew-* tokens, set on :root in aienglishwise-theme.css. */
 .admin-workspace main { min-width: 0; }
-.admin-workspace h1 { font-size: 24px; line-height: 1.4; font-weight: 600; margin-bottom: 24px; }
-.admin-workspace h2 { font-size: 18px; line-height: 1.5; font-weight: 600; }
-.admin-workspace :is(input, select, textarea) { max-width: 100%; min-width: 0; font-size: 16px; border-radius: var(--admin-radius); }
-.admin-workspace :is(input:not([type=checkbox]):not([type=radio]), select) { min-height: 44px; }
+/* Staff controls (buttons, inputs, panels, dialogs) get their look and their sizes from
+   staff-patterns.css. Only layout safety rules stay here: the page title is in staff-shell.css, and
+   there is no blanket 44px control size any more (it is 44px under 768px, from --aew-control-h). */
+.admin-workspace h2 { font-size: var(--aew-font-section); line-height: 1.4; font-weight: var(--aew-weight-section); }
+.admin-workspace :is(input, select, textarea) { max-width: 100%; min-width: 0; }
 .admin-workspace textarea { width: 100%; }
-.admin-workspace button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 640px) {
-  .admin-workspace { --admin-space: 16px; }
-  .admin-workspace h1 { font-size: 22px; margin-bottom: 16px; }
-}
-
-.admin-workspace #speaking-main { padding-top: 32px; padding-bottom: 32px; }
-.admin-workspace .sw-astryx-panel { border-radius: var(--admin-radius); box-shadow: none; }
-.admin-workspace .sw-astryx-panel > header { padding: var(--admin-space) var(--admin-space) 0; min-height: 0; background: transparent; border: 0; }
-.admin-workspace .sw-astryx-panel > div:last-child { padding: var(--admin-space); }
-.admin-workspace .sw-astryx-button {
-  height: auto; min-height: 44px; padding: 10px 16px; border-radius: var(--admin-radius);
-  font-size: 14px; line-height: 1.25; font-weight: 600;
-}
-.admin-workspace .sw-astryx-button[data-variant=outline], .admin-workspace .admin-logout {
-  background: var(--color-bg-card); color: var(--color-primary); border: 1px solid var(--color-border-control);
-}
-.admin-workspace .admin-logout { min-height: 44px; padding: 10px 16px; border-radius: var(--admin-radius); font-size: 14px; font-weight: 600; }
-.admin-workspace #mobile-nav nav { padding-inline: 0; gap: 8px; }
-.admin-workspace #mobile-nav nav a {
-  min-height: 44px; border: 1px solid var(--color-border); border-radius: var(--admin-radius);
-  font-size: 14px; font-weight: 600; color: var(--color-text-primary); background: var(--color-bg-card);
-}
-.admin-workspace #mobile-nav nav a[aria-current=page] { background: var(--color-primary-light); color: var(--color-primary); border-color: var(--color-primary); }
-@media (max-width: 640px) { .admin-workspace #speaking-main { padding-top: 24px; padding-bottom: 24px; } }
-
-.admin-workspace .surface-header > div { min-height: 72px; padding-block: 12px; }
-.admin-workspace .admin-header-actions { flex-wrap: wrap; justify-content: flex-end; }
-@media (max-width: 640px) {
-  .admin-workspace .admin-header-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
-}
-
-.admin-workspace button { min-height: 44px; min-width: 44px; }
+.admin-workspace button { max-width: 100%; }
 .admin-workspace :is(form, fieldset, label) { min-width: 0; }
-.admin-workspace select { width: 100%; }
-.admin-workspace header select { width: auto; }
-
-.admin-workspace #speaking-main > div > h1 { margin-bottom: 0; }
-.admin-workspace .sw-astryx-panel > header + div { padding-top: 16px; }
 .admin-workspace form > .sw-astryx-button { align-self: flex-start; }
-.admin-workspace .sw-astryx-button[data-variant=outline]:hover { background: var(--color-primary-light); }
 
 .platform-switch {
   display: inline-flex;
@@ -405,106 +366,6 @@ dialog#mobile-nav.speaking-nav-drawer {
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
-.admin-workspace #mobile-nav[open] { display: flex; flex-direction: column; }
-.admin-workspace #mobile-nav nav { padding: 0; }
-.admin-workspace #mobile-nav nav a {
-  padding: 12px 16px;
-  line-height: 1.6;
-  border-radius: 6px;
-  color: var(--color-text-secondary);
-}
-.admin-workspace #mobile-nav nav a:hover { background: var(--color-bg-alt); color: var(--color-text); }
-.admin-workspace #mobile-nav nav a[aria-current=page] {
-  color: var(--ww-blue-700);
-  background: var(--ww-blue-100);
-  border-color: color-mix(in srgb,var(--ww-blue-600) 30%,var(--color-border));
-}
-.admin-workspace .surface-header > div {
-  gap: 12px 8px;
-  padding-inline: clamp(16px,3vw,24px);
-}
-.admin-workspace button[aria-controls="mobile-nav"] {
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--ww-blue-100);
-  color: var(--color-text);
-}
-html:has(.admin-workspace) { scrollbar-gutter: auto; }
-.staff-side-nav { display: none; }
-.admin-workspace .staff-nav-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 4px 4px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  letter-spacing: .08em;
-}
-.staff-nav-heading::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--color-border);
-}
-@media (min-width: 1024px) {
-  .admin-workspace:has(> .staff-side-nav) {
-    display: grid;
-    grid-template-columns: clamp(208px, 18vw, 252px) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    align-items: start;
-  }
-  .admin-workspace .surface-header { grid-column: 1 / -1; }
-  .admin-workspace .surface-header > div { padding-inline: 16px; max-width: none; }
-  .admin-workspace button[aria-controls="mobile-nav"] { display: none; }
-  .staff-side-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    position: sticky;
-    top: var(--staff-header-height, 77px);
-    height: calc(100dvh - var(--staff-header-height, 77px));
-    overflow-y: auto;
-    padding: 16px 12px;
-    background: var(--color-bg-card);
-    border-right: 1px solid var(--color-border);
-  }
-  .staff-side-nav a {
-    min-height: 44px;
-    flex: none;
-    padding: 8px 16px;
-    color: var(--color-text-secondary);
-    border: 1px solid transparent;
-    border-radius: var(--admin-radius);
-  }
-  .staff-side-nav a:hover { background: var(--color-bg-alt); }
-  .staff-side-nav a[aria-current=page] {
-    color: var(--ww-blue-700);
-    background: var(--ww-blue-100);
-    border-color: var(--color-border);
-  }
-}
-.admin-workspace .admin-header-actions { gap: 8px 32px; }
-.admin-workspace .admin-header-actions .staff-language { margin-right: -8px; }
-.admin-workspace .admin-header-actions > a {
-  font-size: 14px;
-  padding: 4px 0;
-  min-height: auto;
-  line-height: 1.6;
-  font-weight: 500;
-  color: var(--color-text);
-  text-decoration: none;
-}
-.admin-workspace .admin-header-actions > a:hover { color: var(--color-primary); text-decoration: underline; }
-.admin-workspace header select.staff-language {
-  width: 96px;
-  padding: 4px 8px;
-  font: inherit;
-  border: none;
-  background: transparent;
-  appearance: auto;
-  color: var(--color-text);
-}
-.admin-workspace #speaking-main { padding-inline: clamp(16px,3vw,24px); }
 .admin-workspace .staff-metrics {
   margin-top: var(--admin-space);
   display: grid;
@@ -532,21 +393,11 @@ html:has(.admin-workspace) { scrollbar-gutter: auto; }
   font-variant-numeric: tabular-nums;
 }
 @media(max-width:768px) {
-  .admin-workspace .surface-header > div,.admin-workspace #speaking-main { padding-inline: 16px; }
-  .admin-workspace .admin-header-actions { width: auto; margin-left: auto; gap: 8px 16px; }
-  .admin-workspace .admin-header-actions .staff-language { margin-right: 8px; }
-  .admin-workspace .surface-header > div { row-gap: 16px; }
   .staff-metrics dd { font-size: 24px; }
   .admin-workspace .staff-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
   .staff-metrics > div { min-height: 119px; }
 }
 @media(max-width:640px) {
   .staff-metrics > div { min-height: 103px; }
-  .admin-workspace .admin-header-actions { margin-left: 0; width: 100%; justify-content: flex-start; }
 }
 
-
-@media (max-width: 385px) {
-  .admin-workspace .admin-header-actions { gap: 16px 8px; }
-  .admin-workspace .admin-header-actions .staff-language { margin-right: 0; }
-}

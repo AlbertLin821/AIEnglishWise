@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button, Field } from '@speakingwise/ui';
+import { Button, Field, StaffDialog } from '@speakingwise/ui';
 
 export type FormField =
   | { name: string; label: string; type: 'text' | 'password' | 'email'; hint?: string; initial?: string; required?: boolean }
@@ -27,19 +27,18 @@ interface Props {
 const initialValues = (fields: FormField[]): FormValues =>
   Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? Boolean(f.initial) : f.type === 'select' ? (f.initial ?? f.options[0]?.value ?? '') : (f.initial ?? '')]));
 
-/** A modal form for the short prompts (rename, add, reset). Fields reset every time it opens. */
+/**
+ * A modal form for the short prompts (rename, add, reset). Fields reset every time it opens.
+ * It is the shared staff dialog (StaffDialog): title and close button, body, footer with 取消 and
+ * the action. The close button and Esc cancel, like 取消. Focus starts on the first field.
+ */
 export function FormDialog({ open, title, description, fields, submitLabel, busy = false, error, onSubmit, onCancel }: Props) {
-  const { t } = useTranslation();
-  const ref = useRef<HTMLDialogElement>(null);
+  const { t, i18n } = useTranslation();
   const id = useId();
   const [values, setValues] = useState<FormValues>(() => initialValues(fields));
 
   useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog || !open) return;
-    setValues(initialValues(fields));
-    dialog.showModal();
-    return () => dialog.close();
+    if (open) setValues(initialValues(fields));
     // Fields are re-read only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -51,17 +50,19 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={`${id}-title`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onCancel();
-      }}
-      className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-lg border border-line bg-white p-6 text-ink backdrop:bg-ink/40"
+    <StaffDialog
+      open={open}
+      title={title}
+      busy={busy}
+      locale={i18n.language}
+      onClose={onCancel}
+      onSubmit={submit}
+      footer={<>
+        <Button variant="outline" disabled={busy} onClick={onCancel}>{t('roster.cancel')}</Button>
+        <Button type="submit" disabled={busy}>{submitLabel}</Button>
+      </>}
     >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <h2 id={`${id}-title`} className="text-xl font-semibold">{title}</h2>
+      <div className="flex flex-col gap-4">
         {description && <p className="text-sm text-ink-soft">{description}</p>}
         {fields.map((field) => {
           if (field.type === 'select') {
@@ -100,11 +101,7 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
           );
         })}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="outline" disabled={busy} onClick={onCancel}>{t('roster.cancel')}</Button>
-          <Button type="submit" disabled={busy}>{submitLabel}</Button>
-        </div>
-      </form>
-    </dialog>
+      </div>
+    </StaffDialog>
   );
 }
