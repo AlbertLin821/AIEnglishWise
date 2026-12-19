@@ -10,7 +10,7 @@ describe('studentMessages', () => {
 
   it('has every corpus string in both languages, without an em dash', () => {
     const keys = ['button', 'title', 'placeholder', 'search', 'close', 'collocates', 'before', 'after', 'examples', 'examplesCapped',
-      'empty', 'invalid', 'error', 'retry', 'loading', 'idle', 'noNeighbours'];
+      'empty', 'invalid', 'error', 'retry', 'loading', 'idle', 'noNeighbours', 'unavailable'];
     for (const locale of ['zh-TW', 'en'] as const)
       for (const key of keys) {
         const text = getStudentString(locale, `corpus.${key}`, { shown: 50, total: 43 });
@@ -23,5 +23,9 @@ describe('studentMessages', () => {
     expect(getStudentString('zh-TW', 'corpus.button')).toBe('語料庫');
     expect(getStudentString('en', 'corpus.button')).toBe('Corpus');
     expect(getStudentString('zh-TW', 'corpus.empty')).toBe('語料庫裡找不到這個詞，請檢查拼字，或改查較短的片語');
+    expect(getStudentString('zh-TW', 'corpus.examplesCapped', { shown: 50 })).toBe('符合的句子很多，只統計前面一部分，顯示前 50 筆例句');
+    expect(getStudentString('en', 'corpus.examplesCapped', { shown: 50 })).toBe('Many sentences match, so only the first part was counted. Showing the first 50 examples');
+    expect(getStudentString('zh-TW', 'corpus.unavailable')).toBe('這次作答目前不能使用語料庫。');
+    expect(getStudentString('en', 'corpus.unavailable')).toBe('The corpus is not available for this attempt.');
   });
 });

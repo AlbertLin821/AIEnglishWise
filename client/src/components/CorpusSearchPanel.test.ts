@@ -6,7 +6,7 @@ import type { CorpusLabels, CorpusPanelState } from '../utils/corpus';
 
 const labels: CorpusLabels = { title: 'Corpus', placeholder: 'Type a word', search: 'Search', close: 'Close', before: 'Before', after: 'After',
   collocates: 'Common neighbours', examples: (shown, total, capped) => `${shown}/${capped ? '1000+' : total}`, empty: 'EMPTY', invalid: 'INVALID',
-  error: 'ERROR', retry: 'Retry', loading: 'LOADING', idle: 'IDLE', noNeighbours: 'NONE' };
+  error: 'ERROR', retry: 'Retry', loading: 'LOADING', idle: 'IDLE', noNeighbours: 'NONE', unavailable: 'UNAVAILABLE' };
 const view = (state: CorpusPanelState) => renderToStaticMarkup(React.createElement(CorpusResultView, { state, labels, onPick: () => undefined, onRetry: () => undefined }));
 const done = (over = {}): CorpusPanelState => ({ status: 'done', result: { query: 'apologize', total: 2, capped: false,
   before: [{ word: 'sincerely', count: 1 }], after: [{ word: 'for', count: 2 }],
@@ -41,6 +41,13 @@ describe('CorpusResultView', () => {
     expect(error).toContain('role="alert"');
     expect(error).toContain('Retry');
     expect(view({ status: 'loading', query: 'x' })).toContain('role="status"');
+  });
+  it('says the corpus is unavailable with no retry button', () => {
+    const html = view({ status: 'unavailable' });
+    expect(html).toContain('UNAVAILABLE');
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('Retry');
+    expect(html).not.toContain('<button');
   });
 });
 

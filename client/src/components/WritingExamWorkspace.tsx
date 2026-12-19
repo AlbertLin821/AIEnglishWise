@@ -198,7 +198,16 @@ export default function WritingExamWorkspace({
     if (!panel) return;
     panel.scrollTop = 0;
     panel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [openHintLevel, aiPanel, corpusOpen]);
+  }, [openHintLevel, aiPanel]);
+
+  // The corpus panel sits below the hint and AI panels, so opening it scrolls it into view instead of to the top.
+  useEffect(() => {
+    if (!corpusOpen) return;
+    const corpus = assistanceRef.current?.querySelector<HTMLElement>('.corpus-panel');
+    if (!corpus) return;
+    corpus.scrollIntoView({ block: 'nearest' });
+    corpus.querySelector<HTMLInputElement>('.corpus-panel__input')?.focus({ preventScroll: true });
+  }, [corpusOpen]);
 
   const emitAnswer = (next: string) => {
     onChange({
@@ -265,6 +274,7 @@ export default function WritingExamWorkspace({
     loading: tr('corpus.loading'),
     idle: tr('corpus.idle'),
     noNeighbours: tr('corpus.noNeighbours'),
+    unavailable: tr('corpus.unavailable'),
   };
   const showCorpusPanel = Boolean(corpusSearch) && corpusOpen;
 

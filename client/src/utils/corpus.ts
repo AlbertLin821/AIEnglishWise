@@ -30,10 +30,10 @@ export function collocateQuery(query: string, word: string, side: 'before' | 'af
 
 export type CorpusPanelState =
   | { status: 'idle' } | { status: 'loading'; query: string } | { status: 'invalid' }
-  | { status: 'error'; query: string } | { status: 'done'; result: CorpusSearchResult };
+  | { status: 'error'; query: string } | { status: 'unavailable' } | { status: 'done'; result: CorpusSearchResult };
 
 export type CorpusLabels = {
   title: string; placeholder: string; search: string; close: string; before: string; after: string;
   collocates: string; examples: (shown: number, total: number, capped: boolean) => string; empty: string; invalid: string;
-  error: string; retry: string; loading: string; idle: string; noNeighbours: string;
+  error: string; retry: string; loading: string; idle: string; noNeighbours: string; unavailable: string;
 };

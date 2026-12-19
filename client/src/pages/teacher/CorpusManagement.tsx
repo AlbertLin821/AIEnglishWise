@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { corpusApi } from '../../api';
 import CorpusSearchPanel from '../../components/CorpusSearchPanel';
 import { useConfirm } from '../../components/ConfirmProvider';
@@ -17,13 +17,13 @@ export type CorpusListState =
 const formatNumber = (value: number) => value.toLocaleString('en-US');
 const formatDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
 
-export function CorpusList({ state, text, onAdd, onEdit, onDelete, onRetry }: {
-  state: CorpusListState; text: Text;
+export function CorpusList({ state, text, formOpen = false, onAdd, onEdit, onDelete, onRetry }: {
+  state: CorpusListState; text: Text; formOpen?: boolean;
   onAdd: () => void; onEdit: (id: number) => void; onDelete: (doc: CorpusDocumentSummary) => void; onRetry: () => void;
 }) {
   if (state.status === 'loading') return <div className="spinner" role="status" aria-label={text('loading')} />;
   if (state.status === 'error') {
-    return <div className="alert alert-error" role="alert">
+    return <div className="alert alert-danger" role="alert">
       <p>{text('loadError')}</p>
       <button type="button" className="btn btn-secondary" onClick={onRetry}>{text('retry')}</button>
     </div>;
@@ -32,12 +32,13 @@ export function CorpusList({ state, text, onAdd, onEdit, onDelete, onRetry }: {
     return <div className="card">
       <h2>{text('emptyTitle')}</h2>
       <p className="text-secondary">{text('emptyBody')}</p>
-      <button type="button" className="btn btn-primary" onClick={onAdd}>{text('add')}</button>
+      {/* Hidden while a form is open, so a second click cannot wipe what was typed. */}
+      {!formOpen && <button type="button" className="btn btn-primary" onClick={onAdd}>{text('add')}</button>}
     </div>;
   }
   return <div className="card">
     <p className="text-secondary">{text('totals', { count: formatNumber(state.totals.documents), words: formatNumber(state.totals.words) })}</p>
-    <div className="table-wrap">
+    <div className="table-container">
       <table className="table">
         <thead>
           <tr>
@@ -65,11 +66,8 @@ export function CorpusList({ state, text, onAdd, onEdit, onDelete, onRetry }: {
 
 type FormState = { id: number | null; title: string; category: string; content: string; loading: boolean };
 
-function backendMessage(error: unknown): string | null {
-  const response = (error as { response?: { status?: number; data?: { message?: string | string[] } } })?.response;
-  if (response?.status !== 400) return null;
-  const message = response.data?.message;
-  return (Array.isArray(message) ? message.join('；') : message) || null;
+function isBadRequest(error: unknown): boolean {
+  return (error as { response?: { status?: number } } | null)?.response?.status === 400;
 }
 
 export default function CorpusManagement() {
@@ -79,6 +77,9 @@ export default function CorpusManagement() {
   const text = useCallback<Text>((key, vars) => t(`corpus.${key}`, vars), [t]);
   const [state, setState] = useState<CorpusListState>({ status: 'loading' });
   const [form, setForm] = useState<FormState | null>(null);
+  // The committed form, read by a late edit-loader reply to decide whether its error still matters.
+  const formRef = useRef<FormState | null>(null);
+  useEffect(() => { formRef.current = form; }, [form]);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -102,9 +103,14 @@ export default function CorpusManagement() {
     setForm({ id, title: '', category: '', content: '', loading: true });
     try {
       const { data } = await corpusApi.get(id);
-      setForm({ id, title: data.title ?? '', category: data.category ?? '', content: data.content ?? '', loading: false });
+      // A late reply is applied only if the form is still loading this text (not cancelled, not another Edit since).
+      setForm((current) => current?.id === id && current.loading
+        ? { id, title: data.title ?? '', category: data.category ?? '', content: data.content ?? '', loading: false }
+        : current);
     } catch {
-      setForm(null);
+      const latest = formRef.current;
+      if (!(latest?.id === id && latest.loading)) return;
+      setForm((current) => (current?.id === id && current.loading ? null : current));
       notify(text('loadError'), 'error');
     }
   };
@@ -135,7 +141,8 @@ export default function CorpusManagement() {
       setForm(null);
       load();
     } catch (error) {
-      setFormError(backendMessage(error) || text('saveError'));
+      // The only 400 this page can reach is "no English sentence", shown in the teacher's language.
+      setFormError(isBadRequest(error) ? text('noSentences') : text('saveError'));
     } finally {
       setSaving(false);
     }
@@ -162,7 +169,7 @@ export default function CorpusManagement() {
     before: text('panel.before'), after: text('panel.after'), collocates: text('panel.collocates'),
     examples: (shown, total, capped) => text(capped ? 'panel.examplesCapped' : 'panel.examples', { shown, total }),
     empty: text('panel.empty'), invalid: text('panel.invalid'), error: text('panel.error'), retry: text('panel.retry'),
-    loading: text('panel.loading'), idle: text('panel.idle'), noNeighbours: text('panel.noNeighbours'),
+    loading: text('panel.loading'), idle: text('panel.idle'), noNeighbours: text('panel.noNeighbours'), unavailable: text('panel.unavailable'),
   }), [text]);
   const trial = useCallback(
     (query: string): Promise<CorpusSearchResult> => corpusApi.trial(query).then((res) => res.data),
@@ -200,7 +207,7 @@ export default function CorpusManagement() {
           <label className="form-label" htmlFor="corpus-content">{text('fieldContent')}</label>
           <textarea id="corpus-content" className="form-input" rows={12} lang="en" value={form.content}
             placeholder={text('contentPlaceholder')} onChange={(event) => setForm({ ...form, content: event.target.value })} />
-          <p className={tooLong ? 'text-sm text-error' : 'text-sm text-secondary'} role={tooLong ? 'alert' : undefined}>
+          <p className={tooLong ? 'text-sm text-danger' : 'text-sm text-secondary'} role={tooLong ? 'alert' : undefined}>
             {tooLong
               ? text('tooLong', { limit: formatNumber(CORPUS_LIMITS.documentChars) })
               : text('charCount', { count: formatNumber(form.content.length), limit: formatNumber(CORPUS_LIMITS.documentChars) })}
@@ -210,13 +217,13 @@ export default function CorpusManagement() {
           <label className="form-label" htmlFor="corpus-file">{text('chooseFile')}</label>
           <input id="corpus-file" type="file" accept=".txt,.docx" onChange={chooseFile} />
         </div>
-        {formError && <div className="alert alert-error" role="alert">{formError}</div>}
+        {formError && <div className="alert alert-danger" role="alert">{formError}</div>}
         <button type="submit" className="btn btn-primary" disabled={!canSave}>{saving ? text('saving') : text('save')}</button>{' '}
         <button type="button" className="btn btn-secondary" onClick={() => setForm(null)}>{text('cancel')}</button>
       </>}
     </form>}
 
-    <CorpusList state={state} text={text} onAdd={openAdd} onEdit={openEdit} onDelete={remove} onRetry={load} />
+    <CorpusList state={state} text={text} formOpen={!!form} onAdd={openAdd} onEdit={openEdit} onDelete={remove} onRetry={load} />
 
     {state.status === 'ready' && state.documents.length > 0 && <section className="card mt-lg">
       <h2>{text('trialTitle')}</h2>

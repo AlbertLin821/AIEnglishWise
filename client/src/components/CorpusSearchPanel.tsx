@@ -32,6 +32,8 @@ export function CorpusResultView({ state, labels, onPick, onRetry }: {
   if (state.status === 'idle') return <p className="corpus-panel__muted">{labels.idle}</p>;
   if (state.status === 'loading') return <p className="corpus-panel__muted" role="status">{labels.loading}</p>;
   if (state.status === 'invalid') return <p className="corpus-panel__notice" role="alert">{labels.invalid}</p>;
+  // A 403 is permanent for this attempt (no text left, or the attempt ended elsewhere), so no retry is offered.
+  if (state.status === 'unavailable') return <p className="corpus-panel__notice" role="alert">{labels.unavailable}</p>;
   if (state.status === 'error') {
     return (
       <div className="corpus-panel__notice" role="alert">
@@ -86,7 +88,7 @@ export default function CorpusSearchPanel({ search, labels, onClose, initialStat
       (err: unknown) => {
         if (ticket !== latest.current) return;
         const status = (err as { response?: { status?: number } } | null)?.response?.status;
-        setState(status === 400 ? { status: 'invalid' } : { status: 'error', query });
+        setState(status === 400 ? { status: 'invalid' } : status === 403 ? { status: 'unavailable' } : { status: 'error', query });
       },
     );
   };
