@@ -21,6 +21,8 @@ describe('CorpusList', () => {
     // The project's scrolling wrapper, so the table scrolls sideways on a narrow screen.
     expect(html).toMatch(/<div class="table-container"><table/);
     expect(html).not.toContain('table-wrap');
+    // The button cell must not inherit the ellipsis clipping of plain table cells.
+    expect(html).toContain('class="action-cell"');
   });
   it('invites the first upload when the corpus is empty', () => {
     const html = view({ status: 'ready', totals: { documents: 0, words: 0 }, categories: [], documents: [] });

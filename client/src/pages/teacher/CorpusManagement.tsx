@@ -53,7 +53,7 @@ export function CorpusList({ state, text, formOpen = false, onAdd, onEdit, onDel
             <td>{formatNumber(doc.wordCount)}</td>
             <td>{formatNumber(doc.sentenceCount)}</td>
             <td>{formatDay(doc.updatedAt)}</td>
-            <td>
+            <td className="action-cell">
               <button type="button" className="btn btn-secondary" onClick={() => onEdit(doc.id)}>{text('edit')}</button>{' '}
               <button type="button" className="btn btn-secondary" onClick={() => onDelete(doc)}>{text('delete')}</button>
             </td>
