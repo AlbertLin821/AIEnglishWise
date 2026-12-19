@@ -374,7 +374,6 @@ export default function WritingExamWorkspace({
                 />
               </section>
             ) : null}
-            {scaffoldPanel}
           </div>
         </div>
       </section>
@@ -516,6 +515,7 @@ export default function WritingExamWorkspace({
           </button>
         </div>
 
+        {scaffoldPanel}
         {practiceSupport}
         <div className={`exam-writing-workbench${activeHint || aiPanel ? ' exam-writing-workbench--with-assist' : ''}`}>
           <div className="exam-writing-compose">

@@ -7,8 +7,13 @@ import type { Row } from '../adaptive';
 export const CRITERIA = ['task', 'complexity', 'accuracy', 'pragmatics'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 export type Scaffolds = Partial<Record<Criterion, string>>;
-/** support is the personalized scaffold for the next activity; focus is the grader's own short pointer. */
-export type ActivityRow = { key: Criterion; quote?: string; score: number | 'NA' | 'REVIEW'; zh: string; en: string; focus?: string; support?: string };
+/**
+ * The teacher-style explanation a student reads before the next activity: what went wrong last time,
+ * their own sentences that show it, what to do this time, and optional grammar, vocabulary and a longer walk-through.
+ */
+export type Guide = { mistake: string; examples: string[]; steps: string[]; grammar?: string; vocabulary?: string[]; more?: string };
+/** guide is the personalized explanation for the next activity (support is its older one-line form); focus is the grader's own short pointer. */
+export type ActivityRow = { key: Criterion; quote?: string; score: number | 'NA' | 'REVIEW'; zh: string; en: string; focus?: string; support?: string; guide?: Guide };
 
 /** Keeps the four practice criteria from current and legacy grades. */
 export function activityRows(rows: Row[]): ActivityRow[] {

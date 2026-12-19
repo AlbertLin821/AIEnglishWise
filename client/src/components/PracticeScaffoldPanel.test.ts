@@ -33,6 +33,16 @@ it('shows the matching hint and previous score when the teacher supplied one', (
   expect(html).toContain('理由需要補充');
   expect(html).not.toContain('其他評語');
   expect(html.indexOf('理由需要補充')).toBeLessThan(html.indexOf('這一題怎麼改'));
-  expect(html).toContain('<details>');
+  expect(html).toContain('<details open="">');
   expect(html).not.toContain('未提供');
+});
+
+it('explains the last mistake with the student\'s own sentence, then what to do this time', () => {
+  const html = panel(1, [{ key: 'task', score: 1, text: '老師寫的提示', guide: {
+    mistake: '你在上一次的練習中只寫了結論。', examples: ['I like it.'], steps: ['先寫一個原因。'],
+    grammar: 'because 後面接原因。', vocabulary: ['because — 因為'], more: '第一步：想一個原因。',
+  } }]);
+  for (const text of ['你在上一次的練習中只寫了結論。', '你寫的句子', '這一次你可以', '先寫一個原因。', '文法補充', '單字補充', 'because — 因為', '老師的提示', '看更仔細的說明', '第一步：想一個原因。']) expect(html).toContain(text);
+  expect(html.indexOf('你在上一次的練習中')).toBeLessThan(html.indexOf('這一次你可以'));
+  expect(html).not.toContain('這一題怎麼改');
 });

@@ -2,6 +2,8 @@ import { SCAFFOLD_CRITERIA, scaffoldLabel, type ScaffoldCriterion } from '../uti
 import type { EflActivity, EflPlan } from '../utils/efl';
 
 export type ActivityRow = { key: ScaffoldCriterion; score: number | 'NA' | 'REVIEW'; zh: string; en: string; quote?: string };
+/** The teacher-style explanation written from the student's previous answer. */
+export type ScaffoldGuide = { mistake: string; examples: string[]; steps: string[]; grammar?: string; vocabulary?: string[]; more?: string };
 
 function Feedback({ row, en }: { row?: ActivityRow; en: boolean }) {
   if (!row) return null;
@@ -15,15 +17,49 @@ export type ActivityItem = EflActivity & {
   questionId: number;
   preTest: boolean;
   grade: { rows: ActivityRow[]; level: string } | null;
-  scaffolds: { key: ScaffoldCriterion; text: string; score: number | 'NA' | 'REVIEW' | null }[];
+  scaffolds: { key: ScaffoldCriterion; text: string; score: number | 'NA' | 'REVIEW' | null; guide?: ScaffoldGuide }[];
 };
 export type ActivityState = EflPlan & { threshold: number; current: number; items: ActivityItem[] };
 
 const scoreText = (score: ActivityRow['score'] | null | undefined) => (typeof score === 'number' ? String(score) : '-');
 
+/** What went wrong last time with the student's own sentences, then what to do this time. */
+function Guide({ guide, teacherText, en }: { guide: ScaffoldGuide; teacherText: string; en: boolean }) {
+  return (
+    <div className="practice-guide">
+      <h5>{en ? 'In your last practice' : '上一次的練習'}</h5>
+      <p>{guide.mistake}</p>
+      {guide.examples.length > 0 && <>
+        <p className="practice-guide__label">{en ? 'You wrote' : '你寫的句子'}</p>
+        <ul className="practice-guide__quotes">{guide.examples.map((quote) => <li key={quote}><q>{quote}</q></li>)}</ul>
+      </>}
+      <h5>{en ? 'This time you can' : '這一次你可以'}</h5>
+      <ol>{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      {guide.grammar && <>
+        <p className="practice-guide__label">{en ? 'Grammar note' : '文法補充'}</p>
+        <p>{guide.grammar}</p>
+      </>}
+      {guide.vocabulary?.length ? <>
+        <p className="practice-guide__label">{en ? 'Useful words' : '單字補充'}</p>
+        <ul className="practice-guide__words">{guide.vocabulary.map((word) => <li key={word}>{word}</li>)}</ul>
+      </> : null}
+      {teacherText && <>
+        <p className="practice-guide__label">{en ? 'Your teacher’s hint' : '老師的提示'}</p>
+        <p>{teacherText}</p>
+      </>}
+      {guide.more && (
+        <details className="practice-guide__more">
+          <summary>{en ? 'Explain in more detail' : '看更仔細的說明'}</summary>
+          <p>{guide.more}</p>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /**
- * Dynamic-assessment support beside the prompt: one card per criterion. Criteria that scored below the
- * pass mark on the previous activity are listed first and open on click; the rest show why none is given.
+ * Dynamic-assessment support above the writing area: one card per criterion. Criteria that scored below the
+ * pass mark on the previous activity come first, already open; the rest show why none is given.
  */
 export default function PracticeScaffoldPanel({ item, previous, threshold, en }: {
   item: ActivityItem;
@@ -43,7 +79,7 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
       : previous.grade.rows.some((row) => typeof row.score !== 'number') && !low.length
         ? (en ? 'The previous score is incomplete, so no support can be chosen yet.' : '上一題的評分不完整，暫時無法判斷要給哪些輔助。')
       : needed.length
-        ? (en ? `Based on the AI score of the previous activity, you get ${needed.length} kind(s) of support. Open each one when you need it.` : `依上一題的 AI 評分，你這題有 ${needed.length} 種輔助，需要時點開來看。`)
+        ? (en ? `Based on the AI score of the previous activity, you get ${needed.length} kind(s) of support. Read them before you write.` : `依上一題的 AI 評分，你這題有 ${needed.length} 種輔助，寫之前先看一看。`)
         : low.length
           ? (en ? 'Some criteria scored low, but the teacher wrote no scaffold for them.' : '上一題有項目低於及格線，但老師沒有提供這幾項的輔助。')
           : (en ? `Every criterion reached ${threshold} last time, so this activity needs no support.` : `上一題四項都達到 ${threshold} 分，這題不需要輔助。`);
@@ -59,19 +95,21 @@ export default function PracticeScaffoldPanel({ item, previous, threshold, en }:
           if (scaffold) {
             return (
               <li key={key} className="practice-scaffolds__card is-needed">
-                <details>
+                <details open>
                   <summary>
                     <span className="practice-scaffolds__name">{label}</span>
                     <span className="practice-scaffolds__reason">
                       {en ? `Needs support · ${scoreText(scaffold.score)}/${threshold}` : `需要輔助 · ${scoreText(scaffold.score)}/${threshold}`}
                     </span>
                   </summary>
-                  {previous?.grade && <>
-                    <p><strong>{en ? 'Previous feedback' : '上一題評語'}</strong></p>
-                    <Feedback row={previous.grade.rows.find(row => row.key === key)} en={en} />
+                  {scaffold.guide ? <Guide guide={scaffold.guide} teacherText={scaffold.text} en={en} /> : <>
+                    {previous?.grade && <>
+                      <p><strong>{en ? 'Previous feedback' : '上一題評語'}</strong></p>
+                      <Feedback row={previous.grade.rows.find(row => row.key === key)} en={en} />
+                    </>}
+                    <p><strong>{en ? 'How to revise' : '這一題怎麼改'}</strong></p>
+                    <p>{scaffold.text}</p>
                   </>}
-                  <p><strong>{en ? 'How to revise' : '這一題怎麼改'}</strong></p>
-                  <p>{scaffold.text}</p>
                 </details>
               </li>
             );

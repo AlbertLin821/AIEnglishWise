@@ -77,6 +77,8 @@ export class PracticeActivitiesService {
         // Personalized AI support comes first, then the teacher's scaffold.
         scaffolds: open.map((key) => {
           const row = previous?.find((item) => item.key === key);
+          // With a personalized guide the teacher's own scaffold is shown beside it, as written.
+          if (row?.guide) return { key, text: texts[key] ?? '', score: row.score, guide: row.guide };
           const text = scaffoldForDisplay(key, row?.support?.trim() || texts[key]);
           return { key, text, score: row?.score ?? null };
         }),
@@ -114,9 +116,9 @@ export class PracticeActivitiesService {
     const next = questions[index + 1];
     const weak = graded.rows.filter((row) => openScaffolds([row], threshold).length);
     if (next && WRITING_TYPES.has(question.type) && weak.length) {
-      // The scaffold is written now, for the next task, from this answer. A failure falls back to the teacher's text.
-      const texts = await this.support({ previousTask: activityPrompt(question), answer, nextTask: activityPrompt(next), weak, corrections: graded.corrections ?? [] }).catch(() => ({}));
-      graded.rows = graded.rows.map((row) => (texts as Record<string, string>)[row.key] ? { ...row, support: (texts as Record<string, string>)[row.key] } : row);
+      // The explanation is written now, for the next task, from this answer. A failure falls back to the teacher's text.
+      const guides = await this.support({ previousTask: activityPrompt(question), answer, nextTask: activityPrompt(next), weak, corrections: graded.corrections ?? [], level: graded.level }).catch(() => ({} as Awaited<ReturnType<SupportWriter>>));
+      graded.rows = graded.rows.map((row) => (guides[row.key] ? { ...row, guide: guides[row.key] } : row));
     }
     // Record how much support this activity had, so the learning history can show it shrinking.
     const scaffoldCount = this.view(questions, grades, threshold)[index]?.scaffolds.length ?? 0;

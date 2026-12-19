@@ -62,10 +62,11 @@ describe('PracticeActivitiesService', () => {
     service.support = jest.fn(async (input) => {
       expect(input.nextTask).toBe('Activity two');
       expect(input.weak.map((row) => row.key).sort()).toEqual(['accuracy', 'complexity', 'task']);
-      return { accuracy: '你寫了 "he go"，想想過去式要怎麼改。' };
+      return { accuracy: { mistake: '你在上一次的練習中，講昨天的事動詞沒有變。', examples: ['Yesterday he go home.'], steps: ['先圈出時間詞。'] } };
     });
     const state = await service.complete(9, 5, 1, 'Yesterday he go home.');
-    expect(state.items[1]!.scaffolds.find((s) => s.key === 'accuracy')!.text).toContain('你寫了 "he go"，想想過去式要怎麼改。');
+    // The guide comes with the teacher's own scaffold, unpadded.
+    expect(state.items[1]!.scaffolds.find((s) => s.key === 'accuracy')).toMatchObject({ text: 'A hint', guide: { examples: ['Yesterday he go home.'], steps: ['先圈出時間詞。'] } });
     expect(state.items[1]!.scaffolds.find((s) => s.key === 'task')!.text).toContain('T hint');
   });
 

@@ -293,9 +293,9 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* Practice-set dynamic assessment support, shown under the prompt. */
+/* Practice-set dynamic assessment support, shown at the top of the writing area. */
 .practice-scaffolds {
-  margin-top: var(--space-md);
+  margin: var(--space-md);
   padding: var(--space-md);
   border: 2px solid var(--color-primary);
   border-radius: var(--radius-md);
@@ -311,6 +311,18 @@
 .practice-scaffolds__card summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-xs); padding: var(--space-sm); cursor: pointer; min-height: 44px; align-items: center; }
 .practice-scaffolds__card summary:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .practice-scaffolds__card details p { margin: 0; padding: 0 var(--space-sm) var(--space-sm); white-space: pre-line; }
+.practice-guide { padding: 0 var(--space-sm) var(--space-sm); }
+.practice-guide h5 { margin: var(--space-sm) 0 var(--space-xs); font-size: var(--font-size-base); color: var(--color-primary); }
+.practice-scaffolds__card details .practice-guide p { padding: 0; margin: 0 0 var(--space-xs); }
+.practice-guide .practice-guide__label { margin-top: var(--space-sm); font-weight: 600; }
+.practice-guide ol, .practice-guide ul { margin: 0 0 var(--space-xs); padding-left: 1.5em; line-height: 1.65; overflow-wrap: anywhere; }
+.practice-guide ol { list-style: decimal; }
+.practice-guide ul { list-style: disc; }
+.practice-guide ul.practice-guide__quotes { list-style: none; padding-left: 0 !important; }
+.practice-guide__quotes li { padding: var(--space-xs) var(--space-sm); border-left: 3px solid var(--color-border); background: var(--color-bg-secondary, transparent); }
+.practice-guide__more { margin-top: var(--space-sm); }
+.practice-scaffolds__card .practice-guide__more summary { display: inline-flex; flex: none; width: auto; min-height: 44px; align-items: center; padding: 0 var(--space-md); border: 1px solid var(--color-primary); border-radius: var(--radius-md); color: var(--color-primary); font-weight: 600; }
+.practice-guide__more[open] summary { margin-bottom: var(--space-sm); }
 .practice-scaffolds__name { font-weight: 600; flex: 1; text-align: left; }
 .practice-scaffolds__reason { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 .practice-scaffolds__scores { margin-top: var(--space-md); }
