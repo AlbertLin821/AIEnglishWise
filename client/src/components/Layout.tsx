@@ -37,6 +37,7 @@ const Layout: React.FC<LayoutProps> = ({ children, fluid = false, footer }) => {
       exam: ['測驗作答', 'Assessment'], practice: ['寫作練習', 'Writing practice'],
       adaptive: ['適性練習', 'Adaptive practice'],
       outcomes: ['學習成果', 'Learning outcomes'],
+      corpus: ['語料庫', 'Corpus'],
     };
     const key = pathname.split('/')[2] ?? 'overview';
     // A staff page that is a menu destination takes its browser title from the sidebar label,

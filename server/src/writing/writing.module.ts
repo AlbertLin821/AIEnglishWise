@@ -8,11 +8,13 @@ import { RevisionAnalysisService } from './revision-analysis.service';
 import { RevisionAnalysisProvider } from './revision-analysis.provider';
 import { OutcomesController } from './outcomes.controller';
 import { OutcomesService } from './outcomes.service';
+import { CorpusController, CorpusStudentController } from './corpus/corpus.controller';
+import { CorpusService } from './corpus/corpus.service';
 
 @Module({
   imports: [forwardRef(() => ScoringModule)],
-  controllers: [WritingPracticeController, RevisionAnalysisController, OutcomesController],
-  providers: [WritingPracticeService, PracticeActivitiesService, RevisionAnalysisService, RevisionAnalysisProvider, OutcomesService],
+  controllers: [WritingPracticeController, RevisionAnalysisController, OutcomesController, CorpusController, CorpusStudentController],
+  providers: [WritingPracticeService, PracticeActivitiesService, RevisionAnalysisService, RevisionAnalysisProvider, OutcomesService, CorpusService],
   exports: [WritingPracticeService],
 })
 export class WritingModule {}

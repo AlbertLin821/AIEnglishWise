@@ -7,6 +7,7 @@ import { accountMessages } from './teacher/accounts';
 import { studentResultMessages } from './teacher/studentResult';
 import { systemMessages } from './teacher/system';
 import { aiQueueMessages } from './teacher/aiQueue';
+import { corpusMessages } from './teacher/corpus';
 
 export type TeacherLocale = 'zh-TW' | 'en';
 
@@ -283,6 +284,7 @@ export const teacherMessages = {
     studentResult: studentResultMessages['zh-TW'],
     system: systemMessages['zh-TW'],
     aiQueue: aiQueueMessages['zh-TW'],
+    corpus: corpusMessages['zh-TW'],
   },
   en: {
     ...coreMessages.en,
@@ -294,6 +296,7 @@ export const teacherMessages = {
     studentResult: studentResultMessages.en,
     system: systemMessages.en,
     aiQueue: aiQueueMessages.en,
+    corpus: corpusMessages.en,
   },
 };
 

@@ -181,4 +181,4 @@ Writing 後台的「考卷與題庫」群組新增一項「語料庫」（英文
 
 - 一次資料庫 migration，沒有新的環境變數或服務。
 - 依 `docs/production-deploy.md` 的流程部署。
-- 依 Albert 的習慣，程式與這份文件在他說「送出」之前都不 commit。
+- 實作在獨立工作樹的分支 `worktree-writing-corpus` 上進行並在該分支 commit；合併回 Albert 的分支與 push 要等他說「送出」。

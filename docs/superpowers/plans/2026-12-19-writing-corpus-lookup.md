@@ -24,7 +24,7 @@
 - 文案不得出現 em dash。顏色、間距、圓角用現有的 CSS 變數與 class，不寫死色碼。
 - 每個畫面都有載入中、空資料、錯誤三種狀態。
 - 含中文的檔案不可用 PowerShell `Set-Content` 寫入。
-- **不 commit、不 push。** Albert 說「送出」才 commit，而且只 stage 本計畫動到的檔案（同一個工作目錄還有別的 agent 在改）。各 Task 沒有 commit 步驟，以「跑測試通過」作為結束。
+- **只在工作樹分支 `worktree-writing-corpus` 上 commit，不 push、不合併。** 這份計畫在獨立工作樹（`.claude/worktrees/writing-corpus`）執行，每個 Task 完成後在這個分支 commit 一次，只 stage 該 Task 動到的檔案（用路徑逐一 `git add`，不用 `git add -A`、`git add .`）。不可以 push，不可以動 `codex/aienglishwise-migration` 或其他分支，不可以到工作樹以外的目錄執行 git。合併回 Albert 的分支要等他說「送出」。commit 訊息用英文、一句話說明這個 Task 做了什麼。
 
 ## Review Focus
 

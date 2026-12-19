@@ -30,6 +30,7 @@ export function useWritingTaskTelemetry({
   const { enqueueEvent, flushTelemetry } = useTelemetryQueue(sessionId);
   const activeZoneRef = useRef<ActiveZone | null>(null);
   const zoneStartedAtRef = useRef<number | null>(null);
+  const corpusStartedAtRef = useRef<number | null>(null);
   const firstTypingRecordedRef = useRef(false);
   const taskStartedRef = useRef(false);
   const openHintLevelRef = useRef<number | null>(null);
@@ -148,11 +149,32 @@ export function useWritingTaskTelemetry({
     });
   }, [enqueueEvent, orderNum, questionId, questionType]);
 
+  // The corpus panel is independent of the single active zone: it has its own open time and its own two events.
+  const openCorpus = useCallback(() => {
+    if (!questionId) return;
+    corpusStartedAtRef.current = Date.now();
+    enqueueEvent({ questionId, eventType: WRITING_TASK_EVENTS.CORPUS_OPEN, createdAt: nowIso() });
+  }, [enqueueEvent, questionId]);
+
+  const closeCorpus = useCallback(() => {
+    const startedAt = corpusStartedAtRef.current;
+    corpusStartedAtRef.current = null;
+    if (startedAt == null || !questionId) return;
+    enqueueEvent({
+      questionId,
+      eventType: WRITING_TASK_EVENTS.CORPUS_CLOSE,
+      createdAt: nowIso(),
+      payload: { durationMs: Math.max(0, Date.now() - startedAt) },
+    });
+  }, [enqueueEvent, questionId]);
+
   const endTask = useCallback(
     async (reason: 'next_question' | 'prev_question' | 'leave') => {
       if (!questionId || !taskStartedRef.current) return;
       flushRevisionBurst();
       closeActiveZone();
+      // Closed here, before task_end and the final flush, so the close event is never lost or sent after the end.
+      closeCorpus();
       enqueueEvent({
         questionId,
         eventType: WRITING_TASK_EVENTS.TASK_END,
@@ -164,7 +186,7 @@ export function useWritingTaskTelemetry({
       revisionTrackingRef.current = false;
       await flushTelemetry({ keepalive: true });
     },
-    [closeActiveZone, enqueueEvent, flushRevisionBurst, flushTelemetry, questionId],
+    [closeActiveZone, closeCorpus, enqueueEvent, flushRevisionBurst, flushTelemetry, questionId],
   );
 
   const recordFirstTyping = useCallback(
@@ -293,6 +315,9 @@ export function useWritingTaskTelemetry({
     }
   }, [closeActiveZone]);
 
+  // Switching question or unmounting while the corpus is still open closes it once.
+  useEffect(() => closeCorpus, [closeCorpus]);
+
   useEffect(() => {
     taskStartedRef.current = false;
     firstTypingRecordedRef.current = false;
@@ -362,6 +387,8 @@ export function useWritingTaskTelemetry({
     closeRevisionFeedback,
     openFinalFeedback,
     closeFinalFeedback,
+    openCorpus,
+    closeCorpus,
     flushTelemetry,
   };
 }

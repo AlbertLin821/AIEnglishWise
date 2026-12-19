@@ -34,6 +34,7 @@ const AntiCheatMonitor = React.lazy(() => import('./AntiCheatMonitor'));
 const StudentResultDetail = React.lazy(() => import('./StudentResultDetail'));
 const SystemManagement = React.lazy(() => import('./SystemManagement'));
 const AiQueueMonitor = React.lazy(() => import('./AiQueueMonitor'));
+const CorpusManagement = React.lazy(() => import('./CorpusManagement'));
 
 function ExternalRedirect({ to }: { to: string }) {
   React.useEffect(() => { window.location.replace(to); }, [to]);
@@ -541,6 +542,7 @@ const TeacherDashboard: React.FC = () => {
             <Route path="exams" element={role === 'admin' || role === 'teacher' ? <ExamManagement /> : <DashboardOverview />} />
             <Route path="questions" element={role === 'admin' || role === 'teacher' ? <QuestionManagement /> : <DashboardOverview />} />
             <Route path="publications" element={<ExamManagement key="publications" publishing />} />
+            <Route path="corpus" element={role === 'admin' || role === 'teacher' ? <CorpusManagement /> : <DashboardOverview />} />
             <Route path="results" element={<ResultsView />} />
             {/* The outcomes dashboard is an embedded frame without a heading: the shell gives it the page title, as Speaking does. */}
             <Route path="outcomes" element={role === 'admin' || role === 'teacher'

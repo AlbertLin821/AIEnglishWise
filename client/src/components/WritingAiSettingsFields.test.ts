@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import WritingAiSettingsFields from './WritingAiSettingsFields';
-import { defaultWritingAiSettings } from '../utils/writingAiSettings';
+import { defaultWritingAiSettings, type WritingAiSettings } from '../utils/writingAiSettings';
 import AiFeedbackDisplay from './AiFeedbackDisplay';
 
 describe('AI settings and bilingual display', () => {
@@ -36,8 +36,8 @@ describe('AI settings and bilingual display', () => {
     expect(render(4)).not.toContain('chinese-ai-revision-2');
     expect(render(2)).toContain('<option value="grammar">文法</option>');
     expect(render(2)).toContain('<option value="both" selected="">文法＋內容</option>');
-    expect(render(2)).toContain('id="ai-scaffold-threshold"');
-    expect(render(2)).toContain('內容發展、語言複雜度、語言準確度、語用適切性');
+    expect(render(2)).not.toContain('ai-scaffold-threshold');
+    expect(render(2)).toContain('內容發展與任務達成、組織與連貫性、語言複雜度、語言準確度、語用適切性');
     expect(render(2)).toContain('英文＋越南語');
     const exam = renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
       value: defaultWritingAiSettings, practice: false, onChange: () => undefined }));
@@ -46,8 +46,23 @@ describe('AI settings and bilingual display', () => {
     expect(render(2)).toContain('評分補充事項');
     expect(render(2)).toContain('placeholder="選填"');
     // Each explanation is a help line under its field (it was a tooltip behind a help button).
-    expect(render(2)).toContain('id="ai-scaffold-threshold-help"');
+    expect(render(2)).toContain('id="ai-corpus-help"');
     expect(render(2)).not.toContain('role="tooltip"');
+  });
+
+  it('offers the corpus switch on practice sets, on by default, with the note on when it takes effect', () => {
+    const renderPracticeFields = (overrides: Partial<WritingAiSettings>) => renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
+      value: { ...defaultWritingAiSettings, ...overrides }, practice: true, onChange: () => undefined }));
+    const box = (html: string) => html.match(/<input[^>]*id="ai-corpus-enabled"[^>]*>/)?.[0] ?? '';
+    const html = renderPracticeFields({});
+    expect(box(html)).toContain('type="checkbox"');
+    expect(box(html)).toContain('checked');
+    expect(html).toContain('重新發布後才開始的作答');
+    expect(box(renderPracticeFields({ corpusEnabled: false }))).toContain('type="checkbox"');
+    expect(box(renderPracticeFields({ corpusEnabled: false }))).not.toContain('checked');
+    const exam = renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
+      value: defaultWritingAiSettings, practice: false, onChange: () => undefined }));
+    expect(exam).not.toContain('ai-corpus-enabled');
   });
 
   it.each(['en', 'zh-TW'] as const)('keeps the EN/VI switch and full English version in %s UI', (locale) => {

@@ -27,15 +27,15 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
     <legend className={hideHeading ? 'exam-setup-sr-only' : 'staff-form__title'}>AI 回饋設定</legend>
     {!hideHeading && <p className="exam-ai__note">學生開始練習時會保存設定，之後修改不影響已開始的練習。</p>}
     {practice ? <>
-      <p className="exam-ai__note">第 1 題是前測：不給輔助，也不給 AI 建議。每題完成後，AI 依內容發展、語言複雜度、語言準確度、語用適切性四個向度各給 0 至 5 分，低於及格線的向度，下一題會出現對應的輔助（0 至 4 種）。學生每題可按一次「AI 評分與回饋」。</p>
+      <p className="exam-ai__note">第 1 題是前測，不提供輔助與 AI 建議。英文練習依內容發展與任務達成、組織與連貫性、語言複雜度、語言準確度、語用適切性五個向度評分。每題可按一次「AI 評分與回饋」。</p>
+      <p className="exam-ai__note">下一題的「懂你的 AI 小老師」會說明上一題的表現。各向度 1 至 3 分顯示「需要輔助」，提供寫法與例句。4 分顯示「獨立完成」，提供一個進階目標。</p>
       <div className="staff-form__row">
         <div className="staff-field">
-          <label className="staff-field__label" htmlFor="ai-scaffold-threshold">輔助及格線</label>
-          <select id="ai-scaffold-threshold" className="staff-input" aria-describedby="ai-scaffold-threshold-help" value={value.scaffoldThreshold ?? 4}
-            onChange={(event) => onChange({ ...value, scaffoldThreshold: Number(event.target.value) })}>
-            {[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>低於 {score} 分給輔助{score === 4 ? '（預設）' : ''}</option>)}
-          </select>
-          <p className="staff-field__help" id="ai-scaffold-threshold-help">某個向度的 AI 評分低於這個分數，下一題就給這個向度的輔助。</p>
+          <label className="staff-field__label" htmlFor="ai-corpus-enabled">
+            <input id="ai-corpus-enabled" type="checkbox" checked={value.corpusEnabled !== false} aria-describedby="ai-corpus-help"
+              onChange={(event) => onChange({ ...value, corpusEnabled: event.target.checked })} /> 練習時提供語料庫查詢
+          </label>
+          <p className="staff-field__help" id="ai-corpus-help">學生可以查你和同班老師語料庫裡的例句與搭配詞。前測不提供。關閉後只影響重新發布後才開始的作答。</p>
         </div>
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="ai-revision-limit">AI 建議次數</label>

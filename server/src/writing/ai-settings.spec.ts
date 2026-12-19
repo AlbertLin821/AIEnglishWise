@@ -80,3 +80,13 @@ describe('activity AI settings', () => {
       expect(prompt).toContain('EN: and VI:');
     });
 });
+
+describe('corpus switch in AI settings', () => {
+  it('keeps the corpus switch and treats a missing one as on', () => {
+    const base = { revisionLimit: 1, scoreLimit: 1, revisionPrompts: [''], scorePrompt: '', feedbackLanguage: 'en-zh' };
+    expect(parseAiSettings(base).corpusEnabled).toBe(true);
+    expect(parseAiSettings({ ...base, corpusEnabled: false }).corpusEnabled).toBe(false);
+    expect(parseAiSettings(null).corpusEnabled).toBe(true);
+    expect(() => parseAiSettings({ ...base, corpusEnabled: 'no' })).toThrow();
+  });
+});

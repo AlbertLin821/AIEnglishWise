@@ -74,6 +74,7 @@ model Teacher {
   resolvedLogs CheatLog[]
   announcements Announcement[]
   handledPasswordResets StudentPasswordResetRequest[]
+  corpusDocuments CorpusDocument[]
 
   inviteToken   String?          @map("invite_token")
   inviteExpires DateTime?        @map("invite_expires")
@@ -592,4 +593,37 @@ model ClassActivityGrant {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   classroom Class @relation(fields: [classId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@map("class_activity_grants")
+}
+
+// ============ 語料庫 ============
+model CorpusDocument {
+  id            Int      @id @default(autoincrement())
+  teacherId     Int      @map("teacher_id")
+  title         String
+  category      String   @default("")
+  content       String   @db.Text
+  wordCount     Int      @map("word_count")
+  sentenceCount Int      @map("sentence_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  teacher   Teacher          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  sentences CorpusSentence[]
+
+  @@index([teacherId])
+  @@map("corpus_documents")
+}
+
+model CorpusSentence {
+  id         Int      @id @default(autoincrement())
+  documentId Int      @map("document_id")
+  orderNum   Int      @map("order_num")
+  text       String   @db.Text
+  stems      String[]
+
+  document CorpusDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+  @@index([stems], type: Gin)
+  @@map("corpus_sentences")
 }
