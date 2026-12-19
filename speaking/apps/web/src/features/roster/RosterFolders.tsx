@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Button, StaffEmpty } from '@speakingwise/ui';
 
 import { FolderCard, useItemMenu } from './FolderCard';
-import { classMenu, rosterHref, schoolMenu, teacherLabel, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
+import { classMenu, rosterHref, schoolMenu, teacherLabels, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
 import type { TreeSchool, TreeTeacher } from './roster-api';
 import type { TreeMenuItem } from './TreeBox';
 
@@ -35,7 +35,7 @@ function useMenuItems(onAction: (action: FolderAction) => void) {
     }));
 }
 
-/** Two columns on a phone, then as many as fit. */
+/** As many folders as fit without hiding their menu controls. */
 function Grid({ label, children }: { label: string; children: ReactNode }) {
   return <ul aria-label={label} className="roster-grid">{children}</ul>;
 }
@@ -150,10 +150,9 @@ export function RosterCrumbs({ steps }: { steps: { label: string; to: string }[]
   );
 }
 
-function TeacherChip({ school, teacher, menu }: { school: TreeSchool; teacher: TreeTeacher; menu: TreeMenuItem[] }) {
+function TeacherChip({ school, teacher, label, menu }: { school: TreeSchool; teacher: TreeTeacher; label: string; menu: TreeMenuItem[] }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
-  const label = teacherLabel(school, teacher, (name, account) => t('roster.node.namesake', { name, account }));
   const more = useItemMenu(`teacher:${teacher.id}`, label, menu);
   const name = <span className="roster-chip__name">{label}</span>;
   const count = <span className="roster-chip__meta">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>;
@@ -182,6 +181,7 @@ interface TeacherStripProps {
 export function TeacherStrip({ school, teachers = school.teachers, canManage, onAction }: TeacherStripProps) {
   const { t } = useTranslation();
   const items = useMenuItems(onAction);
+  const label = teacherLabels(school.teachers, (name, account) => t('roster.node.namesake', { name, account }));
   return (
     <section aria-labelledby="school-teachers" className="roster-section">
       <h2 id="school-teachers" className="staff-section-title">{t('roster.school.teachers', { count: teachers.length })}</h2>
@@ -194,7 +194,7 @@ export function TeacherStrip({ school, teachers = school.teachers, canManage, on
       ) : (
         <ul className="roster-chips">
           {teachers.map((teacher) => (
-            <TeacherChip key={teacher.id} school={school} teacher={teacher} menu={items(teacherMenu(school, teacher, canManage))} />
+            <TeacherChip key={teacher.id} school={school} teacher={teacher} label={label(teacher)} menu={items(teacherMenu(school, teacher, canManage))} />
           ))}
         </ul>
       )}

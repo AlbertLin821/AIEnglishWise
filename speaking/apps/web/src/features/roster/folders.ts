@@ -1,4 +1,4 @@
-import type { Platform, TreeClass, TreeSchool, TreeTeacher } from './roster-api';
+import type { Platform, Staff, StaffTree, TreeClass, TreeSchool, TreeTeacher } from './roster-api';
 
 /** A class as one folder: the tree lists it under each of its teachers, a folder lists it once. */
 export interface FolderClass {
@@ -26,20 +26,34 @@ export function classesOf(school: TreeSchool): FolderClass[] {
   return [...byId.values()];
 }
 
+type TeacherName = Pick<TreeTeacher, 'name' | 'account'>;
+const fold = (text: string) => text.trim().toLowerCase();
+
 /**
  * Namesakes in one school are different accounts: show the account so they can be told apart.
  * `format` writes the pair in the reader's language; the default is the Chinese form.
  */
-export function teacherLabel(
-  school: TreeSchool,
-  teacher: TreeTeacher,
+export function teacherLabels(
+  teachers: readonly TeacherName[],
   format: (name: string, account: string) => string = (name, account) => `${name}（${account}）`,
-): string {
-  const twin = school.teachers.some((x) => x.id !== teacher.id && x.name.trim() === teacher.name.trim());
-  return twin ? format(teacher.name, teacher.account) : teacher.name;
+) {
+  // Count once for the complete school, not once per row on each search keystroke.
+  const counts = new Map<string, number>();
+  for (const teacher of teachers) {
+    const name = fold(teacher.name);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return (teacher: TeacherName) => (counts.get(fold(teacher.name)) ?? 0) > 1 ? format(teacher.name, teacher.account) : teacher.name;
 }
 
-const fold = (text: string) => text.trim().toLowerCase();
+/** A typed lead can be an exact option, account, or name. A partial match has to be unique. */
+export function findLead<T extends TeacherName>(teachers: readonly T[], label: (teacher: T) => string, text: string): T | 'many' | null {
+  const needle = fold(text);
+  if (!needle) return null;
+  const exact = teachers.filter((teacher) => fold(label(teacher)) === needle || fold(teacher.name) === needle || fold(teacher.account) === needle);
+  const matches = exact.length ? exact : teachers.filter((teacher) => matchesStaff(teacher, needle));
+  return matches.length === 1 ? matches[0]! : matches.length ? 'many' : null;
+}
 
 /** Schools whose name or code contains the text, and classes whose name does. Blank text means every school and no classes. */
 export function searchRoster(schools: TreeSchool[], text: string): { schools: TreeSchool[]; classes: { school: TreeSchool; cls: FolderClass }[] } {
@@ -124,9 +138,23 @@ export function rosterHref(params: URLSearchParams, schoolId?: string, classId?:
   return query ? `/roster?${query}` : '/roster';
 }
 
-export function matchesStaff(person: Pick<TreeTeacher, 'name' | 'account'>, text: string): boolean {
+export function matchesStaff(person: TeacherName, text: string): boolean {
   const needle = fold(text);
   return fold(person.name).includes(needle) || fold(person.account).includes(needle);
+}
+
+/** A school breadcrumb must refer to an actual membership, even after a transfer or removal. */
+export function staffAt(tree: StaffTree, id: string, school?: TreeSchool): Staff | undefined {
+  const match = (person: Staff) => person.id === id;
+  // A teacher promoted to admin may still teach at this school but only appears in tree.admins.
+  if (school && !school.teachers.some((teacher) => teacher.id === id)) return undefined;
+  const other = tree.admins.find(match) ?? tree.unassigned.find(match);
+  if (other) return other;
+  for (const group of tree.schools) {
+    const teacher = group.teachers.find(match);
+    if (teacher) return teacher;
+  }
+  return undefined;
 }
 
 /**
@@ -195,13 +223,14 @@ export function locate(params: URLSearchParams, schools: TreeSchool[], admin: bo
 }
 
 /**
- * The address to switch to when `?school=…&class=…` names a school or class the viewer did not
- * end up in (deleted, moved, or not theirs). `null` when the address already matches the place.
+ * Drop a deleted or inaccessible destination. The caller passes the account id only while it
+ * is loading or when the admin can open it in this folder.
  */
-export function settledHref(params: URLSearchParams, where: RosterLocation): string | null {
+export function settledHref(params: URLSearchParams, where: RosterLocation, staffId: string | null = null): string | null {
   const school = params.get('school');
   const cls = params.get('class');
   const schoolOk = school === null || school === where.school?.id;
   const classOk = cls === null || (school !== null && cls === where.classId);
-  return schoolOk && classOk ? null : rosterHref(params, where.school?.id, where.classId ?? undefined);
+  const staffOk = params.get('staff') === staffId;
+  return schoolOk && classOk && staffOk ? null : rosterHref(params, where.school?.id, where.classId ?? undefined);
 }

@@ -100,7 +100,7 @@ function fallback(row: ActivityRow): Mediation {
   const mastery = row.score === 4;
   return {
     diagnosis: mastery ? `你已能獨立完成「${WRITING_DIMENSIONS[row.key].zh}」。${row.zh}` : row.zh,
-    action_hint: mastery ? stretch[row.key] : [row.focus, revisionGuides[row.key]].filter(Boolean).join(' '),
+    action_hint: mastery ? stretch[row.key] : [row.focus?.trim().replace(/([^。！？.!?])$/, '$1。'), revisionGuides[row.key]].filter(Boolean).join(' '),
     self_check: checks[row.key],
   };
 }

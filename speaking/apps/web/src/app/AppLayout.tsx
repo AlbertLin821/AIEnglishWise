@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { PlatformSwitcher } from '../features/auth/PlatformSwitcher';
 import { platformSwitchEntries } from '../lib/accounts';
 import { ReadOnlyBanner } from '../features/auth/readOnly';
-import { AppShell, cn, StaffAccount, StaffBrand, staffLabel, staffNavigation, StaffWorkspace } from '@speakingwise/ui';
+import { AppShell, cn, rememberStaffLocale, StaffAccount, StaffBrand, staffLabel, staffNavigation, StaffWorkspace } from '@speakingwise/ui';
 import { LOCALES, LOCALE_LABELS, LOCALE_SHORT } from '@speakingwise/i18n';
 
 import { useLocale } from '../lib/locale';
@@ -77,7 +77,11 @@ export function AppLayout() {
     : <StaffWorkspace current={section} platform="speaking" locale={locale} role={role??''}
     link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':key==='classes'?'/roster':'/teaching?section='+key}>{label}</Link>}/>;
   const languageSelect = (className: string) => (
-    <select className={className} aria-label={t('settings.language')} value={locale} onChange={e=>setLocale(e.target.value as typeof locale)}>
+    <select className={className} aria-label={t('settings.language')} value={locale} onChange={(event) => {
+      const selected = event.target.value as typeof locale;
+      rememberStaffLocale(selected);
+      setLocale(selected);
+    }}>
       {LOCALES.map(value=><option key={value} value={value}>{LOCALE_LABELS[value]}</option>)}
     </select>
   );

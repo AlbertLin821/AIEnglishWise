@@ -82,8 +82,7 @@ export function FolderCard({ id, to, state, title, subtitle, meta, badge, menu =
   const more = useItemMenu(id, title, menu, 'roster-folder__more');
   return (
     <li data-folder={id} className={cn('roster-folder', menu.length > 0 && 'roster-folder--menu')} onContextMenu={more.onContextMenu}>
-      {/* Every folder in a row is the same size: each line is one line, cut short with an ellipsis, and the
-          link's title shows the whole name when the pointer rests on it. */}
+      {/* On a desktop the title reveals a truncated name. Touch layouts wrap it. */}
       <Link to={to} state={state} title={title} className="roster-folder__link">
         <span className="roster-folder__title">{title}</span>
         {subtitle && <span className="roster-folder__line">{subtitle}</span>}

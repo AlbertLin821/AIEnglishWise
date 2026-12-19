@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@speakingwise/ui';
 
 import { AssignTeacherDialog } from './AssignTeacherDialog';
+import { findLead, teacherLabels } from './folders';
 import { FormDialog, type FormValues } from './FormDialog';
 import { RosterError, rosterApi, rosterErrorKey, type Platform, type SchoolTeacher, type Staff, type TreeSchool } from './roster-api';
 import { RosterHeader } from './RosterFolders';
@@ -61,14 +62,7 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
   const candidates = [...everyone.values()].filter((x) => !members.has(x.id) && !x.disabledAt);
   // Lead teacher choices: this school first, then (admins) teachers elsewhere. Namesakes show their account.
   const leadPool = [...school.teachers.map((x) => ({ id: x.id, name: x.name, account: x.account, member: true })), ...candidates.filter((x) => x.role === 'TEACHER').map((x) => ({ id: x.id, name: x.name, account: x.account, member: false }))];
-  const leadLabel = (x: { name: string; account: string }) => (leadPool.filter((y) => y.name.trim() === x.name.trim()).length > 1 ? `${x.name}（${x.account}）` : x.name);
-  /** The teacher a typed name means: the exact label, else the only name that contains it. */
-  const findLead = (text: string) => {
-    const exact = leadPool.filter((x) => leadLabel(x) === text || x.name.trim() === text);
-    if (exact.length === 1) return exact[0]!;
-    const partial = exact.length ? exact : leadPool.filter((x) => x.name.includes(text) || x.account.toLowerCase().includes(text.toLowerCase()));
-    return partial.length === 1 ? partial[0]! : partial.length ? 'many' as const : null;
-  };
+  const leadLabel = teacherLabels(leadPool, (name, account) => t('roster.node.namesake', { name, account }));
   /** Name of a teacher that does not exist yet; the new-class dialog then asks for an email and a password. */
   const [newLead, setNewLead] = useState<string | null>(null);
   const close = () => {
@@ -94,7 +88,7 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
 
   const createClass = async (v: FormValues) => {
     const typed = String(v.teacher ?? '').trim();
-    const lead = admin && typed ? findLead(typed) : null;
+    const lead = admin && typed ? findLead(leadPool, leadLabel, typed) : null;
     if (lead === 'many') {
       setError(t('roster.school.leadAmbiguous', { name: typed }));
       return;

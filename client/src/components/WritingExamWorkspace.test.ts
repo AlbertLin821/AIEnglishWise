@@ -87,6 +87,13 @@ describe('WritingExamWorkspace practice tools', () => {
     expect(draftHtml).toContain('aria-disabled="false"');
   });
 
+  it('requires an email body before enabling advice and scoring', () => {
+    const headers = 'To: instructor@example.org\nSubject: Extension\n\n';
+    const render = (body: string) => renderWorkspace(headers + body, 'email_writing', 0, 'practice', { onAiScore: () => undefined });
+    expect(render('  ').match(/aria-disabled="true"/g)).toHaveLength(2);
+    expect(render('Could I submit this on Friday?').match(/aria-disabled="false"/g)).toHaveLength(2);
+  });
+
   it('does not render the removed accept-AI-suggestion control', () => {
     const html = renderWorkspace('AI can support careful learning.');
     expect(html).not.toContain('接受AI建議');

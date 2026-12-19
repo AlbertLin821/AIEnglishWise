@@ -1,5 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { staffNavigation } from './staff-navigation';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { rememberStaffLocale, staffNavigation } from './staff-navigation';
+
+describe('staff language preference', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps both staff apps and home aligned, leaving Vietnamese out of the two-language fallback', () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('localStorage', { setItem: (key: string, value: string) => saved.set(key, value) });
+    for (const locale of ['en', 'vi', 'zh-TW'] as const) {
+      rememberStaffLocale(locale);
+      for (const key of ['sw.locale', 'writewise-teacher-locale', 'outwise-home-locale']) {
+        expect(saved.get(key)).toBe(locale);
+      }
+      expect(saved.get('writewise-global-locale')).toBe(locale === 'vi' ? 'en' : locale);
+    }
+  });
+
+  it('allows the in-memory switch when storage is blocked', () => {
+    vi.stubGlobal('localStorage', { setItem() { throw new Error('Storage unavailable'); } });
+    expect(() => rememberStaffLocale('vi')).not.toThrow();
+  });
+});
 
 describe('staff workspace', () => {
   for (const locale of ['zh-TW', 'en', 'vi'])

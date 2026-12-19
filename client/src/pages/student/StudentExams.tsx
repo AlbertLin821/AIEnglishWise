@@ -8,8 +8,8 @@ import type { PortfolioData } from '../../../../speaking/packages/shared/src/por
 import { useStudentLocale } from '../../i18n/StudentLocaleContext';
 import ScaffoldTrend from '../../components/ScaffoldTrend';
 import { getStudentString } from '../../i18n/studentMessages';
-import { useAccountPlatforms } from '../../components/PlatformSwitch';
-import { isWritingReadOnly } from '../../readOnly';
+import { useAccountPlatforms } from '../../components/useAccountPlatforms';
+import { isWritingReadOnly } from '../../readOnlyAccess';
 import { ExamCardActions } from './ExamCardActions';
 
 interface Exam {

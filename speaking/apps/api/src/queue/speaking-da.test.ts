@@ -44,4 +44,31 @@ describe('speaking dynamic assessment', () => {
     }
     expect(parseSpeakingDa({ dimensions: dimensions.slice(1) }, answer)).toBeNull();
   });
+  it('repairs misplaced blanks and avoids claiming a correctly spoken phrase was omitted', () => {
+    const text = 'I prefer working in a team.';
+    const report = parseSpeakingDa({
+      dimensions: dimensions.map(item => ({
+        ...item, quote: text, score: 3, diagnosis: '你缺少冠詞（a team）。',
+        action_hint: '你只有短句，可以用 because 補充理由，例如："I prefer teamwork because we can help each other.___"，換你試試看。',
+      })),
+    }, text);
+    expect(report?.dimensions[0]?.action_hint).toContain('I prefer ___ because ___.');
+    expect(report?.dimensions[0]?.action_hint).toContain('I prefer teamwork because we can help each other.');
+    expect(report?.dimensions[0]?.action_hint).not.toContain('.___');
+    expect(report?.dimensions[1]?.diagnosis).not.toContain('缺少');
+    expect(parseSpeakingDa(report, text)).toEqual(report);
+  });
+  it.each([
+    ['I think working in a team helps us learn from each other.', 'I think ___.'],
+    ['I believe this can help because we work together.', 'I believe ___ because ___.'],
+    ['I was responsible for drawing the map.', 'I was responsible for ___.'],
+    ['First, we drew a map. Then, we built houses. Finally, we painted the roofs.', 'First, ___. Then, ___. Finally, ___.'],
+    ['We finished on time. This shows that cooperation helped.', 'For example, ___. This shows that ___.'],
+  ])('preserves the transferable structure from %s', (sample, frame) => {
+    const report = parseSpeakingDa({
+      dimensions: dimensions.map(row => ({ ...row, action_hint: `試著加入細節。例如：「${sample}___」請換一個例子。` })),
+    }, answer);
+    expect(report?.dimensions[0]?.action_hint).toContain(frame);
+    expect(report?.dimensions[0]?.action_hint).toContain(sample);
+  });
 });

@@ -2,7 +2,7 @@ import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { sortClassesByName } from './utils/classSort';
 import { clearRejectedSession } from './utils/rejectedSession';
 import { LOGIN_URL, renewWritingToken } from './accountsSession';
-import { readOnlyAwareError } from './readOnly';
+import { readOnlyAwareError } from './readOnlyAccess';
 import type { WritingQuestionType } from './utils/writingQuestionMeta';
 import type { Scores } from './utils/efl';
 

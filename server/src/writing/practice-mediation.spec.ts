@@ -134,3 +134,18 @@ it('keeps a frame and a complete example in every fallback when the coaching req
     expect(dimension.self_check).toContain('？');
   }
 });
+
+it('uses the verified feedback when a full coaching request fails, without sending it again', async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  const graded = rows.map(row => ({ ...row, focus: '補上細節' }));
+  const offline = practiceMediation(await mediatePractice(graded, input));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(offline.dimensions?.[0]).toMatchObject({
+    quote: input.answer, diagnosis: rows[0].zh, action_hint: expect.stringMatching(/^補上細節。/),
+  });
+  mockModel();
+  const online = practiceMediation(await mediatePractice(graded, input));
+  expect(online.overall_summary).toBe(summary);
+  expect(online.dimensions?.[0].action_hint).toBe(hint);
+  expect(online.dimensions?.[0].action_hint).not.toBe(offline.dimensions?.[0].action_hint);
+});

@@ -11,8 +11,9 @@ function SpeakingGuidance({ report }: { report: SpeakingDa }) {
       {report.dimensions.map((row, index) => (
         <details key={row.key} open={priority.key === row.key}>
           <summary className="cursor-pointer py-3 font-medium">
-            <span lang="zh-Hant">{index + 1}. {row.label}</span>{' · '}
-            <span className="whitespace-nowrap text-sm">
+            <span lang="zh-Hant">{index + 1}. {row.label}</span>
+            <span className="hidden sm:inline"> · </span>
+            <span className="block whitespace-nowrap text-sm sm:inline">
               {t(row.needs_support ? 'sw.support' : 'sw.mastery')} · {row.score}/{row.max_score}
             </span>
           </summary>

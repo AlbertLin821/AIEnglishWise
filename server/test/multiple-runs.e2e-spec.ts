@@ -10,6 +10,7 @@ import { ExamsService } from '../src/exams/exams.service';
 import { ExamsController } from '../src/exams/exams.controller';
 import { StudentsService } from '../src/students/students.service';
 import { StudentsController } from '../src/students/students.controller';
+import { PracticeActivitiesService } from '../src/writing/practice-activities.service';
 import { WritingPracticeService } from '../src/writing/writing-practice.service';
 import { WritingPracticeController } from '../src/writing/writing-practice.controller';
 import { ScoringService } from '../src/scoring/scoring.service';
@@ -35,20 +36,23 @@ describe('Independent writing runs', () => {
     const module = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule],
       controllers: [ExamsController, StudentsController, WritingPracticeController],
-      providers: [ExamsService, StudentsService, WritingPracticeService, { provide: ScoringService, useValue: {
+      providers: [ExamsService, StudentsService, WritingPracticeService, PracticeActivitiesService, { provide: ScoringService, useValue: {
         scoreSubmittedSession: async () => undefined,
         getWritingQueueSessionState: () => ({ state: 'idle', position: null, total: 0 }),
         scoreAI: async () => ({ feedback: 'EN:\nAdd a supporting detail.\nZH:\n補充一個細節。', model: 'fixture' }),
       } }],
     }).compile();
     app = module.createNestApplication(); configureApp(app); await app.init(); db = app.get(PrismaService);
-    teacher = await db.teacher.create({ data: { name: tag, email: `${tag}@example.com`, role: 'teacher', passwordHash: 'unused' } });
+    teacher = await db.teacher.create({ data: { name: tag, aiCredits: 1, email: `${tag}@example.com`, role: 'teacher', passwordHash: 'unused' } });
     classroom = await db.class.create({ data: { name: tag, createdBy: teacher.id, teachers: { create: { teacherId: teacher.id } } } });
     for (let index = 0; index < 2; index++) {
       const student = await db.student.create({ data: { studentId: `${tag}-${index}`, accountKey: `${tag}-${index}`, name: 'Run student', classes: { create: { classId: classroom.id } } } });
       students.push(student); tokens.push(await identityToken(db, { kind: 'student', id: student.id }));
     }
-    exam = await db.exam.create({ data: { title: tag, createdBy: teacher.id, kind: 'practice', maxRuns: 2, status: 'published', timeLimit: 30, startTime: new Date(Date.now() - 1000), endTime: new Date(Date.now() + 86400000), aiSettings: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['private-teacher-prompt'], revisionTopics: ['both'], scorePrompt: 'private-teacher-score-prompt', feedbackLanguage: 'en-zh' }, examClasses: { create: { classId: classroom.id } }, questions: { create: { type: 'essay_writing', content: 'Describe a place.', answer: 'private-reference-answer', orderNum: 1 } } }, include: { questions: true } });
+    exam = await db.exam.create({ data: { title: tag, createdBy: teacher.id, kind: 'practice', maxRuns: 2, status: 'published', timeLimit: 30, startTime: new Date(Date.now() - 1000), endTime: new Date(Date.now() + 86400000), aiSettings: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: ['private-teacher-prompt'], revisionTopics: ['both'], scorePrompt: 'private-teacher-score-prompt', feedbackLanguage: 'en-zh' }, examClasses: { create: { classId: classroom.id } }, questions: { create: [
+      { type: 'essay_writing', content: 'Describe a place.', answer: 'private-reference-answer', orderNum: 1 },
+      { type: 'essay_writing', content: 'Write about a library.', orderNum: 2 },
+    ] } }, include: { questions: { orderBy: { orderNum: 'asc' } } } });
   });
   afterAll(async () => {
     if (db) { if (exam) await deleteWritingFixtures(db, [exam.id]); await db.student.deleteMany({ where: { id: { in: students.map(student => student.id) } } }); if (secondClass) await db.class.delete({ where: { id: secondClass.id } }); if (secondTeacher) await db.teacher.delete({ where: { id: secondTeacher.id } }); if (classroom) await db.class.delete({ where: { id: classroom.id } }); if (teacher) await db.teacher.delete({ where: { id: teacher.id } }); }
@@ -78,9 +82,20 @@ describe('Independent writing runs', () => {
   it('retains the first answer and suggestion quota when an explicit second run starts', async () => {
     const questionId = exam.questions[0].id;
     await post(`exams/sessions/${first.id}/answer`, tokens[0]).send({ questionId, content: 'I enjoy the library because it is quiet.' }).expect(201);
-    await post(`writing/sessions/${first.id}/questions/${questionId}/ai-revision`, tokens[0]).send({ content: 'I enjoy the library because it is quiet.', requestId: randomUUID() }).expect(201);
-    const used = (await get(`writing/sessions/${first.id}/questions/${questionId}/ai-revisions`, tokens[0]).expect(200)).body;
+    const revision = (id: number) => post(`writing/sessions/${first.id}/questions/${id}/ai-revision`, tokens[0])
+      .send({ content: 'I enjoy the library because it is quiet.', requestId: randomUUID() });
+    await revision(questionId).expect(400);
+    const preTest = (await get(`writing/sessions/${first.id}/questions/${questionId}/ai-revisions`, tokens[0]).expect(200)).body;
+    expect(preTest).toMatchObject({ used: 0, limit: 0 });
+    await revision(exam.questions[1].id).expect(400);
+    expect((await db.teacher.findUniqueOrThrow({ where: { id: teacher.id } })).aiCredits).toBe(1);
+    await db.practiceActivityGrade.create({ data: {
+      sessionId: first.id, questionId, rows: [], level: 'A2', model: 'fixture', promptVersion: 'test',
+    } });
+    await revision(exam.questions[1].id).expect(201);
+    const used = (await get(`writing/sessions/${first.id}/questions/${exam.questions[1].id}/ai-revisions`, tokens[0]).expect(200)).body;
     expect(used.used).toBe(1);
+    expect((await db.teacher.findUniqueOrThrow({ where: { id: teacher.id } })).aiCredits).toBe(0);
     await post(`exams/sessions/${first.id}/submit`, tokens[0]).send({}).expect(201);
     await post(`exams/${exam.id}/practice/start`, tokens[0]).expect(400);
     const responses = await Promise.all(Array.from({ length: 10 }, () => post(`exams/${exam.id}/runs`, tokens[0]).send({ requestId }).expect(201)));
@@ -88,7 +103,7 @@ describe('Independent writing runs', () => {
     expect(second.id).not.toBe(first.id); expect(second.attemptNo).toBe(2); expect(second.answers).toHaveLength(0);
     expect(second.exam.title).toBe('Edited title');
     expect(responses.every(response => response.body.session.id === second.id)).toBe(true);
-    expect((await get(`writing/sessions/${second.id}/questions/${questionId}/ai-revisions`, tokens[0]).expect(200)).body.used).toBe(0);
+    expect((await get(`writing/sessions/${second.id}/questions/${exam.questions[1].id}/ai-revisions`, tokens[0]).expect(200)).body.used).toBe(0);
     expect((await db.answer.findFirstOrThrow({ where: { sessionId: first.id } })).content).toContain('library');
   });
   it('selects an owned historical run and sends a review request only to that run', async () => {

@@ -1,30 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
+import { materialLabels } from './materialLabels';
 import './QuestionLearningMaterial.css';
 type Material = { exampleZh: string; explanations: { sentence: string; explanation: string }[]; version: number };
-export function materialLabels(locale: string) {
-  const zh = { title: '範例與逐句解析', example: '中文範例（選填）', explanations: '逐句解析（選填）', sentence: '原句', explanation: '中文解析', add: '新增一句解析', remove: '移除此句', save: '儲存範例與解析', reload: '重新載入教材', after: '學生交卷後才開放。範例與解析都可留空，與 AI 回饋分開。', empty: '尚未提供範例與解析。', locked: '交卷後才能查看範例與解析。', error: '無法完成操作，請重試；教材若已更新，請重新載入。', loading: '載入教材中…', saved: '教材已儲存。', close: '關閉教材編輯' };
-  const en: typeof zh = { title: 'Example and sentence explanations', example: 'Chinese example (optional)', explanations: 'Sentence explanations (optional)', sentence: 'Original sentence', explanation: 'Chinese explanation', add: 'Add sentence explanation', remove: 'Remove sentence', save: 'Save example and explanations', reload: 'Reload material', after: 'Available after submission. Both sections are optional and separate from AI feedback.', empty: 'No example or explanation has been provided.', locked: 'Submit the assessment to view examples and explanations.', error: 'Unable to complete. Retry or reload updated material.', loading: 'Loading material…', saved: 'Material saved.', close: 'Close material editor' };
-  const vi: typeof zh = { title: 'Bài mẫu và giải thích từng câu', example: 'Bài mẫu tiếng Trung (tùy chọn)', explanations: 'Giải thích từng câu (tùy chọn)', sentence: 'Câu gốc', explanation: 'Giải thích tiếng Trung', add: 'Thêm giải thích một câu', remove: 'Xóa câu này', save: 'Lưu bài mẫu và giải thích', reload: 'Tải lại tài liệu', after: 'Chỉ mở sau khi nộp bài. Cả hai mục tùy chọn, tách biệt với phản hồi AI.', empty: 'Chưa có bài mẫu và giải thích.', locked: 'Nộp bài để xem bài mẫu và giải thích.', error: 'Không thể hoàn tất. Thử lại hoặc tải tài liệu mới.', loading: 'Đang tải tài liệu…', saved: 'Đã lưu tài liệu.', close: 'Đóng chỉnh sửa tài liệu' };
-  return locale === 'en' ? en : locale === 'vi' ? vi : zh;
-}
 export default function QuestionLearningMaterial({ questionId, sessionId, locale, editable = false }: { questionId: number; sessionId?: number; locale: string; editable?: boolean }) {
   const text = materialLabels(locale);
   const [value, setValueState] = useState<Material>({ exampleZh: '', explanations: [], version: 0 });
-  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState<'' | 'error' | 'locked'>(''), [saved, setSaved] = useState(false);
   const generation = useRef(0);
   function setValue(next: Material) { setValueState(next); setSaved(false); }
-  async function load(token = generation.current) {
+  const load = useCallback(async (token = generation.current) => {
     setLoading(true); setError('');
     try { const res = await api.get<Material>(`/question-materials/${questionId}${sessionId ? `?sessionId=${sessionId}` : ''}`); if (token === generation.current) setValue(res.data); }
-    catch (caught) { if (token === generation.current) setError((caught as { response?: { status: number } }).response?.status === 403 ? text.locked : text.error); }
+    catch (caught) { if (token === generation.current) setError((caught as { response?: { status: number } }).response?.status === 403 ? 'locked' : 'error'); }
     finally { if (token === generation.current) setLoading(false); }
-  }
-  useEffect(() => { const token = ++generation.current; void load(token); return () => { generation.current++; }; }, [questionId, sessionId]);
+  }, [questionId, sessionId]);
+  useEffect(() => { const token = ++generation.current; void load(token); return () => { generation.current++; }; }, [load]);
   async function save() {
     setBusy(true); setError(''); setSaved(false);
     try { const res = await api.put<Material>(`/question-materials/${questionId}`, { exampleZh: value.exampleZh, explanations: value.explanations, version: value.version }); setValue(res.data); setSaved(true); }
-    catch { setError(text.error); } finally { setBusy(false); }
+    catch { setError('error'); } finally { setBusy(false); }
   }
   if (!editable && !loading && !error && !value.exampleZh.trim() && value.explanations.length === 0) return null;
   return <section className="content-section question-learning-material" aria-label={text.title}>
@@ -45,7 +40,7 @@ export default function QuestionLearningMaterial({ questionId, sessionId, locale
       {value.explanations.length > 0 && <section className="exam-result-block"><h4 className="mb-sm">{text.explanations}</h4><ol className="flex flex-col gap-md">{value.explanations.map((row, i) => <li key={i}><p className="break-words font-medium">{i + 1}. {row.sentence}</p><p className="mt-sm whitespace-pre-wrap break-words leading-relaxed text-secondary">{row.explanation}</p></li>)}</ol></section>}
     </>}
     {saved && <p role="status" className="mt-sm">{text.saved}</p>}
-    {error && <p role="alert" className="mt-sm text-danger">{error}</p>}
+    {error && <p role="alert" className="mt-sm text-danger">{text[error]}</p>}
     {error && !(editable && !loading) && <button type="button" className="btn btn-secondary mt-sm" disabled={loading || busy} onClick={() => void load()}>{text.reload}</button>}
   </section>;
 }

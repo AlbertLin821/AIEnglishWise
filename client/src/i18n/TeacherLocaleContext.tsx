@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { rememberStaffLocale } from '../../../speaking/packages/ui/src/staff-navigation';
 import {
   TEACHER_LOCALE_STORAGE_KEY,
   type TeacherLocale,
@@ -39,11 +40,9 @@ export function TeacherLocaleProvider({ children }: { children: React.ReactNode 
     try { return localStorage.getItem(TEACHER_LOCALE_STORAGE_KEY) === 'vi'; } catch { return false; }
   });
   const setLocale = useCallback((nextLocale: TeacherLocale | 'vi') => {
+    rememberStaffLocale(nextLocale);
     setVietnamese(nextLocale === 'vi');
-    if (nextLocale === 'vi') {
-      try { localStorage.setItem(TEACHER_LOCALE_STORAGE_KEY, 'vi'); } catch { /* private mode */ }
-      return;
-    }
+    if (nextLocale === 'vi') return;
     setLocaleState(nextLocale);
     syncGlobalLocale(nextLocale, [TEACHER_LOCALE_STORAGE_KEY, 'writewise-student-locale']);
   }, []);

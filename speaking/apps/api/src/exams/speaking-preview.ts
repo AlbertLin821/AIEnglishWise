@@ -1,4 +1,5 @@
 import { planEfl, type Scores, type Axis, type Turn } from '../toolkit.js';
+import type { SpeakingDa, SpeakingDaKey } from '@speakingwise/shared';
 
 // Before a recording exists there is no evidence of an error. The teacher's
 // bilingual bank is adapted by task type so no example-specific facts leak.
@@ -92,6 +93,22 @@ export type Preview = {
   student: NonNullable<Turn['student']>;
   afterRetry: NonNullable<Turn['after_retry']>;
 };
+
+export function nextQuestionGuide(kind: number, report: SpeakingDa): SpeakingDa {
+  const checks: Record<SpeakingDaKey, string> = {
+    complexity: '這一題有用連接詞說清楚兩個想法之間的關係嗎？',
+    accuracy: '這一題的動詞時態、冠詞和介系詞都符合你想表達的意思嗎？',
+    fluency: '回聽這一題時，每個重點都能連貫地說完嗎？',
+    task_completion: content[kind]?.[3][0] ?? '這一題要求的重點都有說到嗎？',
+    pragmatic_appropriateness: '這一題的語氣適合你的聽者和溝通目的嗎？',
+  };
+  const instruction = content[kind]?.[2][0];
+  return {
+    overall_summary: report.overall_summary + (instruction ? '這一題' + instruction : ''),
+    dimensions: report.dimensions.map(row => ({ ...row, self_check: checks[row.key] })),
+  };
+}
+
 export function speakingPreview(kind: number, baseline: Scores): Preview | null {
   if (!content[kind]) return null;
   const { focus, level } = planEfl(baseline, baseline);

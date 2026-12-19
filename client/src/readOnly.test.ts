@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ExamCardActions } from './pages/student/ExamCardActions';
-import { isWritingReadOnly, readOnlyAwareError, ReadOnlyBanner, readOnlyMessage } from './readOnly';
+import { ReadOnlyBanner } from './readOnly';
+import { isWritingReadOnly, readOnlyAwareError, readOnlyMessage } from './readOnlyAccess';
 
 const NOTICE = '這個平台目前只能查看過去的作答與成績，無法開始新的練習或測驗。';
 const t = (path: string) => path;

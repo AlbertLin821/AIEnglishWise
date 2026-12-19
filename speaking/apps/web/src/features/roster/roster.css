@@ -143,10 +143,8 @@ html .staff-main .roster-chip__text {
 }
 html .staff-main .roster-chip__name {
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 html .staff-main .roster-chip__link {
   display: grid;
@@ -277,8 +275,8 @@ html .staff-main .roster-people {
   list-style: none;
 }
 html .staff-main .roster-person {
-  display: grid;
-  grid-template-columns: minmax(0, 260px) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: start;
   gap: var(--aew-space-1) var(--aew-space-3);
@@ -287,6 +285,8 @@ html .staff-main .roster-person {
 }
 html .staff-main .roster-person__who {
   display: flex;
+  flex: 1 1 128px;
+  max-width: 260px;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--aew-space-1) var(--aew-space-2);
@@ -301,6 +301,10 @@ html .staff-main .roster-person__name {
 html .staff-main .roster-person__sub {
   color: var(--aew-muted);
   font-size: var(--aew-font-small);
+  overflow-wrap: anywhere;
+}
+html .staff-main .roster-person__actions:empty {
+  display: none;
 }
 html .staff-main .roster-person__actions {
   display: flex;
@@ -471,29 +475,9 @@ html .staff-main .roster-menu {
   z-index: 90;
 }
 
-/* ---------- Staff accounts: the list on the left, one account on the right ---------- */
-html .staff-main .roster-staff {
-  display: grid;
-  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--aew-space-5);
-}
-html .staff-main .roster-staff > * {
-  min-width: 0;
-}
+/* ---------- Staff search results and account details ---------- */
 html .staff-main .roster-staff__list {
   padding: var(--aew-space-4);
-}
-html .staff-main .roster-staff__list > .staff-toolbar {
-  margin-bottom: var(--aew-space-3);
-}
-html .staff-main .roster-staff__list .staff-toolbar__field {
-  flex: 1 1 100%;
-  max-width: none;
-}
-html .staff-main .roster-staff__detail {
-  /* Selecting an account on a phone scrolls here; keep it clear of the top bar. */
-  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-3));
 }
 html .staff-main .roster-account {
   display: flex;
@@ -513,6 +497,7 @@ html .staff-main .roster-account__name {
   align-items: center;
   gap: var(--aew-space-2);
   margin: 0;
+  overflow-wrap: anywhere;
 }
 html .staff-main .roster-account__mail {
   margin: 2px 0 0;
@@ -614,9 +599,8 @@ html .staff-main .roster-tree__twist[data-open='false'] > svg {
 html .staff-main .roster-tree__label {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  padding-block: var(--aew-space-1);
 }
 html .staff-main .roster-tree__meta {
   flex: none;
@@ -627,9 +611,13 @@ html .staff-main .roster-tree__meta {
 }
 
 /* ---------- Narrow screens ---------- */
-@media (max-width: 1023.98px) {
-  html .staff-main .roster-staff {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 1023.98px), (pointer: coarse) {
+  /* Touch users cannot hover to reveal a truncated school, class or teacher. */
+  html .staff-main .roster-folder__title,
+  html .staff-main .roster-folder__line,
+  html .staff-main .roster-folder__meta {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 @media (max-width: 719.98px) {
@@ -643,9 +631,10 @@ html .staff-main .roster-tree__meta {
   html .staff-main .roster-rows {
     padding: 0 var(--aew-space-4);
   }
-  html .staff-main .roster-person {
-    grid-template-columns: minmax(0, 1fr) auto;
-    justify-content: stretch;
+  html .staff-main .roster-person + .roster-person {
+    border-top: 1px solid var(--aew-line);
+    margin-top: var(--aew-space-2);
+    padding-top: var(--aew-space-2);
   }
   html .staff-main .roster-account,
   html .staff-main .roster-account__foot {
@@ -657,13 +646,20 @@ html .staff-main .roster-tree__meta {
   }
 }
 @media (max-width: 479.98px) {
-  /* Two folders side by side on a phone. */
+  /* Keep room for the menu button and a readable name on the smallest phones. */
   html .staff-main .roster-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
     gap: var(--aew-space-2);
   }
   html .staff-main .roster-folder__link {
     padding: var(--aew-space-3);
+  }
+  html .staff-main .roster-folder__badge {
+    height: auto;
+  }
+  html .staff-main .roster-folder__badge .staff-badge {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   html .staff-main .roster-chips {
     grid-template-columns: minmax(0, 1fr);

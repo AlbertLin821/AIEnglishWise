@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import PlatformSwitch, { hasBothPlatforms } from './PlatformSwitch';
+import PlatformSwitch from './PlatformSwitch';
+import { hasBothPlatforms } from './useAccountPlatforms';
 
 describe('Writing platform switch', () => {
   it('shows when Speaking is only readable (history) and marks that entry 僅查看紀錄', () => {

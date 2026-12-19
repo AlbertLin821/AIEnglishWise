@@ -23,6 +23,10 @@ describe('CorpusList', () => {
     expect(html).not.toContain('table-wrap');
     // The button cell must not inherit the ellipsis clipping of plain table cells.
     expect(html).toContain('class="action-cell"');
+    expect(html).toContain('aria-describedby="corpus-doc-3"');
+    for (const field of ['colWords', 'colSentences', 'colUpdated', 'colCategory']) {
+      expect(html).toContain(`data-label="${text(field)}"`);
+    }
   });
   it('invites the first upload when the corpus is empty', () => {
     const html = view({ status: 'ready', totals: { documents: 0, words: 0 }, categories: [], documents: [] });
@@ -46,7 +50,7 @@ describe('CorpusList', () => {
 });
 
 describe('corpus page strings', () => {
-  it('exist in both languages without an em dash', () => {
+  it('exist in all three languages without an em dash', () => {
     const keys = ['title', 'add', 'edit', 'delete', 'retry', 'emptyTitle', 'emptyBody', 'fieldTitle', 'fieldCategory', 'fieldContent',
       'chooseFile', 'fileUnsupported', 'tooLong', 'noSentences', 'saved', 'deleteConfirm', 'trialTitle', 'trialHelp', 'colTitle', 'colCategory',
       'colWords', 'colSentences', 'colUpdated', 'totals', 'loadError', 'saveError',
@@ -54,13 +58,15 @@ describe('corpus page strings', () => {
       'panel.title', 'panel.placeholder', 'panel.search', 'panel.close', 'panel.before', 'panel.after', 'panel.collocates',
       'panel.examples', 'panel.examplesCapped', 'panel.empty', 'panel.invalid', 'panel.error', 'panel.retry', 'panel.loading',
       'panel.idle', 'panel.noNeighbours', 'panel.unavailable'];
-    for (const locale of ['zh-TW', 'en'] as const)
+    for (const locale of ['zh-TW', 'en', 'vi'] as const)
       for (const key of keys) {
         const value = getTeacherString(locale, `corpus.${key}`, { count: 2, words: 10, sentences: 3, title: 'T', limit: '300,000', shown: 5, total: 9 });
         expect(value.trim()).not.toBe('');
         expect(value).not.toBe(`corpus.${key}`);
         expect(value).not.toContain('—');
       }
+    expect(getTeacherString('vi', 'corpus.title')).toBe('Kho ngữ liệu');
+    expect(getTeacherString('vi', 'corpus.panel.search')).toBe('Tìm kiếm');
     expect(text('panel.examplesCapped', { shown: 5 })).toBe('符合的句子很多，只統計前面一部分，顯示前 5 筆例句');
     expect(getTeacherString('en', 'corpus.panel.examplesCapped', { shown: 5 })).toBe('Many sentences match, so only the first part was counted. Showing the first 5 examples');
     expect(text('panel.unavailable')).toBe('這次作答目前不能使用語料庫。');

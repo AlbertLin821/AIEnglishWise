@@ -9,7 +9,8 @@ import StudentLanguageSwitch from './StudentLanguageSwitch';
 import TeacherLanguageSwitch from './TeacherLanguageSwitch';
 import { PLATFORM_NAME } from '../brand';
 import { accountsLogout, LOGIN_URL } from '../accountsSession';
-import PlatformSwitch, { hasBothPlatforms, useAccountPlatforms } from './PlatformSwitch';
+import PlatformSwitch from './PlatformSwitch';
+import { hasBothPlatforms, useAccountPlatforms } from './useAccountPlatforms';
 
 const Header: React.FC = () => {
   const location = useLocation();

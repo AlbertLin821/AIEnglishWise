@@ -734,7 +734,7 @@ const WritingPracticeRoom: React.FC = () => {
                 void goToQuestion(currentIdx + 1, 'next_question');
               }}
               previousDisabled={currentIdx === 0 || aiBusy || submitting}
-              nextDisabled={aiBusy || submitting || waiting || (needsDraft && blank)}
+              nextDisabled={aiBusy || submitting || waiting || (blank && (needsDraft || (!toolkit && isWriting)))}
               showNextArrow={!waiting && !needsDraft && currentIdx < questions.length - 1}
             />
           </div>

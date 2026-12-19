@@ -76,7 +76,10 @@ describe('SpeakWise practice', () => {
       } } },
     });
     const result = await service.state({ role: 'STUDENT', id: 'u' }, 'task');
-    expect(result.result).toEqual({ version: '3.0', status: 'ready', kind: 5, dynamicAssessment });
+    expect(result.result).toEqual({ version: '3.0', status: 'ready', kind: 5, dynamicAssessment: {
+      overall_summary: '先練習語意銜接。這一題先說明立場和理由，再給一個例子。',
+      dimensions: [{ key: 'fluency', score: 3, self_check: '回聽這一題時，每個重點都能連貫地說完嗎？' }],
+    } });
     expect(result.canPreview).toBe(false);
     expect(db.attempt.findFirst.mock.calls[1]?.[0].where).toMatchObject({
       userId: 'u', mode: 'PRACTICE', status: 'SCORED', OR: [

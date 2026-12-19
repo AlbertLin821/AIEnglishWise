@@ -8,7 +8,7 @@ import { Button, ConfirmDialog, EmptyState, ErrorState, LoadingState } from '@sp
 import { useSession } from '../../lib/session';
 import { ClassPanel } from './ClassPanel';
 import {
-  askAt, cameFromSchool, classesOf, filterClasses, locate, matchesStaff, rosterHref, searchRoster, settledHref, teacherMatch, visitState, withoutAsk,
+  askAt, cameFromSchool, classesOf, filterClasses, locate, matchesStaff, rosterHref, searchRoster, settledHref, staffAt, teacherMatch, visitState, withoutAsk,
   type FolderAction, type RosterAsk, type RosterMove,
 } from './folders';
 import { FormDialog } from './FormDialog';
@@ -51,8 +51,8 @@ export function RosterPage() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** Search text belongs to one folder; opening another starts with an empty box. */
-  const [search, setSearch] = useState({ place: '', text: '' });
+  /** Back restores each visit's search without putting names or accounts in the URL. */
+  const [searches, setSearches] = useState<Record<string, string>>({});
   /** A class or teacher waiting for the admin to choose the school it moves to. */
   const [pick, setPick] = useState<MoveAction | null>(null);
   const [move, setMove] = useState<RosterMove | null>(null);
@@ -71,12 +71,11 @@ export function RosterPage() {
   const staff = useQuery({
     queryKey: ['roster', 'staff-tree', identity?.id], queryFn: rosterApi.staffTree, enabled: admin && (!school || !!staffId),
   });
-  const account = staffId && staff.data
-    ? [...staff.data.admins, ...staff.data.unassigned, ...staff.data.schools.flatMap((s) => s.teachers)].find((person) => person.id === staffId)
-    : undefined;
+  const account = staffId && staff.data ? staffAt(staff.data, staffId, school ?? undefined) : undefined;
   const place = `${school?.id ?? ''}:${cls?.id ?? ''}:${staffId ?? ''}`;
-  const text = search.place === place ? search.text : '';
-  const setText = (next: string) => setSearch({ place, text: next });
+  const visit = `${identity?.id}:${location.key}:${place}`;
+  const text = searches[visit] ?? '';
+  const setText = (next: string) => setSearches((previous) => ({ ...previous, [visit]: next }));
   const others = pick ? schools.filter((s) => s.id !== pick.school.id) : [];
 
   // Every folder lives at /roster, so the app's scroll reset (which waits for a new path) never runs
@@ -90,7 +89,8 @@ export function RosterPage() {
   // An address that names a school or class that is gone is corrected once the list is settled, so a
   // copied or reloaded address is one that still means something. Never while the list is loading or
   // reloading: a class that was just created is not in it yet.
-  const settled = tree.data && !tree.isFetching ? settledHref(params, where) : null;
+  const missingAccount = staff.data && !staff.isFetching && !account;
+  const settled = tree.data && !tree.isFetching ? settledHref(params, where, missingAccount ? null : staffId || null) : null;
   useEffect(() => {
     if (settled) navigate(settled, { replace: true, state: location.state });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -334,7 +334,8 @@ export function RosterPage() {
           <section className="roster-section" aria-labelledby="roster-staff">
             <h2 id="roster-staff" className="staff-section-title">{t('roster.staff.treeLabel')}</h2>
             <div className="staff-panel roster-staff__list">
-              <StaffTreeView tree={people} selectedKey={null} onSelect={(schoolId, person) => navigate(rosterHref(params, schoolId, undefined, person.id))} />
+              {/* A collapsed school from the last search must not hide matches for a new query. */}
+              <StaffTreeView key={text.trim().toLowerCase()} tree={people} selectedKey={null} onSelect={(schoolId, person) => navigate(rosterHref(params, schoolId, undefined, person.id))} />
             </div>
           </section>
         )}

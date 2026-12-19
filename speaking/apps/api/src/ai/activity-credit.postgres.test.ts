@@ -122,7 +122,10 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
     await expect(open(true)).rejects.toThrow('Task not found');
     await db.examPublication.create({data:{examId:exam.id,classId:room.id,active:true}});
     const planned = await open();
-    expect(planned).toMatchObject({canPreview:false,result:{status:'ready',dynamicAssessment:last.student?.dynamicAssessment}});
+    expect(planned).toMatchObject({canPreview:false,result:{status:'ready',dynamicAssessment:{
+      overall_summary:expect.stringContaining('先練習句型。'),
+      dimensions:last.student?.dynamicAssessment?.dimensions.map(({key,score,quote})=>({key,score,quote})),
+    }}});
     expect(JSON.stringify(planned)).not.toMatch(/afterRetry|selfCheck|scores|last_score|task_key|focus|level/);
     await expect(open(true)).rejects.toThrow('cannot be previewed');
     const { createHash } = await import('node:crypto');

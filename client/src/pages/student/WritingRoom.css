@@ -118,7 +118,8 @@
 }
 
 /* Keep navigation below the answer and any expanded help, even on short screens. */
-.writing-room .exam-actions-bar {
+.writing-room .exam-actions-bar,
+.writing-room.practice-room .exam-actions-bar {
   position: static;
   z-index: auto;
   margin-bottom: 0;

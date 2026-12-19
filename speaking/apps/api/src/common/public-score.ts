@@ -1,6 +1,7 @@
 import { speakWiseFromDetails, type SpeakWiseResult } from '@speakingwise/shared';
 
 import { isScores, routeEfl } from '../toolkit.js';
+import { parseSpeakingDa } from '../queue/speaking-da.js';
 
 export const latestReview = {
   orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
@@ -59,7 +60,11 @@ export function publicScoreDetails(value: unknown) {
       .filter((key) => source[key] !== undefined)
       .map((key) => [key, key === 'cafp' ? publicCafp(source[key]) : source[key]]),
   );
-  const sw = studentSpeakWise(speakWiseFromDetails(value));
+  let sw = studentSpeakWise(speakWiseFromDetails(value));
+  if (sw?.dynamicAssessment && typeof source.gradedTranscript === 'string') {
+    const cleaned = parseSpeakingDa(sw.dynamicAssessment, source.gradedTranscript);
+    if (cleaned) sw = { ...sw, dynamicAssessment: cleaned };
+  }
   return sw ? { ...visible, speakWise: sw } : visible;
 }
 

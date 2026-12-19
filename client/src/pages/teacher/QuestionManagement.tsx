@@ -13,7 +13,8 @@ import WritingQuestionEditorFields, {
 } from '../../components/WritingQuestionEditorFields';
 import QuestionImageUploadField from '../../components/QuestionImageUploadField';
 import QuestionStudentPreviewModal from '../../components/QuestionStudentPreviewModal';
-import QuestionLearningMaterial, { materialLabels } from '../../components/QuestionLearningMaterial';
+import QuestionLearningMaterial from '../../components/QuestionLearningMaterial';
+import { materialLabels } from '../../components/materialLabels';
 import { defaultSuggestedWordCount, isWritingQuestionType, writingTypeLabel } from '../../utils/writingQuestionMeta';
 import { plainTextToQuestionHtml, questionHtmlToPlainText } from '../../utils/questionRichText';
 import { useToast } from '../../components/ToastProvider';

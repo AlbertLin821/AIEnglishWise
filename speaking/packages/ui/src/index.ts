@@ -77,7 +77,7 @@ export {
   staffLabel,
   staffRowFor,
 } from './components/StaffWorkspace.js';
-export { staffNavigation } from './staff-navigation.js';
+export { rememberStaffLocale, staffNavigation } from './staff-navigation.js';
 export {
   StaffPageHeader,
   StaffBadge,

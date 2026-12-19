@@ -105,7 +105,12 @@ test('儲存失敗後關閉分頁，在新分頁恢復同場文字草稿，重�
     options: [],
   });
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  const next = page.getByRole('button', { name: '下一題', exact: true });
+  await expect(next).toBeDisabled();
+  await expect(page.locator('.exam-actions-bar')).toHaveCSS('position', 'static');
   await page.locator('textarea').fill(draft);
+  await expect(next).toBeEnabled();
   await exitButton(page).click();
   await expect(page.getByRole('alert')).toContainText('尚未同步');
   await expect(page).toHaveURL(new RegExp(`${practicePath}$`));

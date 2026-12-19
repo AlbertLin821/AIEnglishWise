@@ -14,11 +14,11 @@ import {
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isScores } from '../toolkit.js';
-import { speakingPreview, type Preview } from './speaking-preview.js';
+import { nextQuestionGuide, speakingPreview, type Preview } from './speaking-preview.js';
 import { speakWiseFromDetails, taskUnits } from '@speakingwise/shared';
 import { createHash } from 'node:crypto';
 import { previousTurn, speakWiseKind } from '../queue/speakwise.js';
-import { studentSpeakWise } from '../common/public-score.js';
+import { publicScoreDetails, studentSpeakWise } from '../common/public-score.js';
 import { DefaultValuePipe, ParseIntPipe } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
@@ -73,9 +73,9 @@ export class PracticeScaffoldsService {
         orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
         select: { score: { select: { details: true } }, reviews: { select: { id: true }, take: 1 } },
       });
-      const guidance = studentSpeakWise(speakWiseFromDetails(previous?.score?.details));
+      const guidance = speakWiseFromDetails(publicScoreDetails(previous?.score?.details));
       if (guidance?.dynamicAssessment && !previous?.reviews.length) {
-        result = { version: '3.0', kind, status: 'ready', dynamicAssessment: guidance.dynamicAssessment };
+        result = { version: '3.0', kind, status: 'ready', dynamicAssessment: nextQuestionGuide(kind, guidance.dynamicAssessment) };
       }
     }
     // Existing baselines can predate five-dimensional feedback.

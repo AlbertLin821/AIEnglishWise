@@ -1,4 +1,18 @@
 export type StaffPlatform = 'writing' | 'speaking';
+
+/** A staff member crosses apps even when opening Classes from Writing. Save explicit language choices in both apps. */
+export function rememberStaffLocale(locale: 'zh-TW' | 'en' | 'vi') {
+  try {
+    localStorage.setItem('sw.locale', locale);
+    localStorage.setItem('writewise-teacher-locale', locale);
+    localStorage.setItem('outwise-home-locale', locale);
+    // The global Writing preference only accepts Chinese and English.
+    if (locale !== 'vi') localStorage.setItem('writewise-global-locale', locale);
+  } catch {
+    // A blocked storage area should not prevent changing the language in the open page.
+  }
+}
+
 export function staffNavigation(locale: string, role: string, platform: StaffPlatform) {
   const t = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
   const admin = role.toLowerCase() === 'admin';

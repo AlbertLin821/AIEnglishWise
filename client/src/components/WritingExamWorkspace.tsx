@@ -180,7 +180,7 @@ export default function WritingExamWorkspace({
   const emailSubjectIsFixed = Boolean(contentMeta.emailSubject);
   const activeHint = hints.find((hint) => hint.level === openHintLevel) ?? null;
   const usedHintLevels = usedHintsByQuestion[question.id] ?? [];
-  const hasDraft = Boolean(userAnswer.trim());
+  const hasDraft = Boolean((emailParts?.body ?? userAnswer).trim());
   const aiRevisionLabel = isEssayWriting ? tr('practice.essayAiAdvice') : tr('practice.aiRevision');
   const aiScoreLabel = isEssayWriting ? tr('practice.essayAiReview') : tr('practice.aiScore');
   const viewRevisionLabel = isEssayWriting ? tr('practice.viewEssayAiAdvice') : tr('practice.viewRevision');

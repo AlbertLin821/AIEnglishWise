@@ -49,14 +49,14 @@ export function CorpusList({ state, text, formOpen = false, onAdd, onEdit, onDel
         </thead>
         <tbody>
           {state.documents.map((doc) => <tr key={doc.id}>
-            <td>{doc.title}</td>
-            <td>{doc.category}</td>
-            <td>{formatNumber(doc.wordCount)}</td>
-            <td>{formatNumber(doc.sentenceCount)}</td>
-            <td>{formatDay(doc.updatedAt)}</td>
+            <td id={`corpus-doc-${doc.id}`}>{doc.title}</td>
+            <td data-label={text('colCategory')}>{doc.category}</td>
+            <td data-label={text('colWords')}>{formatNumber(doc.wordCount)}</td>
+            <td data-label={text('colSentences')}>{formatNumber(doc.sentenceCount)}</td>
+            <td data-label={text('colUpdated')}>{formatDay(doc.updatedAt)}</td>
             <td className="action-cell">
-              <button type="button" className="staff-btn staff-btn--secondary" onClick={() => onEdit(doc.id)}>{text('edit')}</button>{' '}
-              <button type="button" className="staff-btn staff-btn--secondary" onClick={() => onDelete(doc)}>{text('delete')}</button>
+              <button type="button" className="staff-btn staff-btn--secondary" aria-describedby={`corpus-doc-${doc.id}`} onClick={() => onEdit(doc.id)}>{text('edit')}</button>{' '}
+              <button type="button" className="staff-btn staff-btn--secondary" aria-describedby={`corpus-doc-${doc.id}`} onClick={() => onDelete(doc)}>{text('delete')}</button>
             </td>
           </tr>)}
         </tbody>
@@ -78,11 +78,17 @@ export default function CorpusManagement() {
   const text = useCallback<Text>((key, vars) => t(`corpus.${key}`, vars), [t]);
   const [state, setState] = useState<CorpusListState>({ status: 'loading' });
   const [form, setForm] = useState<FormState | null>(null);
-  // The committed form, read by a late edit-loader reply to decide whether its error still matters.
-  const formRef = useRef<FormState | null>(null);
-  useEffect(() => { formRef.current = form; }, [form]);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
+  // Discard late responses after Cancel, a new edit or another file selection.
+  const requestId = useRef(0);
+
+  const cancel = () => {
+    requestId.current++;
+    setReading(false);
+    setForm(null);
+  };
 
   const load = useCallback(() => {
     setState({ status: 'loading' });
@@ -100,18 +106,16 @@ export default function CorpusManagement() {
 
   const openAdd = () => { setFormError(''); setForm({ id: null, title: '', category: '', content: '', loading: false }); };
   const openEdit = async (id: number) => {
+    const request = ++requestId.current;
     setFormError('');
     setForm({ id, title: '', category: '', content: '', loading: true });
     try {
       const { data } = await corpusApi.get(id);
-      // A late reply is applied only if the form is still loading this text (not cancelled, not another Edit since).
-      setForm((current) => current?.id === id && current.loading
-        ? { id, title: data.title ?? '', category: data.category ?? '', content: data.content ?? '', loading: false }
-        : current);
+      if (request !== requestId.current) return;
+      setForm({ id, title: data.title ?? '', category: data.category ?? '', content: data.content ?? '', loading: false });
     } catch {
-      const latest = formRef.current;
-      if (!(latest?.id === id && latest.loading)) return;
-      setForm((current) => (current?.id === id && current.loading ? null : current));
+      if (request !== requestId.current) return;
+      setForm(null);
       notify(text('loadError'), 'error');
     }
   };
@@ -120,19 +124,26 @@ export default function CorpusManagement() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const request = ++requestId.current;
+    setReading(false);
     if (!corpusFileKind(file.name)) { setFormError(text('fileUnsupported')); return; }
+    setReading(true);
+    setFormError('');
     try {
       const content = await readCorpusFile(file);
-      setFormError('');
+      if (request !== requestId.current) return;
+      if (!content.trim()) { setFormError(text('noSentences')); return; }
       setForm((current) => current && { ...current, content });
     } catch {
-      setFormError(text('fileReadError'));
+      if (request === requestId.current) setFormError(text('fileReadError'));
+    } finally {
+      if (request === requestId.current) setReading(false);
     }
   };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!form || saving) return;
+    if (!form || !canSave) return;
     setSaving(true);
     setFormError('');
     const body = { title: form.title.trim(), category: form.category.trim(), content: form.content };
@@ -178,7 +189,7 @@ export default function CorpusManagement() {
   );
 
   const tooLong = !!form && form.content.length > CORPUS_LIMITS.documentChars;
-  const canSave = !!form && !form.loading && !saving && !tooLong && form.title.trim() !== '' && form.content.trim() !== '';
+  const canSave = !!form && !form.loading && !reading && !saving && !tooLong && form.title.trim() !== '' && form.content.trim() !== '';
   const categories = state.status === 'ready' ? state.categories : [];
 
   return <div className="fade-in">
@@ -194,21 +205,24 @@ export default function CorpusManagement() {
 
     {form && <form className="staff-panel staff-form staff-form--wide" onSubmit={save}>
       <h2>{form.id === null ? text('addTitle') : text('editTitle')}</h2>
-      {form.loading ? <div className="spinner" role="status" aria-label={text('loading')} /> : <>
+      {form.loading ? <>
+        <div className="spinner" role="status" aria-label={text('loading')} />
+        <button type="button" className="staff-btn staff-btn--secondary" onClick={cancel}>{text('cancel')}</button>
+      </> : <>
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="corpus-title">{text('fieldTitle')}</label>
-          <input id="corpus-title" className="staff-input" maxLength={CORPUS_LIMITS.titleChars} value={form.title}
+          <input id="corpus-title" readOnly={saving} className="staff-input" maxLength={CORPUS_LIMITS.titleChars} value={form.title}
             onChange={(event) => setForm({ ...form, title: event.target.value })} required />
         </div>
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="corpus-category">{text('fieldCategory')}</label>
-          <input id="corpus-category" className="staff-input" maxLength={CORPUS_LIMITS.categoryChars} list="corpus-categories"
+          <input id="corpus-category" readOnly={saving} className="staff-input" maxLength={CORPUS_LIMITS.categoryChars} list="corpus-categories"
             value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} />
           <datalist id="corpus-categories">{categories.map((category) => <option key={category} value={category} />)}</datalist>
         </div>
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="corpus-content">{text('fieldContent')}</label>
-          <textarea id="corpus-content" className="staff-input" rows={12} lang="en" value={form.content}
+          <textarea id="corpus-content" readOnly={reading || saving} className="staff-input" rows={12} lang="en" value={form.content}
             placeholder={text('contentPlaceholder')} onChange={(event) => setForm({ ...form, content: event.target.value })} />
           <p className={tooLong ? 'text-sm text-danger' : 'text-sm text-secondary'} role={tooLong ? 'alert' : undefined}>
             {tooLong
@@ -218,12 +232,13 @@ export default function CorpusManagement() {
         </div>
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="corpus-file">{text('chooseFile')}</label>
-          <input id="corpus-file" type="file" accept=".txt,.docx" onChange={chooseFile} />
+          <input id="corpus-file" type="file" accept=".txt,.docx" disabled={saving} onChange={chooseFile} />
+          {reading && <span role="status">{text('loading')}</span>}
         </div>
         {formError && <div className="alert alert-danger" role="alert">{formError}</div>}
         <div className="staff-heading__actions">
           <button type="submit" className="staff-btn staff-btn--primary" disabled={!canSave}>{saving ? text('saving') : text('save')}</button>
-          <button type="button" disabled={saving} className="staff-btn staff-btn--secondary" onClick={() => setForm(null)}>{text('cancel')}</button>
+          <button type="button" disabled={saving} className="staff-btn staff-btn--secondary" onClick={cancel}>{text('cancel')}</button>
         </div>
       </>}
     </form>}

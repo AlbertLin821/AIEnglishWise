@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  askAt, askState, cameFromSchool, classMenu, classesOf, filterClasses, leadByDefault, locate, settledHref, visitState, withoutAsk, rosterHref, schoolMenu, searchRoster, teacherLabel, teacherMatch, teacherMenu,
+  askAt, askState, cameFromSchool, classMenu, classesOf, filterClasses, findLead, leadByDefault, locate, settledHref, staffAt, visitState, withoutAsk, rosterHref, schoolMenu, searchRoster, teacherLabels, teacherMatch, teacherMenu,
   type FolderAction,
 } from './folders';
 import type { TreeSchool, TreeTeacher } from './roster-api';
@@ -43,11 +43,24 @@ describe('classesOf', () => {
   });
 });
 
-describe('teacherLabel', () => {
+describe('teacherLabels', () => {
   it('adds the account only when two teachers in the school share a name', () => {
     const twin: TreeTeacher = { id: 't-lin-2', name: '林', account: 'lin2@example.test', classes: [] };
-    expect(teacherLabel(s1, lin)).toBe('林');
-    expect(teacherLabel({ ...s1, teachers: [lin, twin] }, twin)).toBe('林（lin2@example.test）');
+    expect(teacherLabels(s1.teachers)(lin)).toBe('林');
+    expect(teacherLabels([lin, twin])(twin)).toBe('林（lin2@example.test）');
+  });
+
+  it('disambiguates names that differ only in case and prefers exact accounts over partial matches', () => {
+    const first = { name: 'Anna', account: 'a@example.test' };
+    const second = { name: 'ANNA', account: 'anna@example.test' };
+    const teachers = [first, second];
+    const label = teacherLabels(teachers, (name, account) => `${name} (${account})`);
+    expect(label(first)).toBe('Anna (a@example.test)');
+    expect(findLead(teachers, label, ' ann ')).toBe('many');
+    expect(findLead(teachers, label, 'anna')).toBe('many');
+    expect(findLead(teachers, label, 'A@EXAMPLE.TEST')).toBe(first);
+    expect(findLead(teachers, label, label(second))).toBe(second);
+    expect(findLead(teachers, label, 'new teacher')).toBeNull();
   });
 });
 
@@ -278,17 +291,39 @@ describe('settledHref', () => {
     expect(at('class=c1')).toBe('/roster');
   });
 
+  it('strips admin-only account ids on a teacher visit or a class URL, retaining the host and folder', () => {
+    expect(at('from=writing&school=s1&staff=t1', false)).toBe('/roster?from=writing&school=s1');
+    expect(at('school=s1&class=c1&staff=t1')).toBe('/roster?school=s1&class=c1');
+    expect(at('staff=deleted')).toBe('/roster');
+    const params = new URLSearchParams('from=writing&school=s1&staff=t1');
+    expect(settledHref(params, locate(params, schools, true), 't1')).toBeNull();
+  });
+
   it('leaves a teacher with one school alone when the address names no school', () => {
     expect(at('', false, [s1])).toBeNull();
     expect(at('school=gone', false, [s1])).toBe('/roster?school=s1');
   });
 });
 
-describe('teacherLabel with a format', () => {
+describe('staffAt', () => {
+  it('only opens accounts under the school they belong to and still accepts direct admin links', () => {
+    const teacher = { ...lin, role: 'TEACHER' as const, disabledAt: null, speakingEnabled: true, writingEnabled: true, speakingLocalId: null, writingLocalId: null };
+    const admin = { ...teacher, id: 'a', role: 'ADMIN' as const };
+    const tree = { admins: [admin], unassigned: [], schools: [{ id: 's2', name: '台南國中', teachers: [teacher] }] };
+    expect(staffAt(tree, teacher.id, { ...s1, teachers: [] })).toBeUndefined();
+    expect(staffAt(tree, teacher.id, schools[1])).toBe(teacher);
+    expect(staffAt(tree, teacher.id)).toBe(teacher);
+    expect(staffAt(tree, admin.id)).toBe(admin);
+    expect(staffAt(tree, admin.id, schools[1])).toBeUndefined();
+    expect(staffAt(tree, admin.id, { ...s1, teachers: [admin] })).toBe(admin);
+  });
+});
+
+describe('teacherLabels with a format', () => {
   it('lets the caller write the name and account its own way', () => {
     const twin: TreeTeacher = { id: 't-lin-2', name: '林', account: 'lin2@example.test', classes: [] };
     const format = (name: string, account: string) => `${name} (${account})`;
-    expect(teacherLabel({ ...s1, teachers: [lin, twin] }, twin, format)).toBe('林 (lin2@example.test)');
-    expect(teacherLabel(s1, lin, format)).toBe('林');
+    expect(teacherLabels([lin, twin], format)(twin)).toBe('林 (lin2@example.test)');
+    expect(teacherLabels(s1.teachers, format)(lin)).toBe('林');
   });
 });

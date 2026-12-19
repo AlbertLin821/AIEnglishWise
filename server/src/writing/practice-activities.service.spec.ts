@@ -124,6 +124,13 @@ describe('PracticeActivitiesService', () => {
     await expect(service.complete(9, 5, 1, 'Again')).rejects.toThrow('已經評分');
   });
 
+  it('does not spend an assessment request on an email with only the recipient and subject', async () => {
+    const { db, service } = setup();
+    db.question.findMany.mockResolvedValue([{ id: 1, type: 'email_writing', content: 'Ask for an extension.' }]);
+    await expect(service.complete(9, 5, 1, 'To: professor@example.org\r\nSubject: Extension\r\n\r\n ')).rejects.toThrow('郵件正文');
+    expect(service.grade).not.toHaveBeenCalled();
+  });
+
   it('records how many scaffolds each activity had and reports the trend', async () => {
     const { service, grades, db } = setup();
     await service.complete(9, 5, 1, 'Pre-test answer');
@@ -156,6 +163,14 @@ describe('PracticeActivitiesService', () => {
     const { service, grades } = setup();
     grades.push({ sessionId: 9, questionId: 1 });
     await expect(service.preTestPending(9, 7)).resolves.toBe(false);
+  });
+
+  it('unlocks advice only for later activities once the pre-test is graded', async () => {
+    const { service, grades } = setup();
+    await expect(service.adviceBlocked(9, 7, 2)).resolves.toBe(true);
+    grades.push({ sessionId: 9, questionId: 1 });
+    await expect(service.adviceBlocked(9, 7, 1)).resolves.toBe(true);
+    await expect(service.adviceBlocked(9, 7, 2)).resolves.toBe(false);
   });
 
   it('never reports a pending pre-test for an EFL run', async () => {

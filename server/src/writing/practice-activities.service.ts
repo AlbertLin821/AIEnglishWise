@@ -104,6 +104,9 @@ export class PracticeActivitiesService {
     const firstOpen = questions.findIndex((question) => !grades.some((grade) => grade.questionId === question.id));
     if (index !== firstOpen) throw new BadRequestException('請依序完成活動。');
     const question = questions[index]!;
+    if (question.type === 'email_writing' && /^To:[^\n]*(?:\nSubject:[^\n]*)?\s*$/i.test(answer)) {
+      throw new BadRequestException('請先輸入郵件正文再送出這個活動。');
+    }
     const graded = WRITING_TYPES.has(question.type)
       ? await this.grade(eflTask(question), answer, question.type === 'chinese_writing' ? 'chinese' : 'english')
       : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
@@ -174,23 +177,35 @@ export class PracticeActivitiesService {
     return this.scaffoldHistory(studentId);
   }
 
-  /** The first question of a practice set is the pre-test: no hints and no AI advice. */
-  async isPreTest(sessionId: number, examId: number, questionId: number) {
-    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId }, orderBy: { orderNum: 'asc' }, select: { id: true } }));
-    return questions[0]?.id === questionId;
+  private async firstQuestion(sessionId: number, examId: number) {
+    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({
+      where: { examId }, orderBy: { orderNum: 'asc' }, select: { id: true },
+    }));
+    return questions[0];
   }
 
-  /** True while the pre-test (the first activity) of a non-EFL run has no grade yet. EFL runs always answer false. */
-  async preTestPending(sessionId: number, examId: number) {
-    const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, select: { aiSettingsSnapshot: true } });
-    if (isEfl(session?.aiSettingsSnapshot)) return false;
-    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId }, orderBy: { orderNum: 'asc' }, select: { id: true } }));
-    const first = questions[0];
+  /** The first question of a practice set is the pre-test. */
+  async isPreTest(sessionId: number, examId: number, questionId: number) {
+    return (await this.firstQuestion(sessionId, examId))?.id === questionId;
+  }
+
+  /** Advice stays unavailable on the pre-test and until it is graded, even when the requested question is different. */
+  async adviceBlocked(sessionId: number, examId: number, questionId?: number) {
+    const first = await this.firstQuestion(sessionId, examId);
     if (!first) return false;
-    const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId, questionId: first.id }, select: { questionId: true } });
+    if (first.id === questionId) return true;
+    const grades = await this.prisma.practiceActivityGrade.findMany({
+      where: { sessionId, questionId: first.id }, select: { questionId: true },
+    });
     return !grades.some((grade) => grade.questionId === first.id);
   }
 
+  /** EFL runs have their own activity rules. */
+  async preTestPending(sessionId: number, examId: number) {
+    const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, select: { aiSettingsSnapshot: true } });
+    if (isEfl(session?.aiSettingsSnapshot)) return false;
+    return this.adviceBlocked(sessionId, examId);
+  }
 
   /** Teacher view of one student's practice set: each activity's scores and the scaffolds it showed. */
   async review(sessionId: number, actor: TeacherActor) {
