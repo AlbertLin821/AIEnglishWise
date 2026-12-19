@@ -1,0 +1,29 @@
+# Overlay for a second copy of the local stack, serving the UI redesign worktree on port 5296.
+# Run it through scripts/redesign-docker.cjs, which sets MAIN_SECRETS to the main checkout's .secrets
+# folder (a worktree has none) and a separate Compose project name, so its data volumes are its own.
+services:
+  writing-api:
+    env_file: !override
+      - path: ${MAIN_SECRETS:?Run scripts/redesign-docker.cjs}/local-docker-writing.env
+        format: raw
+    environment:
+      CORS_ORIGINS: http://127.0.0.1:5296,http://localhost:5296
+    volumes:
+      - ${MAIN_SECRETS}/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
+  speaking-api:
+    env_file: !override
+      - path: ${MAIN_SECRETS}/local-docker-speaking.env
+        format: raw
+    environment:
+      CORS_ORIGIN: http://127.0.0.1:5296
+    volumes:
+      - ${MAIN_SECRETS}/local-docker-accounts.json:/run/outwise-bootstrap.json:ro
+  accounts-api:
+    env_file: !override
+      - path: ${MAIN_SECRETS}/local-docker-accounts.env
+        format: raw
+    environment:
+      CORS_ORIGIN: http://127.0.0.1:5296
+  writing-web:
+    ports: !override
+      - 127.0.0.1:5296:5196
