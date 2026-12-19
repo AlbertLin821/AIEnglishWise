@@ -36,8 +36,8 @@
     window.AEW_DATA = data;
     var practices = 0;
     (data.schools || []).forEach(function (s) { s.teachers.forEach(function (t) { t.classes.forEach(function (c) { practices += c.practices.length; }); }); });
-    if (!practices) return empty('還沒有學習成果', '發布練習卷並有學生完成後，這裡會顯示前後測進步、CEFR 等級變化與四項向度。');
-    run('agg.js?v=2').then(function () { return run('app.js?v=2'); }).then(height);
+    if (!practices) return empty('還沒有學習成果', '發布練習卷並有學生完成後，這裡會顯示前後測進步、CEFR 等級變化與各向度的表現。');
+    run('agg.js?v=3').then(function () { return run('app.js?v=3'); }).then(height);
   });
   post({ type: 'aew-ready' });
 })();

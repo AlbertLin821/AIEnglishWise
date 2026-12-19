@@ -124,3 +124,10 @@ describe('corpus button', () => {
     expect(html).not.toContain('class="corpus-panel"');
   });
 });
+
+it('places the tutor inside the writing area before the editor', () => {
+  const html = renderWorkspace('', 'essay_writing', 0, 'practice', { scaffoldPanel: '懂你的 AI 小老師' });
+  expect(html.indexOf('exam-writing-zone')).toBeGreaterThan(-1);
+  expect(html.indexOf('懂你的 AI 小老師')).toBeGreaterThan(html.indexOf('exam-writing-zone'));
+  expect(html.indexOf('懂你的 AI 小老師')).toBeLessThan(html.indexOf('exam-writing-workbench'));
+});

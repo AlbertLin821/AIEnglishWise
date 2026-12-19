@@ -81,6 +81,12 @@ describe('filterClasses', () => {
     const list = classesOf(coTaught);
     expect(filterClasses(list, ' ')).toBe(list);
   });
+
+  it('filters classes using the account match when teacher names coincide', () => {
+    const twin = { ...lin, id: 'twin', account: 'other@example.test', classes: [{ ...c1, id: 'other' }] };
+    const classes = classesOf({ ...s1, teachers: [lin, twin] });
+    expect(filterClasses(classes, 'other@', [twin]).map((item) => item.id)).toEqual(['other']);
+  });
 });
 
 describe('menus', () => {
@@ -139,6 +145,13 @@ describe('rosterHref', () => {
   it('leaves the given parameters untouched', () => {
     rosterHref(from, 's2');
     expect(from.get('school')).toBe('s1');
+  });
+
+  it('leaves the account when returning to the school, preserving the host platform', () => {
+    const member = new URLSearchParams('from=writing&school=s1&staff=t1');
+    expect(rosterHref(member, 's1')).toBe('/roster?from=writing&school=s1');
+    expect(rosterHref(member)).toBe('/roster?from=writing');
+    expect(rosterHref(member, 's1', 'c1')).toBe('/roster?from=writing&school=s1&class=c1');
   });
 });
 

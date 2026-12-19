@@ -15,7 +15,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { isScores } from '../toolkit.js';
 import { speakingPreview, type Preview } from './speaking-preview.js';
-import { taskUnits } from '@speakingwise/shared';
+import { speakWiseFromDetails, taskUnits } from '@speakingwise/shared';
 import { createHash } from 'node:crypto';
 import { previousTurn, speakWiseKind } from '../queue/speakwise.js';
 import { studentSpeakWise } from '../common/public-score.js';
@@ -59,8 +59,27 @@ export class PracticeScaffoldsService {
     const preTest = !baseline && ![1, 6].includes(kind);
     const same = prior.questionVersion === version;
     let result = same && !prior.reviewed ? studentSpeakWise(prior.result) : null;
-    const plan =
-      actor.role === 'STUDENT' && !same && isScores(baseline?.scores) ? speakingPreview(kind, baseline.scores) : null;
+    const canUsePrior = actor.role === 'STUDENT' && !same && baseline && ![1, 6].includes(kind);
+    if (canUsePrior) {
+      const previous = await this.db.attempt.findFirst({
+        where: {
+          userId: actor.id, mode: 'PRACTICE', status: 'SCORED', score: { isNot: null },
+          OR: [
+            { taskId, questionIndex: { lt: questionIndex } },
+            { task: { examId: task.examId, order: { lt: task.order } } },
+            { task: { examId: task.examId, order: task.order, id: { lt: taskId } } },
+          ],
+        },
+        orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+        select: { score: { select: { details: true } }, reviews: { select: { id: true }, take: 1 } },
+      });
+      const guidance = studentSpeakWise(speakWiseFromDetails(previous?.score?.details));
+      if (guidance?.dynamicAssessment && !previous?.reviews.length) {
+        result = { version: '3.0', kind, status: 'ready', dynamicAssessment: guidance.dynamicAssessment };
+      }
+    }
+    // Existing baselines can predate five-dimensional feedback.
+    const plan = canUsePrior && !result && isScores(baseline.scores) ? speakingPreview(kind, baseline.scores) : null;
     if (requestPreview && !plan) throw new ConflictException('This question cannot be previewed');
     let canPreview = false;
     if (plan) {

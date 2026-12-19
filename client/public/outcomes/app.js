@@ -4,6 +4,9 @@
   var D = window.AEW_DATA, A = window.AEWAgg;
   var HOST = window.AEW_HOST || { post: function () {}, height: function () {} };
   var BANDS = A.BANDS;
+  var scale = D.meta.scoreScale || { min: 0, max: 5 };
+  var rangeText = Number(scale.min) + ' 到 ' + Number(scale.max) + ' 分';
+  var supportMax = scale.max === 5 ? 4 : D.meta.criteria.length;
   var CRIT_ZH = {}; D.meta.criteria.forEach(function (c) { CRIT_ZH[c.key] = c.zh; });
   var NS = 'http://www.w3.org/2000/svg';
   var CHILD_ZH = { all: '學校', school: '老師', teacher: '班級', class: '練習' };
@@ -94,10 +97,10 @@
     var a = sc.agg;
     var w = function (v) { return a.n ? (v / a.n * 100) + '%' : 0; };
     $('kpis').innerHTML =
-      stat('CEFR 至少升一級', a.nComp ? pc(a.upRate) : '–',
-        a.nComp ? a.nComp + ' 位完成前後測，' + a.up + ' 位升級' + (a.up2 ? '，其中 ' + a.up2 + ' 位跨兩級以上' : '') : '還沒有完成前後測的紀錄', !a.nComp || !a.up) +
+      stat('CEFR 至少升一級', a.nCefr ? pc(a.upRate) : '–',
+        a.nCefr ? a.nCefr + ' 筆有前後測等級，' + a.up + ' 筆升級' + (a.up2 ? '，其中 ' + a.up2 + ' 位跨兩級以上' : '') : '尚無可比較的前後測等級', !a.nCefr || !a.up) +
       stat('前測到後測平均', a.nComp ? f1(a.pre) + '<small>→</small>' + f1(a.post) : '–',
-        a.nComp ? '<b class="' + tone(a.delta) + '">' + sg(a.delta) + ' 分' + (a.pct != null ? '（' + sgp(a.pct) + '）' : '') + '</b>，四項向度平均，0 到 5 分' : '四項向度平均，0 到 5 分', !a.nComp) +
+        a.nComp ? '<b class="' + tone(a.delta) + '">' + sg(a.delta) + ' 分' + (a.pct != null ? '（' + sgp(a.pct) + '）' : '') + '</b>，各向度平均，' + rangeText : '各向度平均，' + rangeText, !a.nComp) +
       stat('完成率', pc(a.completionRate),
         '<span class="oc-stack" aria-hidden="true"><i style="width:' + w(a.completed) + ';background:var(--aew-success)"></i><i style="width:' + w(a.inProgress) + ';background:var(--aew-deep)"></i><i style="width:' + w(a.notStarted) + ';background:var(--aew-line-strong)"></i></span>' +
         '<span class="oc-key"><span style="--c:var(--aew-success)">已完成 ' + a.completed + '</span><span style="--c:var(--aew-deep)">進行中 ' + a.inProgress + '</span><span style="--c:var(--aew-line-strong)">未開始 ' + a.notStarted + '</span></span>', !a.completed) +
@@ -113,10 +116,12 @@
     var move = { up: '從 <b>' + f1(a.pre) + '</b> 提高到 <b>' + f1(a.post) + '</b>', down: '從 <b>' + f1(a.pre) + '</b> 降到 <b>' + f1(a.post) + '</b>', flat: '維持在 <b>' + f1(a.post) + '</b>' }[dir(a.delta)];
     var s = who + '共 <b>' + a.uniqueStudents + '</b> 位學生、<b>' + a.n + '</b> 筆練習紀錄，完成率 <b>' + pc(a.completionRate) + '</b>。' +
       '完成者的平均分數' + move + '（' + sg(a.delta) + ' 分' + (a.pct != null ? '，' + sgp(a.pct) : '') + '），' +
-      '<b>' + pc(a.upRate) + '</b> 的學生 CEFR 至少升了一級' + (a.topFlow ? '，人數最多的路線是 <b>' + a.topFlow.from + ' → ' + a.topFlow.to + '</b>（' + a.topFlow.n + ' 人）' : '') + '。';
-    s += a.bestCrit.delta > EPS ? '四項向度中「<b>' + CRIT_ZH[a.bestCrit.key] + '</b>」進步最多（' + sg(a.bestCrit.delta) + '）' : '四項向度都沒有進步';
-    if (a.weakCrit.key !== a.bestCrit.key || a.bestCrit.delta <= EPS) s += '，「<b>' + CRIT_ZH[a.weakCrit.key] + '</b>」後測平均 ' + f1(a.weakCrit.post) + '，是四項中最低';
-    s += '。';
+      (a.nCefr ? '<b>' + pc(a.upRate) + '</b> 的學生 CEFR 至少升了一級' + (a.topFlow ? '，人數最多的路線是 <b>' + a.topFlow.from + ' → ' + a.topFlow.to + '</b>（' + a.topFlow.n + ' 人）' : '') + '。' : '尚無可比較的 CEFR 等級。');
+    if (a.bestCrit) {
+      s += a.bestCrit.delta > EPS ? '各向度中「<b>' + CRIT_ZH[a.bestCrit.key] + '</b>」進步最多（' + sg(a.bestCrit.delta) + '）' : '各向度都沒有進步';
+      if (a.weakCrit.key !== a.bestCrit.key || a.bestCrit.delta <= EPS) s += '，「<b>' + CRIT_ZH[a.weakCrit.key] + '</b>」後測平均 ' + f1(a.weakCrit.post) + '，是各項中最低';
+      s += '。';
+    }
     if (a.scaffold.length >= 2) {
       var f = a.scaffold[0], l = a.scaffold[a.scaffold.length - 1];
       if (l.avg < f.avg - EPS) s += '每個活動用到的鷹架提示從 <b>' + f.avg.toFixed(1) + '</b> 個降到 <b>' + l.avg.toFixed(1) + '</b> 個，學生越來越能獨立完成。';
@@ -143,14 +148,14 @@
   /* ---------- CEFR 等級變化（流向圖） ---------- */
   function renderSankey(sc) {
     var a = sc.agg, svg = $('sankey'), tip = $('tip'), side = document.querySelector('.oc-flow__side'); clear(svg);
-    side.hidden = !a.nComp;
-    if (!a.nComp) { $('bandTable').innerHTML = ''; $('routes').innerHTML = ''; return blank(svg, '還沒有完成前後測的紀錄。'); }
+    side.hidden = !a.nCefr;
+    if (!a.nCefr) { $('bandTable').innerHTML = ''; $('routes').innerHTML = ''; return blank(svg, '尚無可比較的前後測等級。'); }
     var narrow = svg.getBoundingClientRect().width < 520;
     var H = narrow ? 300 : 360, W = size(svg, H), top = 30, bottom = 10, nodeW = 14, lab = narrow ? 58 : 108, xL = lab, xR = W - lab - nodeW, gap = 12;
-    var order = BANDS.slice().reverse(); // C2 在最上方
+    var order = BANDS.filter(function (b) { return b !== 'Below A1' || a.cefrPre[b] || a.cefrPost[b]; }).reverse(); // C2 在最上方
     var L = order.filter(function (b) { return a.cefrPre[b] > 0; }), R = order.filter(function (b) { return a.cefrPost[b] > 0; });
     var room = H - top - bottom;
-    var k = Math.min((room - gap * (L.length - 1)) / a.nComp, (room - gap * (R.length - 1)) / a.nComp);
+    var k = Math.min((room - gap * (L.length - 1)) / a.nCefr, (room - gap * (R.length - 1)) / a.nCefr);
     function layout(list, counts) {
       var tot = list.reduce(function (s, b) { return s + counts[b] * k; }, 0) + gap * (list.length - 1);
       var y = top + (room - tot) / 2, pos = {};
@@ -171,7 +176,7 @@
 
     var lg = el('g', {}, svg);
     var x0 = xL + nodeW, x1 = xR, xm = (x0 + x1) / 2;
-    var said = function (l) { var kind = l.j > l.i ? '升 ' + (l.j - l.i) + ' 級' : l.j === l.i ? '持平' : '降 ' + (l.i - l.j) + ' 級'; return l.from + ' → ' + l.to + '：' + l.v + ' 人（' + pc(l.v / a.nComp) + '），' + kind; };
+    var said = function (l) { var kind = l.j > l.i ? '升 ' + (l.j - l.i) + ' 級' : l.j === l.i ? '持平' : '降 ' + (l.i - l.j) + ' 級'; return l.from + ' → ' + l.to + '：' + l.v + ' 人（' + pc(l.v / a.nCefr) + '），' + kind; };
     // 持平、下降先畫，升級畫在最上層
     links.sort(function (x, y) { return (x.j > x.i) - (y.j > y.i); });
     links.forEach(function (l) {
@@ -208,8 +213,8 @@
         var ny = P[b].y + P[b].h / 2, cy = at[b], edge = sideKey === 'L' ? x : x + nodeW, out = sideKey === 'L' ? -1 : 1;
         var tx = edge + out * 10, an = sideKey === 'L' ? 'end' : 'start';
         if (Math.abs(cy - ny) > 3) el('path', { d: 'M' + edge + ' ' + ny + ' L' + (edge + out * 4) + ' ' + (cy - 4) + ' L' + (edge + out * 7) + ' ' + (cy - 4), class: 'lead' }, svg);
-        el('text', { x: tx, y: cy - 1, 'text-anchor': an, class: 't-band' }, svg, b);
-        el('text', { x: tx, y: cy + 14, 'text-anchor': an }, svg, counts[b] + ' 人' + (narrow ? '' : '・' + pc(counts[b] / a.nComp)));
+        el('text', { x: tx, y: cy - 1, 'text-anchor': an, class: 't-band' }, svg, narrow && b === 'Below A1' ? '< A1' : b);
+        el('text', { x: tx, y: cy + 14, 'text-anchor': an }, svg, counts[b] + ' 人' + (narrow ? '' : '・' + pc(counts[b] / a.nCefr)));
       });
     }
     nodes(L, PL, xL, a.cefrPre, 'L'); nodes(R, PR, xR, a.cefrPost, 'R');
@@ -221,28 +226,28 @@
     $('bandTable').innerHTML = '<table class="oc-mini"><thead><tr><th scope="col">級別</th><th scope="col">前測人數</th><th scope="col">後測人數</th></tr></thead><tbody>' +
       order.map(function (b) { return '<tr><td>' + b + '</td>' + cell(a.cefrPre[b], 'pre') + cell(a.cefrPost[b], 'post') + '</tr>'; }).join('') + '</tbody></table>';
     var ups = links.filter(function (l) { return l.j > l.i; }).sort(function (x, y) { return y.v - x.v; }).slice(0, 4);
-    $('routes').innerHTML = (ups.length ? ups.map(function (l) { return '<li><b>' + l.from + ' → ' + l.to + '</b><span>' + l.v + ' 人・' + pc(l.v / a.nComp) + '</span></li>'; }).join('') : '<li><span>還沒有升級的路線</span></li>') +
-      '<li><b>持平</b><span>' + a.same + ' 人・' + pc(a.same / a.nComp) + '</span></li><li><b>下降</b><span>' + a.down + ' 人・' + pc(a.down / a.nComp) + '</span></li>';
+    $('routes').innerHTML = (ups.length ? ups.map(function (l) { return '<li><b>' + l.from + ' → ' + l.to + '</b><span>' + l.v + ' 人・' + pc(l.v / a.nCefr) + '</span></li>'; }).join('') : '<li><span>還沒有升級的路線</span></li>') +
+      '<li><b>持平</b><span>' + a.same + ' 人・' + pc(a.same / a.nCefr) + '</span></li><li><b>下降</b><span>' + a.down + ' 人・' + pc(a.down / a.nCefr) + '</span></li>';
   }
 
-  /* ---------- 四項向度（前測到後測） ---------- */
+  /* ---------- 各向度（前測到後測） ---------- */
   function renderCrit(sc) {
     var a = sc.agg, svg = $('crit'); clear(svg);
-    if (!a.nComp) { $('critNote').textContent = '完成前後測後，這裡會顯示四項向度的變化。'; return blank(svg, '還沒有資料。'); }
-    var rowH = 56, top = 14, H = top + rowH * 4 + 22, W = size(svg, H), narrow = W < 440, x0 = narrow ? 104 : 150, x1 = W - 78;
+    if (!a.crit.length) { $('critNote').textContent = '完成前後測後，這裡會顯示各向度的變化。'; return blank(svg, '還沒有資料。'); }
+    var rowH = 56, top = 14, H = top + rowH * a.crit.length + 22, W = size(svg, H), narrow = W < 440, x0 = narrow ? 126 : 170, x1 = W - 78;
     var vals = []; a.crit.forEach(function (c) { vals.push(c.pre, c.post); });
-    var lo = Math.max(0, Math.floor((Math.min.apply(null, vals) - 0.2) * 2) / 2), hi = Math.min(5, Math.ceil((Math.max.apply(null, vals) + 0.2) * 2) / 2);
-    if (hi - lo < 1) hi = Math.min(5, lo + 1);
+    var lo = Math.max(scale.min, Math.floor((Math.min.apply(null, vals) - 0.2) * 2) / 2), hi = Math.min(scale.max, Math.ceil((Math.max.apply(null, vals) + 0.2) * 2) / 2);
+    if (hi - lo < 1) hi = Math.min(scale.max, lo + 1);
     var X = function (v) { return x0 + (v - lo) / (hi - lo) * (x1 - x0); };
     var stepT = (x1 - x0) / ((hi - lo) / 0.5) < 34 ? 1 : 0.5;
     for (var t = lo; t <= hi + 1e-9; t += stepT) {
-      el('line', { x1: X(t), x2: X(t), y1: top - 6, y2: top + rowH * 4 - 8, class: 'grid' }, svg);
+      el('line', { x1: X(t), x2: X(t), y1: top - 6, y2: top + rowH * a.crit.length - 8, class: 'grid' }, svg);
       el('text', { x: X(t), y: H - 4, 'text-anchor': 'middle' }, svg, t.toFixed(1));
     }
     var hasBest = a.bestCrit.delta > EPS;
     a.crit.forEach(function (c, i) {
       var y = top + i * rowH + 18, best = hasBest && c.key === a.bestCrit.key, weak = !best && c.key === a.weakCrit.key, way = dir(c.delta);
-      el('text', { x: 0, y: y + 4, class: 't-strong' }, svg, CRIT_ZH[c.key]);
+      el('text', { x: 0, y: y + 4, class: 't-strong' }, svg, c.key === 'task' && narrow ? '內容與任務' : CRIT_ZH[c.key]);
       if (best) tag(0, y + 11, '進步最多', 'up'); else if (weak) tag(0, y + 11, '最需加強', 'warn');
       el('line', { x1: X(c.pre), x2: X(c.post), y1: y, y2: y, class: 'move ' + way }, svg);
       el('circle', { cx: X(c.pre), cy: y, r: 6, class: 'pre-dot' }, svg);
@@ -256,20 +261,20 @@
       el('rect', { x: x, y: y, width: 64, height: 20, rx: 10, class: 'tag-' + kind }, svg);
       el('text', { x: x + 32, y: y + 14, 'text-anchor': 'middle', class: 't-tag ' + kind }, svg, txt);
     }
-    $('critNote').textContent = (hasBest ? '進步最多：' + CRIT_ZH[a.bestCrit.key] + '（' + sg(a.bestCrit.delta) + '）。' : '四項向度都沒有進步。') +
+    $('critNote').textContent = (hasBest ? '進步最多：' + CRIT_ZH[a.bestCrit.key] + '（' + sg(a.bestCrit.delta) + '）。' : '各向度都沒有進步。') +
       // The same criterion can improve the most and still score the lowest: say so plainly.
-      (hasBest && a.weakCrit.key === a.bestCrit.key ? '後測仍是四項中最低（' + f1(a.weakCrit.post) + '）。' : '最需加強：' + CRIT_ZH[a.weakCrit.key] + '（後測 ' + f1(a.weakCrit.post) + '）。') +
-      '0 到 5 分，n = ' + a.nComp + '。';
-    svg.setAttribute('aria-label', '四項向度的前測與後測平均。' + a.crit.map(function (c) { return CRIT_ZH[c.key] + '：前測 ' + f1(c.pre) + '，後測 ' + f1(c.post) + '（' + sg(c.delta) + '）'; }).join('；') + '。');
+      (hasBest && a.weakCrit.key === a.bestCrit.key ? '後測仍是各項中最低（' + f1(a.weakCrit.post) + '）。' : '最需加強：' + CRIT_ZH[a.weakCrit.key] + '（後測 ' + f1(a.weakCrit.post) + '）。') +
+      rangeText + '，比對同一學生的前後測。' + a.crit.map(function (c) { return CRIT_ZH[c.key] + ' ' + c.n + ' 筆'; }).join('、') + '。';
+    svg.setAttribute('aria-label', '各向度的前測與後測平均。' + a.crit.map(function (c) { return CRIT_ZH[c.key] + '：前測 ' + f1(c.pre) + '，後測 ' + f1(c.post) + '（' + sg(c.delta) + '）'; }).join('；') + '。');
   }
 
   /* ---------- 鷹架提示用量（各活動平均） ---------- */
   function renderScaf(sc) {
     var a = sc.agg, svg = $('scaf'), S = a.scaffold; clear(svg);
-    if (S.length < 2) { $('scafNote').textContent = '每個練習活動平均用到的鷹架提示數（0 到 4 個）。'; return blank(svg, '活動數不足，還看不出趨勢。'); }
+    if (S.length < 2) { $('scafNote').textContent = '每個練習活動平均用到的鷹架提示數（0 到 ' + supportMax + ' 個）。'; return blank(svg, '活動數不足，還看不出趨勢。'); }
     var H = 260, W = size(svg, H), x0 = 34, x1 = W - 18, y0 = 34, y1 = H - 44;
     var mn = Math.min.apply(null, S.map(function (s) { return s.avg; }));
-    var lo = Math.max(0, Math.floor((mn - 0.4) * 2) / 2), hi = 4;
+    var lo = Math.max(0, Math.floor((mn - 0.4) * 2) / 2), hi = supportMax;
     var X = function (i) { return x0 + i / (S.length - 1) * (x1 - x0); }, Y = function (v) { return y1 - (v - lo) / (hi - lo) * (y1 - y0); };
     var stepT = hi - lo > 2.5 ? 1 : 0.5;
     for (var t = lo; t <= hi + 1e-9; t += stepT) {
@@ -316,7 +321,7 @@
           '<td data-cell="status">' + (c.id === bestId ? '<span class="oc-badge" data-tone="success">進步最多</span>' : '') + '</td>' +
           '<td class="num">' + f1(a.pre) + '</td><td class="num">' + f1(a.post) + '</td>' +
           '<td class="num"><span class="' + tone(a.delta) + '">' + sg(a.delta) + '</span></td>' +
-          '<td class="num">' + (a.nComp ? pc(a.upRate) : '–') + '</td>' +
+          '<td class="num">' + (a.nCefr ? pc(a.upRate) : '–') + '</td>' +
           '<td class="num">' + pc(a.completionRate) + '<span class="oc-muted">（' + a.completed + '/' + a.n + '）</span></td>' +
           '<td data-cell="fact" data-label="前後測" class="oc-only-narrow">' + pair(a.pre, a.post) + '</td>' +
           '<td data-cell="fact" data-label="完成率" class="oc-only-narrow">' + pc(a.completionRate) + '</td>' +
@@ -431,6 +436,7 @@
     HOST.height();
   }
 
+  $('scaleNote').textContent = (scale.convertedLegacy ? '舊制分數已按比例換算為 4 分制。' : '') + '各向度平均為 ' + rangeText;
   $('footNote').textContent = D.meta.note ? String(D.meta.note).replace(/[。.\s]+$/, '') + '。' : '';
   window.addEventListener('hashchange', function () {
     render();

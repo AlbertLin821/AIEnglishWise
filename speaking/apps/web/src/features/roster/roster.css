@@ -148,6 +148,24 @@ html .staff-main .roster-chip__name {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+html .staff-main .roster-chip__link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--aew-space-2);
+  padding: var(--aew-space-1) 0;
+  color: var(--aew-ink);
+  text-decoration: none;
+}
+html .staff-main .roster-chip__detail {
+  grid-column: 1 / -1;
+  color: var(--aew-teal);
+  font-size: var(--aew-font-small);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html .staff-main .roster-chip:has(.roster-chip__link:is(:hover, :focus-visible)) {
+  border-color: var(--aew-teal);
+}
 html .staff-main .roster-chip__meta {
   flex: none;
   margin-left: auto;

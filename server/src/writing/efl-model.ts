@@ -44,7 +44,7 @@ export function eflTask(q: EflQuestion) {
 }
 
 // The returned client tracks the actual model used for each request in this turn.
-export function eflModel() {
+export function eflModel(temperature?: number, deadline?: AbortSignal) {
   const models: string[] = [];
   const env = process.env;
   const providers = [
@@ -63,14 +63,19 @@ export function eflModel() {
   ].filter((p) => p.key);
   const generate: Generate = async (system, payload) => {
     for (const p of providers) {
+      if (deadline?.aborted) break;
       try {
+        const timeout = AbortSignal.timeout(providers.length > 1 ? 25000 : 48000);
         const res = await writingAiFetch(p.base.replace(/\/$/, '') + '/chat/completions', {
           method: 'POST',
-          signal: AbortSignal.timeout(providers.length > 1 ? 25000 : 48000),
+          signal: deadline ? AbortSignal.any([deadline, timeout]) : timeout,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + p.key },
           body: JSON.stringify({
             model: p.model,
-            ...(p.campus ? { temperature: 0 } : { response_format: { type: 'json_object' }, store: false }),
+            ...(p.campus ? { temperature: temperature ?? 0 } : {
+              response_format: { type: 'json_object' }, store: false,
+              ...(!/^(gpt-5|o\d)/i.test(p.model) ? { temperature } : {}),
+            }),
             messages: [
               { role: 'system', content: system },
               { role: 'user', content: JSON.stringify(payload) },

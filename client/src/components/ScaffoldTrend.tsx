@@ -10,7 +10,7 @@ export type ScaffoldHistory = {
 const fmt = (n: number | null) => (n === null ? '-' : n.toFixed(1));
 
 /**
- * Learning-history view of scaffold dependence: how many of the four scaffolds each practice activity needed.
+ * Learning-history view of scaffold dependence: how many of the scaffolds each practice activity needed.
  * Fewer scaffolds over time means the student is doing more on their own.
  */
 export function ScaffoldTrendView({ history, en }: { history: ScaffoldHistory; en: boolean }) {
@@ -49,15 +49,15 @@ export function ScaffoldTrendView({ history, en }: { history: ScaffoldHistory; e
         <ol className="scaffold-trend__bars" aria-label={en ? 'Scaffolds per activity, oldest first' : '每題輔助數，由舊到新'}>
           {activities.map((item, index) => (
             <li key={item.sessionId + '-' + item.questionId} title={item.examTitle}>
-              <span className="scaffold-trend__bar" style={{ height: `${(item.scaffoldCount / 4) * 100}%` }} />
+              <span className="scaffold-trend__bar" style={{ height: `${(item.scaffoldCount / 5) * 100}%` }} />
               <span className="scaffold-trend__count">{item.scaffoldCount}</span>
               <span className="scaffold-trend__index">{index + 1}</span>
-              <span className="exam-setup-sr-only">{item.examTitle}：{en ? `${item.scaffoldCount} of 4 scaffolds` : `4 種中用了 ${item.scaffoldCount} 種輔助`}</span>
+              <span className="exam-setup-sr-only">{item.examTitle}：{en ? `${item.scaffoldCount} scaffolds` : `用了 ${item.scaffoldCount} 種輔助`}</span>
             </li>
           ))}
         </ol>
       ) : null}
-      <p className="scaffold-trend__note">{en ? 'Each bar is one practice activity (0–4 scaffolds), oldest on the left.' : '每一條是一題練習用到的輔助數（0 至 4 種），左邊最早。'}</p>
+      <p className="scaffold-trend__note">{en ? 'Each bar is one practice activity (0–5 scaffolds), oldest on the left.' : '每一條是一題練習用到的輔助數（0 至 5 種），左邊最早。'}</p>
     </section>
   );
 }

@@ -109,6 +109,8 @@ describe('TeacherStrip', () => {
     expect(html).toContain('王');
     expect(html).toContain('1 班');
     expect(html.split('aria-haspopup="menu"').length - 1).toBe(2);
+    expect(html).toContain('開通平台與額度');
+    expect(html).toContain('href="/roster?school=s1&amp;staff=t-lin"');
   });
 
   it('shows the account next to namesakes, and no menu to a teacher', () => {
@@ -116,6 +118,8 @@ describe('TeacherStrip', () => {
     const html = render(<TeacherStrip school={{ ...s1, teachers: [lin, twin] }} canManage={false} onAction={noop} />);
     expect(html).toContain('lin2@example.test');
     expect(html).not.toContain('aria-haspopup="menu"');
+    expect(html).not.toContain('開通平台與額度');
+    expect(html).not.toContain('staff=t-lin');
   });
 
   it('gives the whole name as a tooltip, for when the block cuts it short', () => {
@@ -123,6 +127,14 @@ describe('TeacherStrip', () => {
     const html = render(<TeacherStrip school={{ ...s1, teachers: [lin, twin] }} canManage onAction={noop} />);
     expect(html).toContain('title="林（lin2@example.test）"');
     expect(html).toContain('title="林（lin@example.test）"');
+  });
+
+  it('keeps namesakes distinct in filtered results, even when they have no class, and preserves the writing menu', () => {
+    const twin: TreeTeacher = { id: 't-lin-2', name: '林', account: 'lin2@example.test', classes: [] };
+    const html = render(<TeacherStrip school={{ ...s1, teachers: [lin, twin] }} teachers={[twin]} canManage onAction={noop} />, '/roster?from=writing');
+    expect(html).toContain('title="林（lin2@example.test）"');
+    expect(html).not.toContain('lin@example.test');
+    expect(html).toContain('href="/roster?from=writing&amp;school=s1&amp;staff=t-lin-2"');
   });
 
   it('says so when the school has no teachers', () => {

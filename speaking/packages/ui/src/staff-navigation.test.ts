@@ -16,7 +16,12 @@ describe('staff workspace', () => {
         expect(w.length).toBe(role === 'admin' ? 6 : 4);
         expect(w[1]?.items.map((i) => i.key)).toEqual(['classes']);
         expect(w[1]?.items[0]?.href).toBe('/speaking/roster');
-        if (role === 'admin') expect(w[4]?.items[0]?.href).toBe('/speaking/roster/staff');
+        for (const groups of [w, s]) {
+          const rows = groups.flatMap((group) => group.items);
+          expect(rows.filter((row) => row.href)).toEqual([expect.objectContaining({ key: 'classes' })]);
+          expect(rows.some((row) => row.key === 'system')).toBe(role === 'admin');
+          expect(rows.some((row) => ['teachers', 'roles'].includes(row.key))).toBe(false);
+        }
         expect(s[2]?.items.map((i) => i.key)).toEqual(['exams', 'tasks', 'publications', 'materials']);
         expect(w[2]?.items.map((i) => i.key)).toEqual(['exams', 'questions', 'publications', 'corpus']);
         expect(w[2]?.items[3]?.label).toBe(locale === 'en' ? 'Corpus' : locale === 'vi' ? 'Kho ngữ liệu' : '語料庫');

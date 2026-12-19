@@ -26,19 +26,20 @@ export function AppLayout() {
   const [signingOut, setSigningOut] = useState(false);
   const user = useSession(state => state.user);
   const signOut = useSession(state => state.signOut);
-  const role = useSession((state) => state.user?.role);
   const identity = useSession((state) => state.identity);
+  const role = user?.role ?? identity?.role;
   const locale = useLocale((state) => state.locale);
   const setLocale = useLocale((state) => state.setLocale);
   const { pathname, search, hash, state: routeState } = useLocation();
   const notice = (routeState as { notice?: string } | null)?.notice;
   // A roster page opened from Writing keeps Writing's menu and platform switch around it.
-  const host = hostPlatform(pathname, search, platformSwitchEntries(identity));
+  const switches = platformSwitchEntries(identity);
+  const host = hostPlatform(pathname, search, switches.length ? switches : identity?.platforms ?? []);
 
   const staff = role === 'TEACHER' || role === 'ADMIN';
   // The key of the page on screen, in the words of the staff menu of the platform that hosts it.
-  const section = host === 'writing' ? (pathname === '/roster/staff' ? 'teachers' : 'classes')
-    : pathname==='/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname==='/roster' ? 'classes' : pathname==='/roster/staff' ? 'roles' : pathname.slice(1);
+  const section = pathname === '/roster' || pathname.startsWith('/roster/') ? 'classes'
+    : pathname === '/teaching' ? managementSection(new URLSearchParams(search), hash) : pathname.slice(1);
 
   useEffect(() => {
     const detail = locale === 'zh-TW'
@@ -74,7 +75,7 @@ export function AppLayout() {
   const workspace = host === 'writing'
     ? <StaffWorkspace current={section} platform="writing" locale={locale} role={role??''} link={writingLink}/>
     : <StaffWorkspace current={section} platform="speaking" locale={locale} role={role??''}
-    link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':key==='classes'?'/roster':key==='roles'?'/roster/staff':'/teaching?section='+key}>{label}</Link>}/>;
+    link={(key,label,active)=><Link key={key} aria-current={active?'page':undefined} to={key==='materials'?'/materials':key==='classes'?'/roster':'/teaching?section='+key}>{label}</Link>}/>;
   const languageSelect = (className: string) => (
     <select className={className} aria-label={t('settings.language')} value={locale} onChange={e=>setLocale(e.target.value as typeof locale)}>
       {LOCALES.map(value=><option key={value} value={value}>{LOCALE_LABELS[value]}</option>)}
@@ -101,9 +102,9 @@ export function AppLayout() {
       localeShortLabels={LOCALE_SHORT}
       sidebar={staff}
       brand={staff ? brand : undefined}
-      platformSwitch={platformSwitchEntries(identity).length ? <PlatformSwitcher identity={identity} current={host} /> : undefined}
+      platformSwitch={switches.length ? <PlatformSwitcher identity={identity} current={host} /> : host === 'writing' ? <span className="staff-topbar__platform">Writing</span> : undefined}
       nav={nav}
-      userArea={staff ? <>{languageSelect('staff-language staff-topbar__language')}<StaffAccount name={user?.name??''} locale={locale}>
+      userArea={staff ? <>{languageSelect('staff-language staff-topbar__language')}<StaffAccount name={user?.name ?? identity?.name ?? ''} locale={locale}>
         {languageSelect('staff-language staff-account__language')}
         <a href="/">{locale === 'zh-TW' ? '首頁' : locale === 'vi' ? 'Trang chủ' : 'Home'}</a>
         {host === 'writing'

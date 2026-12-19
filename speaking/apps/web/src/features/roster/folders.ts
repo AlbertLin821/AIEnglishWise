@@ -51,11 +51,12 @@ export function searchRoster(schools: TreeSchool[], text: string): { schools: Tr
   };
 }
 
-/** Classes whose name, or one of whose teachers' names, contains the text. */
-export function filterClasses(classes: FolderClass[], text: string): FolderClass[] {
+/** Include classes of teachers whose sign-in account matched, even for namesakes. */
+export function filterClasses(classes: FolderClass[], text: string, matchingTeachers: TreeTeacher[] = []): FolderClass[] {
   const needle = fold(text);
   if (!needle) return classes;
-  return classes.filter((cls) => fold(cls.name).includes(needle) || cls.teachers.some((x) => fold(x.name).includes(needle)));
+  const ids = new Set(matchingTeachers.map((teacher) => teacher.id));
+  return classes.filter((cls) => fold(cls.name).includes(needle) || cls.teachers.some((x) => ids.has(x.id) || fold(x.name).includes(needle)));
 }
 
 // One union member per kind, so a kind narrows to exactly its own fields.
@@ -111,14 +112,21 @@ export function teacherMatch(teacher: TreeTeacher, to: TreeSchool): { same: bool
 }
 
 /** Link to the schools, a school or a class. Parameters that are not about the place (such as `from`) are kept. */
-export function rosterHref(params: URLSearchParams, schoolId?: string, classId?: string): string {
+export function rosterHref(params: URLSearchParams, schoolId?: string, classId?: string, staffId?: string): string {
   const next = new URLSearchParams(params);
   next.delete('school');
   next.delete('class');
+  next.delete('staff');
   if (schoolId) next.set('school', schoolId);
   if (schoolId && classId) next.set('class', classId);
+  else if (staffId) next.set('staff', staffId);
   const query = next.toString();
   return query ? `/roster?${query}` : '/roster';
+}
+
+export function matchesStaff(person: Pick<TreeTeacher, 'name' | 'account'>, text: string): boolean {
+  const needle = fold(text);
+  return fold(person.name).includes(needle) || fold(person.account).includes(needle);
 }
 
 /**

@@ -1,11 +1,41 @@
 import { useTranslation } from 'react-i18next';
-import { SPEAKWISE_AXES, type SpeakWiseResult } from '@speakingwise/shared';
+import { SPEAKWISE_AXES, type SpeakingDa, type SpeakWiseResult } from '@speakingwise/shared';
+
+function SpeakingGuidance({ report }: { report: SpeakingDa }) {
+  const { t } = useTranslation();
+  const priority = report.dimensions.reduce((a, b) => a.score <= b.score ? a : b);
+  return <section className="min-w-0">
+    <h3 className="font-semibold text-brand">{t('sw.tutor')}</h3>
+    <p lang="zh-Hant" className="mt-1 mb-3">{report.overall_summary}</p>
+    <div className="divide-y divide-line border-y border-line">
+      {report.dimensions.map((row, index) => (
+        <details key={row.key} open={priority.key === row.key}>
+          <summary className="cursor-pointer py-3 font-medium">
+            <span lang="zh-Hant">{index + 1}. {row.label}</span>{' · '}
+            <span className="whitespace-nowrap text-sm">
+              {t(row.needs_support ? 'sw.support' : 'sw.mastery')} · {row.score}/{row.max_score}
+            </span>
+          </summary>
+          <dl className="mb-4 text-sm leading-relaxed">
+            <dt className="font-semibold">{t('sw.diagnosis')}</dt>
+            <dd lang="zh-Hant"><q lang="en">{row.quote}</q> {row.diagnosis}</dd>
+            <dt className="mt-3 font-semibold">{t(row.needs_support ? 'sw.action' : 'sw.stretch')}</dt>
+            <dd lang="zh-Hant">{row.action_hint}</dd>
+            <dt className="mt-3 font-semibold">{t('sw.check')}</dt>
+            <dd lang="zh-Hant">{row.self_check}</dd>
+          </dl>
+        </details>
+      ))}
+    </div>
+  </section>;
+}
 
 export function SpeakWiseResultView({ result, guidanceOnly = false, teacher = false }: { result: SpeakWiseResult; guidanceOnly?: boolean; teacher?: boolean }) {
   const { t } = useTranslation();
   const { status, scores, selfCheck, student, practice_only: matchTip } = result;
   const needsTeacher = status === 'review' || status === 'retest';
-  const retry = !needsTeacher && (status === 'ready' || Boolean(matchTip));
+  const report = result.dynamicAssessment;
+  const retry = !report && !needsTeacher && (status === 'ready' || Boolean(matchTip));
   const hideRubric = !teacher && (status === 'ready' || needsTeacher);
   const showLevel = !hideRubric && result.level !== undefined;
   const description = [
@@ -23,7 +53,8 @@ export function SpeakWiseResultView({ result, guidanceOnly = false, teacher = fa
       <p lang="zh-Hant" className="mt-2">{selfCheck.check_zh}</p>
       <p lang="en" className="mt-1">{selfCheck.check_en}</p>
     </section>}
-    {status === 'independent' && <p role="status" className="font-medium text-brand">{t('sw.independent')}</p>}
+    {report && <SpeakingGuidance report={report} />}
+    {status === 'independent' && !report && <p role="status" className="font-medium text-brand">{t('sw.independent')}</p>}
     {retry && <section className="flex flex-col gap-2 rounded-md bg-brand-lighter p-4">
       <h3 className="font-semibold">{t('sw.focus')}{!hideRubric && result.focus && ' · ' + result.focus + ' ' + t('sw.' + result.focus)}</h3>
       {description && <p className="text-sm text-ink-soft">{description}</p>}

@@ -1,12 +1,15 @@
 /* AIEnglishWise · CEFR 升級之旅 — 資料彙整（純函式，可於 node vm 測試） */
 (function (root) {
   'use strict';
-  var CRIT = ['task', 'complexity', 'accuracy', 'pragmatics'];
-  var BANDS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  var CRIT = ['task', 'organization', 'complexity', 'accuracy', 'pragmatics'];
+  var BANDS = ['Below A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-  function score(o) { var v = [o.task, o.complexity, o.accuracy, o.pragmatics].filter(function (x) { return typeof x === 'number'; }); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+  function score(o, paired) {
+    var keys = CRIT.filter(function (key) { return Number.isFinite(o[key]) && (!paired || Number.isFinite(paired[key])); });
+    return mean(keys.map(function (key) { return o[key]; }));
+  }
   function mean(a) { if (!a.length) return null; var s = 0; for (var i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
-  function isComp(r) { return r.status === 'completed' && r.pre && r.post; }
+  function isComp(r) { return r.status === 'completed' && r.pre && r.post && CRIT.some(function (k) { return Number.isFinite(r.pre[k]) && Number.isFinite(r.post[k]); }); }
 
   /* 走訪資料樹，把每筆紀錄連同情境展開 */
   function recordsOf(D, path) {
@@ -44,18 +47,20 @@
     a.uniqueStudents = Object.keys(keys).length;
     a.completionRate = a.n ? a.completed / a.n : 0;
     a.nComp = comp.length;
-    a.pre = mean(comp.map(function (r) { return score(r.pre); }));
-    a.post = mean(comp.map(function (r) { return score(r.post); }));
+    a.pre = mean(comp.map(function (r) { return score(r.pre, r.post); }));
+    a.post = mean(comp.map(function (r) { return score(r.post, r.pre); }));
     a.delta = a.pre != null ? a.post - a.pre : null;
     a.pct = a.pre ? (a.post - a.pre) / a.pre : null;
     a.minutes = mean(minutes);
 
     a.crit = CRIT.map(function (k) {
-      var pre = mean(comp.map(function (r) { return r.pre[k]; }));
-      var post = mean(comp.map(function (r) { return r.post[k]; }));
-      return { key: k, pre: pre, post: post, delta: pre != null ? post - pre : null };
-    });
-    if (comp.length) {
+      // Compare only paired marks. Older practice records have no organization score.
+      var pairs = comp.filter(function (r) { return Number.isFinite(r.pre[k]) && Number.isFinite(r.post[k]); });
+      var pre = mean(pairs.map(function (r) { return r.pre[k]; }));
+      var post = mean(pairs.map(function (r) { return r.post[k]; }));
+      return { key: k, n: pairs.length, pre: pre, post: post, delta: pre != null ? post - pre : null };
+    }).filter(function (c) { return c.n > 0; });
+    if (a.crit.length) {
       a.bestCrit = a.crit.slice().sort(function (x, y) { return y.delta - x.delta; })[0];
       a.weakCrit = a.crit.slice().sort(function (x, y) { return x.post - y.post; })[0];
     }
@@ -71,9 +76,10 @@
       a.flows[i][j]++;
       if (j > i) { a.up++; if (j - i >= 2) a.up2++; } else if (j === i) a.same++; else a.down++;
     });
-    a.upRate = a.nComp ? a.up / a.nComp : 0;
+    a.nCefr = a.up + a.same + a.down;
+    a.upRate = a.nCefr ? a.up / a.nCefr : null;
     var top = null;
-    for (var i = 0; i < 6; i++) for (var j = i + 1; j < 6; j++) if (a.flows[i][j] && (!top || a.flows[i][j] > top.n)) top = { from: BANDS[i], to: BANDS[j], n: a.flows[i][j] };
+    for (var i = 0; i < BANDS.length; i++) for (var j = i + 1; j < BANDS.length; j++) if (a.flows[i][j] && (!top || a.flows[i][j] > top.n)) top = { from: BANDS[i], to: BANDS[j], n: a.flows[i][j] };
     a.topFlow = top;
 
     /* 鷹架：第 i 個練習活動的平均鷹架數（所有有該活動的紀錄） */
@@ -145,7 +151,7 @@
       return sc.items.map(function (it) {
         var r = it.r, c = isComp(r);
         return { name: it.studentName, status: r.status, done: r.activitiesDone, total: r.activityCount,
-          pre: r.pre ? score(r.pre) : null, post: c ? score(r.post) : null, gain: c ? score(r.post) - score(r.pre) : null,
+          pre: r.pre ? score(r.pre, r.post) : null, post: c ? score(r.post, r.pre) : null, gain: c ? score(r.post, r.pre) - score(r.pre, r.post) : null,
           cefrPre: r.pre ? r.pre.cefr : null, cefrPost: c ? r.post.cefr : null, minutes: r.minutesSpent };
       });
     }
@@ -157,10 +163,11 @@
         var g = by[id], comp = g.list.filter(function (it) { return isComp(it.r); });
         comp.sort(function (x, y) { return (x.r.postDate || '').localeCompare(y.r.postDate || ''); });
         var first = comp[0], last = comp[comp.length - 1];
-        var pre = mean(comp.map(function (it) { return score(it.r.pre); })), post = mean(comp.map(function (it) { return score(it.r.post); }));
+        var pre = mean(comp.map(function (it) { return score(it.r.pre, it.r.post); })), post = mean(comp.map(function (it) { return score(it.r.post, it.r.pre); }));
+        var done = g.list.filter(function (it) { return it.r.status === 'completed'; }).length;
         var anyIP = g.list.some(function (it) { return it.r.status === 'in_progress'; });
-        return { name: g.name, status: comp.length === g.list.length && g.list.length ? 'completed' : (comp.length || anyIP ? 'in_progress' : 'not_started'),
-          done: comp.length, total: g.list.length, pre: pre, post: post, gain: pre != null ? post - pre : null,
+        return { name: g.name, status: done === g.list.length && g.list.length ? 'completed' : (done || anyIP ? 'in_progress' : 'not_started'),
+          done: done, total: g.list.length, pre: pre, post: post, gain: pre != null ? post - pre : null,
           cefrPre: first ? first.r.pre.cefr : null, cefrPost: last ? last.r.post.cefr : null,
           minutes: g.list.reduce(function (s, it) { return s + (it.r.minutesSpent || 0); }, 0) };
       });

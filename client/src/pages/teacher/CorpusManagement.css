@@ -1,0 +1,16 @@
+#corpus-file { max-width: 100%; }
+.corpus-library .table td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.corpus-trial > .corpus-panel {
+  margin-top: var(--space-md);
+}
+@media (max-width: 40rem) {
+  .corpus-library .table td:first-child {
+    max-width: 9rem;
+  }
+  .corpus-library .table .action-cell {
+    white-space: normal;
+  }
+}

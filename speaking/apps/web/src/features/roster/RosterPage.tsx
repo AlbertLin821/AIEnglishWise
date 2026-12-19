@@ -8,13 +8,15 @@ import { Button, ConfirmDialog, EmptyState, ErrorState, LoadingState } from '@sp
 import { useSession } from '../../lib/session';
 import { ClassPanel } from './ClassPanel';
 import {
-  askAt, cameFromSchool, classesOf, filterClasses, locate, rosterHref, searchRoster, settledHref, teacherMatch, visitState, withoutAsk,
+  askAt, cameFromSchool, classesOf, filterClasses, locate, matchesStaff, rosterHref, searchRoster, settledHref, teacherMatch, visitState, withoutAsk,
   type FolderAction, type RosterAsk, type RosterMove,
 } from './folders';
 import { FormDialog } from './FormDialog';
 import { RosterError, rosterApi, rosterErrorKey } from './roster-api';
-import { ClassGrid, RosterCrumbs, RosterHeader, SchoolGrid } from './RosterFolders';
+import { ClassGrid, RosterCrumbs, RosterHeader, SchoolGrid, TeacherStrip } from './RosterFolders';
 import { SchoolPanel } from './SchoolPanel';
+import { StaffPanel } from './StaffPanel';
+import { CreateStaffButton, staffResults, StaffTreeView } from './StaffTreePage';
 
 import './roster.css';
 
@@ -57,7 +59,7 @@ export function RosterPage() {
   const [moveError, setMoveError] = useState<string | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [removalError, setRemovalError] = useState<string | null>(null);
-  const tree = useQuery({ queryKey: ['roster', 'tree'], queryFn: rosterApi.tree, enabled: identity?.role !== 'STUDENT' });
+  const tree = useQuery({ queryKey: ['roster', 'tree', identity?.id, identity?.role], queryFn: rosterApi.tree, enabled: identity?.role === 'TEACHER' || identity?.role === 'ADMIN' });
 
   const admin = identity?.role === 'ADMIN';
   const schools = tree.data ?? [];
@@ -65,7 +67,14 @@ export function RosterPage() {
   const school = where.school;
   const classes = school ? classesOf(school) : [];
   const cls = classes.find((c) => c.id === where.classId);
-  const place = `${school?.id ?? ''}:${cls?.id ?? ''}`;
+  const staffId = admin && !cls ? params.get('staff') : null;
+  const staff = useQuery({
+    queryKey: ['roster', 'staff-tree', identity?.id], queryFn: rosterApi.staffTree, enabled: admin && (!school || !!staffId),
+  });
+  const account = staffId && staff.data
+    ? [...staff.data.admins, ...staff.data.unassigned, ...staff.data.schools.flatMap((s) => s.teachers)].find((person) => person.id === staffId)
+    : undefined;
+  const place = `${school?.id ?? ''}:${cls?.id ?? ''}:${staffId ?? ''}`;
   const text = search.place === place ? search.text : '';
   const setText = (next: string) => setSearch({ place, text: next });
   const others = pick ? schools.filter((s) => s.id !== pick.school.id) : [];
@@ -211,6 +220,7 @@ export function RosterPage() {
     { label: t('roster.title'), to: rosterHref(params) },
     ...(school && where.showRoot ? [{ label: school.name, to: rosterHref(params, school.id) }] : []),
     ...(school && cls ? [{ label: cls.name, to: rosterHref(params, school.id, cls.id) }] : []),
+    ...(staffId ? [{ label: account?.name ?? t('roster.staff.title'), to: rosterHref(params, school?.id, undefined, staffId) }] : []),
   ];
   // A single step is the page itself, which its title already says.
   const crumbs = steps.length > 1 ? <RosterCrumbs steps={steps} /> : undefined;
@@ -218,7 +228,15 @@ export function RosterPage() {
   const noMatch = (title: string) => (
     <EmptyState title={title} description={t('roster.searchEmptyHint')} action={<Button variant="outline" onClick={() => setText('')}>{t('roster.searchClear')}</Button>} />
   );
-  const addSchool = admin ? <Button onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button> : undefined;
+  const actions = admin ? <>
+    {staff.data && <CreateStaffButton schools={staff.data.schools} />}
+    <Button onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button>
+  </> : undefined;
+  const staffStatus = admin && !staff.data && (
+    staff.isError
+      ? <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(staff.error))} retryLabel={t('roster.retry')} onRetry={() => void staff.refetch()} />
+      : <LoadingState label={t('roster.loading')} />
+  );
 
   let body;
   if (tree.isPending) body = <><RosterHeader title={t('roster.title')} /><LoadingState label={t('roster.loading')} /></>;
@@ -230,15 +248,16 @@ export function RosterPage() {
         <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(tree.error))} retryLabel={t('roster.retry')} onRetry={() => void tree.refetch()} />
       </>
     );
-  } else if (!schools.length) {
+  } else if (staffId) {
     body = (
       <>
-        <RosterHeader title={t('roster.title')} actions={addSchool} />
-        <EmptyState
-          title={t('roster.empty')}
-          description={admin ? t('roster.emptyAdmin') : t('roster.emptyTeacher')}
-          action={admin ? <Button variant="outline" onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button> : undefined}
-        />
+        <RosterHeader title={t(account?.role === 'TEACHER' ? 'roster.staff.manage' : 'roster.staff.title')} crumbs={crumbs} />
+        {staffStatus}
+        {staff.data && (account ? (
+          <section aria-label={t('roster.detail')} className="staff-panel staff-panel--flush roster-staff__detail">
+            <StaffPanel key={account.id} staff={account} schools={staff.data.schools} selfId={identity?.id ?? ''} />
+          </section>
+        ) : <EmptyState title={t('roster.staff.searchEmpty')} />)}
       </>
     );
   } else if (school && cls) {
@@ -257,7 +276,11 @@ export function RosterPage() {
       />
     );
   } else if (school) {
-    const shown = filterClasses(classes, text);
+    const teachers = school.teachers.filter((person) => matchesStaff(person, text));
+    const shown = filterClasses(classes, text, teachers);
+    const teacherList = (!text.trim() || teachers.length > 0) && (
+      <TeacherStrip school={school} teachers={teachers} canManage={admin} onAction={act} />
+    );
     body = (
       <SchoolPanel
         key={school.id}
@@ -267,32 +290,34 @@ export function RosterPage() {
         onClassCreated={(classId) => go(school.id, classId)}
         request={askAt(location.state, 'school')}
         onRequestTaken={askTaken}
-        onAction={act}
         crumbs={crumbs}
       >
-        <section aria-labelledby="school-classes" className="roster-section">
-          {classes.length > 0 && <SearchBar label={t('roster.searchClasses')} value={text} onChange={setText} />}
-          <h2 id="school-classes" className="staff-section-title">{t('roster.school.classes', { count: classes.length })}</h2>
+        {(classes.length > 0 || school.teachers.length > 0) && <SearchBar label={t('roster.searchClasses')} value={text} onChange={setText} />}
+        {admin && teacherList}
+        {(!text.trim() || shown.length > 0) && <section aria-labelledby="school-classes" className="roster-section">
+          <h2 id="school-classes" className="staff-section-title">{t('roster.school.classes', { count: shown.length })}</h2>
           {classes.length === 0 ? (
             <EmptyState
               title={t('roster.school.noClasses')}
               description={t('roster.school.noClassesHint')}
               action={<Button variant="outline" onClick={() => go(school.id, undefined, { level: 'school', kind: 'class' })}>{t('roster.school.addClass')}</Button>}
             />
-          ) : shown.length === 0 ? (
-            noMatch(t('roster.searchClassesEmpty'))
           ) : (
             <ClassGrid items={shown.map((item) => ({ school, cls: item }))} canManage={admin} hrefFor={classHref} onAction={act} fromSchool />
           )}
-        </section>
+        </section>}
+        {!admin && teacherList}
+        {text.trim() && !teachers.length && !shown.length && noMatch(t('roster.searchClassesEmpty'))}
       </SchoolPanel>
     );
   } else {
     const found = searchRoster(schools, text);
+    const people = admin && staff.data ? staffResults(staff.data, text) : null;
     body = (
       <>
-        <RosterHeader title={t('roster.title')} actions={addSchool} />
-        <SearchBar label={t('roster.search')} value={text} onChange={setText} />
+        <RosterHeader title={t('roster.title')} actions={actions} />
+        {(schools.length > 0 || admin) && <SearchBar label={t(admin ? 'roster.searchAll' : 'roster.search')} value={text} onChange={setText} />}
+        {!schools.length && !text.trim() && <EmptyState title={t('roster.empty')} description={t(admin ? 'roster.emptyAdmin' : 'roster.emptyTeacher')} />}
         {found.schools.length > 0 && (
           <div className="roster-section">
             <SchoolGrid schools={found.schools} canManage={admin} hrefFor={(schoolId) => rosterHref(params, schoolId)} onAction={act} />
@@ -304,7 +329,16 @@ export function RosterPage() {
             <ClassGrid items={found.classes} canManage={admin} hrefFor={classHref} onAction={act} showSchool />
           </section>
         )}
-        {!found.schools.length && !found.classes.length && noMatch(t('roster.searchEmpty'))}
+        {staffStatus}
+        {people && (
+          <section className="roster-section" aria-labelledby="roster-staff">
+            <h2 id="roster-staff" className="staff-section-title">{t('roster.staff.treeLabel')}</h2>
+            <div className="staff-panel roster-staff__list">
+              <StaffTreeView tree={people} selectedKey={null} onSelect={(schoolId, person) => navigate(rosterHref(params, schoolId, undefined, person.id))} />
+            </div>
+          </section>
+        )}
+        {text.trim() && !found.schools.length && !found.classes.length && !people && !staffStatus && noMatch(t('roster.searchEmpty'))}
       </>
     );
   }

@@ -7,44 +7,29 @@ import { ensureSessionAccess } from '../auth/session-access';
 import { ensureStudentAccess } from '../auth/access';
 import type { TeacherActor } from '../auth/access';
 import { parseAiSettings } from './ai-settings';
-import { isEfl } from './efl-model';
+import { ENGLISH, eflTask, isEfl, type EflQuestion } from './efl-model';
+import { parseQuestionContentMeta } from '../questions/question-content.util';
 import { eflSubmit, eflView, teacherDecision, formalDecision } from './efl-practice';
 import type { Scores } from './toolkit';
 import { scaffoldForDisplay, writeSupport, type SupportWriter } from './practice-support';
 import { activityRows, openScaffolds, readScaffolds, type ActivityRow, type Criterion } from './practice-scaffolds';
+import { mediatePractice, practiceMediation } from './practice-mediation';
 
-const WRITING_TYPES = new Set(['essay', 'general_paragraph_writing', 'essay_writing', 'paragraph_writing', 'email_writing', 'academic_discussion', 'chinese_writing']);
-const plain = (html: string | null | undefined) => String(html ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const WRITING_TYPES = new Set([...ENGLISH, 'chinese_writing']);
 
 export type Grader = (prompt: string, answer: string, language?: 'english' | 'chinese') => Promise<{ rows: ActivityRow[]; level: string; model: string; promptVersion: string; corrections?: Advice[] }>;
-/** Scores one activity on the four practice criteria with the adaptive writing rubric. */
+/** English practice is assessed independently of the formal test rubric. */
 export const gradeWithAi: Grader = async (prompt, answer, language = 'english') => {
   const result = await assess(prompt, answer, false, false, null, undefined, language === 'english' ? 'practice-cefr' : undefined);
-  return { rows: activityRows(result.rows), level: result.level, model: result.model, promptVersion: result.promptVersion, corrections: result.corrections };
+  return { rows: activityRows(result.rows, language === 'english'), level: result.level, model: result.model, promptVersion: result.promptVersion, corrections: result.corrections };
 };
 
-type ActivityQuestion = {
-  id: number; type: string; content: string | null; contentHtml: string | null; contentJson: unknown;
-  word1?: string | null; word2?: string | null; imageAlt?: string | null;
-};
-
-// Include the task requirements students see, never answers or the teacher's private scaffolds.
-function activityPrompt(question: ActivityQuestion) {
-  const { word1, word2, imageAlt } = question;
-  const words = [word1, word2].map(word => word?.trim()).filter(Boolean);
-  const directions = (question.contentJson as { directionsHtml?: unknown } | null)?.directionsHtml;
-  return [
-    plain(question.content) || plain(question.contentHtml),
-    typeof directions === 'string' ? plain(directions) : '',
-    words.length ? 'Required words: ' + words.join(', ') : '',
-    imageAlt?.trim() ? 'Image description: ' + imageAlt.trim() : '',
-  ].filter(Boolean).join('\n');
+function targetContext(question: EflQuestion) {
+  const { emailTo, emailSubject } = parseQuestionContentMeta(question.contentJson);
+  return [question.type, emailTo, emailSubject].filter(Boolean).join(' / ');
 }
 
-/**
- * A practice set is a pre-test followed by activities. Each activity is scored on four criteria;
- * the next activity opens the scaffolds for criteria that scored below the teacher's threshold.
- */
+/** Each completed activity supplies the evidence for coaching on the next one. */
 @Injectable()
 export class PracticeActivitiesService {
   grade: Grader = gradeWithAi;
@@ -57,13 +42,17 @@ export class PracticeActivitiesService {
     if (!session) throw new NotFoundException('練習工作階段不存在');
     if (studentId !== null && session.studentId !== studentId) throw new ForbiddenException('無權存取此練習工作階段');
     if (session.exam.kind !== 'practice') throw new BadRequestException('僅練習卷有活動流程');
-    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } })) as ActivityQuestion[];
+    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId: session.examId }, orderBy: { orderNum: 'asc' } })) as EflQuestion[];
     const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId } });
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? session.exam.aiSettings);
-    return { session, questions, grades, threshold: settings.scaffoldThreshold ?? 4, levelBand: settings.levelBand };
+    const legacy = grades.some((grade) => (grade.rows as unknown as ActivityRow[]).some(
+      (row) => typeof row.score === 'number' && !row.max_score,
+    ));
+    const threshold = legacy || questions.some((q) => q.type === 'chinese_writing') ? settings.scaffoldThreshold ?? 4 : 4;
+    return { session, questions, grades, threshold, levelBand: settings.levelBand };
   }
 
-  private view(questions: ActivityQuestion[], grades: { questionId: number; rows: Prisma.JsonValue; level: string }[], threshold: number) {
+  private view(questions: EflQuestion[], grades: { questionId: number; rows: Prisma.JsonValue; level: string }[], threshold: number) {
     let previous: ActivityRow[] | undefined;
     return questions.map((question, index) => {
       const grade = grades.find((row) => row.questionId === question.id);
@@ -72,11 +61,16 @@ export class PracticeActivitiesService {
       const item = {
         questionId: question.id,
         preTest: index === 0,
-        grade: grade ? { rows: grade.rows as unknown as ActivityRow[], level: grade.level } : null,
+        ...practiceMediation(previous),
+        grade: grade ? {
+          rows: (grade.rows as unknown as ActivityRow[]).map(({ mediation: _next, overall_summary: _summary, ...row }) => row),
+          level: grade.level,
+        } : null,
         // Only the scaffolds this student earned are sent; the rest of the teacher's text stays on the server.
         // Personalized AI support comes first, then the teacher's scaffold.
         scaffolds: open.map((key) => {
           const row = previous?.find((item) => item.key === key);
+          if (row?.mediation) return { key, text: texts[key] ?? '', score: row.score };
           // With a personalized guide the teacher's own scaffold is shown beside it, as written.
           if (row?.guide) return { key, text: texts[key] ?? '', score: row.score, guide: row.guide };
           const text = scaffoldForDisplay(key, row?.support?.trim() || texts[key]);
@@ -111,13 +105,18 @@ export class PracticeActivitiesService {
     if (index !== firstOpen) throw new BadRequestException('請依序完成活動。');
     const question = questions[index]!;
     const graded = WRITING_TYPES.has(question.type)
-      ? await this.grade(activityPrompt(question), answer, question.type === 'chinese_writing' ? 'chinese' : 'english')
+      ? await this.grade(eflTask(question), answer, question.type === 'chinese_writing' ? 'chinese' : 'english')
       : { rows: activityRows([]), level: '', model: 'none', promptVersion: 'not-graded' };
     const next = questions[index + 1];
     const weak = graded.rows.filter((row) => openScaffolds([row], threshold).length);
-    if (next && WRITING_TYPES.has(question.type) && weak.length) {
+    if (next && graded.rows.some((row) => row.max_score === 4)) {
+      graded.rows = await mediatePractice(graded.rows, {
+        previousTask: eflTask(question), answer, nextTask: eflTask(next), targetContext: targetContext(next),
+        corrections: graded.corrections ?? [], level: graded.level,
+      });
+    } else if (next && WRITING_TYPES.has(question.type) && weak.length) {
       // The explanation is written now, for the next task, from this answer. A failure falls back to the teacher's text.
-      const guides = await this.support({ previousTask: activityPrompt(question), answer, nextTask: activityPrompt(next), weak, corrections: graded.corrections ?? [], level: graded.level }).catch(() => ({} as Awaited<ReturnType<SupportWriter>>));
+      const guides = await this.support({ previousTask: eflTask(question), answer, nextTask: eflTask(next), weak, corrections: graded.corrections ?? [], level: graded.level }).catch(() => ({} as Awaited<ReturnType<SupportWriter>>));
       graded.rows = graded.rows.map((row) => (guides[row.key] ? { ...row, guide: guides[row.key] } : row));
     }
     // Record how much support this activity had, so the learning history can show it shrinking.
@@ -128,7 +127,7 @@ export class PracticeActivitiesService {
       if ((error as { code?: string }).code === 'P2002') throw new ConflictException('這個活動已經評分。');
       throw error;
     }
-    return this.activities(sessionId, studentId).then((state) => ({ ...state, threshold }));
+    return this.activities(sessionId, studentId);
   }
 
   /**
@@ -151,7 +150,7 @@ export class PracticeActivitiesService {
       createdAt: grade.createdAt,
       preTest: firsts.get(grade.sessionId) === grade.questionId,
       scaffoldCount: grade.scaffoldCount,
-      scores: (grade.rows as unknown as ActivityRow[]).map((row) => ({ key: row.key, score: row.score })),
+      scores: (grade.rows as unknown as ActivityRow[]).map((row) => ({ key: row.key, score: row.score, max_score: row.max_score ?? 5 })),
     }));
     const counted = items.filter((item) => !item.preTest).map((item) => item.scaffoldCount);
     const half = Math.max(1, Math.floor(counted.length / 2));

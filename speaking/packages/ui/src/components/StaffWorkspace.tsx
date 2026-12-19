@@ -32,7 +32,9 @@ export const staffRowFor: Record<string, string> = {
   students: 'classes',
   credits: 'classes',
   'password-requests': 'classes',
-  accounts: 'roles',
+  accounts: 'classes',
+  roles: 'classes',
+  teachers: 'classes',
 };
 
 type Groups = ReturnType<typeof staffNavigation>;

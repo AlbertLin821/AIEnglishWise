@@ -1,3 +1,4 @@
+import { SPEAKING_DA_LABELS } from '@speakingwise/shared';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -77,10 +78,12 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
     const room=await db.speakingClass.create({data:{name:'EFL test',teacherId:teacher.id,activityCredits:6}});
     const exam=await db.exam.create({data:{name:'EFL test',type:'TOEFL',classId:room.id}});
     const task=await db.task.create({data:{examId:exam.id,taskType:'EXPRESS_OPINION',order:1,title:'An opinion',prompt:'Tell classmates about AI.',timing:{},content:{}}});
-    const tip={status:'ok',quote:'I think',hint_zh:'舉個例子。',hint_en:'Give an example.',cue_en:'For example',check_zh:'有例子嗎？',check_en:'Did you give an example?'};
     const generateJson=vi.fn(async(_system:string,payload:Record<string,unknown>)=>{
       const values=String(payload.answer).includes('finally')?[4,4,5,4]:[2,3,4,4];
-      return {model:'fixture',provider:'fixture',result:payload.focus?tip:{status:'scored',
+      return {model:'fixture',provider:'fixture',result:{status:'scored',
+        dynamic_assessment:{overall_summary:'先練習句型。',dimensions:Object.keys(SPEAKING_DA_LABELS).map(key=>({
+          key,quote:'I think',score:values[0]===4 ? 4 : 3,
+        }))},
         assessment:Object.fromEntries(['A','B','C','D'].map((k,i)=>[k,{score:values[i],quote:'I think',why_zh:'引證',hint_zh:'提示',hint_en:'hint',example_en:'___'}]))}};
     });
     const model={name:'fixture',generateJson};
@@ -104,12 +107,12 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
     const first=await submit('I think AI is useful.');
     expect(first.student).toMatchObject({status:'scored',total:13,baseline:true});
     const second=await submit('I think AI helps me.');
-    expect(second.student).toMatchObject({status:'ready',student:{cue_en:'For example'}});
-    expect(second.staff).toMatchObject({total:13,level:2,focus:'A'});
+    expect(second.student).toMatchObject({status:'ready',dynamicAssessment:{overall_summary:'先練習句型。'}});
+    expect(second.staff).toMatchObject({total:13,round:1});
     expect(second.score?.overall).toBeNull();
-    expect(JSON.stringify(second.score)).not.toMatch(/privateTurn|有例子嗎|evidence|scores|focus|level|action/);
+    expect(JSON.stringify(second.score)).not.toMatch(/privateTurn|evidence|scores|focus|level|task_key/);
     const last=await submit('I think I finally have a good example.');
-    expect(last.student).toMatchObject({status:'independent',total:17,selfCheck:{check_zh:'有例子嗎？'}});
+    expect(last.student).toMatchObject({status:'independent',total:17});
     const baseline=await db.speakingBaseline.findUniqueOrThrow({where:{userId:student.id}});
     expect(baseline).toMatchObject({attemptId:first.attempt.id,scores:{A:2,B:3,C:4,D:4}});
     await db.classMember.create({data:{classId:room.id,userId:student.id}});
@@ -118,16 +121,16 @@ describe.skipIf(!url)('activity credits with PostgreSQL', () => {
     const open=(ask=false)=>preview.state(student,next.id,0,ask);
     await expect(open(true)).rejects.toThrow('Task not found');
     await db.examPublication.create({data:{examId:exam.id,classId:room.id,active:true}});
-    expect(await open()).toMatchObject({canPreview:true,result:null});
-    const planned=await open(true);
-    expect(planned).toMatchObject({canPreview:false,result:{status:'ready',student:{cue_en:'For example'}}});
+    const planned = await open();
+    expect(planned).toMatchObject({canPreview:false,result:{status:'ready',dynamicAssessment:last.student?.dynamicAssessment}});
     expect(JSON.stringify(planned)).not.toMatch(/afterRetry|selfCheck|scores|last_score|task_key|focus|level/);
-    expect(await open()).toEqual(planned);
-    expect(await open(true)).toEqual(planned);
-    const saved=await db.speakingPreview.findMany({where:{userId:student.id,taskId:next.id}});
-    expect(saved).toHaveLength(1);
-    const retried=await submit('I think school lunches are good.',next,saved[0]!.questionVersion);
-    expect(retried.student).toMatchObject({status:'ready',round:1,selfCheck:{check_zh:'例子如何支持你的看法？'}});
+    await expect(open(true)).rejects.toThrow('cannot be previewed');
+    const { createHash } = await import('node:crypto');
+    const { taskUnits } = await import('@speakingwise/shared');
+    const { taskType,prompt,content,teacherReference } = next;
+    const version=createHash('sha256').update(JSON.stringify({taskType,prompt,content,teacherReference,unit:taskUnits(next)[0]})).digest('hex');
+    const retried=await submit('I think school lunches are good.',next,version);
+    expect(retried.student).toMatchObject({status:'ready',round:1});
     await expect(open(true)).rejects.toThrow('cannot be previewed');
     expect(await open()).toMatchObject({canPreview:false,result:{status:'ready',round:1}});
   });

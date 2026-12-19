@@ -2,21 +2,12 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { AiGateway } from '@speakingwise/ai';
 import { speakWiseFromDetails, type SpeakWiseResult } from '@speakingwise/shared';
-import {
-  assessEfl,
-  coachEfl,
-  eflTaskKey,
-  isScores,
-  answerHash,
-  type State,
-  type Turn,
-  type Generate,
-} from '../toolkit.js';
-import type { Preview } from '../exams/speaking-preview.js';
+import { assessEfl, answerHash, type Generate } from '../toolkit.js';
+import type { timingEvidence } from './timing-evidence.js';
 import { readTeachingAiSettings } from '../ai/teaching-settings.js';
 import { matchWords } from './word-match.js';
 
-type Store = Pick<Prisma.TransactionClient, 'attempt' | 'speakingBaseline' | 'speakingPreview'>;
+type Store = Pick<Prisma.TransactionClient, 'attempt' | 'speakingBaseline'>;
 type Attempt = {
   id: string;
   userId: string;
@@ -43,7 +34,7 @@ type Saved = {
   teacherReference?: unknown;
   aiSettings?: unknown;
 };
-type PrivateTurn = { state?: State; afterRetry?: Turn['after_retry']; key: string };
+type PrivateTurn = { seen?: string[]; state?: { seen: string[] }; key: string };
 export type SpeakWiseScore = {
   model: string;
   provider: string;
@@ -110,6 +101,7 @@ export async function evaluateSpeakWise(
   attempt: Attempt,
   answer: string,
   discussion: Array<{ question: string | null; studentText: string | null }>,
+  timing: ReturnType<typeof timingEvidence> = null,
 ): Promise<SpeakWiseScore> {
   const saved = attempt.assessmentSnapshot as Saved;
   const kind = speakWiseKind(saved.taskType);
@@ -138,7 +130,7 @@ export async function evaluateSpeakWise(
       speakWise,
       provider,
       model,
-      promptVersion: 'speakwise-v3',
+      promptVersion: practice && ![1, 6].includes(kind) ? 'speakwise-v3-da5-v1' : 'speakwise-v3',
       overall,
       dimensions: speakWise.scores ?? {},
       strengths: [],
@@ -183,53 +175,23 @@ export async function evaluateSpeakWise(
   const baseline = await db.speakingBaseline.findUnique({ where: { userId: attempt.userId } });
   const prior = practice ? await previousTurn(db, attempt) : null;
   const same = prior && !prior.reviewed && prior.turn?.key === key ? prior : null;
-  let priorTurn = same?.turn;
-  if (
-    practice &&
-    saved.questionVersion &&
-    prior?.questionVersion !== saved.questionVersion &&
-    attempt.startedAt &&
-    isScores(baseline?.scores)
-  ) {
-    const savedPreview = await db.speakingPreview.findFirst({
-      where: {
-        userId: attempt.userId,
-        taskId: attempt.taskId,
-        questionIndex: attempt.questionIndex,
-        questionVersion: saved.questionVersion,
-        createdAt: { lte: attempt.startedAt },
-      },
-    });
-    if (savedPreview) {
-      const { focus, level, student, afterRetry } = savedPreview.plan as unknown as Preview;
-      priorTurn = {
-        key,
-        afterRetry,
-        state: {
-          task_key: eflTaskKey('speaking', context, baseline.scores),
-          focus,
-          level,
-          last_score: baseline.scores[focus],
-          last_hint: student.hint_zh,
-          seen: [],
-        },
-      };
-    }
-  }
-  const previous = priorTurn?.state;
+  const priorTurn = same?.turn;
+  const seen = priorTurn?.seen ?? priorTurn?.state?.seen ?? [];
   const continuing = same?.result?.status === 'ready' || same?.result?.status === 'retest';
-  const round = (continuing ? (same.result?.round ?? previous?.seen.length ?? 0) : 0) + 1;
+  const round = (continuing ? (same.result?.round ?? seen.length) : 0) + 1;
   const meta = practice ? { priorId: prior?.id ?? null, privateTurn: { key } } : {};
   if (same?.result?.status === 'review' && !same.reviewed) {
     return finish({ ...base, status: 'review', reason_zh: '這一題需由老師複核後再繼續。' }, meta);
   }
-  if (previous?.seen.includes(answerHash(answer))) {
+  if (seen.includes(answerHash(answer))) {
     return finish({ ...base, status: 'review', round, reason_zh: '收到相同作答，請老師確認錄音版本。' }, meta);
   }
   const task = discussion.length
     ? context + '\nQuestions: ' + JSON.stringify(discussion.map((row) => row.question))
     : context;
-  const assessment = await assessEfl('speaking', task, answer, generate);
+  const assessment = await assessEfl(
+    'speaking', task, answer, generate, practice ? { timing, level_band: settings.levelBand } : undefined,
+  );
   if (assessment.status !== 'scored' || !assessment.scores) {
     if (practice && round >= 3)
       return finish({ ...base, status: 'review', round, reason_zh: '請老師檢視錄音及逐字稿。' }, meta);
@@ -241,41 +203,16 @@ export async function evaluateSpeakWise(
   if (!practice || !baseline) {
     return finish({ ...base, ...assessment }, { ...meta, baselineCandidate: !baseline });
   }
-  if (!isScores(baseline.scores)) throw new Error('Invalid speaking baseline');
-  if (round >= 3 && assessment.primary?.length) {
+  const supported = assessment.dynamicAssessment!.dimensions.some(row => row.needs_support);
+  if (round >= 3 && supported) {
     return finish(
-      {
-        ...base,
-        ...assessment,
-        status: 'review',
-        round,
-        selfCheck: priorTurn?.afterRetry,
-        reason_zh: '本題三次作答仍需要協助，請老師檢視。',
-      },
+      { ...base, ...assessment, status: 'review', round, reason_zh: '本題三次作答仍需要協助，請老師檢視。' },
       meta,
     );
   }
-  const turn = await coachEfl(
-    {
-      mode: 'speaking',
-      task: context,
-      baseline: baseline.scores,
-      current: assessment.scores,
-      answer,
-      evidence: assessment.evidence,
-      level_band: settings.levelBand,
-      previous,
-    },
-    generate,
-  );
-  const { after_retry, next_state, ...visible } = turn;
-  const selfCheck = priorTurn?.afterRetry ?? (turn.status === 'independent' ? after_retry : undefined);
   return finish(
-    { ...base, ...assessment, ...visible, round, selfCheck },
-    {
-      ...meta,
-      privateTurn: { key, state: next_state, afterRetry: next_state ? after_retry : undefined },
-    },
+    { ...base, ...assessment, status: supported ? 'ready' : 'independent', round },
+    { ...meta, privateTurn: { key, seen: supported ? [...seen, answerHash(answer)] : [] } },
   );
 }
 

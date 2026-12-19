@@ -38,6 +38,7 @@ describe('AI settings and bilingual display', () => {
     expect(render(2)).toContain('<option value="both" selected="">文法＋內容</option>');
     expect(render(2)).not.toContain('ai-scaffold-threshold');
     expect(render(2)).toContain('內容發展與任務達成、組織與連貫性、語言複雜度、語言準確度、語用適切性');
+    expect(render(2)).toContain('href="/efl-toolkit/index.html"');
     expect(render(2)).toContain('英文＋越南語');
     const exam = renderToStaticMarkup(React.createElement(WritingAiSettingsFields, {
       value: defaultWritingAiSettings, practice: false, onChange: () => undefined }));

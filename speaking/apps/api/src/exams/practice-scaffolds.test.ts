@@ -65,6 +65,25 @@ describe('SpeakWise practice', () => {
     await expect(service.state({ id: 'u', role: 'STUDENT' }, 'task')).rejects.toThrow('Practice is unavailable');
     expect(db.attempt.findFirst).not.toHaveBeenCalled();
   });
+  it('carries only the student’s prior practice feedback into the next question', async () => {
+    const { service, db } = setup();
+    db.speakingBaseline.findUnique.mockResolvedValue({ scores: { A: 4, B: 4, C: 4, D: 4 } });
+    const dynamicAssessment = { overall_summary: '先練習語意銜接。', dimensions: [{ key: 'fluency', score: 3 }] };
+    db.attempt.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      reviews: [],
+      score: { details: { privateTurn: { seen: ['secret'] }, speakWise: {
+        version: '3.0', status: 'scored', baseline: true, dynamicAssessment, total: 17,
+      } } },
+    });
+    const result = await service.state({ role: 'STUDENT', id: 'u' }, 'task');
+    expect(result.result).toEqual({ version: '3.0', status: 'ready', kind: 5, dynamicAssessment });
+    expect(result.canPreview).toBe(false);
+    expect(db.attempt.findFirst.mock.calls[1]?.[0].where).toMatchObject({
+      userId: 'u', mode: 'PRACTICE', status: 'SCORED', OR: [
+        { taskId: 'task', questionIndex: { lt: 0 } }, { task: {} }, { task: { id: { lt: 'task' } } },
+      ],
+    });
+  });
   it('uses the same question version and never returns server state or unreleased self-checks', async () => {
     const { service, db, questionVersion } = setup();
     db.speakingBaseline.findUnique.mockResolvedValue({ attemptId: 'base' });

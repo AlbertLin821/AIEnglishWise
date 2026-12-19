@@ -44,13 +44,8 @@ export function staffNavigation(locale: string, role: string, platform: StaffPla
     },
     {
       key: 'platform',
-      title: t('平台管理', 'Administration', 'Quản trị'),
-      items: admin
-        ? [
-            item(speaking ? 'roles' : 'teachers', t('帳號', 'Accounts', 'Tài khoản'), '/speaking/roster/staff'),
-            item('system', t('公告管理', 'Announcements', 'Thông báo')),
-          ]
-        : [],
+      title: t('公告管理', 'Announcements', 'Thông báo'),
+      items: admin ? [item('system', t('公告管理', 'Announcements', 'Thông báo'))] : [],
     },
     {
       key: 'monitor',

@@ -48,7 +48,7 @@ export function PracticeScaffolds({ state, matching, beforeRecording }: {
   const previous = data.result;
   if (previous && (
     previous.status === 'review' || previous.status === 'retest' ||
-    (!data.preTest && (previous.status === 'ready' || previous.status === 'independent')) ||
+    (!data.preTest && (previous.dynamicAssessment || previous.status === 'ready' || previous.status === 'independent')) ||
     (matching && previous.practice_only)
   )) {
     return <SpeakWiseResultView result={previous} guidanceOnly />;

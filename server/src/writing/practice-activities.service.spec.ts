@@ -1,4 +1,6 @@
 import { PracticeActivitiesService } from './practice-activities.service';
+import * as model from './efl-model';
+import { CRITERIA } from './practice-scaffolds';
 
 function setup(threshold?: number) {
   const questions = [
@@ -52,9 +54,46 @@ describe('PracticeActivitiesService', () => {
     }]);
     await service.complete(9, 5, 1, 'My answer');
     expect(service.grade).toHaveBeenCalledWith(
-      'Describe the scene.\nWrite one sentence.\nRequired words: push, wheelchair\nImage description: A hospital corridor',
+      'Describe the scene.\nWrite one sentence.\nPicture: A hospital corridor\nRequired words: push, wheelchair',
       'My answer', 'english',
     );
+  });
+
+  it('shows saved five-dimension mediation on the next activity, while counting only supported dimensions', async () => {
+    const { service, grades } = setup(5);
+    const quote = 'I was sick.';
+    const scores = [4, 2, 3, 1, 4];
+    service.grade = jest.fn(async () => ({
+      rows: CRITERIA.map((key, i) => ({ key, score: scores[i], max_score: 4 as const, quote, zh: '上一題的評語', en: 'Comment' })),
+      model: 'test', level: 'B1', promptVersion: 'writing-da-2.0.0',
+    }));
+    const generate = jest.fn().mockRejectedValue(new Error('offline'));
+    const client = jest.spyOn(model, 'eflModel').mockReturnValue({ generate, models: [] });
+    try {
+      const result = await service.complete(9, 5, 1, quote);
+      expect(result.threshold).toBe(4);
+      expect(result.items[0]).not.toHaveProperty('dimensions');
+      expect(result.items[0].grade?.rows[0]).not.toHaveProperty('mediation');
+      expect(result.items[1]).toMatchObject({
+        overall_summary: expect.stringContaining('語言準確度'),
+        dimensions: [
+          expect.objectContaining({ key: 'content_task_completion', score: 4, needs_support: false, diagnosis: expect.stringContaining('獨立完成') }),
+          expect.objectContaining({ key: 'organization_coherence', score: 2, needs_support: true }),
+          expect.objectContaining({ key: 'complexity', score: 3, needs_support: true, action_hint: expect.stringContaining('Although') }),
+          expect.objectContaining({ key: 'accuracy', score: 1, needs_support: true, quote }),
+          expect.objectContaining({ key: 'pragmatic_appropriateness', max_score: 4, needs_support: false }),
+        ],
+        scaffolds: [{ key: 'organization', text: '' }, { key: 'complexity', text: 'C hint' }, { key: 'accuracy', text: 'A hint' }],
+      });
+      expect(JSON.stringify(result.items[1])).not.toContain('P hint');
+      expect(result.items[2]).not.toHaveProperty('dimensions');
+      expect((await service.activities(9, 5)).items).toEqual(result.items);
+      expect(generate).toHaveBeenCalledTimes(1);
+      await service.complete(9, 5, 2, quote);
+      expect(grades.map((g) => g.scaffoldCount)).toEqual([0, 3]);
+    } finally {
+      client.mockRestore();
+    }
   });
 
   it('prefers support written from the student answer for the next task', async () => {

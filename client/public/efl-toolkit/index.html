@@ -1,66 +1,65 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>英語前測與鷹架設計室</title>
-
+    <title>WriteWise 寫作五向度練習室</title>
     <link rel="stylesheet" href="demo.css" />
   </head>
   <body>
     <header>
       <div class="header-content">
-        <small>ENGLISH LEARNING LAB　 /　 02</small>
-        <h1>英語前測與鷹架設計室</h1>
-        選擇任務，調整四項分數，查看第一輪提示。此頁離線運作，不傳送學生資料。
+        <small>WRITEWISE　 /　 WRITING LAB　02</small>
+        <h1>懂你的 AI 小老師</h1>
+        <nav aria-label="教師離線示範">
+          <strong aria-current="page">寫作五向度</strong>
+          <a href="/speaking/efl-toolkit/index.html" target="_blank" rel="noopener">口說與錄音分析 ↗</a>
+        </nav>
       </div>
     </header>
     <main>
       <div class="grid">
         <section>
-          <h2>01　設定練習</h2>
-          <select id="mode" aria-label="任務">
-            <option value="writing">寫作 ｜ 向教授申請延期</option>
-            <option value="speaking">口說 ｜ 向主管提出換班</option>
+          <h2>01　設定寫作任務</h2>
+          <select id="mode" aria-label="載入寫作範例">
+            <option value="nursing">護理情境　從洗手衛教到安撫病人</option>
+            <option value="email">電子郵件　從申請延期到預約討論</option>
           </select>
-          <label for="task">任務</label><textarea id="task" rows="4"></textarea>
-          <label for="answer">本次作答或逐字稿（可留空）</label><textarea id="answer" rows="5"></textarea>
-          <label for="band"
-            >英文提示難度　<select id="band">
-              <option>A1</option>
-              <option selected>A2</option>
-              <option>B1</option>
-              <option>B2</option>
-              <option>C1</option>
-              <option>C2</option>
-            </select></label
-          >
+          <label for="task">上一題</label><textarea id="task" rows="3" lang="en"></textarea>
+          <label for="answer">學生原文</label><textarea id="answer" rows="5" lang="en"></textarea>
+          <label for="context">這一題的讀者與情境</label><textarea id="context" rows="2"></textarea>
+          <label for="next">這一題</label><textarea id="next" rows="3" lang="en"></textarea>
         </section>
         <section>
-          <h2>02　試算鷹架需求</h2>
-          <div class="row"><b>評分向度</b><span>前測　 本次</span></div>
+          <h2>02　試算五向度</h2>
+          <label for="band">英文提示難度
+            <select id="band">
+              <option>A1</option><option>A2</option><option selected>B1</option>
+              <option>B2</option><option>C1</option><option>C2</option>
+            </select>
+          </label>
+          <p>手動設定各項分數。1～3 分提供輔助，4 分提供一個進階目標。</p>
+          <div class="row"><b>評分向度</b><span>前測</span><span>上題</span></div>
           <div id="scores"></div>
-          <div class="panel" id="result" aria-live="polite"></div>
-          <p id="note">
-            此處展示固定情境的教學範例，沒有執行 AI
-            評分。更改題目後請使用下方指令產生貼合原文的提示。清空作答可試算作答前規劃。
-          </p>
+          <div class="panel" id="result" role="status"></div>
+          <p id="note">本頁離線試算，不會自動評分或傳送作答。清空學生原文時改用前測分數預覽。</p>
         </section>
       </div>
       <section>
-        <h2>03　產生可貼用的 AI 指令</h2>
-        <p>複製前請刪除學生姓名和個資。下載的 JSON 可供老師的 EFL 工具包使用。</p>
-        <textarea readonly id="out" rows="8" aria-label="AI 指令"></textarea
-        ><button id="copy">複製完整指令</button> <button id="save">下載本輪 JSON</button>
-        <span id="msg" role="status"></span>
+        <h2>03　查看回饋示例</h2>
+        <p id="desc"></p>
+        <div id="all"></div>
+        <button id="example">下載示例回饋 JSON</button>
       </section>
       <section>
-        <details>
-          <summary>查閱全部 24 則雙語提示</summary>
-          <div id="all"></div>
-        </details>
+        <h2>04　產生 AI 指令</h2>
+        <p>請先移除學生姓名與個人資料。指令會帶入上方的題目、原文、讀者與分數。</p>
+        <textarea readonly id="out" rows="7" aria-label="AI 指令"></textarea>
+        <button id="copy">複製完整指令</button>
+        <button id="save">下載本次輸入 JSON</button>
+        <span id="msg" role="status"></span>
       </section>
-      <script src="demo.js" defer></script>
     </main>
+    <script src="demo.js" defer></script>
   </body>
 </html>

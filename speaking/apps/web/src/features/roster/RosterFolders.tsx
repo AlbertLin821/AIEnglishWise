@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button, StaffEmpty } from '@speakingwise/ui';
 
 import { FolderCard, useItemMenu } from './FolderCard';
-import { classMenu, schoolMenu, teacherLabel, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
+import { classMenu, rosterHref, schoolMenu, teacherLabel, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
 import type { TreeSchool, TreeTeacher } from './roster-api';
 import type { TreeMenuItem } from './TreeBox';
 
@@ -152,15 +152,19 @@ export function RosterCrumbs({ steps }: { steps: { label: string; to: string }[]
 
 function TeacherChip({ school, teacher, menu }: { school: TreeSchool; teacher: TreeTeacher; menu: TreeMenuItem[] }) {
   const { t } = useTranslation();
+  const [params] = useSearchParams();
   const label = teacherLabel(school, teacher, (name, account) => t('roster.node.namesake', { name, account }));
   const more = useItemMenu(`teacher:${teacher.id}`, label, menu);
+  const name = <span className="roster-chip__name">{label}</span>;
+  const count = <span className="roster-chip__meta">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>;
   return (
     <li data-teacher={teacher.id} className={menu.length ? 'roster-chip' : 'roster-chip roster-chip--plain'} onContextMenu={more.onContextMenu}>
-      {/* Every block is one grid cell wide, so a long name is cut short; resting the pointer on it shows all of it. */}
-      <span title={label} className="roster-chip__text">
-        <span className="roster-chip__name">{label}</span>
-        <span className="roster-chip__meta">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>
-      </span>
+      {menu.length ? (
+        <Link title={label} className="roster-chip__text roster-chip__link" to={rosterHref(params, school.id, undefined, teacher.id)}>
+          {name}{count}
+          <span className="roster-chip__detail">{t('roster.staff.manage')}</span>
+        </Link>
+      ) : <span title={label} className="roster-chip__text">{name}{count}</span>}
       {more.button}
       {more.menu}
     </li>
@@ -169,18 +173,19 @@ function TeacherChip({ school, teacher, menu }: { school: TreeSchool; teacher: T
 
 interface TeacherStripProps {
   school: TreeSchool;
+  teachers?: TreeTeacher[];
   canManage: boolean;
   onAction: (action: FolderAction) => void;
 }
 
 /** The school's teachers, under its classes. Admins get a menu on each. */
-export function TeacherStrip({ school, canManage, onAction }: TeacherStripProps) {
+export function TeacherStrip({ school, teachers = school.teachers, canManage, onAction }: TeacherStripProps) {
   const { t } = useTranslation();
   const items = useMenuItems(onAction);
   return (
     <section aria-labelledby="school-teachers" className="roster-section">
-      <h2 id="school-teachers" className="staff-section-title">{t('roster.school.teachers', { count: school.teachers.length })}</h2>
-      {school.teachers.length === 0 ? (
+      <h2 id="school-teachers" className="staff-section-title">{t('roster.school.teachers', { count: teachers.length })}</h2>
+      {teachers.length === 0 ? (
         <StaffEmpty
           title={t('roster.school.noTeachers')}
           description={t('roster.school.noTeachersHint')}
@@ -188,7 +193,7 @@ export function TeacherStrip({ school, canManage, onAction }: TeacherStripProps)
         />
       ) : (
         <ul className="roster-chips">
-          {school.teachers.map((teacher) => (
+          {teachers.map((teacher) => (
             <TeacherChip key={teacher.id} school={school} teacher={teacher} menu={items(teacherMenu(school, teacher, canManage))} />
           ))}
         </ul>

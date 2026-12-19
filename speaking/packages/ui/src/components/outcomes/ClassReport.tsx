@@ -7,9 +7,11 @@ import { StaffEmpty } from '../StaffPatterns.js';
  * On screen it is a staff page (shared header, toolbar, stat tiles, panels and tables); the
  * printed sheet gets its own heading (class-report.css, @media print).
  */
-export type Criterion = 'task' | 'complexity' | 'accuracy' | 'pragmatics';
+export type Criterion = 'task' | 'organization' | 'complexity' | 'accuracy' | 'pragmatics';
 export type ReportData = {
   skill: 'writing' | 'speaking';
+  scoreScale?: { min: number; max: number; convertedLegacy?: boolean };
+  dynamicAssessment?: { key: string; label: string; mean: number | null; n: number; needsSupport: number }[];
   exam: { id: number | string; title: string };
   class: { id: number | string; name: string };
   activity: Activity | null | undefined;
@@ -31,7 +33,7 @@ export type Insights = {
   model?: string;
 };
 
-const ZH: Record<Criterion, string> = { task: '內容發展', complexity: '語言複雜度', accuracy: '語言準確度', pragmatics: '語用適切性' };
+const ZH: Record<Criterion, string> = { task: '內容發展', organization: '組織與連貫性', complexity: '語言複雜度', accuracy: '語言準確度', pragmatics: '語用適切性' };
 const CATEGORY: Record<string, string> = {
   agreement: '主詞動詞一致', tense: '動詞時態', article: '冠詞', preposition: '介系詞', vocabulary: '用字選擇', syntax: '句子結構',
   organization: '組織連貫', register: '語氣得體', task: '切題程度', fluency: '流暢度', pronunciation: '發音', grammar: '文法', other: '其他',
@@ -61,7 +63,7 @@ function Bars({ items, max, unit = '', tone = 'deep' }: { items: { label: string
   );
 }
 
-function PrePost({ rows }: { rows: { label: string; pre: number | null; post: number | null }[] }) {
+function PrePost({ rows, max }: { max: number; rows: { label: string; pre: number | null; post: number | null }[] }) {
   return (
     <div className="cr-prepost">
       <div className="cr-bars">
@@ -69,8 +71,8 @@ function PrePost({ rows }: { rows: { label: string; pre: number | null; post: nu
           <div className="cr-bar" key={row.label}>
             <span className="cr-bar-label">{row.label}</span>
             <span className="cr-pp-track">
-              <span className="cr-pp-pre" style={{ width: `${((row.pre ?? 0) / 5) * 100}%` }} />
-              <span className="cr-pp-post" style={{ width: `${((row.post ?? 0) / 5) * 100}%` }} />
+              <span className="cr-pp-pre" style={{ width: `${((row.pre ?? 0) / max) * 100}%` }} />
+              <span className="cr-pp-post" style={{ width: `${((row.post ?? 0) / max) * 100}%` }} />
             </span>
             <span className="cr-bar-value">{f1(row.pre)} → <b>{f1(row.post)}</b></span>
           </div>
@@ -164,6 +166,8 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
     );
   }
 
+  const scale = data.scoreScale ?? { min: 0, max: 5 };
+  const range = `${scale.min} 到 ${scale.max} 分`;
   const top = data.ranking.slice(0, 5);
   const bottom = data.ranking.length > 5 ? data.ranking.slice(-5).reverse() : [];
   const label = (name: string, index: number, from: 'top' | 'bottom') => (hideNames ? `${from === 'top' ? '前' : '後'}段學生 ${index + 1}` : name);
@@ -201,7 +205,7 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
 
         <section className="staff-stats cr-kpis" aria-label="重點數字">
           <div className="staff-stat"><span className="staff-stat__label">完成人數</span><span className="staff-stat__value">{data.students.submitted}<small> / {data.students.total}</small></span></div>
-          <div className="staff-stat"><span className="staff-stat__label">全班平均（0 到 5 分）</span><span className="staff-stat__value">{f1(overallMean)}</span></div>
+          <div className="staff-stat"><span className="staff-stat__label">全班平均（{range}）</span><span className="staff-stat__value">{f1(overallMean)}</span></div>
           <div className="staff-stat"><span className="staff-stat__label">最高分</span><span className="staff-stat__value">{f1(data.ranking[0]?.score)}</span><span className="staff-stat__note">{data.ranking[0] ? label(data.ranking[0].name, 0, 'top') : ''}</span></div>
           <div className="staff-stat"><span className="staff-stat__label">最低分</span><span className="staff-stat__value">{f1(data.ranking.at(-1)?.score)}</span><span className="staff-stat__note">{data.ranking.length ? label(data.ranking.at(-1)!.name, 0, 'bottom') : ''}</span></div>
           {whole && data.growth.n > 0 && (
@@ -217,7 +221,7 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
           <section className="cr-grid">
             <div className="staff-panel cr-card">
               <h2 className="staff-panel__title">分數分布</h2>
-              <p className="cr-note">每位學生四項向度的平均分。</p>
+              <p className="cr-note">每位學生各向度的平均分。</p>
               <Bars items={data.distribution.map((d) => ({ label: d.label + ' 分', value: d.count }))} max={maxDist} unit=" 人" />
             </div>
             <div className="staff-panel cr-card">
@@ -229,15 +233,15 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
 
           <section className="cr-grid">
             <div className="staff-panel cr-card">
-              <h2 className="staff-panel__title">四項向度平均</h2>
-              <p className="cr-note">0 到 5 分，括號內為全班最低到最高。</p>
-              <Bars items={data.criteria.map((c) => ({ label: c.zh, value: c.mean ?? 0, sub: `${f1(c.mean)}（${f1(c.min)}～${f1(c.max)}）` }))} max={5} />
+              <h2 className="staff-panel__title">各向度平均</h2>
+              <p className="cr-note">{range}，括號內為全班最低到最高。</p>
+              <Bars items={data.criteria.map((c) => ({ label: c.zh, value: c.mean ?? 0, sub: `${f1(c.mean)}（${f1(c.min)}～${f1(c.max)}）` }))} max={scale.max} />
             </div>
             {whole && data.growth.n > 0 ? (
               <div className="staff-panel cr-card">
                 <h2 className="staff-panel__title">前測到最後活動</h2>
                 <p className="cr-note">完成整份練習的 {data.growth.n} 位學生。</p>
-                <PrePost rows={data.growth.byCriterion.map((c) => ({ label: c.zh, pre: c.pre, post: c.post }))} />
+                <PrePost max={scale.max} rows={data.growth.byCriterion.map((c) => ({ label: c.zh, pre: c.pre, post: c.post }))} />
               </div>
             ) : data.errors.categories.length > 0 ? (
               <div className="staff-panel cr-card">
@@ -280,6 +284,23 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
             )}
           </section>
 
+          {!!data.dynamicAssessment?.length && (
+            <section className="staff-panel cr-card">
+              <h2 className="staff-panel__title">口說動態評量</h2>
+              <p className="cr-note">各向度 1 至 3 分需要輔助，4 分為獨立完成。僅統計有動態評量紀錄的作答。</p>
+              <div className="staff-table-wrap staff-table-wrap--scroll">
+                <table className="staff-table cr-table">
+                  <thead><tr><th scope="col">向度</th><th scope="col">平均分</th><th scope="col">需要輔助</th><th scope="col">獨立完成</th></tr></thead>
+                  <tbody>{data.dynamicAssessment.map(row => (
+                    <tr key={row.key}>
+                      <th scope="row">{row.label}</th>
+                      <td>{f1(row.mean)}</td><td>{row.needsSupport} 次</td><td>{row.n - row.needsSupport} 次</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </section>
+          )}
           <section className="cr-ai">
             <h2 className="staff-section-title">AI 整理：全班講解重點</h2>
             {insightBusy && <div className="staff-loading" role="status"><span className="staff-spinner" />AI 正在閱讀全班的作答與批改紀錄，約需 30 秒</div>}
@@ -300,7 +321,7 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
               <div className="cr-criteria">
                 {insights.criteria.map((c) => (
                   <div className="staff-panel cr-card cr-crit" key={c.key}>
-                    <h3 className="staff-panel__title">{ZH[c.key]}</h3>
+                    <h3 className="staff-panel__title">{data.criteria.find(row => row.key === c.key)?.zh ?? ZH[c.key]}</h3>
                     {c.pattern && <p className="cr-text">{c.pattern}</p>}
                     {c.examples.length > 0 && (
                       <ul className="cr-examples">
@@ -322,7 +343,7 @@ export function ClassReport({ load, loadInsights, onBack, backHref = '#', titled
           </section>
         </>}
 
-        <p className="cr-foot">分數由 AIEnglishWise 的 AI 依四項向度評定（0 到 5 分）。例句取自本班學生作答，講解重點由 AI 整理，僅供教學參考。產生於 {stamp(data.generatedAt)}。</p>
+        <p className="cr-foot">分數由 AIEnglishWise 的 AI 依各向度評定（{range}）。{scale.convertedLegacy && '舊制分數已按比例換算為 4 分制。'}例句取自本班學生作答，講解重點由 AI 整理，僅供教學參考。產生於 {stamp(data.generatedAt)}。</p>
       </article>
       )}
     </div>

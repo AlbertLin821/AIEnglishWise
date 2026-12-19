@@ -319,7 +319,7 @@ export const studentMessages = {
       aiScore: 'AI 評分與回饋',
       essayAiReview: 'AI 批改',
       chineseAiScoreHelp: '依題意與內容、組織、詞語及句法標點評分，提供中文回饋與修改重點。',
-      aiScoreHelp: '依目前草稿提供分數、CEFR、四向度評語與改善重點。',
+      aiScoreHelp: '依目前草稿提供分數、CEFR、各向度評語與改善重點。',
       aiRequiresDraft: '請先輸入草稿內容，再使用 AI 功能。',
       viewRevision: '查看 AI 寫作建議',
       viewEssayAiAdvice: '查看 AI 建議',

@@ -11,7 +11,7 @@ export type WritingAiSettings = {
   chineseScorePrompt?: string;
   feedbackLanguage: 'en-zh' | 'en-vi' | 'zh-TW' | 'en' | 'vi';
   feedbackLanguagePolicy?: 'teacher' | 'student';
-  /** Practice sets: a criterion scoring below this (0-5) unlocks its scaffold in the next activity. */
+  /** Legacy practice grades only. The five-dimension scale always provides support below 4. */
   scaffoldThreshold?: number;
   /** Practice sets: false hides the corpus lookup. A missing value means on. */
   corpusEnabled?: boolean;

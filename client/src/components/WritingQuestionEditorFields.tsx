@@ -291,9 +291,9 @@ export default function WritingQuestionEditorFields({
           placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
           value={suggestedWordCount} onChange={e => onSuggestedWordCountChange(e.target.value)} />
         <p className="staff-field__help" id={`${id}-words-help`}>{en
-          ? 'Include the intended reader, purpose and essential details in the task so that the four criteria can be assessed.'
+          ? 'Include the intended reader, purpose and essential details in the task so students can choose a suitable tone.'
           : '請在題目中寫明讀者、寫作目的與必要資訊，讓系統能判斷內容和語氣是否合宜。'}
-          {practice && (en ? ' The first English task is independent. Later tasks provide one bilingual hint at a time.' : '第一道英文題是獨立前測。後續題目會依學生作答，每輪提供一個雙語提示。')}
+          {practice && (en ? ' The first English task is independent. Later tasks include feedback on five dimensions.' : '第一道英文題是獨立前測。後續題目會依上一題的作答，提供五個向度的回饋。')}
         </p>
       </div>}
     </div>

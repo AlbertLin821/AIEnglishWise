@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountIdentity } from '../lib/accounts';
 import { AuthRoute } from './AuthRoute';
@@ -17,7 +17,7 @@ function renderRoute(path: string, role: AccountIdentity['role'], platforms: Acc
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route element={<AuthRoute><span>Speaking</span></AuthRoute>}>
+        <Route element={<AuthRoute><main><Outlet /></main></AuthRoute>}>
           <Route path="*" element={<span>Target</span>} />
         </Route>
       </Routes>
@@ -27,9 +27,9 @@ function renderRoute(path: string, role: AccountIdentity['role'], platforms: Acc
 
 describe('Writing-only accounts without a Speaking profile', () => {
   it('allows teachers and admins to manage their roster without a Speaking workspace', () => {
-    expect(renderRoute('/roster?from=writing', 'TEACHER')).toBe('<span>Target</span>');
-    expect(renderRoute('/roster/', 'ADMIN')).toBe('<span>Target</span>');
-    expect(renderRoute('/roster/staff?from=writing', 'ADMIN')).toBe('<span>Target</span>');
+    expect(renderRoute('/roster?from=writing', 'TEACHER')).toBe('<main><span>Target</span></main>');
+    expect(renderRoute('/roster/', 'ADMIN')).toBe('<main><span>Target</span></main>');
+    expect(renderRoute('/roster/staff?from=writing', 'ADMIN')).toBe('<main><span>Target</span></main>');
   });
   it('preserves the role and platform restrictions', () => {
     expect(renderRoute('/roster/staff', 'TEACHER')).toBe('');

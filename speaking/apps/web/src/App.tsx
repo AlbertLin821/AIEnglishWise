@@ -20,7 +20,6 @@ const ProgressPage = lazy(() => import('./features/progress/ProgressPage').then(
 const AttemptPage = lazy(() => import('./features/progress/AttemptPage').then((m) => ({ default: m.AttemptPage })));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const RosterPage = lazy(() => import('./features/roster/RosterPage').then((m) => ({ default: m.RosterPage })));
-const StaffTreePage = lazy(() => import('./features/roster/StaffTreePage').then((m) => ({ default: m.StaffTreePage })));
 const TeachingPage = lazy(() => import('./features/settings/TeachingPage').then((m) => ({ default: m.TeachingPage })));
 const SpeakingPage = lazy(() => import('./features/speaking/SpeakingPage').then((m) => ({ default: m.SpeakingPage })));
 import { useSession } from './lib/session';
@@ -40,6 +39,11 @@ function WritingLoginRedirect() {
   const params = new URLSearchParams(search);
   params.set('platform', 'writing');
   return <Navigate to={`/login?${params.toString()}`} replace />;
+}
+
+function LegacyStaffRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: '/roster', search }} replace />;
 }
 
 /** Old management URLs, the legacy class editor (`?class=`) included, land on the roster pages. */
@@ -77,7 +81,7 @@ export function App({ Teaching = TeachingPage }: { Teaching?: React.ComponentTyp
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/account-security" element={<AccountSecurityPage />} />
             <Route path="/roster" element={<RosterPage />} />
-            <Route path="/roster/staff" element={<StaffTreePage />} />
+            <Route path="/roster/staff" element={<LegacyStaffRedirect />} />
             <Route path="/teaching" element={<TeachingGate><Teaching /></TeachingGate>} />
           </Route>
           <Route path="*" element={<PublicAuthLayout><h1 className="text-2xl font-semibold">404</h1><EmptyState title="找不到頁面 / Page not found / Không tìm thấy trang" description="請返回口說首頁。Return to Speaking home. Trở về trang chủ Speaking." /><Link className="inline-flex min-h-11 items-center text-brand underline" to="/">口說首頁 / Speaking home / Trang chủ</Link></PublicAuthLayout>} />

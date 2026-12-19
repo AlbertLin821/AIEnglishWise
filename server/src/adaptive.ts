@@ -1,6 +1,5 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { NKUST_BASE_URL, writingAiFetch } from './nkust-fetch';
-import { writingCefrRubric } from './writing/toolkit';
 import { CRITERIA } from './writing/practice-scaffolds';
 import {
   validateDiagnosis,
@@ -178,6 +177,16 @@ Score | Task Completion | Pragmatic Appropriateness
 0 | A valid attempt provides no relevant information or requested action. | A valid response conflicts with the interaction’s purpose and does not produce a usable exchange.`;
 const corrections =
   'corrections:[{category,original,fix,reason,examples:[string]}]. Return at most four corrections. Use category from agreement, tense, article, preposition, vocabulary, syntax, organization, register, task, optional. Quote only the shortest incorrect phrase. Give 1-2 concrete examples for each correction. Quote an exact contiguous case-sensitive excerpt of the learner response as original. Explain in Traditional Chinese and English. If correct, offer a refinement explicitly labelled optional. Never invent an error.';
+// Practice DA uses an independent four-point scale. Formal tests retain their CEFR anchors.
+const practiceRubric = `Evaluate English writing on five independent dimensions. Judge the requirements, length and register of this task. Never penalize a short genre for lacking multiple paragraphs. Do not infer an error from a missing opportunity or deduct twice for the same error.
+Score each row using its four anchors, in order from 1 to 4. A 4 means independent mastery for this task. Scores of 1–3 call for support.
+task (Content Development / Task Completion): barely addresses the task | covers only part of the requirements | achieves the core goal but gives thin support | addresses all parts with relevant, specific detail.
+organization (Organization & Coherence): disconnected fragments | logic or references are difficult to follow | recognizable order with a few abrupt links | clear progression, helpful transitions, references and appropriate opening and ending.
+complexity (Complexity): isolated words or fixed phrases | repeated basic vocabulary and patterns | some variation and linking but limited elaboration | varied precise vocabulary and flexible sentence structures.
+accuracy (Accuracy): errors obscure meaning throughout | recurring errors interfere with comprehension | meaning is clear despite some errors | consistent control of tense, agreement, spelling, punctuation and collocations.
+pragmatics (Pragmatic Appropriateness): conflicts with purpose or role | tone or format often mismatches the audience | generally suitable but formulaic or uneven | adapts tone, form and politeness to reader and situation.
+Use only evidence from the student's text. Give the highest supported integer for each dimension. An off-topic or minimal response can still be assessed. Estimate CEFR separately, never as a conversion of the marks.`;
+
 export function validateGrade(
   data: Grade,
   answer: string,
@@ -235,7 +244,7 @@ export function validateGrade(
           !Number.isInteger(r.score * (threshold !== undefined ? 2 : 1))))
     )
       throw Error();
-    if (practice && (typeof r.score !== 'number' || typeof r.quote !== 'string' ||
+    if (practice && (typeof r.score !== 'number' || r.score < 1 || r.score > 4 || typeof r.quote !== 'string' ||
         !r.quote.trim() || !answer.includes(r.quote))) throw Error('Invalid practice score or evidence');
     return {
       key,
@@ -261,7 +270,7 @@ export function validateGrade(
     level: data.level,
     overall: rows.some((r) => r.score === 'REVIEW')
       ? null
-      : Math.round((scores.reduce((a, b) => a + b, 0) * 20) / scores.length),
+      : Math.round((scores.reduce((a, b) => a + b, 0) * (practice ? 25 : 20)) / scores.length),
   };
 }
 export async function assess(
@@ -299,13 +308,14 @@ export async function assess(
   const instructions = advice
     ? 'Coach without a score. Return JSON with one field: ' + corrections
     : practice
-    ? writingCefrRubric +
+    ? practiceRubric +
       '\nReturn JSON with level (overall estimate from ' + levels.join(', ') +
       '), next (bilingual string), rows and ' + corrections +
-      ' rows must be an array of exactly four objects in order: ' + CRITERIA.join(', ') +
-      '. Each row: {key,score,quote,zh,en,focusZh,focusEn}. Use numeric integer scores 0-5 for every nonempty answer. ' +
+      ' rows must be an array of exactly five objects in order: ' + CRITERIA.join(', ') +
+      '. Each row: {key,score,quote,zh,en,focusZh,focusEn}. Use numeric integer scores 1-4 for every nonempty answer. ' +
       'quote must be an exact contiguous case-sensitive excerpt of answer, even for low scores. ' +
-      'Use two sentences in zh (45-55 Traditional Chinese characters): explain the evidence for that band, then suggest an improvement. ' +
+      '所有中文評語與提示一律使用臺灣繁體中文，逐句確認沒有簡體字。' +
+      'Use two sentences in zh (45-55 Traditional Chinese characters): explain the evidence for that band, then suggest an improvement. For 4, affirm mastery and suggest a stretch goal. ' +
       'Give an equivalent English explanation in en and one specific priority action in both focusZh and focusEn.'
     : 'Evaluate English. Use this rubric.\n' +
       (speaking
@@ -339,7 +349,8 @@ export async function assess(
           },
           body: JSON.stringify({
             model,
-            ...(openai ? { response_format: { type: 'json_object' } } : { temperature: 0.1 }),
+            ...(openai ? { response_format: { type: 'json_object' } } : { temperature: practice ? 0.25 : 0.1 }),
+            ...(practice && openai && !/^(gpt-5|o\d)/i.test(model) ? { temperature: 0.25 } : {}),
             messages: [
               {
                 role: 'system',
@@ -400,7 +411,7 @@ export async function assess(
         return {
           ...result,
           model,
-          promptVersion: practice ? 'practice-cefr-1' : speaking ? 'adaptive-five-2' : useCriteria ? rubricVersion : version,
+          promptVersion: practice ? 'writing-da-2.0.0' : speaking ? 'adaptive-five-2' : useCriteria ? rubricVersion : version,
         };
       } catch (e) {
         if (

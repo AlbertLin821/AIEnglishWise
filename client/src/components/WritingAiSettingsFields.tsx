@@ -28,7 +28,9 @@ export default function WritingAiSettingsFields({ value, practice, hideHeading =
     {!hideHeading && <p className="exam-ai__note">學生開始練習時會保存設定，之後修改不影響已開始的練習。</p>}
     {practice ? <>
       <p className="exam-ai__note">第 1 題是前測，不提供輔助與 AI 建議。英文練習依內容發展與任務達成、組織與連貫性、語言複雜度、語言準確度、語用適切性五個向度評分。每題可按一次「AI 評分與回饋」。</p>
-      <p className="exam-ai__note">下一題的「懂你的 AI 小老師」會說明上一題的表現。各向度 1 至 3 分顯示「需要輔助」，提供寫法與例句。4 分顯示「獨立完成」，提供一個進階目標。</p>
+      <p className="exam-ai__note">下一題的「懂你的 AI 小老師」會說明上一題的表現。各向度 1 至 3 分顯示「需要輔助」，提供寫法與例句。4 分顯示「獨立完成」，提供一個進階目標。{' '}
+        <a className="staff-link" href="/efl-toolkit/index.html" target="_blank" rel="noopener noreferrer">試算寫作五向度（另開視窗）</a>
+      </p>
       <div className="staff-form__row">
         <div className="staff-field">
           <label className="staff-field__label" htmlFor="ai-corpus-enabled">

@@ -3,8 +3,9 @@ const MOVED_SECTIONS: Record<string, string> = {
   classes: '/roster',
   students: '/roster',
   'password-requests': '/roster',
-  roles: '/roster/staff',
-  accounts: '/roster/staff',
+  roles: '/roster',
+  accounts: '/roster',
+  credits: '/roster',
 };
 
 /**
@@ -15,7 +16,6 @@ const MOVED_SECTIONS: Record<string, string> = {
 export function teachingRedirect(search: string): string | undefined {
   const params = new URLSearchParams(search);
   const section = params.get('section');
-  if (section === 'credits') return params.get('tab') === 'staff' || params.has('teacher') ? '/roster/staff' : '/roster';
   if (section) return MOVED_SECTIONS[section];
   return params.has('class') ? '/roster' : undefined;
 }

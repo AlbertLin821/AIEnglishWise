@@ -3,7 +3,7 @@ import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { i18nOptions } from '@speakingwise/i18n';
-import type { SpeakWiseResult } from '@speakingwise/shared';
+import { SPEAKING_DA_LABELS, type SpeakingDa, type SpeakingDaKey, type SpeakWiseResult } from '@speakingwise/shared';
 import { SpeakWiseResultView } from './SpeakWiseResultView';
 
 const i18n = createInstance();
@@ -16,6 +16,32 @@ function show(fields: Omit<SpeakWiseResult, 'version'>, guidanceOnly = false, te
 }
 
 describe('SpeakWise feedback', () => {
+  it('shows the same five dimensions to students and teachers with a single paragraph per item', () => {
+    const dynamicAssessment: SpeakingDa = {
+      overall_summary: '這次試著把短句連起來。',
+      dimensions: (Object.keys(SPEAKING_DA_LABELS) as SpeakingDaKey[]).map((key, index) => ({
+        key, label: SPEAKING_DA_LABELS[key], score: index ? 4 : 3, max_score: 4, needs_support: !index,
+        quote: 'I take the bus.', diagnosis: '先看看句型。',
+        action_hint: index ? '換個情境試試看。' : '用 Although ___, ___. 練習轉折。',
+        self_check: '你有使用連接詞嗎？',
+      })),
+    };
+    for (const teacher of [true, false]) {
+      const view = show({ status: 'ready', kind: 5, dynamicAssessment }, !teacher, teacher);
+      expect(view).toContain('懂你的 AI 小老師');
+      expect(view).toContain('需要輔助 · 3/4');
+      expect(view).toContain('獨立完成 · 4/4');
+      expect(view).toContain('I take the bus.');
+      expect(view).toContain('上一題診斷');
+      expect(view).toContain('這一題怎麼改');
+      expect(view).toContain('Although ___, ___.');
+      expect(view).toContain('自我檢查');
+      expect(view).toContain('進階挑戰');
+      expect(view.match(/<details/g)).toHaveLength(5);
+      expect(view.match(/<details open/g)).toHaveLength(1);
+      expect(view).not.toMatch(/L[1-3]|本輪練習重點|sw\./);
+    }
+  });
   it('displays an independent baseline with the four scores and quoted evidence', () => {
     const view = show({ status: 'scored', kind: 5, baseline: true, scores: { A: 1, B: 2, C: 3, D: 4 },
       evidence: { A: { quote: 'Many people agree', why_zh: '尚未說明理由' } } });

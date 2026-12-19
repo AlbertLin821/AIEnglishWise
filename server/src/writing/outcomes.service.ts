@@ -2,12 +2,11 @@ import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableE
 import { PrismaService } from '../prisma/prisma.service';
 import { ensureClassAccess, isAdminRole, type TeacherActor } from '../auth/access';
 import { NKUST_BASE_URL, writingAiFetch } from '../nkust-fetch';
-import { CRITERIA, type ActivityRow, type Criterion } from './practice-scaffolds';
+import { CRITERIA, WRITING_DIMENSIONS, type ActivityRow, type Criterion } from './practice-scaffolds';
 import type { Advice } from '../adaptive';
 
-const CRITERIA_ZH: Record<Criterion, string> = { task: '內容發展', complexity: '語言複雜度', accuracy: '語言準確度', pragmatics: '語用適切性' };
-const CRITERIA_EN: Record<Criterion, string> = { task: 'Content development', complexity: 'Language complexity', accuracy: 'Language accuracy', pragmatics: 'Pragmatic appropriateness' };
-const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const criterionLabels = (key: Criterion) => ({ key, zh: WRITING_DIMENSIONS[key].zh, en: WRITING_DIMENSIONS[key].en });
+const CEFR = ['Below A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 type Scores = Record<Criterion, number | null> & { cefr: string | null };
 type Insights = {
@@ -23,15 +22,36 @@ const mean = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) 
 // Practice sets without an opening window are stored at the epoch; those dates mean "no date".
 const day = (date: Date | null | undefined) => (date && date.getUTCFullYear() > 2000 ? date.toISOString().slice(0, 10) : null);
 const cefrOf = (level: string | null | undefined) => {
+  if (/^below\s+a1\b/i.test(level?.trim() ?? '')) return 'Below A1';
   const match = String(level ?? '').toUpperCase().match(/[ABC][12]/);
   return match && CEFR.includes(match[0]) ? match[0] : null;
 };
-function scoresOf(grade: Grade | undefined): Scores | null {
-  if (!grade) return null;
-  const rows = (Array.isArray(grade.rows) ? grade.rows : []) as ActivityRow[];
-  const out = Object.fromEntries(CRITERIA.map((key) => [key, num(rows.find((row) => row.key === key)?.score)])) as Scores;
-  out.cefr = cefrOf(grade.level);
-  return out;
+/** Never average marks with different denominators. Only mixed reports rescale old
+ * scores, explicitly marked in the response. Saved grades and individual history stay intact. */
+function reportScoring(grades: { rows: unknown }[]) {
+  const rowsOf = (grade: { rows: unknown }) => (Array.isArray(grade.rows) ? grade.rows : []) as ActivityRow[];
+  const hasLegacy = grades.some((g) => rowsOf(g).some((r) => typeof r.score === 'number' && !r.max_score));
+  const hasNew = grades.some((g) => rowsOf(g).some((r) => r.max_score === 4));
+  const scoreScale = {
+    min: hasLegacy ? 0 : 1,
+    max: hasLegacy && !hasNew ? 5 : 4,
+    ...(hasLegacy && hasNew ? { convertedLegacy: true } : {}),
+  };
+  function scoreOf(row?: ActivityRow) {
+    const value = num(row?.score);
+    return value === null ? null : value * scoreScale.max / (row?.max_score ?? 5);
+  }
+  function scoresOf(grade: Grade): Scores {
+    const rows = rowsOf(grade);
+    const out = Object.fromEntries(CRITERIA.map((key) => [key, scoreOf(rows.find((row) => row.key === key))])) as Scores;
+    out.cefr = cefrOf(grade.level);
+    return out;
+  }
+  function visibleScores(grade: Grade) {
+    const scores = scoresOf(grade);
+    return overall(scores) === null ? null : scores;
+  }
+  return { scoreScale, scoresOf, scoreOf, visibleScores };
 }
 const overall = (scores: Scores | null) => {
   if (!scores) return null;
@@ -77,6 +97,7 @@ export class OutcomesService {
     // Latest run per student, exam and class.
     const latest = new Map<string, (typeof sessions)[number]>();
     for (const s of sessions) { const key = `${s.classId}:${s.examId}:${s.studentId}`; if (!latest.has(key)) latest.set(key, s); }
+    const { scoreScale, visibleScores } = reportScoring([...latest.values()].flatMap((s) => s.activityGrades));
 
     const schools = new Map<string, { id: number; name: string; city: string; type: string; teachers: Map<number, { id: number; name: string; classes: unknown[] }> }>();
     for (const c of classes) {
@@ -99,7 +120,7 @@ export class OutcomesService {
             const grades = (session?.activityGrades ?? []).filter((g) => order.includes(g.questionId)).sort((a, b) => order.indexOf(a.questionId) - order.indexOf(b.questionId)) as Grade[];
             const done = grades.length;
             const completed = done >= order.length && order.length > 0;
-            const pre = grades[0]?.questionId === order[0] ? scoresOf(grades[0]) : null;
+            const pre = grades.length && grades[0].questionId === order[0] ? visibleScores(grades[0]) : null;
             const minutes = Math.round((session?.answers ?? []).reduce((sum, a) => sum + (a.timeSpentSeconds ?? 0), 0) / 60);
             return {
               studentId: student.id,
@@ -107,7 +128,7 @@ export class OutcomesService {
               activitiesDone: done,
               activityCount: order.length,
               ...(done ? { pre: pre ?? undefined } : {}),
-              post: completed && order.length > 1 ? scoresOf(grades[grades.length - 1]) : null,
+              post: completed && order.length > 1 ? visibleScores(grades[grades.length - 1]) : null,
               scaffoldsPerActivity: grades.slice(1).map((g) => g.scaffoldCount),
               aiAdviceUsed: 0,
               minutesSpent: minutes,
@@ -127,8 +148,8 @@ export class OutcomesService {
         term: '',
         generatedAt: day(new Date()),
         note: '',
-        scoreScale: { min: 0, max: 5 },
-        criteria: CRITERIA.map((key) => ({ key, zh: CRITERIA_ZH[key], en: CRITERIA_EN[key] })),
+        scoreScale,
+        criteria: CRITERIA.map(criterionLabels),
         cefrBands: CEFR,
         skill: 'writing',
       },
@@ -153,17 +174,21 @@ export class OutcomesService {
     });
     const byStudent = new Map<number, Grade[]>();
     for (const s of sessions) if (!byStudent.has(s.studentId)) byStudent.set(s.studentId, s.activityGrades as Grade[]);
+    const { scoreScale, scoresOf, scoreOf } = reportScoring([...byStudent.values()].flat());
     const order = questions.map((q) => q.id);
     const name = new Map(members.map((m) => [m.student.id, m.student.name]));
     const plain = (q: (typeof questions)[number]) => String(q.content || q.contentHtml || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
     // Which grades the report is about: one activity, or every activity of the set.
     const focus = questionId ?? null;
-    const picked = [...byStudent.entries()].flatMap(([studentId, grades]) => grades.filter((g) => (focus === null ? order.includes(g.questionId) : g.questionId === focus)).map((g) => ({ studentId, grade: g, scores: scoresOf(g)! })));
+    const picked = [...byStudent.entries()].flatMap(([studentId, grades]) => grades
+      .filter((g) => (focus === null ? order.includes(g.questionId) : g.questionId === focus))
+      .map((g) => ({ studentId, grade: g, scores: scoresOf(g) }))
+      .filter(({ scores }) => overall(scores) !== null));
 
     const criteria = CRITERIA.map((key) => {
       const values = picked.map((p) => p.scores[key]).filter((v): v is number => v !== null);
-      return { key, zh: CRITERIA_ZH[key], en: CRITERIA_EN[key], mean: mean(values), min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null, n: values.length };
+      return { ...criterionLabels(key), mean: mean(values), min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null, n: values.length };
     });
     // Per-student average over the picked grades, for highest / lowest and the distribution.
     const perStudent = [...new Set(picked.map((p) => p.studentId))].map((studentId) => {
@@ -174,26 +199,41 @@ export class OutcomesService {
     }).filter((s) => s.score !== null) as { studentId: number; name: string; score: number; cefr: string | null }[];
     perStudent.sort((a, b) => b.score - a.score);
     const cefr = Object.fromEntries(CEFR.map((band) => [band, picked.filter((p) => p.scores.cefr === band).length]));
-    const bins = [0, 1, 2, 3, 4].map((low) => ({ label: low === 4 ? '4–5' : `${low}–${low + 1}`, count: perStudent.filter((s) => (low === 4 ? s.score >= 4 : s.score >= low && s.score < low + 1)).length }));
+    const bins = Array.from({ length: scoreScale.max - scoreScale.min }, (_, i) => {
+      const low = scoreScale.min + i;
+      return {
+        label: `${low}–${low + 1}`,
+        count: perStudent.filter((s) => s.score >= low && (low + 1 === scoreScale.max || s.score < low + 1)).length,
+      };
+    });
 
     // Pre-test against the last activity, for students who finished the whole set.
-    const growth = [...byStudent.entries()].flatMap(([studentId, grades]) => {
+    const growth = [...byStudent.values()].flatMap((grades) => {
       const first = grades.find((g) => g.questionId === order[0]);
       const last = grades.find((g) => g.questionId === order[order.length - 1]);
       if (!first || !last || order.length < 2) return [];
-      return [{ studentId, pre: scoresOf(first)!, post: scoresOf(last)! }];
+      const pre = scoresOf(first);
+      const post = scoresOf(last);
+      const paired = CRITERIA.filter((key) => pre[key] !== null && post[key] !== null);
+      if (!paired.length) return [];
+      return [{ pre, post, before: mean(paired.map((key) => pre[key]!))!, after: mean(paired.map((key) => post[key]!))! }];
     });
-    const growthByCriterion = CRITERIA.map((key) => ({
-      key, zh: CRITERIA_ZH[key],
-      pre: mean(growth.map((g) => g.pre[key]).filter((v): v is number => v !== null)),
-      post: mean(growth.map((g) => g.post[key]).filter((v): v is number => v !== null)),
-    }));
+    const growthByCriterion = CRITERIA.map((key) => {
+      // A legacy pre-test has no organization score. Compare only paired observations.
+      const paired = growth.filter((g) => g.pre[key] !== null && g.post[key] !== null);
+      return {
+        key, zh: WRITING_DIMENSIONS[key].zh, n: paired.length,
+        pre: mean(paired.map((g) => g.pre[key]!)),
+        post: mean(paired.map((g) => g.post[key]!)),
+      };
+    });
     const perActivity = questions.map((q, index) => {
       const grades = [...byStudent.values()].map((list) => list.find((g) => g.questionId === q.id)).filter(Boolean) as Grade[];
+      const values = grades.map((g) => overall(scoresOf(g))).filter((v): v is number => v !== null);
       return {
         questionId: q.id, index: index + 1, preTest: index === 0, prompt: plain(q),
-        n: grades.length,
-        mean: mean(grades.map((g) => overall(scoresOf(g))).filter((v): v is number => v !== null)),
+        n: values.length,
+        mean: mean(values),
         scaffolds: index === 0 ? null : mean(grades.map((g) => g.scaffoldCount)),
       };
     });
@@ -208,12 +248,13 @@ export class OutcomesService {
       key,
       items: picked.map((p) => {
         const row = ((Array.isArray(p.grade.rows) ? p.grade.rows : []) as ActivityRow[]).find((r) => r.key === key);
-        return row && typeof row.score === 'number' ? { score: row.score, quote: row.quote ?? '', comment: row.zh, student: name.get(p.studentId) ?? '' } : null;
+        return row && typeof row.score === 'number' ? { score: scoreOf(row)!, quote: row.quote ?? '', comment: row.zh, student: name.get(p.studentId) ?? '' } : null;
       }).filter((x): x is { score: number; quote: string; comment: string; student: string } => !!x).sort((a, b) => a.score - b.score),
     }));
 
     return {
       skill: 'writing',
+      scoreScale,
       exam: { id: link.exam.id, title: link.exam.title },
       class: link.class,
       activity: focus === null ? null : perActivity.find((a) => a.questionId === focus),
@@ -224,7 +265,7 @@ export class OutcomesService {
       ranking: perStudent,
       distribution: bins,
       cefr,
-      growth: { n: growth.length, byCriterion: growthByCriterion, pre: mean(growth.map((g) => overall(g.pre)).filter((v): v is number => v !== null)), post: mean(growth.map((g) => overall(g.post)).filter((v): v is number => v !== null)) },
+      growth: { n: growth.length, byCriterion: growthByCriterion, pre: mean(growth.map((g) => g.before)), post: mean(growth.map((g) => g.after)) },
       errors: { categories, corrections: corrections.slice(0, 400) },
       quotes: quotes.map((q) => ({ key: q.key, items: q.items.slice(0, 12) })),
     };
@@ -235,6 +276,9 @@ export class OutcomesService {
   /** One AI pass that turns the class's corrections and quotes into teaching points per criterion. */
   async classInsights(actor: TeacherActor, examId: number, classId: number, questionId?: number) {
     const report = await this.classReport(actor, examId, classId, questionId);
+    if (!report.students.submitted) {
+      return { summary: '尚無可供分析的分數。', criteria: [], commonErrors: [] };
+    }
     const key = `${examId}:${classId}:${questionId ?? 'all'}:${report.students.submitted}:${report.errors.corrections.length}`;
     if (this.insightCache.has(key)) return this.insightCache.get(key);
     const evidence = {
@@ -267,9 +311,9 @@ const INSIGHT_PROMPT = `You help a Taiwanese senior-high English teacher explain
 You get the class's real graded evidence: grader corrections (original student phrase, fix, reason) and low-scoring quotes per criterion.
 Return only JSON:
 {"summary": string (Traditional Chinese, 2-3 sentences on how the class did overall),
- "criteria": [{"key": "task"|"complexity"|"accuracy"|"pragmatics", "pattern": string (Traditional Chinese, the most common problem, 1-2 sentences),
+ "criteria": [{"key": "task"|"organization"|"complexity"|"accuracy"|"pragmatics", "pattern": string (Traditional Chinese, the most common problem, 1-2 sentences),
    "examples": [{"original": string (an exact student phrase from the evidence), "better": string (a corrected or improved English version), "why": string (Traditional Chinese, short)}] (2-3 items),
-   "teach": string (Traditional Chinese, one concrete thing to teach the class next lesson)}] (exactly the four keys, in this order: task, complexity, accuracy, pragmatics),
+   "teach": string (Traditional Chinese, one concrete thing to teach the class next lesson)}] (exactly five keys, in this order: task, organization, complexity, accuracy, pragmatics. If evidence is missing for a criterion, report insufficient evidence and no examples.),
  "commonErrors": [{"title": string (Traditional Chinese, e.g. 動詞時態), "count": number, "example": string (exact student phrase), "fix": string}] (3-5 items, most frequent first)}
 Rules: quote only phrases that appear in the evidence; never invent student text; keep everything classroom-friendly; no student names.`;
 

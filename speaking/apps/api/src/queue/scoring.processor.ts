@@ -168,8 +168,9 @@ export class ScoringProcessor extends WorkerHost {
       const discussion = await this.prisma.discussionRound.findMany({ where: { run: { attempt: { id: recording.attempt.id } } }, orderBy: { index: 'asc' }, select: { question: true, studentText: true } });
       hold = await this.prisma.$transaction(tx => prepareSpeakingCharge(tx, recording.attempt.id));
       const useToolkit = (recording.attempt.assessmentSnapshot as {rubricVersion?:string} | null)?.rubricVersion === 'speakwise-v3';
+      const timing = timingEvidence(transcript, recording.durationMs);
       const score = useToolkit
-        ? await evaluateSpeakWise(this.prisma, this.ai, recording.attempt, transcript.text, discussion)
+        ? await evaluateSpeakWise(this.prisma, this.ai, recording.attempt, transcript.text, discussion, timing)
         : await this.ai.score({
             batchKey: recording.attempt.mode==='EXAM' && recording.attempt.classId ? [recording.attempt.classId,recording.attempt.taskId,recording.attempt.questionIndex,locale].join(':') : undefined,
             transcript: transcript.text,
@@ -199,7 +200,7 @@ export class ScoringProcessor extends WorkerHost {
               ...('cafp' in score && score.cafp ? { cafp: score.cafp } : {}),
               ...('speakWise' in score ? { speakWise:score.speakWise,privateTurn:score.privateTurn,gradedTranscript:transcript.text } : {}),
               questionSnapshot: recording.attempt.assessmentSnapshot ?? null,
-              timingEvidence: timingEvidence(transcript, recording.durationMs),
+              timingEvidence: timing,
             }),
             sampleAnswer: 'sampleAnswer' in score ? score.sampleAnswer ?? null : null,
             model: score.model,

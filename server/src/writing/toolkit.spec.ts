@@ -35,12 +35,28 @@ const model = (scores = base, quote = answer) => ({
 });
 
 describe('EFL adaptive toolkit', () => {
-  it('keeps the source identical in the two standalone build contexts', () => {
+  it('keeps shared EFL scoring, routing and coaching rules identical across standalone builds', () => {
     const other = join(__dirname, '../../../speaking/apps/api/src/toolkit.ts');
-    if (existsSync(other))
-      expect(readFileSync(other, 'utf8').replace(/\r/g, '')).toBe(
-        readFileSync(join(__dirname, 'toolkit.ts'), 'utf8').replace(/\r/g, ''),
-      );
+    if (!existsSync(other)) return;
+    // Assessment input and review handling differ: speaking also uses recorded timing
+    // and parses its own DA response. The common rules must still travel together.
+    const shared = (path: string) => {
+      const source = readFileSync(path, 'utf8').replace(/\r/g, '');
+      const section = (start: string, end?: string) => {
+        const from = source.indexOf(start);
+        const to = end ? source.indexOf(end) : source.length;
+        expect(from).toBeGreaterThanOrEqual(0);
+        expect(to).toBeGreaterThan(from);
+        return source.slice(from, to);
+      };
+      return [
+        section('export const AXES', 'export type Assessment'),
+        section('export type State', 'const rubric ='),
+        section('const coaching =', 'export async function assessEfl'),
+        section('export function planEfl'),
+      ];
+    };
+    expect(shared(other)).toEqual(shared(join(__dirname, 'toolkit.ts')));
   });
   it('groups ties but gives just one practice focus', () => {
     const current = { A: 2, B: 2, C: 3, D: 4 };

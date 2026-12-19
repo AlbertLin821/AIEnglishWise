@@ -41,10 +41,11 @@ export function supportLength(text: string) {
 
 // Short hints from older sets still carry the teacher's task-specific directions.
 export const revisionGuides: Record<Criterion, string> = {
-  task: '先找出只寫了結論的句子，補上原因和一個具體情境。例如用 One reason is ___ 接著寫親身經驗，再檢查例子能否支持你的看法。',
-  complexity: '找出兩句重複使用相同主詞的短句，先判斷兩件事的關係。例如有轉折時可試用 Although ___, ___。讀一遍，確認兩句意思確實相反。',
-  accuracy: '圈出句子裡的時間詞和主要動詞。例如看到 yesterday，先判斷動作發生的時間，再檢查動詞形式。改完後讀一遍，確認前後時態一致。',
-  pragmatics: '先確認讀者是誰，再找出語氣太直接的句子。例如向老師提出請求時，試用 Could you please ___? 讀一遍，確認對方知道你希望他做什麼。',
+  task: '回看上一題的結論，想想讀者還想知道什麼。用 One reason is ___. For example, ___. 補上理由與細節。例如 One reason is cost. For example, a bus ticket costs less than lunch. 換成這一題的情境，寫一個能支持你看法的例子。',
+  organization: '先讀上一題的開頭與收尾，找出讀者可能接不上的地方。用 First, ___. In addition, ___. 串起兩個重點。例如 First, introduce yourself. In addition, explain what will happen next. 試著用這個順序整理這一題的想法。',
+  complexity: '找出前後兩個短句，判斷想法之間的關係。有轉折時，試用 Although ___, ___. 例如 Although the bus is slow, it is cheap. 換成這題的內容，把有轉折關係的兩個想法寫成一句。',
+  accuracy: '圈出上一題的時間詞和主要動詞，檢查時態。寫昨天的事可用 Yesterday, I ___. 例如 Yesterday, I went to the park. 換成這題的時間和動作，確認動詞形式正確。',
+  pragmatics: '回看上一題的語氣，想想讀者會怎麼感受。向老師提出請求時，可以把命令改為 Could you please ___? 例如 Could you please explain the instructions again? 依這題的讀者與目的調整措辭。',
 };
 
 export function scaffoldForDisplay(key: Criterion, text?: string) {

@@ -1,7 +1,7 @@
 // Keep this import first: it fixes the order of the staff stylesheets (see ../../styles/staff.ts).
 import '../../styles/staff';
 import React from 'react';
-import { Routes, Route, Navigate, Link, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
 import Layout from '../../components/Layout';
 import PasswordInput from '../../components/PasswordInput';
 import { X } from 'lucide-react';
@@ -17,7 +17,7 @@ import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useSidebar } from '../../components/SidebarContext';
-import { externalLink, ROSTER_URL, STAFF_URL } from './rosterLinks';
+import { externalLink, ROSTER_URL } from './rosterLinks';
 
 import { StaffOverview, OverviewSkeleton } from '../../../../speaking/packages/ui/src/components/StaffOverview';
 import { StaffEmpty, StaffField } from '../../../../speaking/packages/ui/src/components/StaffPatterns';
@@ -162,9 +162,12 @@ const DashboardOverview = () => {
       points={role === 'teacher' ? credits : undefined}
       refresh={() => { dashboardApi.refresh(); fetchStats(); }}
       load={() => dashboardApi.getOverview().then(res => res.data)}
-      go={target => target === 'logs'
-        ? document.getElementById('writing-reviews')?.scrollIntoView({block:'center'})
-        : navigate('/teacher/' + target)} />
+      go={target => {
+        const roster = externalLink(target);
+        if (roster) window.location.assign(roster);
+        else if (target === 'logs') document.getElementById('writing-reviews')?.scrollIntoView({block:'center'});
+        else navigate('/teacher/' + target);
+      }} />
     {appeals.length > 0 && (
       <section className="wb-appeals" id="writing-reviews" aria-labelledby="writing-reviews-title">
         <div className="staff-section-head">
@@ -408,12 +411,6 @@ const StaffNotFound = () => {
   </section>;
 };
 
-function LegacyCredits(){
-  const params=new URLSearchParams(useLocation().search);
-  const staff=params.get('tab')==='staff'||params.has('teacher');
-  return <Navigate replace to={'/teacher/'+(staff?'teachers':'classes')+'?'+params.toString()} />;
-}
-
 const TeacherDashboard: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -530,14 +527,14 @@ const TeacherDashboard: React.FC = () => {
         <div className="teacher-layout__main staff-main" id="teacher-main" tabIndex={-1}>
           <React.Suspense fallback={<div className="spinner" role="status" aria-label={t('nav.menu')} />}>
           <Routes>
-            <Route path="credits" element={role === 'admin' ? <LegacyCredits /> : <DashboardOverview />} />
+            <Route path="credits" element={role === 'admin' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
             <Route path="security" element={<StaffAccountSecurity />} />
             <Route path="overview" element={<DashboardOverview />} />
             <Route path="dashboard" element={<DashboardOverview />} />
             <Route path="password-requests" element={<ExternalRedirect to={ROSTER_URL} />} />
             <Route path="classes" element={role === 'admin' || role === 'teacher' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
             <Route path="students" element={role === 'admin' || role === 'teacher' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
-            <Route path="teachers" element={role === 'admin' ? <ExternalRedirect to={STAFF_URL} /> : <DashboardOverview />} />
+            <Route path="teachers" element={role === 'admin' ? <ExternalRedirect to={ROSTER_URL} /> : <DashboardOverview />} />
             <Route path="adaptive" element={role==='admin'||role==='teacher'?<ExamManagement adaptive/>:<DashboardOverview/>}/>
             <Route path="exams" element={role === 'admin' || role === 'teacher' ? <ExamManagement /> : <DashboardOverview />} />
             <Route path="questions" element={role === 'admin' || role === 'teacher' ? <QuestionManagement /> : <DashboardOverview />} />

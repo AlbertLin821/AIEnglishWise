@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 
 import { useTranslation } from 'react-i18next';
 import { ErrorState, LoadingState } from '@speakingwise/ui';
@@ -32,7 +32,8 @@ export function AuthRoute({ children }: { children: ReactNode }) {
     const staff = identity?.role === 'TEACHER' || identity?.role === 'ADMIN';
     if (staff && identity.platforms.includes('writing') &&
         (path === '/roster' || (identity.role === 'ADMIN' && path === '/roster/staff'))) {
-      return <Outlet />;
+      // The shared layout uses the Writing identity for these pages, even without a Speaking profile.
+      return <>{children}</>;
     }
     return <Navigate to="/login?platform=writing" replace />;
   }

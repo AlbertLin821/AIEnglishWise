@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { scoreLabel } from '@speakingwise/shared';
+import { SPEAKING_DA_LABELS, scoreLabel } from '@speakingwise/shared';
 import { LearningMaterialsController } from '../exams/learning-materials.module.js';
 import { gradeBookScore, publicScore } from '../common/public-score.js';
 import { AttemptAiService } from '../attempts/attempt-ai.module.js';
@@ -73,9 +73,15 @@ const task = {
 };
 const baseline = { A: 2, B: 3, C: 4, D: 4 };
 const provider = (result: unknown) => ({ provider: 'test', model: 'test-model', result });
-function assessment(scores = baseline) {
+function assessment(scores = baseline, daScores = [3, 4, 1, 2, 4]) {
   return provider({
     status: 'scored',
+    dynamic_assessment: {
+      overall_summary: '先練習語意銜接。',
+      dimensions: Object.keys(SPEAKING_DA_LABELS).map((key, i) => ({
+        key, score: daScores[i], quote: 'I think',
+      })),
+    },
     assessment: Object.fromEntries(
       Object.entries(scores).map(([k, score]) => [
         k,
@@ -91,15 +97,6 @@ function assessment(scores = baseline) {
     ),
   });
 }
-const tip = provider({
-  status: 'ok',
-  quote: 'I think',
-  hint_zh: '舉個例子。',
-  hint_en: 'Give an example.',
-  cue_en: 'For example',
-  check_zh: '有例子嗎？',
-  check_en: 'Did you give an example?',
-});
 function setup() {
   const generateJson = vi.fn();
   const db = {
@@ -174,7 +171,7 @@ describe('SpeakWise graded practice', () => {
     expect(payload.task).toContain('earlier question');
     expect(payload.task).not.toContain('a future question');
   });
-  it('uses an immutable first free response without coaching, even with a low score', async () => {
+  it('stores the first free response as an immutable baseline with guidance for the next task', async () => {
     const { run, db, generateJson } = setup();
     db.speakingBaseline.findUnique.mockResolvedValue(null);
     generateJson.mockResolvedValue(assessment());
@@ -209,52 +206,45 @@ describe('SpeakWise graded practice', () => {
     expect(result.baselineCandidate).toBeFalsy();
     expect(generateJson).not.toHaveBeenCalled();
   });
-  it('delays the self-check, hides private state, fades assistance, and pauses low performance on the third recording', async () => {
+  it('returns five grounded practice dimensions without exposing the private grade book', async () => {
     const { run, record, generateJson } = setup();
-    generateJson.mockResolvedValueOnce(assessment()).mockResolvedValueOnce(tip);
+    generateJson.mockResolvedValue(assessment());
     const one = await run('I think we should use AI.');
-    expect(one.speakWise).toMatchObject({ status: 'ready', focus: 'A', level: 2, round: 1 });
-    expect(generateJson.mock.calls[1]?.[1]).toMatchObject({ level: 'L2', level_band: 'B1' });
+    expect(one.speakWise).toMatchObject({ status: 'ready', round: 1 });
+    expect(one.promptVersion).toBe('speakwise-v3-da5-v1');
+    expect(generateJson.mock.calls[0]?.[0]).toContain('dynamic_assessment');
+    expect(generateJson.mock.calls[0]?.[1]).toMatchObject({ timing: null, level_band: 'B1' });
     const visible = publicScore({ overall: one.overall, details: one, dimensions: one.dimensions });
-    expect(visible).toMatchObject({
-      overall: null,
-      dimensions: {},
-      details: { speakWise: { student: { cue_en: 'For example' } } },
-    });
+    expect(visible).toMatchObject({ overall: null, dimensions: {} });
+    const da = visible?.details?.speakWise?.dynamicAssessment;
+    expect(da?.dimensions.map(row => row.key)).toEqual(Object.keys(SPEAKING_DA_LABELS));
+    expect(da?.dimensions.map(row => row.needs_support)).toEqual([true, false, true, true, false]);
+    expect(da?.dimensions[0]?.action_hint).toContain('Although ___');
+    expect(da?.dimensions[1]?.diagnosis).toContain('獨立');
     expect(scoreLabel(visible!, 'en')).toEqual('Practicing');
-    expect(JSON.stringify(visible)).not.toMatch(/有例子嗎|privateTurn|evidence|total|scores|level|focus|action/);
+    expect(JSON.stringify(visible)).not.toMatch(/privateTurn|evidence|total|scores|level|focus|task_key/);
     record(one);
-    generateJson
-      .mockResolvedValueOnce(assessment({ ...baseline, A: 3 }))
-      .mockResolvedValueOnce(provider({ ...(tip.result as object), hint_zh: '效果如何？', cue_en: '' }));
     const two = await run('I think AI helped me with a verb.');
-    expect(two.speakWise).toMatchObject({
-      status: 'ready',
-      focus: 'A',
-      level: 1,
-      round: 2,
-      selfCheck: { check_zh: '有例子嗎？' },
-    });
+    expect(two.speakWise).toMatchObject({ status: 'ready', round: 2 });
     record(two);
-    generateJson.mockResolvedValueOnce(assessment());
     const three = await run('I think AI helped a little.');
     expect(three.speakWise).toMatchObject({ status: 'review', round: 3 });
     expect(three.overall).toBeNull();
-    expect(generateJson).toHaveBeenCalledTimes(5);
+    expect(publicScore({ details: three })?.details?.speakWise).not.toHaveProperty('dynamicAssessment');
+    expect(generateJson).toHaveBeenCalledTimes(3);
   });
   it('sends an unchanged transcript to review without requesting another AI score', async () => {
     const { run, record, generateJson } = setup();
-    generateJson.mockResolvedValueOnce(assessment()).mockResolvedValueOnce(tip);
+    generateJson.mockResolvedValueOnce(assessment());
     record(await run('I think so.'));
     expect((await run('I  think so.')).speakWise.status).toBe('review');
-    expect(generateJson).toHaveBeenCalledTimes(2);
+    expect(generateJson).toHaveBeenCalledTimes(1);
   });
   it('ends independently at four and holds invalid evidence without a zero', async () => {
     const { run, generateJson } = setup();
-    generateJson.mockResolvedValueOnce(assessment({ A: 5, B: 4, C: 5, D: 4 })).mockResolvedValueOnce(assessment());
+    generateJson.mockResolvedValueOnce(assessment({ A: 5, B: 4, C: 5, D: 4 }, [4, 4, 4, 4, 4])).mockResolvedValueOnce(assessment());
     expect((await run('I think that is enough.')).speakWise).toMatchObject({
       status: 'independent',
-      level: 0,
       total: 18,
     });
     const review = await run('The quote cannot be found.');
@@ -279,6 +269,7 @@ describe('SpeakWise graded practice', () => {
       });
       expect(result.speakWise).toMatchObject({ kind, status: 'scored', total: 13 });
       expect(result.speakWise.student).toBeUndefined();
+      expect(result.speakWise.dynamicAssessment).toBeUndefined();
     }
     expect(generateJson).toHaveBeenCalledTimes(6);
     const api = new AttemptAiService({ attempt: { findUnique: async () => exam } } as never, {} as never);

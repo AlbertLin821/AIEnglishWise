@@ -1,4 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { createRunDefinition } from '../../exams/run-definition';
+import { PracticeActivitiesService } from '../practice-activities.service';
 import { CorpusService } from './corpus.service';
 
 function setup() {
@@ -113,6 +115,7 @@ describe('CorpusService studentSearch', () => {
       exam: { id: 4, kind: 'practice', createdBy: 1, aiSettings: null }, ...over.session };
     const db: any = {
       examSession: { findUnique: jest.fn(async () => (over.missing ? null : session)) },
+      examSessionDefinition: { findUnique: jest.fn(async () => over.saved ? { content: createRunDefinition(over.saved) } : null) },
       question: { findFirst: jest.fn(async () => (over.question === null ? null : { id: 22, type: 'email_writing', ...over.question })) },
       teacherClass: { findMany: jest.fn(async () => [{ teacherId: 7 }]) },
       corpusDocument: { count: jest.fn(async () => over.documents ?? 1) },
@@ -123,6 +126,53 @@ describe('CorpusService studentSearch', () => {
     const preTestPending = jest.fn(async () => over.preTestPending ?? false);
     return { service: new CorpusService(db, { isPreTest, preTestPending } as any), db, events, isPreTest, preTestPending };
   }
+
+  const published = {
+    id: 4, kind: 'practice', createdBy: 1, aiSettings: null,
+    questions: [{ id: 21, type: 'essay_writing' }, { id: 22, type: 'email_writing' }],
+  };
+  const switchedOff = { revisionLimit: 1, scoreLimit: 1, revisionPrompts: [''], scorePrompt: '', feedbackLanguage: 'en-zh', corpusEnabled: false };
+
+  it('uses the frozen practice and question after the teacher edits the exam and reorders its questions', async () => {
+    const { db, events } = student({
+      saved: published,
+      session: { exam: { id: 4, kind: 'assessment', createdBy: 2, aiSettings: switchedOff } },
+      question: { type: 'chinese_writing' },
+    });
+    db.question.findMany = jest.fn(async () => [{ id: 22 }, { id: 21 }]);
+    db.practiceActivityGrade = { findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ questionId: 21 }]) };
+    const service = new CorpusService(db, new PracticeActivitiesService(db));
+    await expect(service.studentSearch(9, 5, 21, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(events).toHaveLength(0);
+    expect(db.corpusSentence.findMany).not.toHaveBeenCalled();
+    expect((await service.studentSearch(9, 5, 22, 'apologize')).total).toBe(1);
+    expect(db.examSessionDefinition.findUnique).toHaveBeenCalledWith({ where: { sessionId: 9 } });
+    expect(db.question.findFirst).not.toHaveBeenCalled();
+    expect(db.corpusSentence.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { document: { teacherId: { in: [7, 1] } }, stems: { hasEvery: ['apologiz'] } },
+    }));
+    expect(events).toHaveLength(1);
+  });
+
+  it.each([
+    ['a frozen assessment now republished as practice', { ...published, kind: 'assessment' }],
+    ['a question added after the attempt began', { ...published, questions: published.questions.slice(0, 1) }],
+    ['a frozen Chinese question now changed to English', { ...published, questions: [{ id: 22, type: 'chinese_writing' }] }],
+    ['a frozen practice with lookup disabled', { ...published, aiSettings: switchedOff }],
+  ])('does not allow %s through the current draft', async (_name, saved) => {
+    const { service, db, events } = student({ saved });
+    await expect(service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(db.question.findFirst).not.toHaveBeenCalled();
+    expect(db.corpusSentence.findMany).not.toHaveBeenCalled();
+    expect(events).toHaveLength(0);
+  });
+
+  it('honours the attempt switch even if its publication enabled lookup', async () => {
+    const { service, events } = student({ saved: published, session: { aiSettingsSnapshot: switchedOff } });
+    await expect(service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(events).toHaveLength(0);
+  });
 
   it('refuses with 403 while the pre-test is still unanswered, even for another question id', async () => {
     const { service, db, events, preTestPending } = student({ preTestPending: true });
@@ -154,6 +204,8 @@ describe('CorpusService studentSearch', () => {
     ['an attempt that is not in progress', { session: { status: 'submitted' } }],
     ['a question from another set', { question: null }],
     ['a Chinese writing question', { question: { type: 'chinese_writing' } }],
+    ['a choice question', { question: { type: 'multiple_choice' } }],
+    ['a legacy EFL toolkit session', { session: { aiSettingsSnapshot: { policy: 'efl-v2' } } }],
     ['the pre-test activity', { preTest: true }],
     ['a set with the corpus switched off', { session: { aiSettingsSnapshot: { revisionLimit: 1, scoreLimit: 1, revisionPrompts: [''], scorePrompt: '', feedbackLanguage: 'en-zh', corpusEnabled: false } } }],
     ['owners with no document', { documents: 0 }],

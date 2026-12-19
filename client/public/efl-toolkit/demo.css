@@ -17,6 +17,18 @@ header {
   background: #12324a;
   color: white;
 }
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+nav a {
+  color: #9af2e4;
+  text-underline-offset: 4px;
+}
+#mode {
+  width: 100%;
+}
 h1 {
   margin: 5px 0;
   font-size: clamp(24px, 4vw, 36px);
@@ -62,6 +74,7 @@ textarea {
   font-size: 15px;
 }
 button {
+  margin: 6px 6px 0 0;
   cursor: pointer;
   background: #10695e;
   color: white;
@@ -74,30 +87,38 @@ p {
   margin: 8px 0;
 }
 .row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 54px;
   align-items: center;
   gap: 6px;
   margin: 8px 0;
 }
-.row label {
-  margin: 0;
-  flex: 1;
+.row > :not(:first-child) {
+  text-align: center;
 }
 .panel {
   background: #e6f6f2;
   border: 1px solid #b7ded7;
   padding: 15px;
   margin: 14px 0;
+  font-weight: 600;
 }
-.panel strong {
-  font-size: 21px;
+details {
+  padding: 12px 0;
+  border-top: 1px solid #dfe7ec;
+}
+details[open] summary {
+  color: #10695e;
+}
+details p b {
+  display: block;
+  color: #10695e;
 }
 summary {
   cursor: pointer;
   font-weight: 700;
 }
-#note {
+#note, #desc {
   color: #566775;
   font-size: 14px;
 }
@@ -125,7 +146,7 @@ button {
 textarea {
   resize: vertical;
 }
-.panel,
+.row, details, .panel,
 output,
 pre {
   overflow-wrap: anywhere;
@@ -137,8 +158,9 @@ header main {
   main {
     padding: 16px 12px;
   }
-  .row label {
+  .row {
     font-size: 14px;
+    grid-template-columns: minmax(0, 1fr) 46px 46px;
   }
   button {
     width: 100%;

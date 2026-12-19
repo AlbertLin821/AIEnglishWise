@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { TeacherActor } from '../../auth/access';
+import { runDefinition } from '../../exams/run-definition';
+import { ENGLISH, isEfl } from '../efl-model';
 import { PracticeActivitiesService } from '../practice-activities.service';
 import { CORPUS_LIMITS, parseCorpusQuery, splitSentences, stemsOf, tokenizeWords } from './corpus-text';
 import { WRITING_TASK_EVENTS } from '../writing-telemetry.events';
@@ -107,15 +109,20 @@ export class CorpusService {
     const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, include: { exam: true } });
     if (!session) throw new NotFoundException('找不到這份作答');
     if (session.studentId !== studentId) throw new ForbiddenException('不能使用別人的作答');
-    if (session.exam.kind !== 'practice') throw new ForbiddenException('測驗不能使用語料庫');
     if (session.status !== 'in_progress') throw new ForbiddenException('作答已結束，不能使用語料庫');
-    const question = await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId }, select: { id: true, type: true } });
+    // The teacher may have edited or republished the set since the student started.
+    const saved = await runDefinition(this.prisma, sessionId);
+    const run = saved ? { ...session, exam: { ...session.exam, ...saved.exam } } : session;
+    if (run.exam.kind !== 'practice' || isEfl(run.aiSettingsSnapshot)) throw new ForbiddenException('這份作答不能使用語料庫');
+    const question = saved
+      ? saved.questions.find((item) => item.id === questionId)
+      : await this.prisma.question.findFirst({ where: { id: questionId, examId: session.examId }, select: { id: true, type: true } });
     if (!question) throw new ForbiddenException('這一題不屬於這份練習卷');
-    if (question.type === 'chinese_writing') throw new ForbiddenException('中文寫作題不能使用語料庫');
+    if (typeof question.type !== 'string' || !ENGLISH.has(question.type)) throw new ForbiddenException('只有英文寫作題能使用語料庫');
     if (await this.activities.isPreTest(sessionId, session.examId, questionId)) throw new ForbiddenException('前測不能使用語料庫');
     if (await this.activities.preTestPending(sessionId, session.examId)) throw new ForbiddenException('前測完成後才能使用語料庫');
-    if (!(await corpusAvailable(this.prisma, session))) throw new ForbiddenException('這份練習卷沒有開放語料庫');
-    const result = await this.searchOwners(await corpusOwnerIds(this.prisma, session), q);
+    if (!(await corpusAvailable(this.prisma, run))) throw new ForbiddenException('這份練習卷沒有開放語料庫');
+    const result = await this.searchOwners(await corpusOwnerIds(this.prisma, run), q);
     try {
       await this.prisma.writingEvent.create({
         data: { sessionId, questionId, eventType: WRITING_TASK_EVENTS.CORPUS_SEARCH, payload: { query: result.query, matches: result.total, capped: result.capped } },

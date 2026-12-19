@@ -5,10 +5,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@speakingwise/ui';
 
 import { AssignTeacherDialog } from './AssignTeacherDialog';
-import type { FolderAction } from './folders';
 import { FormDialog, type FormValues } from './FormDialog';
 import { RosterError, rosterApi, rosterErrorKey, type Platform, type SchoolTeacher, type Staff, type TreeSchool } from './roster-api';
-import { RosterHeader, TeacherStrip } from './RosterFolders';
+import { RosterHeader } from './RosterFolders';
+import { CreateStaffButton } from './StaffTreePage';
 
 interface Props {
   school: TreeSchool;
@@ -20,9 +20,7 @@ interface Props {
   /** Opens one of the dialogs from outside, such as a folder's menu. */
   request?: { kind: 'class' | 'teacher'; leadId?: string } | null;
   onRequestTaken?: () => void;
-  /** A choice from a teacher's menu; the page owns the confirmations. */
-  onAction: (action: FolderAction) => void;
-  /** The school's classes, shown above its teachers. */
+  /** Classes and teachers in this school. */
   children?: ReactNode;
   /** The breadcrumb above the school name. Without one this school is the viewer's first page. */
   crumbs?: ReactNode;
@@ -35,7 +33,7 @@ interface Pending {
   missing: Platform[];
 }
 
-export function SchoolPanel({ school, admin, actorId, onClassCreated, request, onRequestTaken, onAction, children, crumbs }: Props) {
+export function SchoolPanel({ school, admin, actorId, onClassCreated, request, onRequestTaken, children, crumbs }: Props) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [dialog, setDialog] = useState<'class' | 'teacher' | null>(null);
@@ -53,7 +51,7 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const staff = useQuery({ queryKey: ['roster', 'staff-candidates'], queryFn: rosterApi.staffTree, enabled: admin });
+  const staff = useQuery({ queryKey: ['roster', 'staff-tree', actorId], queryFn: rosterApi.staffTree, enabled: admin });
 
   const colleagues = useQuery({ queryKey: ['roster', 'school-teachers', school.id], queryFn: () => rosterApi.schoolTeachers(school.id) });
   const flags = new Map((colleagues.data ?? []).map((x) => [x.id, x]));
@@ -184,6 +182,7 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
         title={crumbs ? school.name : t('roster.title')}
         description={crumbs ? t('roster.school.code', { code: school.code }) : `${school.name} · ${t('roster.school.code', { code: school.code })}`}
         actions={<>
+          {admin && staff.data && <CreateStaffButton schools={staff.data.schools} schoolId={school.id} />}
           {admin && <Button variant="outline" disabled={busy} onClick={() => setDialog('teacher')}>{t('roster.school.addTeacher')}</Button>}
           <Button disabled={busy} onClick={() => { setLeadId(''); setDialog('class'); }}>{t('roster.school.addClass')}</Button>
         </>}
@@ -191,7 +190,6 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
       {error && !dialog && !pending && <div role="alert" className="staff-error roster-alert"><p className="staff-error__text">{error}</p></div>}
 
       {children}
-      <TeacherStrip school={school} canManage={admin} onAction={onAction} />
 
       <FormDialog
         open={dialog === 'class'}
@@ -217,7 +215,7 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
         description={staff.isPending ? t('roster.loading') : candidates.length ? undefined : t('roster.school.noCandidates')}
         // With nobody to add there is nothing to choose: the dialog only explains, and its button closes it.
         // It is never held busy for that, because busy also locks Cancel and Escape.
-        fields={candidates.length ? [{ name: 'teacherId', label: t('roster.class.teacher'), type: 'select', options: candidates.map((x) => ({ value: x.id, label: x.name })) }] : []}
+        fields={candidates.length ? [{ name: 'teacherId', label: t('roster.class.teacher'), type: 'select', options: candidates.map((x) => ({ value: x.id, label: t('roster.node.namesake', { name: x.name, account: x.account }) })) }] : []}
         submitLabel={candidates.length || staff.isPending ? t('roster.school.addTeacher') : t('roster.close')}
         busy={busy}
         error={error ?? (staff.isError ? t(rosterErrorKey(staff.error)) : null)}

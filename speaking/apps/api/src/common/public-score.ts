@@ -29,11 +29,11 @@ export function gradeBookScore<T extends { details: unknown; overall: number | n
 
 export function studentSpeakWise(result: SpeakWiseResult | null): SpeakWiseResult | null {
   if (result?.status === 'ready') {
-    const { version, kind, status, round, student, selfCheck } = result;
-    return { version, kind, status, round, student, selfCheck };
+    const { version, kind, status, round, student, selfCheck, dynamicAssessment } = result;
+    return { version, kind, status, round, student, selfCheck, dynamicAssessment };
   }
   if (!result || !['review', 'retest'].includes(result.status)) return result;
-  const { scores, total, evidence, primary, secondary, level, focus, action, ...student } = result;
+  const { scores, total, evidence, primary, secondary, level, focus, action, dynamicAssessment, ...student } = result;
   return student;
 }
 

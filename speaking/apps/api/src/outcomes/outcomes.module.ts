@@ -1,5 +1,5 @@
 import { Controller, ForbiddenException, Get, Header, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Query, ServiceUnavailableException, UseGuards } from '@nestjs/common';
-import type { AuthUser } from '@speakingwise/shared';
+import { SPEAKING_DA_LABELS, type AuthUser, type SpeakingDa } from '@speakingwise/shared';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -21,7 +21,12 @@ const BAND = ['A1', 'A1', 'A2', 'B1', 'B2', 'C1'];
 const SCAFFOLD_THRESHOLD = 4;
 
 type Scores = Record<Criterion, number | null> & { cefr: string | null };
-type Graded = { userId: string; taskId: string; scores: Scores; at: Date; transcript: string; evidence: Record<string, { quote?: string; why_zh?: string }> };
+type Graded = { da?: SpeakingDa; userId: string; taskId: string; scores: Scores; at: Date; transcript: string; evidence: Record<string, { quote?: string; why_zh?: string }> };
+
+function supportCount(prior: Graded | undefined) {
+  return prior?.da?.dimensions.filter(d => d.needs_support).length
+    ?? CRITERIA.filter(k => (prior?.scores[k] ?? 5) < SCAFFOLD_THRESHOLD).length;
+}
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const mean = (list: number[]) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
@@ -52,7 +57,7 @@ export class OutcomesService {
     const seen = new Set<string>();
     const out: (Graded & { classId: string | null })[] = [];
     for (const a of attempts) {
-      const sw = (a.score?.details as { speakWise?: { scores?: Record<string, unknown>; evidence?: Graded['evidence'] } } | null)?.speakWise;
+      const sw = (a.score?.details as { speakWise?: { status?: string; dynamicAssessment?: SpeakingDa; scores?: Record<string, unknown>; evidence?: Graded['evidence'] } } | null)?.speakWise;
       const scores = Object.fromEntries(CRITERIA.map((k) => [k, num(sw?.scores?.[LETTER[k]])])) as Scores;
       const value = overall(scores);
       if (value === null) continue; // a recording held for review without scores is not an outcome yet
@@ -60,7 +65,7 @@ export class OutcomesService {
       if (seen.has(key)) continue;
       seen.add(key);
       scores.cefr = BAND[Math.round(value)] ?? null;
-      out.push({ userId: a.userId, taskId: a.taskId, classId: a.classId, scores, at: a.submittedAt ?? a.startedAt, transcript: a.recordings.map((r) => r.transcript?.text ?? '').join(' ').trim(), evidence: sw?.evidence ?? {} });
+      out.push({ da: sw?.status === 'review' ? undefined : sw?.dynamicAssessment, userId: a.userId, taskId: a.taskId, classId: a.classId, scores, at: a.submittedAt ?? a.startedAt, transcript: a.recordings.map((r) => r.transcript?.text ?? '').join(' ').trim(), evidence: sw?.evidence ?? {} });
     }
     return out;
   }
@@ -101,7 +106,7 @@ export class OutcomesService {
           const completed = order.length > 0 && done === order.length;
           const first = mine[0], last = mine[mine.length - 1];
           // Hints open for every criterion of the previous task below the threshold.
-          const scaffolds = mine.slice(1).flatMap((g, i) => (g ? [CRITERIA.filter((k) => (mine[i]?.scores[k] ?? 5) < SCAFFOLD_THRESHOLD).length] : []));
+          const scaffolds = mine.slice(1).flatMap((g, i) => (g ? [supportCount(mine[i])] : []));
           return {
             studentId: idOf(u.id),
             status: completed ? 'completed' : done ? 'in_progress' : 'not_started',
@@ -144,6 +149,15 @@ export class OutcomesService {
     const graded = (await this.graded([classId], order)).filter((g) => name.has(g.userId));
     const picked = graded.filter((g) => (taskId ? g.taskId === taskId : true));
 
+    const rows = picked.flatMap(p => p.da?.dimensions ?? []);
+    const dynamicAssessment = rows.length ? Object.entries(SPEAKING_DA_LABELS).map(([key, label]) => {
+      const selected = rows.filter(row => row.key === key);
+      return {
+        key, label, mean: mean(selected.map(row => row.score)), n: selected.length,
+        needsSupport: selected.filter(row => row.needs_support).length,
+      };
+    }) : [];
+
     const criteria = CRITERIA.map((key) => {
       const values = picked.map((p) => p.scores[key]).filter((v): v is number => v !== null);
       return { key, zh: ZH[key], en: EN[key], mean: mean(values), min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null, n: values.length };
@@ -165,7 +179,7 @@ export class OutcomesService {
       return {
         questionId: t.id, index: index + 1, preTest: index === 0, prompt: t.prompt || t.title, n: rows.length,
         mean: mean(rows.map((r) => overall(r.scores)!)),
-        scaffolds: index === 0 ? null : mean(rows.map((r) => CRITERIA.filter((k) => (prev.find((p) => p.userId === r.userId)?.scores[k] ?? 5) < SCAFFOLD_THRESHOLD).length)),
+        scaffolds: index === 0 ? null : mean(rows.map((r) => supportCount(prev.find(p => p.userId === r.userId)))),
       };
     });
     const quotes = CRITERIA.map((key) => ({
@@ -181,7 +195,7 @@ export class OutcomesService {
       activities,
       generatedAt: new Date().toISOString(),
       students: { total: classroom.members.length, submitted: ranking.length, completedSet: growth.length },
-      criteria, ranking, distribution, cefr,
+      dynamicAssessment, criteria, ranking, distribution, cefr,
       growth: {
         n: growth.length,
         pre: mean(growth.map((g) => overall(g.pre)!)), post: mean(growth.map((g) => overall(g.post)!)),
