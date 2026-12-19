@@ -70,7 +70,10 @@ export default function PracticeQuestionGenerator({
     if (!source?.data || !button) return;
     const viewport = window.visualViewport;
     const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    const limit = bottom - 8;
+    // The save bar of the form sticks to the bottom of the screen: stop above it, not under it.
+    const bar = button.closest('form')?.querySelector('.staff-editor-actions, .staff-formbar');
+    const barTop = bar && getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().top : bottom;
+    const limit = Math.min(bottom, barTop) - 8;
     const offset = button.getBoundingClientRect().bottom - limit;
     if (offset > 0) window.scrollBy({ top: Math.ceil(offset), behavior: 'instant' });
   }, [source?.data]);
@@ -317,13 +320,12 @@ export default function PracticeQuestionGenerator({
   return (
     <section className="practice-question-generator">
       <div
-        className="practice-question-generator__modes"
+        className="practice-question-generator__modes staff-segments"
         role="group"
         aria-label={t('出題方式', 'Question authoring', 'Cách tạo đề')}
       >
         <button
           type="button"
-          className="btn btn-secondary"
           aria-pressed={!assisted}
           onClick={() => {
             cancel();
@@ -332,7 +334,7 @@ export default function PracticeQuestionGenerator({
         >
           {t('自行輸入', 'Enter manually', 'Tự nhập')}
         </button>
-        <button type="button" className="btn btn-secondary" aria-pressed={assisted} onClick={() => setAssisted(true)}>
+        <button type="button" aria-pressed={assisted} onClick={() => setAssisted(true)}>
           {t('AI 協助生成', 'Generate with AI', 'Tạo bằng AI')}
         </button>
       </div>
@@ -340,11 +342,11 @@ export default function PracticeQuestionGenerator({
         <div className="practice-question-generator__panel">
           <fieldset disabled={busy}>
             <div className="practice-question-generator__fields">
-              <label>
-                <span className="form-label">{t('程度（CEFR）', 'CEFR level', 'Trình độ CEFR')}</span>
+              <label className="staff-field">
+                <span className="staff-field__label">{t('程度（CEFR）', 'CEFR level', 'Trình độ CEFR')}</span>
                 <select
                   name="practice-level"
-                  className="form-input"
+                  className="staff-input"
                   value={level}
                   onChange={(e) => {
                     clearFeedback();
@@ -358,13 +360,13 @@ export default function PracticeQuestionGenerator({
                   ))}
                 </select>
               </label>
-              <label>
-                <span className="form-label">
+              <label className="staff-field">
+                <span className="staff-field__label">
                   {t('關鍵字或參考文字', 'Keywords or reference text', 'Từ khóa hoặc văn bản tham khảo')}
                 </span>
                 <textarea
                   name="practice-keywords"
-                  className="form-input"
+                  className="staff-input"
                   rows={3}
                   value={keywords}
                   maxLength={4000}
@@ -393,10 +395,10 @@ export default function PracticeQuestionGenerator({
                   if (file) void pickSource(file);
                 }}
               />
-              <button type="button" className="btn btn-secondary" onClick={() => fileInput.current?.click()}>
+              <button type="button" className="staff-btn" onClick={() => fileInput.current?.click()}>
                 {t('選擇圖片或 PDF', 'Choose image or PDF', 'Chọn ảnh hoặc PDF')}
               </button>
-              <span className="text-sm text-secondary">
+              <span className="practice-question-generator__note">
                 {t(
                   'JPG、PNG、WebP 或 PDF，最多 10 MB，PDF 限 6 頁。',
                   'JPG, PNG, WebP or PDF, up to 10 MB. Limit PDFs to 6 pages.',
@@ -404,14 +406,14 @@ export default function PracticeQuestionGenerator({
                 )}
               </span>
             </div>
-            <p className="text-sm text-secondary">
+            <p className="practice-question-generator__note">
               {t(
                 '按下「生成題目」後，文字和檔案內容會送交 AI。請先移除個人資料。',
                 'Generating sends your text and file contents to AI. Remove personal information first.',
                 'Khi tạo đề, văn bản và nội dung tệp sẽ được gửi cho AI. Hãy xóa thông tin cá nhân trước.',
               )}
             </p>
-            {reading && <span role="status">{t('正在讀取檔案…', 'Reading file…', 'Đang đọc tệp…')}</span>}
+            {reading && <span role="status" className="practice-question-generator__note">{t('正在讀取檔案…', 'Reading file…', 'Đang đọc tệp…')}</span>}
             {source && (
               <div>
                 <div className={source.isPhoto ? 'practice-question-generator__photo' : 'practice-question-generator__row'}>
@@ -419,7 +421,7 @@ export default function PracticeQuestionGenerator({
                     <img src={source.data.images?.[0]} alt={t('參考圖片', 'Source image', 'Ảnh tham khảo')} />
                   )}
                   <strong>{source.fileName}</strong>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void pickSource()}>
+                  <button type="button" className="staff-btn staff-btn--quiet staff-btn--compact" onClick={() => void pickSource()}>
                     {t('移除素材', 'Remove source', 'Bỏ tài liệu')}
                   </button>
                 </div>
@@ -436,6 +438,7 @@ export default function PracticeQuestionGenerator({
                   <label className="practice-question-generator__row">
                     <input
                       type="checkbox"
+                      className="staff-check"
                       name="practice-attach-image"
                       checked={attach}
                       onChange={(e) => {
@@ -453,7 +456,7 @@ export default function PracticeQuestionGenerator({
               </div>
             )}
             {hasImage && !attachImage ? (
-              <p className="text-sm">
+              <p className="practice-question-generator__note">
                 {t(
                   '會保留目前的題目圖片，請確認圖片符合新題意。',
                   'The current question image will stay. Check that it fits the new prompt.',
@@ -461,7 +464,7 @@ export default function PracticeQuestionGenerator({
                 )}
               </p>
             ) : visualTask && !attachImage ? (
-              <p className="text-sm">
+              <p className="practice-question-generator__note">
                 {t(
                   '若要讓學生看到圖片，請自行在下方上傳題目圖片。',
                   'To show students an image, upload it in the question form below.',
@@ -474,18 +477,18 @@ export default function PracticeQuestionGenerator({
             <button
               ref={generateButton}
               type="button"
-              className="btn btn-primary"
+              className="staff-btn"
               disabled={busy || uploadingImage || reading || (!keywords.trim() && !source)}
               onClick={() => void generate()}
             >
               {t('生成題目', 'Generate question', 'Tạo câu hỏi')}
             </button>
             {busy && (
-              <button type="button" className="btn btn-secondary" onClick={cancel}>
+              <button type="button" className="staff-btn staff-btn--quiet" onClick={cancel}>
                 {t('取消生成', 'Cancel generation', 'Hủy tạo')}
               </button>
             )}
-            <span role="status" className="text-sm">
+            <span role="status" className="practice-question-generator__note">
               {busy && t('正在生成題目…', 'Generating a draft…', 'Đang tạo bản nháp…')}
               {generated && t(
                 '草稿已填入下方，請確認題目和作答說明後再儲存。',
@@ -495,7 +498,7 @@ export default function PracticeQuestionGenerator({
             </span>
           </div>
           {error && (
-            <p role="alert" className="form-error">
+            <p role="alert" className="staff-field__error">
               {errorMessage(error)}
             </p>
           )}

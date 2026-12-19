@@ -45,7 +45,9 @@ describe('AI settings and bilingual display', () => {
     expect(exam).toContain('合計 20 分');
     expect(render(2)).toContain('評分補充事項');
     expect(render(2)).toContain('placeholder="選填"');
-    expect(render(2)).toContain('role="tooltip"');
+    // Each explanation is a help line under its field (it was a tooltip behind a help button).
+    expect(render(2)).toContain('id="ai-scaffold-threshold-help"');
+    expect(render(2)).not.toContain('role="tooltip"');
   });
 
   it.each(['en', 'zh-TW'] as const)('keeps the EN/VI switch and full English version in %s UI', (locale) => {

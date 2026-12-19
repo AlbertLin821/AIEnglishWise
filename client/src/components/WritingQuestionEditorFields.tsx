@@ -1,13 +1,12 @@
-import { useId, useState, useLayoutEffect, useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import RichQuestionEditor from './RichQuestionEditor';
-import QuestionStudentPreviewModal from './QuestionStudentPreviewModal';
 import { defaultSuggestedWordCount, isWritingQuestionType } from '../utils/writingQuestionMeta';
+import './QuestionEditor.css';
 
 type WritingQuestionEditorFieldsProps = {
   examId: number;
   type: string;
-  compact?: boolean;
   content: string;
   contentHtml: string;
   onContentChange: (value: { text: string; html: string; json: unknown }) => void;
@@ -34,9 +33,6 @@ type WritingQuestionEditorFieldsProps = {
   suggestedWordCount: string;
   onSuggestedWordCountChange: (value: string) => void;
   practice: boolean;
-  imageUrl?: string;
-  imageAlt?: string;
-  getImageSrc?: (url: string) => string;
 };
 
 export const DEFAULT_ACADEMIC_DISCUSSION_DIRECTIONS =
@@ -81,7 +77,6 @@ function getDirectionsPlaceholder(type: string): string {
 export default function WritingQuestionEditorFields({
   examId,
   type,
-  compact = false,
   content,
   contentHtml,
   onContentChange,
@@ -108,19 +103,15 @@ export default function WritingQuestionEditorFields({
   suggestedWordCount,
   onSuggestedWordCountChange,
   practice,
-  imageUrl = '',
-  imageAlt = '',
-  getImageSrc,
 }: WritingQuestionEditorFieldsProps) {
-  const { locale, t } = useTeacherLocale();
+  const { locale } = useTeacherLocale();
   const en = locale === 'en';
   const directionsRef = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = directionsRef.current;
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.max(100, el.scrollHeight)}px`; }
   }, [directionsHtml, type]);
-  const fieldIdPrefix = useId();
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const id = useId();
   const isEssay = type === 'essay';
   const isChinese = type === 'chinese_writing';
   const isGeneralParagraph = type === 'general_paragraph_writing';
@@ -129,9 +120,6 @@ export default function WritingQuestionEditorFields({
   const isEmail = type === 'email_writing';
   const isAcademic = type === 'academic_discussion';
   const showDirections = isGeneralParagraph || isChart || isEmail || isAcademic;
-  const inputClass = compact ? 'form-input text-sm' : 'form-input';
-  const labelClass = compact ? 'form-label text-sm' : 'form-label';
-  const hintLabelClass = compact ? 'form-hint-label text-xs' : 'form-hint-label';
   const promptLabel = en
     ? (isAcademic ? 'Professor’s question' : isEmail ? 'Email scenario' : 'Question prompt')
     : isChinese ? '題目' : isAcademic
@@ -149,22 +137,37 @@ export default function WritingQuestionEditorFields({
       : isGeneralParagraph
       ? '條列段落須包含的內容，例：明確主旨、2–3 個支持理由、具體例子與結尾。'
       : '條列寫作要求，例：描述動作、使用指定字彙、文法提示。';
+  const students = [
+    {
+      title: en ? 'First student' : '學生一',
+      name: student1Name,
+      response: student1ResponseHtml,
+      onNameChange: onStudent1NameChange,
+      onResponseChange: onStudent1ResponseChange,
+      namePlaceholder: en ? 'e.g. Emily' : '例：Emily',
+      responsePlaceholder: en ? 'First student response' : '學生一回覆（英文，可含中文說明）',
+    },
+    {
+      title: en ? 'Second student' : '學生二',
+      name: student2Name,
+      response: student2ResponseHtml,
+      onNameChange: onStudent2NameChange,
+      onResponseChange: onStudent2ResponseChange,
+      namePlaceholder: en ? 'e.g. Jason' : '例：Jason',
+      responsePlaceholder: en ? 'Second student response' : '學生二回覆（英文，可含中文說明）',
+    },
+  ];
 
   return (
     <div className="writing-question-fields">
-      <div className="flex justify-end mb-md">
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPreviewOpen(true)}>
-          {t('questions.previewStudent')}
-        </button>
-      </div>
-
       {showDirections ? (
-        <div className="form-group mb-md">
-          <label className={labelClass}>{en ? 'Directions' : '作答說明'}</label>
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor={`${id}-directions`}>{en ? 'Directions' : '作答說明'}</label>
           <textarea
+            id={`${id}-directions`}
             ref={directionsRef}
-            className={inputClass}
-            rows={compact ? 3 : 4}
+            className="staff-input"
+            rows={4}
             placeholder={en ? 'Enter the instructions students should follow.' : getDirectionsPlaceholder(type)}
             value={directionsHtml}
             onChange={(e) => onDirectionsChange(e.target.value)}
@@ -172,8 +175,8 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      <div className="form-group mb-md">
-        <label className={labelClass}>{promptLabel}</label>
+      <div className="staff-field" role="group" aria-labelledby={`${id}-prompt`}>
+        <span className="staff-field__label" id={`${id}-prompt`}>{promptLabel}</span>
         <RichQuestionEditor
           examId={examId}
           content={contentHtml || content}
@@ -182,83 +185,55 @@ export default function WritingQuestionEditorFields({
         />
       </div>
 
-      <QuestionStudentPreviewModal
-        open={previewOpen}
-        onClose={() => setPreviewOpen(false)}
-        data={{
-          type,
-          content,
-          contentHtml,
-          imageUrl,
-          imageAlt,
-          getImageSrc,
-          word1,
-          word2,
-          directionsHtml,
-          writingPointsHtml,
-          emailTo,
-          emailSubject,
-          student1Name,
-          student1ResponseHtml,
-          student2Name,
-          student2ResponseHtml,
-        }}
-      />
-
       {isAcademic ? (
-        <div className="form-group mb-md">
-          <label className={labelClass}>{en ? 'Student responses' : '學生回應'}</label>
-          <div className="grid grid-cols-1 gap-md">
-            {[
-              {
-                name: student1Name,
-                response: student1ResponseHtml,
-                onNameChange: onStudent1NameChange,
-                onResponseChange: onStudent1ResponseChange,
-                namePlaceholder: en ? 'First student name, e.g. Emily' : '學生一姓名，例：Emily',
-                responsePlaceholder: en ? 'First student response' : '學生一回覆（英文，可含中文說明）',
-              },
-              {
-                name: student2Name,
-                response: student2ResponseHtml,
-                onNameChange: onStudent2NameChange,
-                onResponseChange: onStudent2ResponseChange,
-                namePlaceholder: en ? 'Second student name, e.g. Jason' : '學生二姓名，例：Jason',
-                responsePlaceholder: en ? 'Second student response' : '學生二回覆（英文，可含中文說明）',
-              },
-            ].map((student, index) => (
-              <div key={index} className="card p-sm">
+        <div className="writing-question-fields__group" role="group" aria-labelledby={`${id}-responses`}>
+          <p className="writing-question-fields__group-title" id={`${id}-responses`}>{en ? 'Student responses' : '學生回應'}</p>
+          {students.map((student, index) => (
+            <div key={index} className="writing-question-fields__student">
+              <div className="staff-field">
+                <label className="staff-field__label" htmlFor={`${id}-student-${index}-name`}>
+                  {en ? `${student.title}: name` : `${student.title}姓名`}
+                </label>
                 <input
-                  className={`${inputClass} mb-sm`}
+                  id={`${id}-student-${index}-name`}
+                  className="staff-input writing-question-fields__short"
                   placeholder={student.namePlaceholder}
                   value={student.name}
                   onChange={(e) => student.onNameChange(e.target.value)}
                 />
+              </div>
+              <div className="staff-field">
+                <label className="staff-field__label" htmlFor={`${id}-student-${index}-response`}>
+                  {en ? `${student.title}: response` : `${student.title}回覆`}
+                </label>
                 <textarea
-                  className={inputClass}
-                  rows={compact ? 3 : 4}
+                  id={`${id}-student-${index}-response`}
+                  className="staff-input"
+                  rows={4}
                   placeholder={student.responsePlaceholder}
                   value={student.response}
                   onChange={(e) => student.onResponseChange(e.target.value)}
                 />
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       ) : null}
 
       {isEssay ? (
-        <div className="form-group mb-md">
-          <label className={labelClass}>{en ? 'Required vocabulary' : '指定單字'}</label>
-          <div className="grid grid-cols-2 gap-sm">
+        <div className="staff-field" role="group" aria-labelledby={`${id}-words-pair`}>
+          <span className="staff-field__label" id={`${id}-words-pair`}>{en ? 'Required vocabulary' : '指定單字'}</span>
+          <div className="staff-form__row">
             <input
-              className={inputClass}
+              className="staff-input"
+              aria-label={en ? 'First required word' : '指定單字一'}
               placeholder={en ? 'First word, e.g. create' : 'word1，例：create'}
               value={word1}
               onChange={(e) => onWord1Change(e.target.value)}
             />
             <input
-              className={inputClass}
+              className="staff-input"
+              aria-label={en ? 'Second required word' : '指定單字二'}
               placeholder={en ? 'Second word, e.g. task' : 'word2，例：task'}
               value={word2}
               onChange={(e) => onWord2Change(e.target.value)}
@@ -268,13 +243,13 @@ export default function WritingQuestionEditorFields({
       ) : null}
 
       {!isAcademic && !isEssayWriting ? (
-        <div className="form-group mb-md">
-          <label className={labelClass} htmlFor={`${fieldIdPrefix}-writing-guidance`}>{writingPointsLabel}</label>
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor={`${id}-writing-guidance`}>{writingPointsLabel}</label>
           <textarea
-            id={`${fieldIdPrefix}-writing-guidance`}
+            id={`${id}-writing-guidance`}
             name="writingGuidance"
-            className={inputClass}
-            rows={compact ? 3 : 4}
+            className="staff-input"
+            rows={4}
             placeholder={en ? 'Describe the requirements and points students should cover.' : writingPointsPlaceholder}
             value={writingPointsHtml}
             onChange={(e) => onWritingPointsChange(e.target.value)}
@@ -283,22 +258,24 @@ export default function WritingQuestionEditorFields({
       ) : null}
 
       {isEmail ? (
-        <div className="form-group mb-md">
-          <label className={labelClass}>{en ? 'Fixed email fields' : '固定信件欄位'}</label>
-          <p className="text-sm text-secondary mt-0 mb-sm">{en ? 'Students see the recipient and subject below as read-only fields.' : '學生作答時會直接看到以下收件人與主旨，且不能修改。'}</p>
-          <div className="form-group mb-sm">
-            <label className={hintLabelClass}>{en ? 'Recipient' : '收件人'}</label>
+        <div className="writing-question-fields__group" role="group" aria-labelledby={`${id}-email`}>
+          <p className="writing-question-fields__group-title" id={`${id}-email`}>{en ? 'Fixed email fields' : '固定信件欄位'}</p>
+          <p className="staff-field__help">{en ? 'Students see the recipient and subject below as read-only fields.' : '學生作答時會直接看到以下收件人與主旨，且不能修改。'}</p>
+          <div className="staff-field">
+            <label className="staff-field__label" htmlFor={`${id}-email-to`}>{en ? 'Recipient' : '收件人'}</label>
             <input
-              className={inputClass}
+              id={`${id}-email-to`}
+              className="staff-input"
               value={emailTo}
               placeholder={en ? 'e.g. groupmembers@example.edu' : '例：groupmembers@example.edu'}
               onChange={(event) => onEmailToChange?.(event.target.value)}
             />
           </div>
-          <div className="form-group mb-0">
-            <label className={hintLabelClass}>{en ? 'Subject' : '主旨'}</label>
+          <div className="staff-field">
+            <label className="staff-field__label" htmlFor={`${id}-email-subject`}>{en ? 'Subject' : '主旨'}</label>
             <input
-              className={inputClass}
+              id={`${id}-email-subject`}
+              className="staff-input"
               value={emailSubject}
               placeholder={en ? 'e.g. Meeting about our group project' : '例：Meeting about our group project'}
               onChange={(event) => onEmailSubjectChange?.(event.target.value)}
@@ -307,12 +284,13 @@ export default function WritingQuestionEditorFields({
         </div>
       ) : null}
 
-      {!isChinese && <div className="form-group mb-md">
-        <label className={labelClass} htmlFor={`${fieldIdPrefix}-words`}>{en ? 'Suggested length' : '字數建議'}</label>
-        <input id={`${fieldIdPrefix}-words`} className={inputClass}
+      {!isChinese && <div className="staff-field">
+        <label className="staff-field__label" htmlFor={`${id}-words`}>{en ? 'Suggested length' : '字數建議'}</label>
+        <input id={`${id}-words`} className="staff-input writing-question-fields__short"
+          aria-describedby={`${id}-words-help`}
           placeholder={isWritingQuestionType(type) ? (defaultSuggestedWordCount(type) ?? '80–120') : '80–120'}
           value={suggestedWordCount} onChange={e => onSuggestedWordCountChange(e.target.value)} />
-        <p className="text-sm text-secondary mt-sm">{en
+        <p className="staff-field__help" id={`${id}-words-help`}>{en
           ? 'Include the intended reader, purpose and essential details in the task so that the four criteria can be assessed.'
           : '請在題目中寫明讀者、寫作目的與必要資訊，讓系統能判斷內容和語氣是否合宜。'}
           {practice && (en ? ' The first English task is independent. Later tasks provide one bilingual hint at a time.' : '第一道英文題是獨立前測。後續題目會依學生作答，每輪提供一個雙語提示。')}

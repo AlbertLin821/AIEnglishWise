@@ -15,7 +15,7 @@ export const resultMessages = {
       cancelled: '未完作答已停止（帳號／班級已刪除）',
       queued: '排隊中',
       grading: 'AI 批改中',
-      gradedPendingReview: '已評分（待複閱）',
+      gradedPendingReview: '已評分（待覆核）',
       pending: '待評分',
     },
     flag: {
@@ -24,7 +24,7 @@ export const resultMessages = {
       violation: '違規',
     },
     reviewNote: '有疑慮',
-    pendingReviewNote: '待複閱',
+    pendingReviewNote: '待覆核',
     gradingNote: 'AI批改中',
     regradeConfirmTitle: '重新 AI 批改',
     regradeConfirmMessage: '確定要重新送出此份考卷給 AI 批改？原有 AI 分數與評語可能會被更新。',

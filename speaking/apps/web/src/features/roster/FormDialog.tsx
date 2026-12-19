@@ -8,7 +8,9 @@ export type FormField =
   | { name: string; label: string; type: 'select'; options: { value: string; label: string }[]; initial?: string }
   /** Free text with suggestions: pick one or type. May be left empty. */
   | { name: string; label: string; type: 'combo'; options: string[]; hint?: string; placeholder?: string; initial?: string }
-  | { name: string; label: string; type: 'checkbox'; initial?: boolean; /** Shown when the pointer rests on the label. */ help?: string };
+  | { name: string; label: string; type: 'checkbox'; initial?: boolean; /** Shown when the pointer rests on the label. */ help?: string }
+  /** Several tick boxes under one heading. Each box is its own value, under its own name. */
+  | { name: string; label: string; type: 'checks'; options: { name: string; label: string; initial?: boolean }[] };
 
 export type FormValues = Record<string, string | boolean>;
 
@@ -25,7 +27,12 @@ interface Props {
 }
 
 const initialValues = (fields: FormField[]): FormValues =>
-  Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? Boolean(f.initial) : f.type === 'select' ? (f.initial ?? f.options[0]?.value ?? '') : (f.initial ?? '')]));
+  Object.fromEntries(fields.flatMap((f): [string, string | boolean][] => {
+    if (f.type === 'checks') return f.options.map((o) => [o.name, Boolean(o.initial)]);
+    if (f.type === 'checkbox') return [[f.name, Boolean(f.initial)]];
+    if (f.type === 'select') return [[f.name, f.initial ?? f.options[0]?.value ?? '']];
+    return [[f.name, f.initial ?? '']];
+  }));
 
 /**
  * A modal form for the short prompts (rename, add, reset). Fields reset every time it opens.
@@ -48,6 +55,13 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
     event.preventDefault();
     onSubmit(values);
   };
+  const tick = (name: string, label: string, help?: string) => (
+    <label key={name} className="staff-field staff-field--inline">
+      <input type="checkbox" className="staff-check" checked={Boolean(values[name])} onChange={(e) => set(name, e.target.checked)} />
+      {help ? <span title={help} className="roster-help">{label}</span> : label}
+      {help && <span className="staff-sr">{help}</span>}
+    </label>
+  );
 
   return (
     <StaffDialog
@@ -62,37 +76,39 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
         <Button type="submit" disabled={busy}>{submitLabel}</Button>
       </>}
     >
-      <div className="flex flex-col gap-4">
-        {description && <p className="text-sm text-ink-soft">{description}</p>}
+      <div className="roster-form">
+        {description && <p className="roster-form__text">{description}</p>}
         {fields.map((field) => {
+          const fieldId = `${id}-${field.name}`;
           if (field.type === 'select') {
             return (
-              <label key={field.name} className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-                {field.label}
-                <select className="h-11 rounded-md border border-line bg-white px-3 text-base font-normal text-ink" value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)}>
+              <div key={field.name} className="staff-field">
+                <label className="staff-field__label" htmlFor={fieldId}>{field.label}</label>
+                <select id={fieldId} className="staff-input" value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)}>
                   {field.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
-              </label>
+              </div>
             );
           }
           if (field.type === 'combo') {
             return (
-              <label key={field.name} className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-                {field.label}
-                <input list={`${id}-${field.name}`} autoComplete="off" placeholder={field.placeholder} className="h-11 rounded-md border border-line bg-white px-3 text-base font-normal text-ink"
+              <div key={field.name} className="staff-field">
+                <label className="staff-field__label" htmlFor={fieldId}>{field.label}</label>
+                <input id={fieldId} className="staff-input" list={`${fieldId}-list`} autoComplete="off" placeholder={field.placeholder}
+                  aria-describedby={field.hint ? `${fieldId}-help` : undefined}
                   value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)} />
-                <datalist id={`${id}-${field.name}`}>{field.options.map((o) => <option key={o} value={o} />)}</datalist>
-                {field.hint && <span className="text-xs font-normal text-ink-soft">{field.hint}</span>}
-              </label>
+                <datalist id={`${fieldId}-list`}>{field.options.map((o) => <option key={o} value={o} />)}</datalist>
+                {field.hint && <p className="staff-field__help" id={`${fieldId}-help`}>{field.hint}</p>}
+              </div>
             );
           }
-          if (field.type === 'checkbox') {
+          if (field.type === 'checkbox') return tick(field.name, field.label, field.help);
+          if (field.type === 'checks') {
             return (
-              <label key={field.name} className="flex min-h-11 items-center gap-2 text-sm text-ink">
-                <input type="checkbox" className="h-5 w-5" checked={Boolean(values[field.name])} onChange={(e) => set(field.name, e.target.checked)} />
-                {field.help ? <span title={field.help} className="cursor-help underline decoration-dotted underline-offset-4">{field.label}</span> : field.label}
-                {field.help && <span className="sr-only">{field.help}</span>}
-              </label>
+              <fieldset key={field.name} className="roster-checks">
+                <legend className="staff-field__label">{field.label}</legend>
+                <div className="roster-checks__list">{field.options.map((o) => tick(o.name, o.label))}</div>
+              </fieldset>
             );
           }
           return (
@@ -100,7 +116,7 @@ export function FormDialog({ open, title, description, fields, submitLabel, busy
               value={String(values[field.name] ?? '')} onChange={(e) => set(field.name, e.target.value)} />
           );
         })}
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {error && <p role="alert" className="staff-field__error">{error}</p>}
       </div>
     </StaffDialog>
   );

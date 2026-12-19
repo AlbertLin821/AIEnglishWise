@@ -32,6 +32,7 @@ import {
 import { getServerOrigin, questionsApi } from '../api';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
 import { useToast } from './ToastProvider';
+import './QuestionEditor.css';
 
 type RichQuestionEditorValue = {
   text: string;
@@ -249,7 +250,7 @@ export default function RichQuestionEditor({
           active={editor.isActive('link')}
           onClick={() => {
             const current = editor.getAttributes('link').href || '';
-            const href = window.prompt('Enter URL', current);
+            const href = window.prompt(locale === 'en' ? 'Enter URL' : '輸入網址', current);
             if (href === null) return;
             if (!href.trim()) {
               editor.chain().focus().unsetLink().run();

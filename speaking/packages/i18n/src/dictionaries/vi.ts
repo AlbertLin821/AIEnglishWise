@@ -33,7 +33,7 @@ export const vi: Dictionary = {
   'nav.mock': 'Thi thử',
   'nav.progress': 'Lịch sử học',
   'nav.materials': 'Tài liệu',
-  'nav.settings': 'Cài đặt',
+  'nav.settings': 'Hồ sơ và tùy chọn',
 
   'common.loading': 'Đang tải',
   'common.empty': 'Chưa có dữ liệu',
@@ -130,8 +130,8 @@ export const vi: Dictionary = {
   'materials.empty': 'Tài liệu đang được chuẩn bị.',
   'materials.emptyBody': 'Đợt tài liệu đầu tiên sẽ xuất hiện ở đây.',
 
-  'settings.title': 'Cài đặt',
-  'settings.subtitle': 'Đặt ngôn ngữ giao diện và thông tin cá nhân.',
+  'settings.title': 'Hồ sơ và tùy chọn',
+  'settings.subtitle': 'Đổi tên hiển thị và ngôn ngữ phản hồi AI.',
   'settings.language': 'Ngôn ngữ giao diện',
   'settings.languageHint': 'Câu hỏi tiếng Anh và câu trả lời của bạn vẫn giữ nguyên tiếng Anh.',
   'settings.profile': 'Thông tin cá nhân',

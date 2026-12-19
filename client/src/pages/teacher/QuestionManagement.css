@@ -1,0 +1,187 @@
+/*
+ * Writing question bank (/teacher/questions): layout that is special to this page. Buttons, fields,
+ * the table, badges and dialogs come from the shared staff sheets; the editor pieces from
+ * components/QuestionEditor.css. Tokens only.
+ */
+
+/* ---------- Toolbar ---------- */
+/* Exam titles are long: let that one select be wider than the usual 240px. */
+html .staff-main .wq-page .wq-toolbar__exam {
+  flex-basis: 320px;
+  max-width: 360px;
+}
+html .staff-main .wq-page .wq-count {
+  align-self: flex-end;
+  min-height: var(--aew-control-h);
+  margin-block: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .wq-page .wq-note {
+  margin: 0 0 var(--aew-space-3);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 1.5;
+}
+html .staff-main .wq-page .staff-empty__action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aew-space-2);
+}
+
+/* ---------- The list ---------- */
+html .staff-main .wq-table .wq-table__order {
+  width: 56px;
+}
+/* The question itself gets the width the other columns do not need. */
+html .staff-main .wq-table td[data-cell='name'] {
+  width: 100%;
+  min-width: 240px;
+  font-weight: 500;
+}
+html .staff-main .wq-question {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-3);
+  min-width: 0;
+}
+html .staff-main .wq-question .question-thumb {
+  width: 56px;
+  height: 40px;
+  border: 1px solid var(--aew-line);
+  border-radius: 6px;
+}
+html .staff-main .wq-question__body {
+  min-width: 0;
+}
+/* Two lines of the prompt are enough to tell questions apart; the rest is in the preview. */
+html .staff-main .wq-question__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+/* A row whose menu is open is tinted, not outlined (an older Writing rule outlines any such tr). */
+html .staff-main .wq-table tbody tr:has(.action-menu__trigger[aria-expanded='true']) {
+  outline: 0;
+  background: var(--aew-mint);
+}
+html .staff-main .wq-table tbody tr:has(.action-menu__trigger[aria-expanded='true']) > td {
+  background: transparent;
+}
+html .staff-main .wq-table td[data-cell='status'] .staff-badge {
+  max-width: 14em;
+}
+
+/* ---------- The editor ---------- */
+html .staff-main .wq-editor-panel {
+  max-width: 770px;
+}
+
+/* ---------- Choice options: one per row, the letter the answer refers to in front ---------- */
+html .staff-main .wq-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-2);
+}
+html .staff-main .wq-option {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--aew-space-2);
+  margin: 0;
+}
+html .staff-main .wq-option__letter {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- Import dialog ---------- */
+html .staff-main .wq-dialog .wq-import-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--aew-space-2);
+}
+html .staff-main .wq-dialog .wq-dialog__form {
+  max-width: none;
+}
+/* The pasted question list is long: the box starts tall (the selector has to outrank the shared
+   one-line control height). */
+html .staff-main .wq-dialog .wq-dialog__form textarea.wq-import-text.form-input {
+  min-height: 220px;
+}
+html .staff-main .wq-dialog .wq-import-table td {
+  vertical-align: top;
+}
+html .staff-main .wq-dialog .staff-table-wrap + .alert {
+  margin-top: var(--aew-space-4);
+}
+html .staff-main .wq-dialog .alert {
+  margin-bottom: 0;
+}
+
+/* ---------- Sample answer dialog (QuestionLearningMaterial): the shared dialog header ---------- */
+/* The card itself is the padded scrolling box, like every other Writing dialog; head and body add no
+   padding of their own, and the save row sticks to the bottom edge of the card. */
+html .staff-main .modal-overlay .modal-card.material-dialog {
+  --wq-dialog-pad: var(--aew-space-5);
+  max-height: calc(100dvh - 2 * var(--aew-dialog-gutter, 16px));
+  padding: var(--wq-dialog-pad);
+  overflow: auto;
+}
+html .staff-main .material-dialog__head {
+  gap: var(--aew-space-3);
+  padding: 0;
+  border-bottom: 0;
+}
+html .staff-main .material-dialog__head h2 {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html .staff-main .material-dialog__head .staff-dialog__close {
+  margin: -6px -10px -6px 0;
+}
+html .staff-main .material-dialog__body {
+  padding: var(--aew-space-2) 0 0;
+  overflow: visible;
+}
+html .staff-main .material-dialog__body .material-actions {
+  /* sticky offsets are measured from inside the card's padding */
+  bottom: calc(-1 * var(--wq-dialog-pad));
+  margin: 0 calc(-1 * var(--wq-dialog-pad)) calc(-1 * var(--wq-dialog-pad));
+  padding: var(--aew-space-3) var(--wq-dialog-pad);
+  border-top: 1px solid var(--aew-line);
+  background: var(--aew-surface);
+}
+
+@media (max-width: 719.98px) {
+  html .staff-main .wq-page .wq-toolbar__exam {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  html .staff-main .wq-page .wq-count {
+    min-height: 0;
+  }
+  html .staff-main .wq-table td[data-cell='name'] {
+    width: auto;
+    min-width: 0;
+  }
+  html .staff-main .wq-question .question-thumb {
+    display: none;
+  }
+  html .staff-main .wq-dialog .wq-import-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .staff-main .modal-overlay .modal-card.material-dialog {
+    --wq-dialog-pad: var(--aew-space-4);
+  }
+}

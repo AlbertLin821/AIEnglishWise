@@ -52,40 +52,41 @@ export function SpeakingTaskGenerator({ examId, taskType, hasDraft, locale, onBu
     }
   }
 
-  return <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4" aria-label={t('出題方式', 'Question authoring', 'Cách tạo đề')}>
-    <div className="flex flex-wrap gap-2" role="group" aria-label={t('出題方式', 'Question authoring', 'Cách tạo đề')}>
-      <Button type="button" variant={assisted ? 'outline' : 'primary'} aria-pressed={!assisted} onClick={() => setAssisted(false)}>{t('自行輸入', 'Enter manually', 'Tự nhập')}</Button>
-      <Button type="button" variant={assisted ? 'primary' : 'outline'} aria-pressed={assisted} onClick={() => setAssisted(true)}>{t('AI 一鍵出題', 'Generate with AI', 'Tạo bằng AI')}</Button>
-    </div>
-    {assisted && <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-      <div className="grid gap-3 md:grid-cols-[10rem_1fr]">
-        <label className="flex min-w-0 flex-col gap-2 text-sm">
-          {t('程度（CEFR）', 'CEFR level', 'Trình độ CEFR')}
-          <select className="h-11 w-full rounded-md border border-line bg-white px-3" value={level} onChange={e => { setLevel(e.target.value); setDone(false); }}>
-            {LEVELS.map(value => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-        <label className="flex min-w-0 flex-col gap-2 text-sm">
-          {t('主題或參考文字', 'Topic or reference text', 'Chủ đề hoặc văn bản tham khảo')}
-          <textarea rows={3} maxLength={4000} className="w-full rounded-md border border-line bg-white px-3 py-2"
-            placeholder={t('例如：校園生活、搭機旅行，也可以貼上一段課文。', 'For example: campus life, air travel, or paste a passage from class.', 'Ví dụ: đời sống học đường, đi máy bay, hoặc dán một đoạn bài học.')}
-            value={keywords} onChange={e => { setKeywords(e.target.value); setDone(false); }} />
-        </label>
+  return <section className="teaching-generator" aria-label={t('出題方式', 'Question authoring', 'Cách tạo đề')}>
+    <div className="staff-field">
+      <span className="staff-field__label" id="task-authoring-label">{t('出題方式', 'Question authoring', 'Cách tạo đề')}</span>
+      <div className="staff-segments teaching-generator__modes" role="group" aria-labelledby="task-authoring-label">
+        <button type="button" aria-pressed={!assisted} onClick={() => setAssisted(false)}>{t('自行輸入', 'Enter manually', 'Tự nhập')}</button>
+        <button type="button" aria-pressed={assisted} onClick={() => setAssisted(true)}>{t('AI 一鍵出題', 'Generate with AI', 'Tạo bằng AI')}</button>
       </div>
-      <p className="text-sm text-ink-soft">{t(
+    </div>
+    {assisted && <fieldset disabled={busy} className="teaching-generator__options">
+      <div className="staff-field teaching-form__short">
+        <label className="staff-field__label" htmlFor="task-ai-level">{t('程度（CEFR）', 'CEFR level', 'Trình độ CEFR')}</label>
+        <select id="task-ai-level" className="staff-input" value={level} onChange={e => { setLevel(e.target.value); setDone(false); }}>
+          {LEVELS.map(value => <option key={value} value={value}>{value}</option>)}
+        </select>
+      </div>
+      <div className="staff-field">
+        <label className="staff-field__label" htmlFor="task-ai-topic">{t('主題或參考文字', 'Topic or reference text', 'Chủ đề hoặc văn bản tham khảo')}</label>
+        <textarea id="task-ai-topic" rows={3} maxLength={4000} className="staff-input teaching-textarea" aria-describedby="task-ai-help"
+          placeholder={t('例如：校園生活、搭機旅行，也可以貼上一段課文。', 'For example: campus life, air travel, or paste a passage from class.', 'Ví dụ: đời sống học đường, đi máy bay, hoặc dán một đoạn bài học.')}
+          value={keywords} onChange={e => { setKeywords(e.target.value); setDone(false); }} />
+      </div>
+      <p id="task-ai-help" className="staff-field__help">{t(
         'AI 會依目前選的題型填好題目和逐句示範，你可以再修改，按「儲存題目」才會存進題庫。主題文字會送交 AI，請勿輸入個人資料。',
         'AI fills in the question and model sentences for the selected type. Edit them, then press Save question. Your text is sent to AI, so leave out personal information.',
         'AI sẽ điền đề và câu mẫu cho dạng đã chọn. Hãy chỉnh sửa rồi bấm Lưu câu hỏi. Văn bản được gửi cho AI, đừng nhập thông tin cá nhân.',
       )}</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" disabled={busy || !keywords.trim()} onClick={() => hasDraft ? setConfirming(true) : void generate()}>
+      <div className="teaching-generator__run">
+        <Button type="button" variant="outline" disabled={busy || !keywords.trim()} onClick={() => hasDraft ? setConfirming(true) : void generate()}>
           {busy ? t('出題中…', 'Generating…', 'Đang tạo…') : t('生成題目', 'Generate question', 'Tạo câu hỏi')}
         </Button>
-        <span role="status" className="text-sm">
+        <span role="status" className="staff-field__help">
           {done && t('已填入下方，請確認後再儲存。', 'Filled in below. Review it before saving.', 'Đã điền bên dưới. Hãy xem lại trước khi lưu.')}
         </span>
       </div>
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="staff-field__error">{error}</p>}
     </fieldset>}
     <ConfirmDialog open={confirming} title={t('取代目前填寫的內容？', 'Replace what you have entered?', 'Thay nội dung đã nhập?')}
       confirmLabel={t('取代並生成', 'Replace and generate', 'Thay và tạo')} cancelLabel={t('取消', 'Cancel', 'Hủy')}

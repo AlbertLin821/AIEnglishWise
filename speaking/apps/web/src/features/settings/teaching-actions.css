@@ -1,3 +1,11 @@
+/*
+ * Layout that is special to the teaching page: assessments, the question bank and its editor, and
+ * the class picker around results and publications. Buttons, fields, tables, badges and dialogs
+ * come from the shared staff classes; nothing here restyles them.
+ * Selectors start with "html .staff-main" so they sit level with the shared rules.
+ */
+
+/* ---------- Older sections that are still in the file ---------- */
 [data-teaching-section="adaptive"] .ap-root > h2 {
   display: none;
 }
@@ -39,31 +47,293 @@
   color: var(--ww-ink-900);
 }
 
-[data-teaching-section="tasks"] .speaking-unsaved {
-  color: var(--color-primary);
-  font-weight: 600;
-  border-inline-start: 3px solid currentColor;
-  padding-inline-start: .625rem;
+/* ---------- Spacing: these sections are flex columns with a 16px gap ---------- */
+html .staff-main :is([data-teaching-section="exams"], [data-teaching-section="tasks"]) .staff-toolbar,
+html .staff-main .teaching-class {
+  margin-bottom: 0;
+}
+html .staff-main :is([data-teaching-section="exams"], [data-teaching-section="tasks"]) .staff-pager {
+  margin-top: 0;
+}
+html .staff-main .teaching-flat {
+  margin: 0;
 }
 
-[data-teaching-section="tasks"] .speaking-ai-options[open] > fieldset {
-  padding: 1rem;
-  border: 1px solid var(--ww-slate-200);
-  border-radius: 8px;
-  background: var(--ww-slate-050);
+/* The result of an action above a list: a line with a 3px tone bar, like a toast. */
+html .staff-main .teaching-notice {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px var(--aew-space-3);
+  border: 1px solid var(--aew-line);
+  border-left: 3px solid var(--aew-success);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.5;
+}
+html .staff-main :is(.teaching-notice, .teaching-flat):focus {
+  outline: none;
+}
+
+/* ---------- Row menu ("⋯") and the menu behind a text button ---------- */
+/* A popover is centred by the browser; ours is placed under its trigger by TeachingMenu. */
+html .staff-main .teaching-menu[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow-y: auto;
+}
+html .staff-main .teaching-menu__button {
+  gap: 6px;
+}
+/* Actions that are buttons on a wide row move into the menu on a narrow one. */
+html .staff-main [role='menu'] [role='menuitem'].teaching-menu__narrow {
+  display: none;
+}
+@media (max-width: 719.98px) {
+  html .staff-main [role='menu'] [role='menuitem'].teaching-menu__narrow {
+    display: flex;
+  }
+}
+
+/* ---------- Assessment list ---------- */
+html .staff-main .teaching-exams tr:focus {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: -2px;
+}
+html .staff-main .teaching-exams td:nth-child(4) {
+  color: var(--aew-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 719.98px) {
+  /* Two lines per row: the name and the badge, then class and question count. */
+  html .staff-main .teaching-exams td[data-cell='name'] .staff-table__sub {
+    display: none;
+  }
+}
+
+/* ---------- Class picker of results and publications ---------- */
+html .staff-main .teaching-classes__go {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------- Results: count and export above the rows ---------- */
+html .staff-main .teaching-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aew-space-3);
   min-width: 0;
 }
+html .staff-main .teaching-results[hidden] {
+  display: none;
+}
+html .staff-main .teaching-results__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-3);
+  min-height: var(--aew-control-h);
+}
+html .staff-main .teaching-results__count {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
 
-@media (min-height: 650px) and (min-width: 768px) {
-  [data-teaching-section="tasks"] .speaking-editor-nav {
-    position: sticky;
-    top: var(--staff-header-height, 77px);
-    z-index: 5;
-    padding-block: .5rem;
-    background: var(--ww-slate-050);
-    border-bottom: 1px solid var(--ww-slate-200);
+/* ---------- Question list ---------- */
+html .staff-main .teaching-toolbar__wide {
+  flex: 0 1 280px;
+  max-width: 320px;
+}
+html .staff-main .teaching-questions > li {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+html .staff-main .teaching-questions__text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+html .staff-main .teaching-questions__text > strong {
+  display: block;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main .teaching-questions__text > small {
+  margin-top: 2px;
+}
+@media (max-width: 719.98px) {
+  html .staff-main .teaching-toolbar__wide {
+    flex: 1 1 100%;
+    max-width: none;
   }
-  [data-teaching-section="tasks"] form :is(input, textarea, select, summary, button) {
-    scroll-margin-top: calc(var(--staff-header-height, 77px) + 6rem);
+  /* The second line stays one line; the full text is in the editor. */
+  html .staff-main .teaching-questions__text > small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+}
+
+/* ---------- Forms: new assessment and the question editor ---------- */
+html .staff-main .teaching-form {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+html .staff-main .teaching-form > .staff-formbar {
+  margin-top: var(--aew-space-2);
+}
+/* The shared 88px textarea rule loses to the general control rule inside .staff-main (see the
+   foundation request), so the height is set here with a selector that outranks it. */
+html .staff-main textarea.staff-input.teaching-textarea:not(.staff-raw) {
+  width: 100%;
+  min-height: 88px;
+  max-height: 40vh;
+  padding-block: 8px;
+  line-height: var(--aew-leading-base);
+  field-sizing: content;
+}
+html .staff-main .teaching-form__short > :is(select, input) {
+  width: 160px;
+}
+html .staff-main .teaching-form__text {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.6;
+}
+/* Keep a focused field clear of the top bar and of the sticky save bar. */
+html .staff-main .teaching-editor :is(input, textarea, select, summary, button) {
+  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+  scroll-margin-bottom: 88px;
+}
+/* The status line gives way to the two buttons: one row at 390 as well. A failure is never cut. */
+html .staff-main .teaching-form > .staff-formbar > p:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .staff-main .teaching-form > .staff-formbar > p.teaching-failed:first-child {
+  flex-basis: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+html .staff-main .teaching-form > .staff-formbar > p.teaching-unsaved {
+  color: var(--aew-warn);
+  font-weight: 600;
+}
+html .staff-main .teaching-form > .staff-formbar > p.teaching-saved {
+  color: var(--aew-success);
+  font-weight: 600;
+}
+html .staff-main .teaching-form > .staff-formbar > p.teaching-failed {
+  color: var(--aew-danger);
+  font-weight: 600;
+}
+html .staff-main .teaching-form > .staff-formbar > p:focus {
+  outline: none;
+}
+
+/* Collapsed parts of the editor */
+html .staff-main .teaching-folds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+html .staff-main :is(.teaching-advanced__body, .teaching-fold__body) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+}
+/* The save bar under it already draws a line. */
+html .staff-main .teaching-advanced {
+  border-bottom: 0;
+}
+html .staff-main .teaching-timing {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--aew-space-3);
+}
+@media (max-width: 767.98px) {
+  html .staff-main .teaching-timing {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Authoring mode (自行輸入 / AI 一鍵出題) and the AI options */
+html .staff-main .teaching-generator {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+html .staff-main .teaching-generator__modes {
+  justify-self: start;
+}
+html .staff-main .teaching-generator__options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--aew-space-4);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-main :is(.teaching-generator__run, .teaching-media__run) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2) var(--aew-space-3);
+}
+
+/* Images and audio of a question */
+html .staff-main .teaching-media__upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2) var(--aew-space-3);
+}
+html .staff-main .teaching-media__upload > input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+html .staff-main .teaching-media__audio {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--aew-space-4);
+}
+html .staff-main .teaching-media__count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .teaching-media__assets > li {
+  flex-wrap: nowrap;
+}
+html .staff-main .teaching-media__name {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  overflow-wrap: anywhere;
+}
+
+/* 進階設定 is a part of the form like the sections above it, only closed until needed. */
+html .staff-main .teaching-editor .teaching-form .teaching-advanced {
+  margin-top: var(--aew-space-2);
+}
+html .staff-main .teaching-editor .teaching-form .teaching-advanced > summary {
+  min-height: 48px;
+  font-size: var(--aew-font-section);
 }

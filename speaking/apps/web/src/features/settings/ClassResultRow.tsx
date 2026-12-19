@@ -1,7 +1,11 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { scoreLabel, speakingExamName, speakingTaskTitle, type Locale } from '@speakingwise/shared';
-import { ResultActions } from '@speakingwise/ui';
+import { scoreLabel, speakWiseFromDetails, speakingExamName, speakingTaskTitle, type Locale } from '@speakingwise/shared';
+import { ResultActions, StaffBadge, type StaffTone } from '@speakingwise/ui';
+import { staffDateTime } from './resultsKit';
+import './staff-results.css';
 
 interface ResponseResult {
   id: string;
@@ -31,43 +35,101 @@ const labels = {
   'zh-TW': {
     actions: '更多操作',
     detail: '查看細節',
+    open: '查看',
+    review: '覆核',
     view: '查看考卷',
     hide: '收合考卷',
     practice: '練習',
+    exam: '測驗',
+    question: (n: number) => `第 ${n} 題`,
+    questions: (n: number) => `${n} 題`,
     graded: '已評',
     average: '已評題目平均',
     mixed: '評分量尺不同',
-    pending: '尚無分數',
     submitted: '交卷',
     started: '開始',
+    needsReview: '待覆核',
+    needsRetest: '待補測',
+    scoring: '評分中',
+    partly: '部分已評',
+    onlyStudent: '只看這位學生',
   },
   en: {
     actions: 'More actions',
     detail: 'View details',
+    open: 'View',
+    review: 'Review',
     view: 'View assessment',
     hide: 'Collapse assessment',
     practice: 'Practice',
+    exam: 'Assessment',
+    question: (n: number) => `Question ${n}`,
+    questions: (n: number) => `${n} questions`,
     graded: 'Scored',
     average: 'Average of scored answers',
     mixed: 'Different scoring scales',
-    pending: 'No scores yet',
     submitted: 'Submitted',
     started: 'Started',
+    needsReview: 'Review needed',
+    needsRetest: 'Retest needed',
+    scoring: 'Scoring',
+    partly: 'Partly scored',
+    onlyStudent: 'Only this student',
   },
   vi: {
     actions: 'Thao tác khác',
     detail: 'Xem chi tiết',
+    open: 'Xem',
+    review: 'Xem xét',
     view: 'Xem bài thi',
     hide: 'Thu gọn bài thi',
     practice: 'Luyện tập',
+    exam: 'Bài thi',
+    question: (n: number) => `Câu ${n}`,
+    questions: (n: number) => `${n} câu`,
     graded: 'Đã chấm',
     average: 'Điểm trung bình các câu đã chấm',
     mixed: 'Khác thang điểm',
-    pending: 'Chưa có điểm',
     submitted: 'Đã nộp',
     started: 'Bắt đầu',
+    needsReview: 'Cần xem xét',
+    needsRetest: 'Cần thi lại',
+    scoring: 'Đang chấm',
+    partly: 'Đã chấm một phần',
+    onlyStudent: 'Chỉ học sinh này',
   },
 };
+
+const statusTone: Record<string, StaffTone> = {
+  IN_PROGRESS: 'neutral',
+  SUBMITTED: 'warn',
+  SCORING: 'info',
+  SCORED: 'success',
+  FAILED: 'danger',
+};
+
+/**
+ * What one answer shows in a list: a status badge, the score when there is a number, and whether a
+ * teacher has to look at it. Shared by the result rows and the answer page.
+ */
+export function answerState(
+  answer: { status: string; skipped?: boolean; score: { overall: number | null; details?: unknown } | null },
+  locale: string | undefined,
+  statusText: (status: string) => string,
+  skippedText: string,
+): { tone: StaffTone; text: string; score: string; review: boolean } {
+  const copy = labels[locale as keyof typeof labels] ?? labels.en;
+  if (answer.skipped) return { tone: 'neutral', text: skippedText, score: '', review: false };
+  if (!answer.score) {
+    return { tone: statusTone[answer.status] ?? 'neutral', text: statusText(answer.status), score: '', review: false };
+  }
+  const label = scoreLabel(answer.score, locale);
+  if (/\d/.test(label)) return { tone: 'success', text: statusText('SCORED'), score: label, review: false };
+  const state = speakWiseFromDetails(answer.score.details)?.status;
+  if (state === 'review') return { tone: 'warn', text: copy.needsReview, score: '', review: true };
+  if (state === 'retest') return { tone: 'warn', text: copy.needsRetest, score: '', review: false };
+  return { tone: 'info', text: state === 'ready' ? label : copy.scoring, score: '', review: false };
+}
 
 export function ClassResultRow({
   run,
@@ -83,7 +145,9 @@ export function ClassResultRow({
   statusText: (status: string) => string;
 }) {
   const { t } = useTranslation();
-  const copy = labels[locale];
+  const copy = labels[locale] ?? labels.en;
+  const client = useQueryClient();
+  const [, setParams] = useSearchParams();
   const [open, setOpen] = useState(() =>
     run.questions.some((question) => question.id === attemptId),
   );
@@ -93,102 +157,156 @@ export function ClassResultRow({
   );
   const skipped = run.questions.filter((question) => question.skipped).length;
   const time = run.submittedAt ?? run.startedAt;
-  const average =
-    run.average !== null && run.scale !== null
-      ? `${run.average.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} / ${run.scale}`
-      : run.scoredCount
-        ? copy.mixed
-        : copy.pending;
-  const scoringLabel = (
-    <span className="inline-block rounded-md bg-brand-light px-2 py-1 text-sm font-medium text-brand">
-      {locale === 'en' ? 'Scoring' : locale === 'vi' ? 'Đang chấm' : '評分中'}
-    </span>
-  );
-  const response = (question: ResponseResult) => (
-    <div className="flex min-w-0 flex-wrap items-center gap-3 sm:justify-end">
-      <span className="text-sm tabular-nums">
-        {question.skipped
-          ? t('assessment.skipped')
-          : question.score
-            ? scoreLabel(question.score, locale)
-            : <span className="inline-block rounded-md bg-brand-light px-2 py-1 text-sm font-medium text-brand">
-                {statusText(question.status)}
-              </span>}
-      </span>
-      {!question.skipped && (
-        <ResultActions id={'attempt-' + question.id} label={[copy.actions, run.user.name, speakingTaskTitle(question.task.title, locale)].join(' · ')}>
-          <button type="button" onClick={() => onView(question.id)}>{copy.detail}</button>
-        </ResultActions>
-      )}
-    </div>
-  );
+  const state = (question: ResponseResult) => answerState(question, locale, statusText, t('assessment.skipped'));
+  const title = practice ? speakingTaskTitle(practice.task.title, locale) : speakingExamName(run.assessment, locale);
+
+  // The student filter works on ids, which a result row does not carry. The filter bar has already
+  // loaded the students of this class, so the id is looked up there by the sign-in address.
+  const studentId = () => {
+    for (const [, data] of client.getQueriesData<{ students?: Array<{ id: string; email: string }> }>({ queryKey: ['result-options'] })) {
+      const match = data?.students?.find((student) => student.email === run.user.email);
+      if (match) return match.id;
+    }
+    return null;
+  };
+  const onlyStudent = () => {
+    const id = studentId();
+    if (!id) return;
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('resultStudent', id);
+      next.delete('resultRun');
+      next.delete('classPage');
+      next.delete('attempt');
+      return next;
+    });
+  };
+
+  const viewButton = (question: ResponseResult, wideOnly: boolean) => {
+    const answer = state(question);
+    return (
+      <button
+        type="button"
+        id={wideOnly ? undefined : 'attempt-' + question.id}
+        data-result-view
+        className={'staff-btn staff-btn--quiet staff-btn--compact' + (wideOnly ? ' staff-only-wide' : '')}
+        aria-label={[answer.review ? copy.review : copy.detail, run.user.name, speakingTaskTitle(question.task.title, locale)].join(' · ')}
+        onClick={() => onView(question.id)}
+      >
+        {answer.review ? copy.review : copy.open}
+      </button>
+    );
+  };
+
+  let badge: { tone: StaffTone; text: string };
+  let score = '';
+  let scoreTitle: string | undefined;
+  if (practice) {
+    const answer = state(practice);
+    badge = answer;
+    score = answer.score;
+  } else {
+    const answered = run.questionCount - skipped;
+    badge = scoring
+      ? { tone: 'info', text: copy.scoring }
+      : !run.submittedAt
+        ? { tone: 'neutral', text: statusText('IN_PROGRESS') }
+        : run.scoredCount >= answered
+          ? { tone: 'success', text: statusText('SCORED') }
+          : { tone: 'warn', text: run.scoredCount ? copy.partly : statusText('SUBMITTED') };
+    if (run.average !== null && run.scale !== null) {
+      score = `${run.average.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 })} / ${run.scale}`;
+      scoreTitle = copy.average;
+    }
+  }
+  const kind = practice
+    ? [copy.practice, copy.question(practice.questionIndex + 1)]
+    : [
+        copy.exam,
+        `${copy.graded} ${run.scoredCount} / ${run.questionCount}`,
+        skipped > 0 ? `${t('assessment.skipped')} ${skipped}` : '',
+        run.average === null && run.scoredCount > 0 ? copy.mixed : '',
+      ].filter(Boolean);
+
   return (
-    <li className="min-w-0 py-4 [overflow-wrap:anywhere]">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold">
-            {run.user.name} ·{' '}
-            {practice
-              ? `${copy.practice} · ${speakingTaskTitle(practice.task.title, locale)} · ${practice.questionIndex + 1}`
-              : speakingExamName(run.assessment, locale)}
-          </p>
-          <p className="mt-1 text-sm text-ink-soft">
-            {run.submittedAt ? copy.submitted : copy.started}{' '}
-            <time dateTime={time}>
-              {new Date(time).toLocaleString(locale, { timeZone: 'Asia/Taipei' })}
-            </time>
-            {' · '}
-            {run.user.email}
-            {run.user.deletedAt && ` · ${t('security.deleted')}`}
-          </p>
-        </div>
-        {practice ? (
-          response(practice)
+    <li className="sr-row" data-mode={run.mode} data-open={open || undefined}>
+      <span className="sr-row__name">
+        {practice && !practice.skipped ? (
+          // The name opens the answer at every width; closing the answer puts the focus back here.
+          <button type="button" className="sr-row__open" id={'attempt-' + practice.id} onClick={() => onView(practice.id)}>
+            {run.user.name}
+          </button>
+        ) : practice ? (
+          run.user.name
         ) : (
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <div className="text-sm tabular-nums">
-              <p>
-                {copy.graded} {run.scoredCount} / {run.questionCount}
-                {scoring && <> {scoringLabel}</>}
-                {skipped > 0 && ' · ' + t('assessment.skipped') + ' ' + skipped}
-              </p>
-              <p className="font-medium">
-                {run.average !== null && copy.average + ' '}
-                {average}
-              </p>
-            </div>
-            <ResultActions label={[copy.actions, run.user.name, speakingExamName(run.assessment, locale)].join(' · ')}>
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-controls={'questions-' + run.id}
-                onClick={() => setOpen(!open)}
-              >
-                {open ? copy.hide : copy.view}
-              </button>
-            </ResultActions>
-          </div>
+          <button
+            type="button"
+            className="sr-row__open"
+            aria-expanded={open}
+            aria-controls={'questions-' + run.id}
+            onClick={() => setOpen(!open)}
+          >
+            {run.user.name}
+          </button>
         )}
-      </div>
+        {run.user.deletedAt && <small className="sr-row__flag">{t('security.deleted')}</small>}
+      </span>
+      <span className="sr-row__exam">
+        <span className="sr-row__title">{title}</span>
+        <small className="sr-row__kind">{kind.join(' · ')}</small>
+      </span>
+      <span className="sr-row__status" data-cell="status">
+        <StaffBadge tone={badge.tone}>{badge.text}</StaffBadge>
+      </span>
+      <span className="sr-row__time">
+        <small>{run.submittedAt ? copy.submitted : copy.started}</small>{' '}
+        <time dateTime={time}>{staffDateTime(time)}</time>
+      </span>
+      <span className="sr-row__score" title={scoreTitle}>{score}</span>
+      <span className="sr-row__actions">
+        {practice && !practice.skipped && viewButton(practice, true)}
+        {!practice && (
+          <button
+            type="button"
+            className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide"
+            aria-expanded={open}
+            aria-controls={'questions-' + run.id}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? copy.hide : copy.view}
+          </button>
+        )}
+        <ResultActions label={[copy.actions, run.user.name, title].join(' · ')}>
+          {practice && !practice.skipped && (
+            <button type="button" role="menuitem" onClick={() => onView(practice.id)}>{copy.detail}</button>
+          )}
+          {!practice && (
+            <button type="button" role="menuitem" onClick={() => setOpen(!open)}>{open ? copy.hide : copy.view}</button>
+          )}
+          <button type="button" role="menuitem" onClick={onlyStudent}>{copy.onlyStudent}</button>
+        </ResultActions>
+      </span>
       {!practice && (
         <ol
           hidden={!open}
           id={'questions-' + run.id}
-          aria-label={speakingExamName(run.assessment, locale)}
-          className="mt-3 divide-y divide-line border-l-2 border-line pl-3 sm:pl-5"
+          aria-label={title}
+          className="sr-row__questions"
         >
           {open &&
-            run.questions.map((question, index) => (
-              <li
-                key={question.id}
-                className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"
-              >
-                <p className="min-w-0 text-sm">
-                  {index + 1}. {speakingTaskTitle(question.task.title, locale)}
-                </p>
-                {response(question)}
-              </li>
-            ))}
+            run.questions.map((question, index) => {
+              const answer = state(question);
+              return (
+                <li key={question.id}>
+                  <span className="sr-row__qtitle">
+                    {index + 1}. {speakingTaskTitle(question.task.title, locale)}
+                  </span>
+                  <StaffBadge tone={answer.tone}>{answer.text}</StaffBadge>
+                  <span className="sr-row__score">{answer.score}</span>
+                  <span className="sr-row__qaction">{!question.skipped && viewButton(question, false)}</span>
+                </li>
+              );
+            })}
         </ol>
       )}
     </li>

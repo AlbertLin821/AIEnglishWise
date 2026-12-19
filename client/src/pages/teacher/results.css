@@ -1,0 +1,553 @@
+/*
+ * Writing: the results list (ResultsView) and the review page of one answer (StudentResultDetail).
+ * Layout that is special to these two pages only; buttons, fields, the table, badges, menus and
+ * empty states come from the shared staff patterns. Everything is prefixed "wr-".
+ */
+
+/* =====================================================================================
+   Results list
+   ===================================================================================== */
+
+/* The export button: its choices float under it, so opening it moves nothing. */
+html .staff-main .wr-export {
+  position: relative;
+  margin: 0;
+}
+html .staff-main .wr-export > summary {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+html .staff-main .wr-export > summary::after {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 2px;
+  border-right: 1.75px solid currentColor;
+  border-bottom: 1.75px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+/* polish.css puts a chevron before every summary; this one is a button with its own. */
+html .staff-main .wr-export > summary::before {
+  content: none;
+}
+html .staff-main .wr-export[open] > summary {
+  background: var(--aew-mint);
+}
+html .staff-main .wr-export__panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(300px, calc(100vw - 32px));
+}
+html .staff-main .wr-export__note {
+  margin: 4px 0 0;
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--aew-line);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  line-height: 1.5;
+}
+
+/* Filters: one toolbar row, the advanced ones folded right under it. */
+html .staff-main .wr-toolbar {
+  margin-bottom: var(--aew-space-1);
+}
+html .staff-main .wr-toolbar__exam {
+  flex-basis: 240px;
+  max-width: 300px;
+}
+html .staff-main .wr-toolbar .search-multi__trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .staff-main .wr-toolbar__note {
+  display: flex;
+  align-items: center;
+  min-height: var(--aew-control-h);
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 1.4;
+}
+html .staff-main .wr-advanced {
+  margin: 0 0 var(--aew-space-3);
+}
+html .staff-main .wr-advanced > .staff-toolbar {
+  margin: var(--aew-space-1) 0 var(--aew-space-1);
+}
+html .staff-main .wr-advanced__help {
+  margin: 0 0 var(--aew-space-2);
+}
+html .staff-main .wr-results > .staff-error {
+  margin-bottom: var(--aew-space-4);
+}
+
+/* Column widths: time, status and total take what they need; the name and the marks share the rest. */
+html .staff-main .wr-table .wr-col-when {
+  width: 172px;
+}
+html .staff-main .wr-table .wr-col-status {
+  width: 168px;
+}
+html .staff-main .wr-table .wr-col-total {
+  width: 108px;
+}
+html .staff-main .wr-table .wr-col-marks {
+  padding-left: var(--aew-space-5);
+}
+
+/* Table cells that are special to results. */
+html .staff-main .wr-table .wr-when {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-main .wr-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .wr-marks > span {
+  white-space: nowrap;
+}
+html .staff-main .wr-concern {
+  margin-left: 6px;
+  color: var(--aew-warn);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+}
+html .staff-main .wr-deleted {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 400;
+}
+
+@media (max-width: 719.98px) {
+  html .staff-main .wr-export__panel {
+    right: auto;
+    left: 0;
+  }
+  html .staff-main .wr-toolbar__exam {
+    max-width: none;
+  }
+  html .staff-main .wr-toolbar__note {
+    min-height: 0;
+  }
+}
+
+/* =====================================================================================
+   Review page of one student's answer
+   Per question: the student's writing on the left, scores and the teacher's review on the
+   right (sticky while the writing is longer). One column under 1024px.
+   ===================================================================================== */
+
+/* Previous / next student, in the page header. */
+html .staff-main .wr-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+}
+html .staff-main .wr-stepper .staff-btn {
+  gap: 2px;
+}
+html .staff-main .wr-stepper__count {
+  min-width: 56px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+html .staff-main .wr-detail > .staff-loading {
+  padding: var(--aew-space-5) 0;
+}
+html .staff-main .wr-sessions {
+  display: grid;
+  gap: var(--aew-space-6);
+  min-width: 0;
+}
+html .staff-main .wr-sessions__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--aew-space-4);
+}
+html .staff-main .wr-session {
+  display: grid;
+  gap: var(--aew-space-4);
+  min-width: 0;
+  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+}
+html .staff-main .wr-session:focus {
+  outline: none;
+}
+html .staff-main .wr-session > * {
+  min-width: 0;
+  margin: 0;
+}
+
+/* The attempt: exam, status, total, and one chip per question. */
+html .staff-main .wr-summary__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--aew-space-3) var(--aew-space-5);
+}
+html .staff-main .wr-summary__text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+html .staff-main .wr-summary__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--aew-space-2);
+}
+html .staff-main .wr-summary__title > h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+html .staff-main .wr-summary__meta {
+  margin: 4px 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 1.5;
+}
+html .staff-main .wr-summary__total {
+  display: grid;
+  flex: none;
+  justify-items: end;
+}
+html .staff-main .wr-score__label {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main .wr-score__value {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-title);
+  font-weight: var(--aew-weight-title);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--aew-leading-title);
+  white-space: nowrap;
+}
+html .staff-main .wr-score__max {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  font-weight: 400;
+}
+html .staff-main .wr-summary__concern {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  margin-top: var(--aew-space-3);
+  padding: var(--aew-space-2) var(--aew-space-3);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-warn-tint);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+  line-height: 1.5;
+}
+html .staff-main .wr-qnav,
+html .staff-main .wr-overall {
+  margin-top: var(--aew-space-4);
+  padding-top: var(--aew-space-3);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .wr-qnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aew-space-2);
+}
+html .staff-main .wr-qnav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  min-height: var(--aew-control-h-compact);
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font: inherit;
+  line-height: 1.4;
+  cursor: pointer;
+}
+html .staff-main .wr-qnav__item:hover {
+  background: var(--aew-paper);
+}
+html .staff-main .wr-qnav__name {
+  font-weight: 600;
+}
+html .staff-main .wr-qnav__score {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Practice activities of the attempt. */
+html .staff-main .wr-activity caption {
+  padding: 10px var(--aew-space-4);
+  border-bottom: 1px solid var(--aew-line);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  caption-side: top;
+  text-align: left;
+}
+html .staff-main .wr-activity table {
+  min-width: 560px;
+}
+html .staff-main .wr-activity__name {
+  white-space: nowrap;
+}
+html .staff-main .wr-low {
+  color: var(--aew-danger);
+  font-weight: 600;
+}
+html .staff-main .wr-note {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .wr-note--danger {
+  color: var(--aew-danger);
+}
+html .staff-main .wr-session > .efl-review {
+  padding: var(--aew-space-4);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+html .staff-main .wr-detail .efl-review h4 {
+  margin: 0 0 4px;
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+}
+
+/* One question. */
+html .staff-main .wr-answers {
+  display: grid;
+  gap: var(--aew-space-3);
+}
+html .staff-main .wr-answer {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-3));
+}
+html .staff-main .wr-detail .wr-answers details.wr-answer > summary {
+  flex-wrap: wrap;
+  min-height: 48px;
+  padding: 8px var(--aew-space-4);
+  border-radius: var(--aew-radius-surface);
+}
+html .staff-main .wr-answer__type,
+html .staff-main .wr-answer__points {
+  color: var(--aew-muted);
+  font-weight: 400;
+}
+html .staff-main .wr-answer__points {
+  margin-left: auto;
+  font-size: var(--aew-font-small);
+}
+html .staff-main .wr-answer__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  align-items: start;
+  gap: var(--aew-space-5);
+  padding: var(--aew-space-4);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .wr-answer__main,
+html .staff-main .wr-answer__side {
+  display: grid;
+  align-content: start;
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+html .staff-main .wr-answer__main > *,
+html .staff-main .wr-answer__side > * {
+  min-width: 0;
+  margin: 0;
+}
+html .staff-main .wr-answer__side {
+  position: sticky;
+  top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+  padding-left: var(--aew-space-5);
+  border-left: 1px solid var(--aew-line);
+}
+html .staff-main .wr-answer__back {
+  display: inline-block;
+  margin: 0 var(--aew-space-4) var(--aew-space-3);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .wr-label {
+  margin: 0 0 6px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-th);
+  font-weight: var(--aew-weight-th);
+  line-height: 1.4;
+}
+html .staff-main .wr-label--next {
+  margin-top: var(--aew-space-3);
+}
+html .staff-main .wr-prompt {
+  padding: var(--aew-space-3) var(--aew-space-4);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+html .staff-main .wr-prompt :is(p, li) {
+  font-size: inherit;
+}
+html .staff-main .wr-prompt > :first-child,
+html .staff-main .wr-prompt .question-rich-content > :first-child {
+  margin-top: 0;
+}
+html .staff-main .wr-prompt > :last-child,
+html .staff-main .wr-prompt .question-rich-content > :last-child {
+  margin-bottom: 0;
+}
+html .staff-main .wr-prompt img {
+  max-width: 100%;
+  height: auto;
+}
+html .staff-main .wr-options {
+  margin: 0;
+  padding: var(--aew-space-2) var(--aew-space-3);
+  border: 1px dashed var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: transparent;
+  color: var(--aew-ink);
+  font-family: inherit;
+  font-size: var(--aew-font-base);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+/* The student's writing: a reading size of its own, whatever the staff base size is. */
+html .staff-main .wr-essay {
+  max-width: 72ch;
+  color: var(--aew-ink);
+  font-size: 16px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html .staff-main .wr-essay--empty {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+}
+html .staff-main .wr-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+}
+html .staff-main .wr-score__figure {
+  display: grid;
+}
+html .staff-main .wr-answer__main > .wr-feedback {
+  max-width: 72ch;
+  padding-top: var(--aew-space-4);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .wr-feedback__text {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html .staff-main .wr-feedback__text + .wr-feedback__text {
+  margin-top: var(--aew-space-2);
+}
+html .staff-main .wr-feedback__text--muted {
+  color: var(--aew-muted);
+}
+html .staff-main .wr-grade {
+  display: grid;
+  gap: var(--aew-space-3);
+  padding-top: var(--aew-space-4);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .wr-grade > * {
+  margin: 0;
+}
+html .staff-main .wr-grade .wr-label {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .staff-main .wr-detail .wr-grade .staff-field > input.wr-grade__score {
+  width: 120px;
+}
+html .staff-main .wr-grade__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+html .staff-main .wr-grade.efl-review form {
+  padding: 0;
+  background: transparent;
+}
+
+/* Trend and learning record: below the review, not above it. */
+html .staff-main .wr-insights {
+  display: grid;
+  gap: var(--aew-space-3);
+  min-width: 0;
+  margin-top: var(--aew-space-6);
+  padding-top: var(--aew-space-5);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .wr-insights > * {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (max-width: 1023.98px) {
+  html .staff-main .wr-answer__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .staff-main .wr-answer__side {
+    position: static;
+    padding: var(--aew-space-4) 0 0;
+    border-top: 1px solid var(--aew-line);
+    border-left: 0;
+  }
+}
+@media (max-width: 719.98px) {
+  html .staff-main .wr-stepper {
+    width: 100%;
+  }
+  html .staff-main .wr-stepper .staff-btn {
+    flex: 1 1 0;
+  }
+  html .staff-main .wr-summary__total {
+    justify-items: start;
+  }
+  html .staff-main .wr-answer__grid {
+    padding: var(--aew-space-3);
+  }
+  html .staff-main .wr-detail .wr-answers details.wr-answer > summary {
+    padding-inline: var(--aew-space-3);
+  }
+}

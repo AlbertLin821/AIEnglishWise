@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,12 +12,14 @@ import { leadByDefault } from './folders';
 import { FormDialog, type FormValues } from './FormDialog';
 import { ImportStudents } from './ImportStudents';
 import { RosterClassCredits } from './RosterClassCredits';
+import { RosterHeader } from './RosterFolders';
 import { RosterError, rosterApi, rosterErrorKey, type Platform, type SchoolTeacher } from './roster-api';
 
 type Dialog =
   | { kind: 'rename' }
   | { kind: 'delete' }
   | { kind: 'leave' }
+  | { kind: 'remove-teacher'; teacher: { id: string; name: string } }
   | { kind: 'add-teacher' }
   | { kind: 'add-student' }
   | { kind: 'rename-student'; student: StudentRef }
@@ -32,6 +34,10 @@ interface Pending {
 
 interface Props {
   classId: string;
+  /** The class name the folder list already knows, for the title while the class itself loads. */
+  name: string;
+  /** The breadcrumb above the class name. */
+  crumbs?: ReactNode;
   admin: boolean;
   onDeleted: () => void;
   /** Opens a dialog from outside, such as the class folder's menu. */
@@ -39,7 +45,7 @@ interface Props {
   onRequestTaken?: () => void;
 }
 
-export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken }: Props) {
+export function ClassPanel({ classId, name, crumbs, admin, onDeleted, request, onRequestTaken }: Props) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const viewerId = useSession((state) => state.identity?.id);
@@ -94,9 +100,14 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
     setError(null);
   };
 
-  if (detail.isPending) return <LoadingState label={t('roster.loading')} />;
+  if (detail.isPending) return <><RosterHeader crumbs={crumbs} title={name} /><LoadingState label={t('roster.loading')} /></>;
   if (detail.isError || !detail.data) {
-    return <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(detail.error))} retryLabel={t('roster.retry')} onRetry={() => void detail.refetch()} />;
+    return (
+      <>
+        <RosterHeader crumbs={crumbs} title={name} />
+        <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(detail.error))} retryLabel={t('roster.retry')} onRetry={() => void detail.refetch()} />
+      </>
+    );
   }
   const cls = detail.data;
   const mine = (requests.data ?? []).filter((r) => r.classes.some((c) => c.id === classId));
@@ -165,19 +176,20 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
   };
 
   const text = (values: FormValues, key: string) => String(values[key] ?? '').trim();
+  /** What a confirmation says, with the reason under it when the action failed. */
+  const confirmBody = (body: string) => <>{body}{error && <p role="alert" className="staff-field__error">{error}</p>}</>;
 
   return (
-    <div className="flex flex-col gap-4">
-      {error && !dialog && !pending && <p role="alert" className="rounded-md border border-danger/40 bg-danger-light px-4 py-3 text-sm text-ink">{error}</p>}
-      {importing && (
-        <ImportStudents classId={classId} onImported={() => void client.invalidateQueries({ queryKey: ['roster'] })} onClose={() => setImporting(false)} />
-      )}
+    <>
       <ClassDetailView
         detail={cls}
         admin={admin}
         viewerId={viewerId}
         requests={mine}
         busy={busy}
+        crumbs={crumbs}
+        notice={error && !dialog && !pending ? <div role="alert" className="staff-error roster-alert"><p className="staff-error__text">{error}</p></div> : undefined}
+        points={admin ? <RosterClassCredits detail={cls} /> : undefined}
         actions={{
           rename: () => setDialog({ kind: 'rename' }),
           remove: () => setDialog({ kind: 'delete' }),
@@ -190,7 +202,12 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
             ),
           addTeacher: () => setDialog({ kind: 'add-teacher' }),
           toggleLead: (teacher) => void run(() => rosterApi.putClassTeacher(classId, teacher.id, !teacher.lead)),
-          removeTeacher: (teacherId) => (teacherId === viewerId ? setDialog({ kind: 'leave' }) : void run(() => rosterApi.removeClassTeacher(classId, teacherId))),
+          // Leaving and removing both ask first: either one takes the class away from a teacher.
+          removeTeacher: (teacherId) => {
+            const teacher = cls.teachers.find((x) => x.id === teacherId);
+            if (teacherId === viewerId) setDialog({ kind: 'leave' });
+            else if (teacher) setDialog({ kind: 'remove-teacher', teacher: { id: teacher.id, name: teacher.name } });
+          },
           importStudents: () => setImporting(true),
           addStudent: () => setDialog({ kind: 'add-student' }),
           renameStudent: (student) => setDialog({ kind: 'rename-student', student }),
@@ -198,7 +215,9 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
           removeStudent: (student) => setDialog({ kind: 'remove-student', student }),
         }}
       />
-      {admin && <RosterClassCredits detail={cls} />}
+      {importing && (
+        <ImportStudents classId={classId} onImported={() => void client.invalidateQueries({ queryKey: ['roster'] })} onClose={() => setImporting(false)} />
+      )}
 
       <FormDialog
         open={dialog?.kind === 'rename'}
@@ -271,7 +290,18 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
         onCancel={close}
         onConfirm={() => void run(() => rosterApi.deleteClass(classId), () => { close(); onDeleted(); })}
       >
-        {t('roster.class.deleteBody')}
+        {confirmBody(t('roster.class.deleteBody'))}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog?.kind === 'remove-teacher'}
+        title={t('roster.class.removeTeacherTitle', { name: dialog?.kind === 'remove-teacher' ? dialog.teacher.name : '', class: cls.name })}
+        confirmLabel={t('roster.remove')}
+        cancelLabel={t('roster.cancel')}
+        busy={busy}
+        onCancel={close}
+        onConfirm={() => dialog?.kind === 'remove-teacher' && void run(() => rosterApi.removeClassTeacher(classId, dialog.teacher.id), close)}
+      >
+        {confirmBody(t('roster.class.removeTeacherBody'))}
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog?.kind === 'leave'}
@@ -282,18 +312,18 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
         onCancel={close}
         onConfirm={() => void leave()}
       >
-        {t('roster.class.leaveBody')}
+        {confirmBody(t('roster.class.leaveBody'))}
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog?.kind === 'remove-student'}
         title={t('roster.student.removeTitle', { name: dialog?.kind === 'remove-student' ? dialog.student.name : '' })}
-        confirmLabel={t('roster.remove')}
+        confirmLabel={t('roster.student.remove')}
         cancelLabel={t('roster.cancel')}
         busy={busy}
         onCancel={close}
         onConfirm={() => dialog?.kind === 'remove-student' && void run(() => rosterApi.removeStudent(classId, dialog.student.id), close)}
       >
-        {t('roster.student.removeBody')}
+        {confirmBody(t('roster.student.removeBody'))}
       </ConfirmDialog>
       {pending && (
         <AssignTeacherDialog
@@ -307,6 +337,6 @@ export function ClassPanel({ classId, admin, onDeleted, request, onRequestTaken 
           onClose={() => { setPending(null); setError(null); }}
         />
       )}
-    </div>
+    </>
   );
 }

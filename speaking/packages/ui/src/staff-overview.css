@@ -1,298 +1,479 @@
-.ops {
-  --ops-blue: var(--aew-deep);
-  --ops-line: var(--aew-line);
-  --ops-soft: var(--aew-paper);
-  --ops-ink: var(--aew-ink);
-  --ops-muted: var(--aew-muted);
+/*
+ * The workbench (工作台) of both apps: components/StaffOverview.tsx.
+ *
+ * Reading order: what needs doing first (the to-do list), then the figures, then the seven-day
+ * chart, then what exists (assessments or questions) and the adaptive progress. On wide screens
+ * that is two columns; under 1200px one column in exactly that order.
+ *
+ * Surfaces, buttons, badges, stat tiles, empty and error states come from staff-patterns.css
+ * (.staff-panel, .staff-btn, .staff-badge, .staff-stats, .staff-empty, .staff-error). Only the
+ * layout of this page and its two small charts are written here. Sizes: 14px text, 13px small,
+ * 12px captions, 16px headings and counts.
+ *
+ * This sheet loads before staff-patterns.css in both apps, so every rule carries one class more
+ * than the shared rule it adjusts.
+ */
+html .staff-wb {
   display: grid;
-  gap: 20px;
-  min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  color: var(--ops-ink);
-  font-size: 15px;
-  line-height: 1.5;
+  gap: var(--aew-space-4);
+  min-width: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
   font-variant-numeric: tabular-nums;
 }
-.ops-placeholder {
-  display: grid;
-  align-content: space-between;
-  gap: 12px;
-  min-height: 136px;
-}
-.ops-columns .ops-placeholder { min-height: 296px; }
-.ops-placeholder i {
-  display: block;
-  height: 14px;
-  background: var(--ops-line);
-  border-radius: 4px;
-  opacity: .55;
-}
-.ops-placeholder i:first-child { width: 55%; }
-.ops-placeholder i:last-child { width: 70%; }
-.ops-metrics .ops-placeholder i:nth-child(2) { height: 32px; width: 32%; }
-.ops button {
-  font: inherit;
-  cursor: pointer;
-  background: transparent;
-  color: inherit;
-  border: none;
-  min-width: 0;
-  text-align: start;
-  padding: 0;
-}
-.ops button:focus-visible {
-  outline: 3px solid var(--ops-blue);
-  outline-offset: 2px;
-}
-.ops .ops-top,
-.ops .ops-panel h2,
-.ops .ops-progress,
-.ops .ops-key {
+
+/* ---- the line under the title: whose figures these are, how fresh, and the refresh button ---- */
+html .staff-wb .staff-wb__meta {
   display: flex;
-  align-items: center;
-  gap: 16px;
   flex-wrap: wrap;
-}
-.ops-top span {
-  margin-inline-start: auto;
-  color: var(--ops-muted);
-  font-size: 13px;
-}
-.ops .ops-refresh,
-.ops .ops-link {
-  color: var(--ops-blue);
-  font-weight: 600;
-  font-size: 14px;
-}
-.ops .ops-refresh {
-  border: 1px solid var(--ops-line);
-  background: var(--color-bg-card);
-  border-radius: 8px;
-  padding: 6px 14px;
-}
-.ops .ops-refresh:hover,
-.ops .ops-metrics button:hover {
-  border-color: var(--ops-blue);
-}
-.ops .ops-metrics,
-.ops .ops-columns {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.ops .ops-columns {
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-}
-.ops .ops-panel,
-.ops .ops-metrics button {
-  min-width: 0;
-  padding: 22px;
-  background: var(--color-bg-card);
-  border-radius: 8px;
-  border: 1px solid var(--ops-line);
-  overflow-wrap: anywhere;
-}
-.ops .ops-metrics button {
-  display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 4px;
-  font-weight: 600;
-}
-.ops .ops-metrics strong,
-.ops .ops-progress strong {
-  font-size: 30px;
-  line-height: 1.3;
-  color: var(--ops-blue);
-  font-weight: 700;
-  display: block;
-}
-.ops .ops-panel h2 {
-  margin: 0 0 14px;
+  align-items: center;
   justify-content: space-between;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.5;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  min-height: var(--aew-control-h-compact);
 }
-.ops small {
-  font-size: 13px;
-  color: var(--ops-muted);
-  font-weight: 400;
+html .staff-wb .staff-wb__scope {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
 }
-.ops .ops-row {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: 12px;
-  padding: 11px 0;
-  min-height: 48px;
-  border-top: 1px solid var(--ops-line);
+html .staff-wb > .staff-error {
+  margin: 0;
 }
-.ops .ops-row small {
-  display: block;
-}
-.ops .ops-row b {
-  margin-inline-start: auto;
-  color: var(--ops-blue);
-}
-.ops .ops-row[data-alert='true'] b {
-  color: var(--color-danger);
-  font-size: 18px;
-}
-.ops .ops-row:hover,
-.ops .ops-link:hover {
-  color: var(--ops-blue);
-  text-decoration: underline;
-}
-.ops .ops-key {
-  font-size: 14px;
-  color: var(--ops-muted);
-}
-.ops .ops-key span::before {
-  content: '';
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  margin-right: 7px;
-  border-radius: 2px;
-  background: var(--ops-line);
-}
-.ops .ops-key span + span::before {
-  background: var(--ops-blue);
-}
-.ops .ops-plot {
+
+/* ---- layout ---- */
+html .staff-wb .staff-wb__grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin: 18px 0 12px;
-  gap: 3px;
-}
-.ops .ops-plot button {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  align-items: start;
   min-width: 0;
-  display: grid;
-  justify-items: center;
-  align-items: end;
-  grid-template-rows: 24px 110px 28px;
-  gap: 4px;
-  text-align: center;
-  border-radius: 6px;
-  font-size: 14px;
-  background: repeating-linear-gradient(0deg, transparent 0 26px, var(--ops-line) 26px 27px) center 28px / 100%
-    110px no-repeat;
 }
-.ops .ops-plot button:is(:hover, [aria-pressed='true']) {
-  background-color: var(--ops-soft);
-  color: var(--ops-blue);
-  font-weight: 700;
+/* One column: the two column wrappers dissolve and the blocks take the reading order. */
+html .staff-wb .staff-wb__main,
+html .staff-wb .staff-wb__side {
+  display: contents;
 }
-.ops .ops-plot button[aria-pressed='true'] small {
-  color: var(--ops-blue);
-  font-weight: 700;
-  text-decoration: underline;
+html .staff-wb [data-wb='setup'][data-first='true'] { order: 0; }
+html .staff-wb [data-wb='todo'] { order: 1; }
+html .staff-wb .staff-wb__stats { order: 2; }
+html .staff-wb [data-wb='chart'] { order: 3; }
+html .staff-wb [data-wb='inventory'] { order: 4; }
+html .staff-wb [data-wb='adaptive'] { order: 5; }
+html .staff-wb [data-wb='setup'] { order: 6; }
+html .staff-wb .staff-wb__grid > * > * {
+  min-width: 0;
+  margin: 0;
 }
-.ops .ops-plot i {
-  display: flex;
-  align-items: flex-end;
-  width: min(66%, 40px);
-  background: var(--ops-line);
-  border-radius: 4px 4px 0 0;
-}
-.ops .ops-plot i i {
-  width: 100%;
-  background: var(--ops-blue);
-}
-.ops .ops-panel p {
-  margin: 8px 0;
-  font-size: 14px;
-}
-.ops .ops-bar {
-  display: grid;
-  grid-template-columns: minmax(80px, auto) 1fr auto;
-  align-items: center;
-  gap: 14px;
-  min-height: 46px;
-}
-.ops .ops-bar i,
-.ops .ops-stack {
-  display: flex;
-  height: 12px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--ops-soft);
-}
-.ops .ops-bar i i,
-.ops .ops-stack i {
-  background: var(--ops-blue);
-}
-.ops .ops-stack i:nth-child(2) {
-  background: var(--ops-line);
-}
-.ops .ops-stack i:last-child {
-  background: var(--color-danger);
-}
-.ops .ops-stack {
-  margin-top: 14px;
-}
-.ops .ops-ring {
-  display: grid;
-  place-items: center;
-  width: 100px;
-  height: 100px;
-  border-radius: 50%;
-}
-.ops .ops-ring b {
-  display: grid;
-  place-items: center;
-  background: var(--color-bg-card);
-  width: 78px;
-  height: 78px;
-  border-radius: 50%;
-  font-size: 20px;
-}
-.ops .ops-link {
-  margin-top: 10px;
-}
-@media (max-width: 850px) {
-  .ops .ops-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+@media (min-width: 1200px) {
+  html .staff-wb .staff-wb__grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: var(--aew-space-5);
   }
-  .ops .ops-columns {
+  html .staff-wb .staff-wb__main,
+  html .staff-wb .staff-wb__side {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .ops .ops-panel,
-  .ops .ops-metrics button {
-    padding: 16px;
-  }
-  .ops .ops-top {
-    gap: 8px;
-  }
-  .ops .ops-plot small {
-    font-size: 0.8125rem;
-  }
-}
-@media (max-width: 480px) {
-  .ops .ops-top b {
-    width: 100%;
-  }
-  .ops .ops-top span {
-    margin-left: 0;
-    margin-right: auto;
-  }
-  .ops .ops-metrics button {
-    padding: 12px;
-  }
-  .ops .ops-metrics strong {
-    font-size: 25px;
-  }
-  .ops .ops-plot button {
+    align-content: start;
+    gap: var(--aew-space-4);
     min-width: 0;
   }
 }
 
-.ops .ops-columns[data-setup=true] > section:nth-child(n+3) { order: -1; }
-.admin-workspace .ops .ops-plot button { min-width: 0; }
-.admin-workspace .ops .ops-panel h2 { margin-bottom: 14px; }
-.admin-workspace .ops .ops-row span:first-child { flex: 1; }
-.admin-workspace .ops .ops-row span:last-child { font-size: 21px; color: var(--ops-blue); }
-.admin-workspace .ops .ops-metrics button span::after { content: " ↗"; color:var(--ops-blue); font-size: 13px; }
-.admin-workspace h1:has(+ .ops) { margin-bottom: 0; }
+/* ---- panels ---- */
+html .staff-wb .staff-panel__header {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+html .staff-wb .staff-panel--flush > .staff-panel__header {
+  align-items: center;
+  min-height: 56px;
+  padding-block: 0;
+}
+html .staff-wb .staff-wb__aside {
+  flex: none;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-wb .staff-wb__text,
+html .staff-wb .staff-wb__day {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .staff-wb .staff-wb__note {
+  margin: var(--aew-space-2) 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  line-height: 1.5;
+}
+/* the quiet link that closes a panel hangs on the panel's left edge, text aligned with the text above */
+html .staff-wb .staff-wb__more {
+  margin: var(--aew-space-3) 0 -6px -10px;
+}
+
+/* ---- to-do list ---- */
+html .staff-wb .staff-wb__tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-wb .staff-wb__tasks > li + li {
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-wb .staff-wb__task {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--aew-space-3);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 6px var(--aew-space-5);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--aew-ink);
+  font: inherit;
+  text-align: left;
+}
+html .staff-wb button.staff-wb__task {
+  cursor: pointer;
+}
+html .staff-wb button.staff-wb__task:hover {
+  background: var(--aew-paper);
+}
+html .staff-wb button.staff-wb__task:focus-visible {
+  outline-offset: -2px;
+}
+html .staff-wb .staff-wb__count {
+  color: var(--aew-warn);
+  font-size: var(--aew-font-section);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+html .staff-wb .staff-wb__count[data-tone='danger'] {
+  color: var(--aew-danger);
+}
+html .staff-wb .staff-wb__task-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+html .staff-wb .staff-wb__task-go {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  white-space: nowrap;
+}
+html .staff-wb .staff-wb__task-go[data-link='true'] {
+  color: var(--aew-teal);
+  font-weight: 600;
+}
+html .staff-wb .staff-wb__task-go[data-link='true']::after {
+  content: '›';
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+}
+html .staff-wb button.staff-wb__task:hover .staff-wb__task-go[data-link='true'] {
+  color: var(--aew-deep);
+}
+/* first steps: a tick where the count would be */
+html .staff-wb .staff-wb__check {
+  display: grid;
+  place-items: center;
+  justify-self: start;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-pill);
+  color: var(--aew-surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+html .staff-wb .staff-wb__task[data-done='true'] .staff-wb__check {
+  border-color: var(--aew-success);
+  background: var(--aew-success);
+}
+html .staff-wb .staff-wb__task[data-done='true'] .staff-wb__task-name {
+  color: var(--aew-muted);
+  font-weight: 400;
+}
+html .staff-wb .staff-wb__empty {
+  padding: var(--aew-space-5);
+}
+/* the lines with nothing waiting, as one row of quiet links */
+html .staff-wb .staff-wb__clear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+  /* 11px less on the left: the quiet buttons carry 11px of their own, so a wrapped line starts under the label */
+  padding: var(--aew-space-2) var(--aew-space-4) var(--aew-space-2) calc(var(--aew-space-5) - 11px);
+  border-top: 1px solid var(--aew-line);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-wb .staff-wb__clear-label {
+  padding-left: 11px;
+}
+html .staff-wb .staff-wb__clear-text {
+  padding: 4px 11px;
+}
+
+/* ---- figures ---- */
+html .staff-wb .staff-wb__stats {
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+}
+html .staff-wb .staff-wb__stats > .staff-stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+html .staff-wb .staff-wb__stats > .staff-stat:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---- seven-day chart ---- */
+html .staff-wb .staff-wb__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-4);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-wb .staff-wb__key b {
+  color: var(--aew-ink);
+  font-weight: 600;
+}
+html .staff-wb .staff-wb__key span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--aew-line);
+}
+html .staff-wb .staff-wb__key span + span::before {
+  background: var(--aew-deep);
+}
+html .staff-wb .staff-wb__plot {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: var(--aew-space-3) 0 var(--aew-space-2);
+}
+html .staff-wb .staff-wb__plot button {
+  display: grid;
+  grid-template-rows: 20px 112px 24px;
+  align-items: end;
+  justify-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  /* three faint guide lines behind the bars, the lowest one being the base line */
+  background: repeating-linear-gradient(0deg, var(--aew-line) 0 1px, transparent 1px 37px) center 28px / 100% 112px no-repeat;
+  color: var(--aew-ink);
+  font: inherit;
+  font-size: var(--aew-font-small);
+  text-align: center;
+  cursor: pointer;
+}
+html .staff-wb .staff-wb__plot button:hover {
+  background-color: var(--aew-paper);
+}
+html .staff-wb .staff-wb__plot button[aria-pressed='true'] {
+  background-color: var(--aew-mint);
+  font-weight: 700;
+}
+html .staff-wb .staff-wb__plot button:focus-visible {
+  outline-offset: -2px;
+}
+html .staff-wb .staff-wb__plot i {
+  display: flex;
+  align-items: flex-end;
+  width: min(60%, 44px);
+  border-radius: 3px 3px 0 0;
+  background: var(--aew-line-strong);
+}
+html .staff-wb .staff-wb__plot i i {
+  width: 100%;
+  border-radius: 0;
+  background: var(--aew-deep);
+}
+html .staff-wb .staff-wb__plot i > i:first-child:last-child[style*='100%'] {
+  border-radius: 3px 3px 0 0;
+}
+/* The date never breaks: 12px keeps "12/13" on one line down to a 34px column. It is a span, not
+   a <small>: Speaking sizes every <small> in its content to 14px through an id selector. */
+html .staff-wb .staff-wb__plot .staff-wb__date {
+  align-self: center;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+html .staff-wb .staff-wb__plot button[aria-pressed='true'] .staff-wb__date {
+  color: var(--aew-ink);
+  font-weight: 600;
+}
+
+/* ---- what exists: one bar per kind, the bars start on one line ---- */
+html .staff-wb .staff-wb__bars {
+  display: grid;
+  grid-template-columns: fit-content(58%) minmax(48px, 1fr);
+  align-items: center;
+  gap: 6px var(--aew-space-3);
+  margin: 0;
+}
+html .staff-wb .staff-wb__bars > div {
+  display: contents;
+}
+html .staff-wb .staff-wb__bars dt {
+  min-width: 0;
+  color: var(--aew-ink);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+html .staff-wb .staff-wb__bars dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.5em;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-height: 24px;
+  margin: 0;
+}
+html .staff-wb .staff-wb__bars dd > i,
+html .staff-wb .staff-wb__stack {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--aew-paper);
+}
+html .staff-wb .staff-wb__bars dd > i > i,
+html .staff-wb .staff-wb__stack i {
+  background: var(--aew-deep);
+}
+html .staff-wb .staff-wb__bars b {
+  font-weight: 600;
+  text-align: right;
+}
+html .staff-wb .staff-wb__bars [data-zero='true'] :is(dt, b) {
+  color: var(--aew-muted);
+  font-weight: 400;
+}
+
+/* ---- adaptive progress ---- */
+html .staff-wb .staff-wb__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-4);
+}
+html .staff-wb .staff-wb__progress p {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-wb .staff-wb__progress strong {
+  display: block;
+  color: var(--aew-ink);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+html .staff-wb .staff-wb__progress .staff-wb__per {
+  display: block;
+  font-size: var(--aew-font-caption);
+}
+html .staff-wb .staff-wb__ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+}
+html .staff-wb .staff-wb__ring b {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--aew-surface);
+  font-size: var(--aew-font-base);
+  font-weight: 700;
+}
+html .staff-wb .staff-wb__stack {
+  margin: var(--aew-space-4) 0 var(--aew-space-2);
+}
+html .staff-wb .staff-wb__stack i:nth-child(2) {
+  background: var(--aew-line-strong);
+}
+html .staff-wb .staff-wb__stack i:last-child {
+  background: var(--aew-danger);
+}
+
+/* staff-patterns.css gives every .staff-panel 16px under 768px, after its own --flush rule, so a
+   flush panel gets its padding back on a phone. Take it off again here. */
+@media (max-width: 767.98px) {
+  html .staff-wb .staff-panel--flush {
+    padding: 0;
+  }
+}
+@media (max-width: 719.98px) {
+  /* The whole row is the link: the words of the action give way to the name, the arrow stays. */
+  html .staff-wb .staff-panel--flush > .staff-panel__header {
+    padding-inline: var(--aew-space-4);
+  }
+  html .staff-wb .staff-wb__task {
+    padding-inline: var(--aew-space-4);
+  }
+  html .staff-wb .staff-wb__task-go[data-link='true'] {
+    font-size: 0;
+  }
+  html .staff-wb .staff-wb__clear {
+    padding-inline: calc(var(--aew-space-4) - 11px) var(--aew-space-2);
+  }
+  html .staff-wb .staff-wb__empty {
+    padding: var(--aew-space-4);
+  }
+}
+
+/*
+ * Still used by the Speaking workbench (TeachingPage.tsx) while its class list loads:
+ * <div class="ops ops-placeholder"><i/><i/><i/></div>.
+ */
+.ops-placeholder {
+  display: grid;
+  align-content: space-between;
+  gap: var(--aew-space-3);
+  min-height: 96px;
+  padding: var(--aew-space-5);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+}
+.ops-placeholder i {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--aew-line);
+  opacity: 0.6;
+}
+.ops-placeholder i:first-child { width: 55%; }
+.ops-placeholder i:last-child { width: 70%; }

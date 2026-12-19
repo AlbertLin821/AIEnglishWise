@@ -1,0 +1,665 @@
+/*
+ * Speaking roster pages: schools, a school, a class with its students, and the staff accounts.
+ * Only layout that is special to these pages. Buttons, fields, tables, badges, menus and dialogs
+ * come from the shared staff patterns (packages/ui/src/staff-patterns.css); colours, sizes and
+ * spacing come from the --aew-* tokens.
+ */
+
+/* ---------- Page frame ---------- */
+html .staff-main .roster-section {
+  min-width: 0;
+  margin: 0 0 var(--aew-space-5);
+}
+html .staff-main .roster-section:last-child {
+  margin-bottom: 0;
+}
+html .staff-main .roster-section > .staff-section-title {
+  margin: 0 0 var(--aew-space-3);
+}
+html .staff-main .roster-alert {
+  margin: 0 0 var(--aew-space-4);
+}
+
+/* The breadcrumb is a list, so each step carries its own separator. */
+html .staff-main .roster-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  list-style: none;
+}
+html .staff-main .roster-crumbs :is(a, [aria-current='page']) {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Folders: schools and classes ---------- */
+html .staff-main .roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: var(--aew-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-main .roster-folder {
+  position: relative;
+  min-width: 0;
+  list-style: none;
+}
+html .staff-main .roster-folder__link {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 104px;
+  padding: var(--aew-space-3) var(--aew-space-4);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  text-decoration: none;
+}
+html .staff-main .roster-folder__link:hover,
+html .staff-main .roster-folder:has(> [aria-expanded='true']) > .roster-folder__link {
+  border-color: var(--aew-teal);
+}
+/* Each line is one line, cut short with an ellipsis; the link's title shows the whole name. */
+html .staff-main .roster-folder__title,
+html .staff-main .roster-folder__line {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .staff-main .roster-folder__title {
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 24px;
+}
+/* Only the name makes room for the menu button. */
+html .staff-main .roster-folder--menu .roster-folder__title {
+  padding-right: calc(var(--aew-control-h-compact) - var(--aew-space-1));
+}
+html .staff-main .roster-folder__line {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 22px;
+}
+html .staff-main .roster-folder__badge {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 22px;
+  margin-top: 2px;
+}
+html .staff-main .roster-folder__meta {
+  margin-top: auto;
+  padding-top: var(--aew-space-2);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+}
+html .staff-main .roster-folder__more {
+  position: absolute;
+  top: var(--aew-space-2);
+  right: var(--aew-space-2);
+}
+
+/* ---------- A school's teachers ---------- */
+html .staff-main .roster-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: var(--aew-space-2) var(--aew-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-main .roster-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 40px;
+  padding: 3px 3px 3px var(--aew-space-3);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  list-style: none;
+}
+html .staff-main .roster-chip--plain {
+  padding-right: var(--aew-space-3);
+}
+html .staff-main .roster-chip__text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--aew-space-2);
+  min-width: 0;
+}
+html .staff-main .roster-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .staff-main .roster-chip__meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Settings rows: a label column and what belongs to it ---------- */
+html .staff-main .roster-rows {
+  padding: 0 var(--aew-space-5);
+}
+html .staff-main .roster-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--aew-space-2) var(--aew-space-4);
+  padding: var(--aew-space-3) 0;
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .roster-row:first-child {
+  border-top: 0;
+}
+html .staff-main .roster-row__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--aew-control-h-compact);
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main .roster-row__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2) var(--aew-space-3);
+  min-width: 0;
+  min-height: var(--aew-control-h-compact);
+}
+html .staff-main .roster-row__main {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+html .staff-main .roster-row__end {
+  flex: none;
+  margin-left: auto;
+}
+html .staff-main .roster-row__note {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+
+/* Platform on / off for a class: a small switch that says its state in words. */
+html .staff-main .roster-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  height: var(--aew-control-h-compact);
+  padding: 0 var(--aew-space-3) 0 var(--aew-space-2);
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-family: inherit;
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+html .staff-main .roster-switch::before {
+  content: '';
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: var(--aew-radius-pill);
+  background: radial-gradient(circle at 8px 8px, var(--aew-surface) 0 5.5px, transparent 6px) var(--aew-line-strong);
+}
+html .staff-main .roster-switch[aria-pressed='true']::before {
+  background: radial-gradient(circle at 20px 8px, var(--aew-surface) 0 5.5px, transparent 6px) var(--aew-success);
+}
+html .staff-main .roster-switch__state {
+  color: var(--aew-muted);
+  font-weight: 400;
+}
+html .staff-main .roster-switch[aria-pressed='true'] .roster-switch__state {
+  color: var(--aew-success);
+}
+html .staff-main .roster-switch:hover:not(:disabled) {
+  border-color: var(--aew-teal);
+}
+html .staff-main .roster-switch:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* People in a row: teachers of a class, students waiting for a password. */
+html .staff-main .roster-people {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-main .roster-person {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) auto;
+  align-items: center;
+  justify-content: start;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  min-height: var(--aew-control-h-compact);
+  list-style: none;
+}
+html .staff-main .roster-person__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-2);
+  min-width: 0;
+}
+html .staff-main .roster-person__name {
+  min-width: 0;
+  color: var(--aew-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+html .staff-main .roster-person__sub {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .roster-person__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aew-space-1);
+}
+
+/* Points in plain words: 口說 178 點. */
+html .staff-main .roster-points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-main .roster-points > li {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-2);
+  list-style: none;
+}
+html .staff-main .roster-points__platform {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+}
+html .staff-main .roster-points__value {
+  color: var(--aew-ink);
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .roster-points__value[data-quiet='true'] {
+  color: var(--aew-muted);
+}
+
+/* The points dialog: one small form per platform. */
+html .staff-main .roster-grant {
+  display: grid;
+  gap: var(--aew-space-2);
+  padding: var(--aew-space-4) 0;
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .roster-grant:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+html .staff-main .roster-grant:last-child {
+  padding-bottom: 0;
+}
+html .staff-main .roster-grant__title {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+}
+html .staff-main .roster-grant__note {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .roster-grant__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--aew-space-2);
+}
+html .staff-main .roster-grant__row > .staff-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+html .staff-main .roster-grant__message {
+  margin: 0;
+  font-size: var(--aew-font-small);
+}
+
+/* ---------- Students ---------- */
+html .staff-main .roster-platforms {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--aew-space-1);
+  vertical-align: middle;
+}
+html .staff-main .roster-students td[data-cell='fact'] {
+  white-space: nowrap;
+}
+
+/* Deleting a class sits at the far end of its page, in quiet red. */
+html .staff-main .roster-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-4);
+  margin-top: var(--aew-space-6);
+  padding-top: var(--aew-space-4);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .roster-danger > p {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+
+/* ---------- Dialog bodies ---------- */
+html .staff-main .roster-form {
+  display: grid;
+  gap: var(--aew-space-4);
+}
+html .staff-main .roster-form > * {
+  min-width: 0;
+  margin: 0;
+}
+html .staff-main .roster-form__text {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-main .roster-form__text--strong {
+  color: var(--aew-ink);
+  font-weight: 600;
+}
+html .staff-main .roster-checks {
+  display: grid;
+  gap: var(--aew-space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html .staff-main .roster-checks > legend {
+  margin: 0 0 var(--aew-space-1);
+  padding: 0;
+}
+html .staff-main .roster-checks__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aew-space-1) var(--aew-space-5);
+}
+html .staff-main .roster-help {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+html .staff-main .roster-import__summary {
+  display: grid;
+  gap: var(--aew-space-2);
+  padding: var(--aew-space-3) var(--aew-space-4);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-mint);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .staff-main .roster-import__summary > p {
+  margin: 0;
+  font-weight: 600;
+}
+html .staff-main .roster-import__summary > ul {
+  margin: 0;
+  padding-left: var(--aew-space-5);
+  list-style: disc;
+}
+
+/* The menu of a folder, a teacher or a student opens at the pointer or under its button. */
+html .staff-main .roster-menu {
+  position: fixed;
+  z-index: 90;
+}
+
+/* ---------- Staff accounts: the list on the left, one account on the right ---------- */
+html .staff-main .roster-staff {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--aew-space-5);
+}
+html .staff-main .roster-staff > * {
+  min-width: 0;
+}
+html .staff-main .roster-staff__list {
+  padding: var(--aew-space-4);
+}
+html .staff-main .roster-staff__list > .staff-toolbar {
+  margin-bottom: var(--aew-space-3);
+}
+html .staff-main .roster-staff__list .staff-toolbar__field {
+  flex: 1 1 100%;
+  max-width: none;
+}
+html .staff-main .roster-staff__detail {
+  /* Selecting an account on a phone scrolls here; keep it clear of the top bar. */
+  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-3));
+}
+html .staff-main .roster-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-4);
+  padding: var(--aew-space-4) var(--aew-space-5);
+  border-bottom: 1px solid var(--aew-line);
+}
+html .staff-main .roster-account__who {
+  min-width: 0;
+}
+html .staff-main .roster-account__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2);
+  margin: 0;
+}
+html .staff-main .roster-account__mail {
+  margin: 2px 0 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  overflow-wrap: anywhere;
+}
+html .staff-main .roster-account__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  margin: 0;
+  padding: var(--aew-space-3) var(--aew-space-5);
+  border-top: 1px solid var(--aew-line);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .roster-account__foot > p {
+  margin: 0;
+  font-size: inherit;
+}
+html .staff-main .roster-account__saved {
+  color: var(--aew-success);
+  font-weight: 600;
+}
+html .staff-main .roster-account .roster-alert,
+html .staff-main .roster-staff__detail > .roster-alert {
+  margin: var(--aew-space-4) var(--aew-space-5) 0;
+}
+
+/* The tree of accounts. */
+html .staff-main .roster-tree,
+html .staff-main .roster-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html .staff-main .roster-tree [role='treeitem'] {
+  list-style: none;
+  outline: none;
+}
+html .staff-main .roster-tree__row {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+  box-sizing: border-box;
+  min-height: var(--aew-control-h);
+  padding-right: var(--aew-space-2);
+  border-radius: var(--aew-radius-control);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  cursor: pointer;
+}
+html .staff-main .roster-tree__row:hover,
+html .staff-main .roster-tree__row[data-menu='true'] {
+  background: var(--aew-paper);
+}
+html .staff-main .roster-tree__row[data-kind='group'] {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+}
+html .staff-main .roster-tree [aria-selected='true'] > .roster-tree__row {
+  background: var(--aew-mint);
+  font-weight: 600;
+}
+html .staff-main .roster-tree [role='treeitem']:focus-visible > .roster-tree__row {
+  outline: var(--aew-focus-width) solid var(--aew-teal);
+  outline-offset: calc(-1 * var(--aew-focus-width));
+}
+html .staff-main .roster-tree__row[data-drag='true'] {
+  cursor: grab;
+}
+html .staff-main .roster-tree__row[data-dragging='true'] {
+  opacity: 0.5;
+}
+html .staff-main .roster-tree__row[data-over='true'] {
+  outline: 2px dashed var(--aew-teal);
+  background: var(--aew-mint);
+}
+html .staff-main .roster-tree__twist {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--aew-muted);
+}
+html .staff-main .roster-tree__twist > svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 140ms ease-out;
+}
+html .staff-main .roster-tree__twist[data-open='false'] > svg {
+  transform: rotate(-90deg);
+}
+html .staff-main .roster-tree__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html .staff-main .roster-tree__meta {
+  flex: none;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Narrow screens ---------- */
+@media (max-width: 1023.98px) {
+  html .staff-main .roster-staff {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719.98px) {
+  html .staff-main .roster-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--aew-space-1);
+  }
+  html .staff-main .roster-row__label {
+    min-height: 0;
+  }
+  html .staff-main .roster-rows {
+    padding: 0 var(--aew-space-4);
+  }
+  html .staff-main .roster-person {
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+  }
+  html .staff-main .roster-account,
+  html .staff-main .roster-account__foot {
+    padding-right: var(--aew-space-4);
+    padding-left: var(--aew-space-4);
+  }
+  html .staff-main .roster-students td[data-cell='fact'] {
+    white-space: normal;
+  }
+}
+@media (max-width: 479.98px) {
+  /* Two folders side by side on a phone. */
+  html .staff-main .roster-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--aew-space-2);
+  }
+  html .staff-main .roster-folder__link {
+    padding: var(--aew-space-3);
+  }
+  html .staff-main .roster-chips {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .staff-main .roster-grant__row {
+    flex-wrap: wrap;
+  }
+  html .staff-main .roster-grant__row > .staff-field {
+    flex-basis: 100%;
+  }
+}
+
+/* A select inside a settings row keeps its own width. */
+html .staff-main .roster-row__body > select.staff-input {
+  width: auto;
+  min-width: 160px;
+}

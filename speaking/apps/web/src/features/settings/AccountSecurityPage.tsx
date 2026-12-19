@@ -3,10 +3,11 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { PasswordRequests, Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
+import { PasswordRequests, Button, EmptyState, ErrorState, Field, LoadingState, Panel, StaffField } from '@speakingwise/ui';
 import { AccountsError, accountsChangePassword, accountsMe, accountsSetLoginName } from '../../lib/accounts';
 import { api, ApiError, getAccessToken } from '../../lib/api';
 import { useSession } from '../../lib/session';
+import '../../../../../packages/ui/src/staff-account.css';
 
 interface ResetRequest {
   id: string;
@@ -18,21 +19,30 @@ interface Classroom {
   name: string;
 }
 
+type FormMessage = { kind: 'status' | 'alert'; text: string } | null;
+
+/*
+ * The same page as Writing's StaffAccountSecurity (client/src/pages/teacher/TeacherDashboard.tsx):
+ * a 720px column of panels, one-column forms, help under the field, 取消 and the save button in the
+ * bar at the bottom. The layout is in packages/ui/src/staff-account.css. Students open this page too.
+ */
 export function AccountSecurityPage() {
   const { t } = useTranslation();
   const staff = useSession((state) => !!state.identity && state.identity.role !== 'STUDENT');
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold text-ink">{t('security.title')}</h1>
-      {staff && <LoginNameForm />}
-      <ChangePasswordForm />
+      <div className="staff-acct" data-shell={staff ? 'staff' : 'student'}>
+        {staff && <LoginNameForm />}
+        <ChangePasswordForm />
+      </div>
     </div>
   );
 }
 
 /** Staff may sign in with a name of their own besides the email. */
 function LoginNameForm() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const client = useQueryClient();
   const me = useQuery({
     queryKey: ['accounts', 'me'],
@@ -44,17 +54,20 @@ function LoginNameForm() {
   });
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null);
+  const [fieldError, setFieldError] = useState('');
+  const [message, setMessage] = useState<FormMessage>(null);
   const saved = me.data?.loginName ?? '';
   const value = draft ?? saved;
+  const idle = busy || value.trim().toLowerCase() === saved;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     const name = value.trim().toLowerCase();
     setMessage(null);
+    setFieldError('');
     if (name && !/^[a-z0-9][a-z0-9._]{2,29}$/.test(name)) {
-      setMessage({ kind: 'alert', text: t('security.loginNameInvalid') });
+      setFieldError(t('security.loginNameInvalid'));
       return;
     }
     setBusy(true);
@@ -67,33 +80,47 @@ function LoginNameForm() {
       setMessage({ kind: 'status', text: result.loginName ? t('security.loginNameSaved', { name: result.loginName }) : t('security.loginNameCleared') });
     } catch (caught) {
       const code = caught instanceof AccountsError ? caught.code : undefined;
-      setMessage({
-        kind: 'alert',
-        text: t(code === 'LOGIN_NAME_TAKEN' ? 'security.loginNameTaken' : code === 'INVALID_LOGIN_NAME' ? 'security.loginNameInvalid' : 'security.loginNameFailed'),
-      });
+      if (code === 'LOGIN_NAME_TAKEN') setFieldError(t('security.loginNameTaken'));
+      else if (code === 'INVALID_LOGIN_NAME') setFieldError(t('security.loginNameInvalid'));
+      else setMessage({ kind: 'alert', text: t('security.loginNameFailed') });
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Panel title={t('security.loginName')} headerVariant="band">
+    <section className="staff-panel" aria-labelledby="security-login-name-title">
+      <div className="staff-panel__header">
+        <h2 className="staff-panel__title" id="security-login-name-title">{t('security.loginName')}</h2>
+      </div>
       {me.isPending ? <LoadingState label={t('common.loading')} /> : me.isError ? (
         <ErrorState title={t('roster.loadFailed')} retryLabel={t('roster.retry')} onRetry={() => void me.refetch()} />
       ) : (
-        <form className="mx-auto flex w-full max-w-lg flex-col gap-4" onSubmit={(event) => void submit(event)}>
-          <Field
-            id="security-login-name" label={t('security.loginName')} hint={t('security.loginNameHelp', { email: me.data.account })}
-            type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} required={false}
-            value={value} onChange={(event) => { setDraft(event.target.value); setMessage(null); }}
-          />
-          {message && <p role={message.kind} className={message.kind === 'alert' ? 'text-sm text-danger' : 'text-sm text-ink'}>{message.text}</p>}
-          <Button type="submit" disabled={busy || value.trim().toLowerCase() === saved}>
-            {busy ? t('auth.submitting') : t('security.loginNameSave')}
-          </Button>
+        <form className="staff-form" onSubmit={(event) => void submit(event)}>
+          <StaffField
+            label={t('security.loginName')} htmlFor="security-login-name" locale={i18n.language}
+            help={t('security.loginNameHelp', { email: me.data.account })} error={fieldError || undefined}
+          >
+            <input
+              id="security-login-name" className="staff-input" type="text" autoComplete="username" autoCapitalize="none"
+              spellCheck={false} maxLength={30}
+              aria-invalid={fieldError ? true : undefined}
+              aria-describedby={fieldError ? 'security-login-name-error' : 'security-login-name-help'}
+              value={value} onChange={(event) => { setDraft(event.target.value); setMessage(null); setFieldError(''); }}
+            />
+          </StaffField>
+          <div className="staff-formbar">
+            {message && <span className="staff-acct__msg" data-kind={message.kind} role={message.kind}>{message.text}</span>}
+            <Button type="button" variant="outline" disabled={idle} onClick={() => { setDraft(null); setMessage(null); setFieldError(''); }}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit" disabled={idle}>
+              {busy ? t('auth.submitting') : t('security.loginNameSave')}
+            </Button>
+          </div>
         </form>
       )}
-    </Panel>
+    </section>
   );
 }
 
@@ -107,17 +134,18 @@ function ChangePasswordForm() {
   const [next, setNext] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // An error belongs to the field it is about; only a failure with no field goes to the bar.
+  const [errors, setErrors] = useState<{ current?: string; next?: string; confirm?: string; form?: string }>({});
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    setError('');
+    setErrors({});
     if (next !== confirmation) {
-      setError(t('security.mismatch'));
+      setErrors({ confirm: t('security.mismatch') });
       return;
     }
     if (new TextEncoder().encode(next).length > 72) {
-      setError(t('security.passwordTooLong'));
+      setErrors({ next: t('security.passwordTooLong') });
       return;
     }
     setBusy(true);
@@ -128,58 +156,74 @@ function ChangePasswordForm() {
       await signOut().catch(() => undefined);
       navigate('/login?changed=1', { replace: true });
     } catch (caught) {
-      setError(
-        t(caught instanceof AccountsError && caught.status === 403 ? 'security.wrongCurrent' : 'security.failed'),
-      );
+      if (caught instanceof AccountsError && caught.status === 403) setErrors({ current: t('security.wrongCurrent') });
+      else setErrors({ form: t('security.failed') });
     } finally {
       setBusy(false);
     }
   }
+  const empty = !current && !next && !confirmation;
   return (
-    <Panel title={t('security.changePassword')} headerVariant="band">
-      <form className="mx-auto flex w-full max-w-lg flex-col gap-4" onSubmit={(event) => void submit(event)}>
-        <p className="text-sm text-ink-soft">
-          {t(student ? 'security.studentPasswordHelp' : 'security.passwordHelp')}
-        </p>
-        <PasswordField
-          id="security-current"
-          label={t('security.currentPassword')}
-          autoComplete="current-password"
-          maxLength={128}
-          required
-          value={current}
-          onChange={(event) => setCurrent(event.target.value)}
-        />
-        <PasswordField
-          id="security-next"
-          label={t('security.newPassword')}
-          autoComplete="new-password"
-          minLength={minimumLength}
-          maxLength={72}
-          required
-          value={next}
-          onChange={(event) => setNext(event.target.value)}
-        />
-        <PasswordField
-          id="security-confirm"
-          label={t('security.confirmPassword')}
-          autoComplete="new-password"
-          minLength={minimumLength}
-          maxLength={72}
-          required
-          value={confirmation}
-          onChange={(event) => setConfirmation(event.target.value)}
-        />
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <Button type="submit" disabled={busy}>
-          {busy ? t('auth.submitting') : t('security.savePassword')}
-        </Button>
+    <section className="staff-panel" aria-labelledby="security-password-title">
+      <div className="staff-panel__header">
+        <h2 className="staff-panel__title" id="security-password-title">{t('security.changePassword')}</h2>
+      </div>
+      <form className="staff-form" onSubmit={(event) => void submit(event)}>
+        <div className="staff-field staff-acct__password">
+          <PasswordField
+            id="security-current"
+            label={t('security.currentPassword')}
+            autoComplete="current-password"
+            maxLength={128}
+            required
+            error={errors.current}
+            value={current}
+            onChange={(event) => { setCurrent(event.target.value); setErrors({}); }}
+          />
+        </div>
+        <div className="staff-field staff-acct__password">
+          <PasswordField
+            id="security-next"
+            label={t('security.newPassword')}
+            autoComplete="new-password"
+            minLength={minimumLength}
+            maxLength={72}
+            required
+            error={errors.next}
+            value={next}
+            onChange={(event) => { setNext(event.target.value); setErrors({}); }}
+          />
+          {!errors.next && (
+            <p className="staff-field__help">{t(student ? 'security.studentPasswordHelp' : 'security.passwordHelp')}</p>
+          )}
+        </div>
+        <div className="staff-field staff-acct__password">
+          <PasswordField
+            id="security-confirm"
+            label={t('security.confirmPassword')}
+            autoComplete="new-password"
+            minLength={minimumLength}
+            maxLength={72}
+            required
+            error={errors.confirm}
+            value={confirmation}
+            onChange={(event) => { setConfirmation(event.target.value); setErrors({}); }}
+          />
+        </div>
+        <div className="staff-formbar">
+          {errors.form && <span className="staff-acct__msg" data-kind="alert" role="alert">{errors.form}</span>}
+          <Button
+            type="button" variant="outline" disabled={busy || empty}
+            onClick={() => { setCurrent(''); setNext(''); setConfirmation(''); setErrors({}); }}
+          >
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? t('auth.submitting') : t('security.savePassword')}
+          </Button>
+        </div>
       </form>
-    </Panel>
+    </section>
   );
 }
 

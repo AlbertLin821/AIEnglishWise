@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileSpreadsheet, FileText, Image as ImageIcon, Pencil, Trash2, Type, X } from 'lucide-react';
+import { FileSpreadsheet, FileText, Type, X } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { questionsApi, examsApi, getServerOrigin, type PracticeQuestionDraft } from '../../api';
-import ResizableTableContainer from '../../components/ResizableTableContainer';
+import ActionMenu from '../../components/ActionMenu';
 import { mergeQuestionContentMeta, parseQuestionContentMeta } from '../../utils/questionContentMeta';
 import type { Scaffolds } from '../../utils/practiceScaffolds';
 import RichQuestionEditor from '../../components/RichQuestionEditor';
@@ -19,6 +19,8 @@ import { plainTextToQuestionHtml, questionHtmlToPlainText } from '../../utils/qu
 import { useToast } from '../../components/ToastProvider';
 import { useConfirm } from '../../components/ConfirmProvider';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
+import { StaffBadge, StaffEmpty, StaffPageHeader, StaffPager, usePagination } from '../../../../speaking/packages/ui/src/components/StaffPatterns';
+import './QuestionManagement.css';
 
 interface Question {
   id: number;
@@ -68,6 +70,37 @@ function questionTypeLabel(type: string, t: (path: string) => string, locale: 'z
     default:
       return type;
   }
+}
+
+const WRITING_TYPE_VALUES = [
+  'essay',
+  'general_paragraph_writing',
+  'essay_writing',
+  'paragraph_writing',
+  'email_writing',
+  'chinese_writing',
+  'academic_discussion',
+] as const;
+
+// The bank opens on the exam used last time (kept in this browser), otherwise on the first exam of the list.
+const LAST_EXAM_KEY = 'aew.writing.questionBank.exam';
+
+function rememberExam(id: number) {
+  try {
+    localStorage.setItem(LAST_EXAM_KEY, String(id));
+  } catch {
+    /* private mode */
+  }
+}
+
+function defaultExam<T extends { id: number }>(rows: T[]): T | undefined {
+  let last = 0;
+  try {
+    last = Number(localStorage.getItem(LAST_EXAM_KEY));
+  } catch {
+    /* private mode */
+  }
+  return rows.find((row) => row.id === last) ?? rows[0];
 }
 
 function isChoiceQuestion(type: string): boolean {
@@ -348,6 +381,10 @@ const QuestionManagement: React.FC = () => {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false);
+  // List view only: the row whose student view is open, and the filters above the table.
+  const [previewQuestion, setPreviewQuestion] = useState<Question | null>(null);
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [options, setOptions] = useState(['', '', '', '']);
   const [answer, setAnswer] = useState('');
   const [maxPoints, setMaxPoints] = useState(100);
@@ -418,6 +455,7 @@ const QuestionManagement: React.FC = () => {
   useEffect(() => {
     resetForm();
     setSelectedExamId(null); setSelectedClassId('');setQuestions([]);setQLoading(false);
+    setQuery(''); setTypeFilter(''); setPreviewQuestion(null);
     void fetchExams();
     return () => {
       examRequestRef.current += 1;
@@ -433,14 +471,22 @@ const QuestionManagement: React.FC = () => {
     try {
       const res = await examsApi.getAll();
       if (requestId !== examRequestRef.current) return;
-      setExams(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
+      const rows: Exam[] = Array.isArray(res.data) ? res.data : res.data?.items ?? [];
+      setExams(rows);
       if (examIdParam) {
         const id = Number(examIdParam);
-        const matching=(Array.isArray(res.data)?res.data:res.data?.items??[]).find((row:{id:number})=>row.id===id);
+        const matching = rows.find((row) => row.id === id);
         if(!matching){setLoadError(true);return}
         setSelectedExamId(id);
         setShowAdd(searchParams.get('add')==='1'&&matching.canManage!==false);
         void fetchQuestions(id);
+      } else {
+        // Never open on an empty page: show the exam used last time, or the first one.
+        const first = defaultExam(rows);
+        if (first) {
+          setSelectedExamId(first.id);
+          void fetchQuestions(first.id);
+        }
       }
     } catch {
       if (requestId === examRequestRef.current) setLoadError(true);
@@ -469,10 +515,40 @@ const QuestionManagement: React.FC = () => {
   const selectExam = (id: number) => {
     if(!id){questionRequestRef.current++;setSelectedExamId(null);setQuestions([]);setShowAdd(false);setQLoading(false);return}
     setSelectedExamId(id);
+    rememberExam(id);
     setQuestions([]);
+    setQuery('');
+    setTypeFilter('');
     fetchQuestions(id);
     setShowAdd(false);
     setEditingId(null);
+  };
+
+  // Changing the class keeps the current exam when it belongs to that class, otherwise moves to the first exam of the class.
+  const changeClass = (value: string) => {
+    setSelectedClassId(value);
+    const inScope = exams.filter((ex) => !value || ex.examClasses?.some((ec) => ec.class.id === Number(value)));
+    if (selectedExamId && inScope.some((ex) => ex.id === selectedExamId)) return;
+    questionRequestRef.current += 1;
+    setQLoading(false);
+    setQuestionError(false);
+    setQuestions([]);
+    setShowAdd(false);
+    setEditingId(null);
+    const first = defaultExam(inScope);
+    if (first) selectExam(first.id);
+    else setSelectedExamId(null);
+  };
+
+  const changeType = (nextType: string) => {
+    setType(nextType);
+    const defaults = applyWritingTypeDefaults(nextType);
+    if (defaults.suggestedWordCount) {
+      setSuggestedWordCount(defaults.suggestedWordCount);
+    }
+    if (defaults.directionsHtml) {
+      setDirectionsHtml(defaults.directionsHtml);
+    }
   };
 
   const resetForm = () => {
@@ -577,7 +653,6 @@ const QuestionManagement: React.FC = () => {
     <div inert={generating}>
       <WritingQuestionEditorFields
         examId={examId}
-        compact={editingId !== null}
         type={type}
         content={content}
         contentHtml={contentHtml}
@@ -609,9 +684,6 @@ const QuestionManagement: React.FC = () => {
         suggestedWordCount={suggestedWordCount}
         onSuggestedWordCountChange={setSuggestedWordCount}
         practice={!timed}
-        imageUrl={imageUrl}
-        imageAlt={imageAlt}
-        getImageSrc={getQuestionImageSrc}
       />
     </div>
   );
@@ -809,7 +881,7 @@ const QuestionManagement: React.FC = () => {
       );
       closeImportModal();
       fetchQuestions(selectedExamId);
-      notify(`匯入完成，共新增 ${importPreview.length} 題選擇題。`, 'success');
+      notify(t('questions.bank.importDone', { count: importPreview.length }), 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message;
       notify(Array.isArray(msg) ? msg.join('；') : msg || t('questions.errorImport'), 'error');
@@ -885,408 +957,353 @@ const QuestionManagement: React.FC = () => {
     setOptions(Array.from({ length: Math.max(4, savedOptions.length) }, (_, i) => savedOptions[i] ?? ''));
   };
 
-  return (
-    <div>
-      <div className="staff-heading">
-        <div className="staff-actions">
-          {searchParams.get("examId")&&<button className="btn btn-secondary" onClick={returnToExams}>
-            <ArrowLeft size={16} /> {t('questions.backToExams')}
-          </button>}
-          <h1 style={{ margin: 0 }}>
-            {selectedExamId && exams.find((ex) => ex.id === selectedExamId)
-              ? t('questions.titleWithExam', { title: exams.find((ex) => ex.id === selectedExamId)?.title ?? '' })
-              : interfaceLocale==='vi'?'Ngân hàng câu hỏi':locale==='en'?'Question bank':'題庫'}
-          </h1>
+  // ---- What the screen shows -------------------------------------------------------------
+  const bankTitle = interfaceLocale === 'vi' ? 'Ngân hàng câu hỏi' : locale === 'en' ? 'Question bank' : '題庫';
+  const fromExams = Boolean(searchParams.get('examId'));
+  const examsHref = '/teacher/exams?' + new URLSearchParams(searchParams.get('back') ?? '').toString();
+  const writingLocale = locale === 'en' ? 'en' : 'zh';
+  const typeOptions = [
+    { value: 'multiple_choice', label: t('questions.type.multiple_choice') },
+    { value: 'multiple_selection', label: t('questions.type.multiple_selection') },
+    ...WRITING_TYPE_VALUES.map((value) => ({ value: value as string, label: writingTypeLabel(value, writingLocale) })),
+  ];
+  const editingQuestion = editingId !== null ? questions.find((q) => q.id === editingId) : undefined;
+  const editorOpen = Boolean(selectedExamId && canManageSelected && (showAdd || editingQuestion));
+  const ready = !loading && !loadError;
+
+  // The list: filtered in memory, 25 per page.
+  const typesInList = Array.from(new Set(questions.map((q) => q.type)));
+  const needle = query.trim().toLowerCase();
+  const shownQuestions = questions.filter(
+    (q) =>
+      (!typeFilter || q.type === typeFilter) &&
+      (!needle || questionHtmlToPlainText(q.contentHtml || q.content).toLowerCase().includes(needle)),
+  );
+  const paging = usePagination(shownQuestions, 25);
+  const setListPage = paging.setPage;
+  useEffect(() => {
+    setListPage(1);
+  }, [needle, typeFilter, selectedExamId, setListPage]);
+  const filtersSet = Boolean(query || typeFilter || selectedClassId);
+  const clearFilters = () => {
+    setQuery('');
+    setTypeFilter('');
+    if (selectedClassId) changeClass('');
+  };
+
+  const openImport = () => {
+    resetImportState();
+    setShowImportModal(true);
+  };
+  const openAdd = () => {
+    resetForm();
+    setShowAdd(true);
+  };
+  const openMaterial = (id: number, opener?: HTMLElement) => {
+    // Focus goes back to the button that opened the dialog. A menu item is gone once its menu closes,
+    // so from the menu it goes back to the row's menu button.
+    materialOpener.current =
+      opener ?? document.querySelector<HTMLElement>(`[data-question-row="${id}"] .action-menu__trigger`);
+    setMaterialQuestionId(id);
+  };
+  const crumbLink = (href: string, label: string) => (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault();
+        if (href.startsWith('/teacher/exams')) returnToExams();
+        else resetForm();
+      }}
+    >
+      {label}
+    </a>
+  );
+  const closeButton = (onClose: () => void, disabled = false) => (
+    <button type="button" className="staff-dialog__close" onClick={onClose} disabled={disabled}>
+      <X size={18} aria-hidden="true" />
+      <span className="staff-sr">{t('questions.bank.close')}</span>
+    </button>
+  );
+
+  const rowPreviewData = (q: Question) => {
+    const meta = parseQuestionContentMeta(q.contentJson);
+    return {
+      type: q.type,
+      options: Array.isArray(q.options) ? q.options : undefined,
+      content: q.content,
+      contentHtml: q.contentHtml,
+      imageUrl: q.imageUrl,
+      imageAlt: q.imageAlt,
+      getImageSrc: getQuestionImageSrc,
+      word1: q.word1,
+      word2: q.word2,
+      directionsHtml: meta.directionsHtml,
+      writingPointsHtml: meta.writingPointsHtml,
+      emailTo: meta.emailTo,
+      emailSubject: meta.emailSubject,
+      student1Name: meta.student1Name,
+      student1ResponseHtml: meta.student1ResponseHtml,
+      student2Name: meta.student2Name,
+      student2ResponseHtml: meta.student2ResponseHtml,
+    };
+  };
+
+  const renderList = () => {
+    if (!selectedExamId) return null;
+    if (qLoading) {
+      return (
+        <div className="staff-loading" role="status">
+          <span className="staff-spinner" />
+          {t('questions.bank.loadingQuestions')}
         </div>
-        {selectedExamId && canManageSelected && !showAdd && (
-          <div className="staff-actions">
-            <button
-              className="btn btn-secondary btn-square"
-              onClick={() => {
-                resetImportState();
-                setShowImportModal(true);
-              }}
-            >
-              {t('questions.importChoice')}
+      );
+    }
+    if (questionError) {
+      return (
+        <div className="staff-error" role="alert">
+          <p className="staff-error__title">{t('questions.bank.loadFailed')}</p>
+          <p className="staff-error__text">{t('questions.bank.questionsFailed')}</p>
+          <button type="button" className="staff-btn" onClick={() => void fetchQuestions(selectedExamId)}>
+            {t('questions.bank.retry')}
+          </button>
+        </div>
+      );
+    }
+    if (questions.length === 0) {
+      return (
+        <StaffEmpty
+          title={t('questions.bank.emptyTitle')}
+          description={canManageSelected ? t('questions.bank.emptyHint') : t('questions.bank.emptyHintReadOnly')}
+          action={
+            canManageSelected ? (
+              <>
+                <button type="button" className="staff-btn" onClick={openAdd}>
+                  {t('questions.addQuestion')}
+                </button>
+                <button type="button" className="staff-btn staff-btn--quiet" onClick={openImport}>
+                  {t('questions.importChoice')}
+                </button>
+              </>
+            ) : undefined
+          }
+        />
+      );
+    }
+    if (shownQuestions.length === 0) {
+      return (
+        <StaffEmpty
+          title={t('questions.bank.noMatchTitle')}
+          description={t('questions.bank.noMatchHint')}
+          action={
+            <button type="button" className="staff-btn" onClick={clearFilters}>
+              {t('questions.bank.clear')}
             </button>
-            <button
-              className="btn btn-primary btn-square"
-              onClick={() => {
-                resetForm();
-                setShowAdd(true);
-              }}
-            >
-              {t('questions.addSingle')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {loading ? (
-        <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading assessments' : '正在載入考卷'} />
-      ) : loadError ? (
-        <div className="card mb-lg" role="alert">
-          <p>{locale === 'en' ? 'Assessments could not be loaded. Please try again.' : '考卷載入失敗，請重新載入。'}</p>
-          <button type="button" className="btn btn-secondary" onClick={() => void fetchExams()}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
-        </div>
-      ) : (
-        !searchParams.get('examId') && (
-          <div className="mb-lg form-grid">
-            <div>
-              <label className="form-label" htmlFor="question-class">{t('questions.classFilter')}</label>
-              <select id="question-class" className="form-input" value={selectedClassId}
-                onChange={(event) => {
-                  questionRequestRef.current += 1;
-                  setQLoading(false); setQuestionError(false);
-                  setSelectedClassId(event.target.value); setSelectedExamId(null); setQuestions([]); setShowAdd(false); setEditingId(null);
-                }}>
-                <option value="">{t('questions.allClasses')}</option>
-                {questionClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-            <div>
-            <label className="form-label" htmlFor="question-exam">{t('questions.selectExam')}</label>
-            <select
-              id="question-exam"
-              className="form-input select-compact"
-              value={selectedExamId || ''}
-              onChange={(e) => selectExam(Number(e.target.value))}
-            >
-              <option value="" disabled>
-                {t('questions.selectExamPlaceholder')}
-              </option>
-              {visibleExams.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.title}
-                  {ex.examClasses?.length
-                    ? ` (${ex.examClasses
-                        .map((ec) => ec.class?.name)
-                        .filter(Boolean)
-                        .join('、')})`
-                    : ''}
-                </option>
-              ))}
-            </select>
-            </div>
-          </div>
-        )
-      )}
-
-      {!loading && !loadError && !selectedExamId && !searchParams.get('examId') && (
-        <div className="card empty-guide">
-          <FileText size={40} aria-hidden="true" />
-          <h2>{visibleExams.length ? t('questions.pickExamTitle') : t('questions.noExamsTitle')}</h2>
-          <p>{visibleExams.length ? t('questions.pickExamHint') : t('questions.noExamsHint')}</p>
-          {!visibleExams.length && <button type="button" className="btn btn-primary" onClick={() => navigate('/teacher/exams')}>{t('questions.goToExams')}</button>}
-        </div>
-      )}
-
-      {!loading && !loadError && selectedExamId && !showAdd && (
-        <div className="card">
-          {timed && !qLoading && !questionError && <p className="text-sm text-secondary mb-md">
-            {t('questions.timeSummary', {
-              total: questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0),
-              exam: exams.find((exam) => exam.id === selectedExamId)?.timeLimit ?? '—',
-            })}
-            {questions.some((question) => !question.timeLimit) ? t('questions.timeSummaryIncomplete') : ''}
-          </p>}
-          {qLoading ? (
-            <div className="spinner" role="status" aria-label={locale === 'en' ? 'Loading questions' : '正在載入題目'} />
-          ) : questionError ? (
-            <div role="alert">
-              <p>{locale === 'en' ? 'Questions could not be loaded. Please try again.' : '題目載入失敗，請重新載入。'}</p>
-              <button type="button" className="btn btn-secondary" onClick={() => void fetchQuestions(selectedExamId)}>{locale === 'en' ? 'Retry' : '重新載入'}</button>
-            </div>
-          ) : questions.length === 0 ? (
-            <div className="text-center py-3xl text-secondary">
-              <div className="flex justify-center mb-md">
-                <FileText size={48} />
-              </div>
-              <p>{t('questions.emptyExam')}</p>
-            </div>
-          ) : (
-            <ResizableTableContainer autoFit storageKey="question-management-list" className="question-management-table-container">
-              <table className="table question-management-table">
-                <thead>
-                  <tr>
-                    <th>{t('questions.order')}</th>
-                    <th>{t('questions.typeLabel')}</th>
-                    <th>{t('questions.maxPointsLabel')}</th>
-                    {timed && <th>{t('questions.timeLimitHeader')}</th>}
-                    <th>{t('questions.contentHeader')}</th>
-                    <th>{t('questions.actionsHeader')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {questions.map((q) => (
-                    <tr key={q.id}>
-                      {editingId === q.id ? (
-                        <td colSpan={timed ? 6 : 5} className="question-editor-cell">
-                          <div className="p-sm bg-alt border-radius flex flex-col gap-sm question-editor-form">
-                            <strong>{t('questions.edit')} · {t('questions.order')} {q.orderNum}</strong>
-                            <select
-                              aria-label={t('questions.typeLabel')}
-                              className="form-input text-sm"
-                              value={type}
-                              onChange={(e) => {
-                                const nextType = e.target.value;
-                                setType(nextType);
-                                const defaults = applyWritingTypeDefaults(nextType);
-                                if (defaults.suggestedWordCount) {
-                                  setSuggestedWordCount(defaults.suggestedWordCount);
-                                }
-                                if (defaults.directionsHtml) {
-                                  setDirectionsHtml(defaults.directionsHtml);
-                                }
-                              }}
-                            >
-                              <option value="multiple_choice">{t('questions.type.multiple_choice')}</option>
-                              <option value="multiple_selection">{t('questions.type.multiple_selection')}</option>
-                              <option value="essay">{writingTypeLabel('essay', locale === 'en' ? 'en' : 'zh')}</option>
-                              <option value="general_paragraph_writing">
-                                {writingTypeLabel('general_paragraph_writing', locale === 'en' ? 'en' : 'zh')}
-                              </option>
-                              <option value="essay_writing">{writingTypeLabel('essay_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                              <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                              <option value="email_writing">{writingTypeLabel('email_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                              <option value="chinese_writing">{writingTypeLabel('chinese_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="academic_discussion">
-                                {writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}
-                              </option>
-                            </select>
-                            {renderPracticeGenerator()}
-                            <label className="form-label text-sm">{t('questions.maxPointsLabel')}</label>
-                            <input
-                              type="number"
-                              className="form-input text-sm"
-                              min={1}
-                              max={1000}
-                              aria-label={t('questions.maxPointsLabel')} value={maxPoints}
-                              onChange={(e) => setMaxPoints(Number(e.target.value))}
-                            />
-                            {timed && <><label className="form-label text-sm">{t('questions.timeLimitLabel')}</label>
-                            <input type="number" className="form-input text-sm" min={1} aria-label={t('questions.timeLimitLabel')} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required /></>}
-                            {isWritingQuestion(type) ? (
-                              renderWritingEditor(selectedExamId)
-                            ) : (
-                              <>
-                                <div className="flex justify-end mb-sm">
-                                  <button
-                                    type="button"
-                                    className="btn btn-secondary btn-sm"
-                                    onClick={() => setStudentPreviewOpen(true)}
-                                  >
-                                    {t('questions.previewStudent')}
-                                  </button>
-                                </div>
-                                <RichQuestionEditor
-                                  examId={selectedExamId ?? undefined}
-                                  content={contentHtml || content}
-                                  placeholder={getPromptPlaceholder(type, t)}
-                                  onChange={(value) => {
-                                    setContent(value.text);
-                                    setContentHtml(value.html);
-                                    setContentJson(value.json);
-                                  }}
-                                />
-                              </>
-                            )}
-                            {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
-                              <div className="form-group" inert={generating}>
-                                <label className="form-label text-sm">
-                                  {t('questions.questionImage')}{' '}
-                                  {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
-                                </label>
-                                <QuestionImageUploadField
-                                  compact
-                                  imageUrl={imageUrl}
-                                  imageAlt={imageAlt}
-                                  uploading={uploadingImage}
-                                  getImageSrc={getQuestionImageSrc}
-                                  onUpload={handleQuestionImageUpload}
-                                  onAltChange={setImageAlt}
-                                  onRemove={() => {
-                                    setImageUrl('');
-                                    setImageAlt('');
-                                  }}
-                                />
-                              </div>
-                            ) : null}
-                            {isChoiceQuestion(type) && (
-                              <div className="mb-sm">
-                                <label className="form-label text-sm">{t('questions.optionsLabel')}</label>
-                                <div className="grid grid-cols-2 gap-sm">
-                                  {options.map((opt, i) => (
-                                    <input
-                                      key={i}
-                                      className="form-input text-sm"
-                                      placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
-                                      aria-label={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })} value={opt}
-                                      onChange={(e) => {
-                                        const newOpts = [...options];
-                                        newOpts[i] = e.target.value;
-                                        setOptions(newOpts);
-                                      }}
-                                    />
-                                  ))}
-                                </div>
-                                <input
-                                  className="form-input text-sm mt-sm"
-                                  placeholder={t('questions.answerPlaceholder')}
-                                  aria-label={t('questions.answerPlaceholder')} value={answer}
-                                  onChange={(e) => setAnswer(e.target.value)}
-                                />
-                              </div>
-                            )}
-                            <div className="card-actions mt-sm">
-                              <button className="btn btn-xs btn-square btn-primary" disabled={generating} onClick={() => handleEdit(q.id)}>
-                                {t('questions.save')}
-                              </button>
-                              <button
-                                className="btn btn-xs btn-square btn-secondary"
-                                onClick={() => setEditingId(null)}
-                              >
-                                {t('questions.cancel')}
-                              </button>
-                            </div>
-                          </div>
-                        </td>
-                      ) : (
-                        <>
-                          <td data-label={t('questions.order')}>{q.orderNum}</td>
-                          <td data-label={t('questions.typeLabel')} className="text-sm">{questionTypeLabel(q.type, t, locale)}</td>
-                          <td data-label={t('questions.maxPointsLabel')} className="text-sm">{q.maxPoints ?? 100}</td>
-                          {timed && <td data-label={t('questions.timeLimitHeader')} className="text-sm">{q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}</td>}
-                          <td data-label={t('questions.contentHeader')} className="question-management-content">
-                            <div className="flex items-start gap-sm">
-                              {q.imageUrl && (
-                                <img
-                                  className="question-thumb"
-                                  src={getQuestionImageSrc(q.imageUrl)}
-                                  alt={q.imageAlt || t('questions.imageAlt')}
-                                />
-                              )}
-                              <div className="min-w-0">
-                                <div className="text-sm staff-question-text" title={questionHtmlToPlainText(q.contentHtml||q.content)}>
-                                  {questionHtmlToPlainText(q.contentHtml || q.content) || t('questions.emptyText')}
-                                </div>
-                                {q.imageUrl && (
-                                  <div className="text-xs text-secondary">
-                                    <ImageIcon size={12} /> {t('questions.hasImage')}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td data-label={t('questions.actionsHeader')} className="question-management-actions">
-                            <div className="table-actions">
-                              <button type="button" className="btn btn-sm btn-secondary" aria-haspopup="dialog" onClick={(event) => { materialOpener.current = event.currentTarget; setMaterialQuestionId(q.id); }}>{materialLabels(locale).title}</button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-secondary"
-                                aria-label={t('questions.edit')}
-                                title={t('questions.edit')}
-                                onClick={() => startEdit(q)}
-                                disabled={!canManageSelected}
-                              >
-                                <Pencil size={16} aria-hidden="true" /> {t('questions.edit')}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-ghost btn-ghost-danger"
-                                aria-label={t('questions.delete')}
-                                title={t('questions.delete')}
-                                onClick={() => handleDelete(q.id)}
-                                disabled={!canManageSelected}
-                              >
-                                <Trash2 size={16} aria-hidden="true" /> {t('questions.delete')}
-                              </button>
-                            </div>
-                          </td>
-                        </>
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <div className="staff-table-wrap">
+          <table className="staff-table wq-table" data-narrow="rows">
+            <thead>
+              <tr>
+                <th className="staff-table__num wq-table__order">{t('questions.order')}</th>
+                <th>{t('questions.questionLabel')}</th>
+                <th>{t('questions.typeLabel')}</th>
+                <th className="staff-table__num">{t('questions.bank.points')}</th>
+                {timed && <th className="staff-table__num">{t('questions.timeLimitHeader')}</th>}
+                <th>
+                  <span className="staff-sr">{t('questions.actionsHeader')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {paging.pageItems.map((q) => {
+                const text = questionHtmlToPlainText(q.contentHtml || q.content);
+                const words = isWritingQuestionType(q.type) ? parseQuestionContentMeta(q.contentJson).suggestedWordCount : '';
+                const details = [
+                  q.imageUrl ? t('questions.hasImage') : '',
+                  words ? t('questions.bank.words', { count: words }) : '',
+                ].filter(Boolean);
+                return (
+                  <tr key={q.id} data-question-row={q.id}>
+                    <td className="staff-table__num wq-table__order" data-cell="fact" data-label={t('questions.order')}>
+                      {q.orderNum}
+                    </td>
+                    <td data-cell="name">
+                      <div className="wq-question">
+                        {q.imageUrl && (
+                          <img
+                            className="question-thumb"
+                            src={getQuestionImageSrc(q.imageUrl)}
+                            alt={q.imageAlt || t('questions.imageAlt')}
+                          />
+                        )}
+                        <div className="wq-question__body">
+                          <span className="wq-question__text" title={text}>
+                            {text || t('questions.emptyText')}
+                          </span>
+                          {details.length > 0 && <span className="staff-table__sub">{details.join(' · ')}</span>}
+                        </div>
+                      </div>
+                    </td>
+                    <td data-cell="status">
+                      <StaffBadge tone="neutral" title={questionTypeLabel(q.type, t, locale)}>
+                        {questionTypeLabel(q.type, t, locale)}
+                      </StaffBadge>
+                    </td>
+                    <td className="staff-table__num" data-cell="fact" data-label={t('questions.bank.points')}>
+                      {q.maxPoints ?? 100}
+                    </td>
+                    {timed && (
+                      <td className="staff-table__num" data-cell="fact" data-label={t('questions.timeLimitHeader')}>
+                        {q.timeLimit ? t('questions.minutes', { count: q.timeLimit }) : t('questions.timeLimitNotSet')}
+                      </td>
+                    )}
+                    <td data-cell="actions">
+                      {canManageSelected && (
+                        <button
+                          type="button"
+                          className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide"
+                          onClick={() => startEdit(q)}
+                        >
+                          {t('questions.edit')}
+                        </button>
                       )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ResizableTableContainer>
-          )}
+                      <button
+                        type="button"
+                        className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide"
+                        aria-haspopup="dialog"
+                        onClick={(event) => openMaterial(q.id, event.currentTarget)}
+                      >
+                        {materialLabels(locale).title}
+                      </button>
+                      <ActionMenu label={t('questions.bank.rowMenu', { order: q.orderNum })}>
+                        {canManageSelected && (
+                          <button type="button" className="action-menu__item" onClick={() => startEdit(q)}>
+                            {t('questions.edit')}
+                          </button>
+                        )}
+                        <button type="button" className="action-menu__item" onClick={() => setPreviewQuestion(q)}>
+                          {t('questions.previewStudent')}
+                        </button>
+                        <button type="button" className="action-menu__item" onClick={() => openMaterial(q.id)}>
+                          {materialLabels(locale).title}
+                        </button>
+                        {canManageSelected && (
+                          <button
+                            type="button"
+                            className="action-menu__item action-menu__item--danger"
+                            onClick={() => handleDelete(q.id)}
+                          >
+                            {t('questions.delete')}
+                          </button>
+                        )}
+                      </ActionMenu>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      )}
+        <StaffPager {...paging.pager} locale={interfaceLocale} />
+      </>
+    );
+  };
 
-      {selectedExamId && canManageSelected && showAdd && (
-        <div className="card mt-lg" style={{ background: 'var(--color-bg-alt)' }}>
-          <h2 className="mb-md">{t('questions.addQuestion')}</h2>
-          <form onSubmit={handleAdd} className="question-editor-form">
-            <div className="mb-md">
-              <label className="form-label" htmlFor="new-question-type">{t('questions.typeLabel')}</label>
-              <select id="new-question-type"
-                className="form-input"
+  const renderEditor = (examId: number) => {
+    const generator = renderPracticeGenerator();
+    return (
+      <section className="staff-panel wq-editor-panel">
+        <form
+          className="question-editor-form staff-form wq-editor"
+          onSubmit={
+            editingQuestion
+              ? (event) => {
+                  event.preventDefault();
+                  void handleEdit(editingQuestion.id);
+                }
+              : handleAdd
+          }
+        >
+          <section className="staff-form__section">
+            <h2 className="staff-form__title">{t('questions.bank.sectionBasics')}</h2>
+            <div className="staff-field">
+              <label className="staff-field__label" htmlFor="new-question-type">
+                {t('questions.typeLabel')}
+              </label>
+              <select
+                id="new-question-type"
+                className="staff-input"
                 value={type}
-                onChange={(e) => {
-                  const nextType = e.target.value;
-                  setType(nextType);
-                  const defaults = applyWritingTypeDefaults(nextType);
-                  if (defaults.suggestedWordCount) {
-                    setSuggestedWordCount(defaults.suggestedWordCount);
-                  }
-                  if (defaults.directionsHtml) {
-                    setDirectionsHtml(defaults.directionsHtml);
-                  }
-                }}
+                onChange={(e) => changeType(e.target.value)}
               >
-                <option value="multiple_choice">{t('questions.type.multiple_choice')}</option>
-                <option value="multiple_selection">{t('questions.type.multiple_selection')}</option>
-                <option value="essay">{writingTypeLabel('essay', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="general_paragraph_writing">
-                  {writingTypeLabel('general_paragraph_writing', locale === 'en' ? 'en' : 'zh')}
-                </option>
-                <option value="essay_writing">{writingTypeLabel('essay_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="paragraph_writing">{writingTypeLabel('paragraph_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="email_writing">{writingTypeLabel('email_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="chinese_writing">{writingTypeLabel('chinese_writing', locale === 'en' ? 'en' : 'zh')}</option>
-                <option value="academic_discussion">{writingTypeLabel('academic_discussion', locale === 'en' ? 'en' : 'zh')}</option>
+                {typeOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </div>
-            {renderPracticeGenerator()}
-
-            <div className="form-group mb-md">
-              <label className="form-label">{t('questions.maxPointsLabel')}</label>
-              <input
-                type="number"
-                className="form-input field-min-sm"
-                min={1}
-                max={1000}
-                aria-label={t('questions.maxPointsLabel')} value={maxPoints}
-                onChange={(e) => setMaxPoints(Number(e.target.value))}
-                required
-              />
-              <p className="text-xs text-secondary mt-xs">
-                {t('questions.maxPointsHint')}
-              </p>
-            </div>
-
-            {timed && <div className="form-group mb-md">
-              <label className="form-label">{t('questions.timeLimitLabel')}</label>
-              <input type="number" className="form-input field-min-sm" min={1} aria-label={t('questions.timeLimitLabel')} value={questionTimeLimit} onChange={(e) => setQuestionTimeLimit(Number(e.target.value))} required />
-            </div>}
-
-            {isWritingQuestion(type) ? (
-              renderWritingEditor(selectedExamId)
-            ) : (
-              <div className="form-group mb-md">
-                <div className="flex justify-between items-center gap-md mb-sm">
-                  <label className="form-label mb-0">{t('questions.contentLabel')}</label>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setStudentPreviewOpen(true)}
-                  >
-                    {t('questions.previewStudent')}
-                  </button>
+            <div className="staff-form__row">
+              <div className="staff-field">
+                <label className="staff-field__label" htmlFor="question-max-points">
+                  {t('questions.maxPointsLabel')}
+                </label>
+                <input
+                  id="question-max-points"
+                  type="number"
+                  className="staff-input"
+                  min={1}
+                  max={1000}
+                  value={maxPoints}
+                  onChange={(e) => setMaxPoints(Number(e.target.value))}
+                  aria-describedby="question-max-points-help"
+                  required
+                />
+                <p className="staff-field__help" id="question-max-points-help">
+                  {t('questions.maxPointsHint')}
+                </p>
+              </div>
+              {timed && (
+                <div className="staff-field">
+                  <label className="staff-field__label" htmlFor="question-time-limit">
+                    {t('questions.timeLimitLabel')}
+                  </label>
+                  <input
+                    id="question-time-limit"
+                    type="number"
+                    className="staff-input"
+                    min={1}
+                    value={questionTimeLimit}
+                    onChange={(e) => setQuestionTimeLimit(Number(e.target.value))}
+                    required
+                  />
                 </div>
+              )}
+            </div>
+          </section>
+
+          {generator && (
+            <section className="staff-form__section">
+              <h2 className="staff-form__title">{t('questions.bank.sectionAuthoring')}</h2>
+              {generator}
+            </section>
+          )}
+
+          <section className="staff-form__section">
+            <h2 className="staff-form__title">{t('questions.contentLabel')}</h2>
+            {isWritingQuestion(type) ? (
+              renderWritingEditor(examId)
+            ) : (
+              <div className="staff-field" role="group" aria-labelledby="question-stem-label">
+                <span className="staff-field__label" id="question-stem-label">
+                  {t('questions.bank.stem')}
+                </span>
                 <RichQuestionEditor
-                                  examId={selectedExamId ?? undefined}
+                  examId={examId}
                   content={contentHtml || content}
                   placeholder={getPromptPlaceholder(type, t)}
                   onChange={(value) => {
@@ -1299,10 +1316,12 @@ const QuestionManagement: React.FC = () => {
             )}
 
             {isWritingQuestion(type) && type !== 'essay_writing' && type !== 'chinese_writing' ? (
-              <div className="form-group mb-md" inert={generating}>
-                <label className="form-label">
-                  {t('questions.questionImage')} {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
-                </label>
+              <div className="staff-field" role="group" aria-labelledby="question-image-label" inert={generating}>
+                <span className="staff-field__label" id="question-image-label">
+                  {t('questions.questionImage')}
+                  {locale === 'en' ? ' ' : ''}
+                  {type === 'essay' || type === 'paragraph_writing' ? t('questions.recommended') : t('questions.optional')}
+                </span>
                 <QuestionImageUploadField
                   imageUrl={imageUrl}
                   imageAlt={imageAlt}
@@ -1319,111 +1338,321 @@ const QuestionManagement: React.FC = () => {
             ) : null}
 
             {isChoiceQuestion(type) && (
-              <div className="mb-md">
-                <label className="form-label">{t('questions.optionsLabelLong')}</label>
-                <div className="grid grid-cols-2 gap-sm">
-                  {options.map((opt, i) => (
-                    <input
-                      key={i}
-                      className="form-input"
-                      placeholder={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })}
-                      aria-label={t('questions.optionPlaceholder', { letter: String.fromCharCode(65 + i) })} value={opt}
-                      onChange={(e) => {
-                        const newOpts = [...options];
-                        newOpts[i] = e.target.value;
-                        setOptions(newOpts);
-                      }}
-                    />
-                  ))}
+              <>
+                <div className="staff-field" role="group" aria-labelledby="question-options-label">
+                  <span className="staff-field__label" id="question-options-label">
+                    {t('questions.optionsLabel')}
+                  </span>
+                  <div className="wq-options">
+                    {options.map((opt, i) => {
+                      const letter = String.fromCharCode(65 + i);
+                      return (
+                        <label key={i} className="wq-option">
+                          <span className="wq-option__letter" aria-hidden="true">
+                            {letter}
+                          </span>
+                          <input
+                            className="staff-input"
+                            aria-label={t('questions.optionPlaceholder', { letter })}
+                            value={opt}
+                            onChange={(e) => {
+                              const newOpts = [...options];
+                              newOpts[i] = e.target.value;
+                              setOptions(newOpts);
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="staff-field__help">{t('questions.bank.optionsHelp')}</p>
                 </div>
-                <div className="mt-sm">
-                  <label className="form-label text-sm">{t('questions.answerLabel')}</label>
+                <div className="staff-field">
+                  <label className="staff-field__label" htmlFor="question-answer">
+                    {t('questions.bank.answer')}
+                  </label>
                   <input
-                    className="form-input"
-                    placeholder={t('questions.answerPlaceholder')}
-                    aria-label={t('questions.answerPlaceholder')} value={answer}
+                    id="question-answer"
+                    className="staff-input wq-answer"
+                    placeholder={t('questions.bank.answerExample')}
+                    value={answer}
                     onChange={(e) => setAnswer(e.target.value)}
-                    required
+                    aria-describedby="question-answer-help"
+                    required={!editingQuestion}
                   />
+                  <p className="staff-field__help" id="question-answer-help">
+                    {t('questions.bank.answerHelp')}
+                  </p>
                 </div>
-              </div>
+              </>
             )}
+          </section>
 
-            <div className="modal-actions staff-editor-actions">
-              <small>{exams.find(ex=>ex.id===selectedExamId)?.title}</small>
-              <button type="button" className="btn btn-secondary" onClick={() => resetForm()}>
-                {t('questions.cancel')}
-              </button>
-              <button type="submit" disabled={generating} className="btn btn-primary btn-square">
-                {!timed && isWritingQuestionType(type)
-                  ? interfaceLocale === 'vi' ? 'Thêm vào ngân hàng câu hỏi' : interfaceLocale === 'en' ? 'Add to question bank' : '加入題庫'
-                  : t('questions.confirmAdd')}
+          <div className="staff-formbar staff-editor-actions">
+            <span className="wq-formbar__exam">{selectedExam?.title}</span>
+            <button
+              type="button"
+              className="staff-btn staff-btn--quiet"
+              aria-haspopup="dialog"
+              onClick={() => setStudentPreviewOpen(true)}
+            >
+              {t('questions.previewStudent')}
+            </button>
+            <button type="button" className="staff-btn" onClick={() => resetForm()}>
+              {t('questions.cancel')}
+            </button>
+            <button type="submit" disabled={generating} className="staff-btn staff-btn--primary">
+              {editingQuestion ? t('questions.saveQuestion') : t('questions.bank.addToBank')}
+            </button>
+          </div>
+        </form>
+      </section>
+    );
+  };
+
+  const importBack = (
+    <button type="button" className="btn btn-ghost wq-dialog__back" onClick={() => setImportMode(null)}>
+      {t('questions.bank.back')}
+    </button>
+  );
+  const importCancel = (
+    <button type="button" className="btn btn-secondary" disabled={importSubmitting} onClick={closeImportModal}>
+      {t('questions.cancel')}
+    </button>
+  );
+  const importAlert = importError ? (
+    <div className="alert alert-danger" role="alert">
+      {importError}
+    </div>
+  ) : null;
+  const importFile = importFileName ? (
+    <p className="staff-field__help">{t('questions.fileSelected', { name: importFileName })}</p>
+  ) : null;
+
+  return (
+    <div className="wq-page">
+      {editorOpen && selectedExamId ? (
+        <>
+          <StaffPageHeader
+            title={
+              editingQuestion ? t('questions.bank.editTitle', { order: editingQuestion.orderNum }) : t('questions.addQuestion')
+            }
+            breadcrumb={
+              fromExams
+                ? [
+                    { label: t('questions.bank.examsCrumb'), href: examsHref },
+                    { label: selectedExam?.title ?? bankTitle, href: '/teacher/questions' },
+                  ]
+                : [{ label: bankTitle, href: '/teacher/questions' }, { label: selectedExam?.title ?? '' }]
+            }
+            link={crumbLink}
+            locale={interfaceLocale}
+          />
+          {renderEditor(selectedExamId)}
+        </>
+      ) : (
+        <>
+          <StaffPageHeader
+            title={bankTitle}
+            breadcrumb={
+              fromExams
+                ? [{ label: t('questions.bank.examsCrumb'), href: examsHref }, { label: selectedExam?.title ?? bankTitle }]
+                : undefined
+            }
+            link={crumbLink}
+            locale={interfaceLocale}
+            actions={
+              ready && selectedExamId && canManageSelected && !questionError ? (
+                <>
+                  <button type="button" className="staff-btn" aria-haspopup="dialog" onClick={openImport}>
+                    {t('questions.importChoice')}
+                  </button>
+                  <button type="button" className="staff-btn staff-btn--primary" onClick={openAdd}>
+                    {t('questions.addSingle')}
+                  </button>
+                </>
+              ) : undefined
+            }
+          />
+
+          {loading ? (
+            <div className="staff-loading" role="status">
+              <span className="staff-spinner" />
+              {t('questions.bank.loadingExams')}
+            </div>
+          ) : loadError ? (
+            <div className="staff-error" role="alert">
+              <p className="staff-error__title">{t('questions.bank.loadFailed')}</p>
+              <p className="staff-error__text">{t('questions.bank.examsFailed')}</p>
+              <button type="button" className="staff-btn" onClick={() => void fetchExams()}>
+                {t('questions.bank.retry')}
               </button>
             </div>
-          </form>
-        </div>
+          ) : exams.length === 0 ? (
+            <StaffEmpty
+              title={t('questions.noExamsTitle')}
+              description={t('questions.noExamsHint')}
+              action={
+                <button type="button" className="staff-btn staff-btn--primary" onClick={() => navigate('/teacher/exams')}>
+                  {t('questions.goToExams')}
+                </button>
+              }
+            />
+          ) : (
+            <>
+              <div className="staff-toolbar">
+                <label className="staff-toolbar__field staff-toolbar__field--search">
+                  {t('questions.bank.search')}
+                  <input
+                    type="search"
+                    className="staff-input"
+                    value={query}
+                    placeholder={t('questions.bank.searchPlaceholder')}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </label>
+                {!fromExams && questionClasses.length > 0 && (
+                  <label className="staff-toolbar__field">
+                    {t('questions.bank.classLabel')}
+                    <select
+                      id="question-class"
+                      className="staff-input"
+                      value={selectedClassId}
+                      onChange={(event) => changeClass(event.target.value)}
+                    >
+                      <option value="">{t('questions.allClasses')}</option>
+                      {questionClasses.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {!fromExams && (
+                  <label className="staff-toolbar__field wq-toolbar__exam">
+                    {t('questions.bank.examLabel')}
+                    <select
+                      id="question-exam"
+                      className="staff-input"
+                      value={selectedExamId || ''}
+                      onChange={(e) => selectExam(Number(e.target.value))}
+                    >
+                      <option value="" disabled hidden>
+                        {t('questions.selectExamPlaceholder')}
+                      </option>
+                      {visibleExams.map((ex) => (
+                        <option key={ex.id} value={ex.id}>
+                          {ex.title}
+                          {ex.examClasses?.length
+                            ? ` (${ex.examClasses
+                                .map((ec) => ec.class?.name)
+                                .filter(Boolean)
+                                .join('、')})`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {typesInList.length > 1 && (
+                  <label className="staff-toolbar__field">
+                    {t('questions.typeLabel')}
+                    <select className="staff-input" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                      <option value="">{t('questions.bank.allTypes')}</option>
+                      {typesInList.map((value) => (
+                        <option key={value} value={value}>
+                          {questionTypeLabel(value, t, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {filtersSet && (
+                  <button type="button" className="staff-btn staff-btn--quiet" onClick={clearFilters}>
+                    {t('questions.bank.clear')}
+                  </button>
+                )}
+                {selectedExamId && !qLoading && !questionError && questions.length > 0 && (
+                  <p className="staff-toolbar__end wq-count" aria-live="polite">
+                    {shownQuestions.length === questions.length
+                      ? t('questions.bank.count', { count: questions.length })
+                      : t('questions.bank.countFiltered', { shown: shownQuestions.length, count: questions.length })}
+                  </p>
+                )}
+              </div>
+
+              {selectedExamId && !qLoading && !questionError && (timed || !canManageSelected) && (
+                <p className="wq-note">
+                  {timed &&
+                    t('questions.timeSummary', {
+                      total: questions.reduce((sum, question) => sum + (question.timeLimit ?? 0), 0),
+                      exam: selectedExam?.timeLimit ?? '',
+                    }) + (questions.some((question) => !question.timeLimit) ? t('questions.timeSummaryIncomplete') : '')}
+                  {timed && !canManageSelected ? ' ' : ''}
+                  {!canManageSelected && t('questions.bank.readOnly')}
+                </p>
+              )}
+
+              {renderList()}
+            </>
+          )}
+        </>
       )}
 
       {showImportModal && (
         <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={t('questions.importTitle')!}>
-          <div
-            className={`card modal-card modal-card--relative ${importPreview.length > 0 ? 'modal-card--lg' : 'modal-card--sm'}`}
-          >
+          <div className={`card modal-card wq-dialog${importPreview.length > 0 ? ' modal-card--lg' : ''}`}>
             {importPreview.length > 0 ? (
               <>
-                <h3 className="mb-md">{t('questions.importPreviewTitle')}</h3>
-                <p className="text-sm text-secondary mb-md">
+                <h2 className="wq-dialog__title">{t('questions.importPreviewTitle')}</h2>
+                <p className="wq-dialog__lead">
                   {t('questions.importPreviewHint', {
                     count: importPreview.length,
-                    exam: exams.find((exam) => exam.id === selectedExamId)?.title ?? t('questions.examFallback'),
+                    exam: selectedExam?.title ?? t('questions.examFallback'),
                   })}
                 </p>
-                <ResizableTableContainer className="modal-scroll mb-lg" storageKey="question-import-preview">
-                  <table className="table">
+                <div className="staff-table-wrap staff-table-wrap--scroll">
+                  <table className="staff-table wq-import-table">
                     <thead>
                       <tr>
-                        <th>{t('questions.typeLabel')}</th>
-                        <th>{t('questions.maxPointsLabel')}</th>
                         <th>{t('questions.questionLabel')}</th>
+                        <th>{t('questions.typeLabel')}</th>
                         <th>{t('questions.optionsLabel')}</th>
                         <th>{t('questions.answerLabelShort')}</th>
+                        <th className="staff-table__num">{t('questions.bank.points')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {importPreview.map((item, index) => (
                         <tr key={`${item.content}-${index}`}>
-                          <td className="cell-nowrap">{questionTypeLabel(item.type, t, locale)}</td>
-                          <td>{item.maxPoints}</td>
-                          <td className="cell-wrap">{item.content}</td>
-                          <td className="cell-wrap">
+                          <td data-cell="name">{item.content}</td>
+                          <td data-cell="status">
+                            <StaffBadge tone="neutral">{questionTypeLabel(item.type, t, locale)}</StaffBadge>
+                          </td>
+                          <td>
                             {item.options
                               .map((option, optionIndex) => `${String.fromCharCode(65 + optionIndex)}. ${option}`)
                               .join('；')}
                           </td>
-                          <td className="cell-nowrap">{item.answer}</td>
+                          <td>{item.answer}</td>
+                          <td className="staff-table__num">{item.maxPoints}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </ResizableTableContainer>
-                {importError && <div className="alert alert-danger mb-md">{importError}</div>}
+                </div>
+                {importAlert}
                 <div className="modal-actions">
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-ghost wq-dialog__back"
                     disabled={importSubmitting}
                     onClick={() => setImportPreview([])}
                   >
                     {t('questions.backToEdit')}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={importSubmitting}
-                    onClick={closeImportModal}
-                  >
-                    {t('questions.cancel')}
-                  </button>
+                  {importCancel}
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -1436,62 +1665,57 @@ const QuestionManagement: React.FC = () => {
               </>
             ) : importMode === null ? (
               <>
-                <h3 className="mb-md">{t('questions.importChoice')}</h3>
-                <p className="text-sm text-secondary mb-lg">
-                  {t('questions.importOverview')}
-                </p>
-                <div className="action-group question-import-options mb-lg">
-                  <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('txt')}>
-                    <Type size={16} /> {t('questions.txtImport')}
+                <h2 className="wq-dialog__title">{t('questions.importChoice')}</h2>
+                <p className="wq-dialog__lead">{t('questions.importOverview')}</p>
+                <div className="wq-import-options question-import-options" role="group" aria-label={t('questions.bank.importPick')}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode('txt')}>
+                    <Type size={16} aria-hidden="true" /> {t('questions.txtImport')}
                   </button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('excel')}>
-                    <FileSpreadsheet size={16} /> {t('questions.excelImport')}
+                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode('excel')}>
+                    <FileSpreadsheet size={16} aria-hidden="true" /> {t('questions.excelImport')}
                   </button>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setImportMode('word')}>
-                    <FileText size={16} /> {t('questions.wordImport')}
+                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode('word')}>
+                    <FileText size={16} aria-hidden="true" /> {t('questions.wordImport')}
                   </button>
                 </div>
-                <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    {t('questions.cancel')}
-                  </button>
-                </div>
+                <div className="modal-actions">{importCancel}</div>
               </>
             ) : importMode === 'txt' ? (
               <>
-                <h3 className="mb-md">{t('questions.txtImportTitle')}</h3>
-                <p className="text-sm text-secondary mb-md">
-                  {t('questions.txtHint')}
-                </p>
-                <div className="form-group">
-                  <label className="form-label">{t('questions.chooseTxt')}</label>
-                  <input
-                    type="file"
-                    className="form-input mb-md"
-                    accept=".txt"
-                    disabled={importParsing}
-                    onChange={handleTxtUpload}
-                  />
+                <h2 className="wq-dialog__title">{t('questions.txtImportTitle')}</h2>
+                <p className="wq-dialog__lead">{t('questions.txtHint')}</p>
+                <div className="staff-form wq-dialog__form">
+                  <div className="staff-field">
+                    <label className="staff-field__label" htmlFor="question-import-txt-file">
+                      {t('questions.chooseTxt')}
+                    </label>
+                    <input
+                      id="question-import-txt-file"
+                      type="file"
+                      accept=".txt"
+                      disabled={importParsing}
+                      onChange={handleTxtUpload}
+                    />
+                    {importFile}
+                  </div>
+                  <div className="staff-field">
+                    <label className="staff-field__label" htmlFor="question-import-txt">
+                      {t('questions.questions')}
+                    </label>
+                    <textarea
+                      id="question-import-txt"
+                      className="form-input wq-import-text"
+                      value={importText}
+                      onChange={(e) => setImportText(e.target.value)}
+                      disabled={importParsing}
+                      placeholder={t('questions.sampleFormat')}
+                    />
+                  </div>
+                  {importAlert}
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
-                <textarea
-                  className="form-input mb-md"
-                  style={{ minHeight: '240px' }}
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                  disabled={importParsing}
-                  placeholder={
-                    '1. What is the capital of Taiwan?\nA. Taipei\nB. Kaohsiung\nC. Tainan\nD. Taichung\n答案: A'
-                  }
-                />
-                {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    {locale === 'en' ? 'Back' : '返回'}
-                  </button>
-                  <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    {t('questions.cancel')}
-                  </button>
+                  {importBack}
+                  {importCancel}
                   <button type="button" className="btn btn-primary" disabled={importParsing} onClick={parseTxtImport}>
                     {importParsing ? t('questions.parsing') : t('questions.preview')}
                   </button>
@@ -1499,46 +1723,47 @@ const QuestionManagement: React.FC = () => {
               </>
             ) : importMode === 'excel' ? (
               <>
-                <h3 className="mb-md">{t('questions.excelImportTitle')}</h3>
-                <p className="text-sm text-secondary mb-md">
-                  {t('questions.excelHint')}
-                </p>
-                <div className="form-group">
-                  <label className="form-label">{t('questions.chooseExcel')}</label>
-                  <input
-                    type="file"
-                    className="form-input"
-                    accept=".xlsx,.xls"
-                    disabled={importParsing}
-                    onChange={handleExcelUpload}
-                  />
-                </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
-                {excelSheetNames.length > 1 && (
-                  <div className="form-group">
-                    <label className="form-label">{t('questions.chooseSheet')}</label>
-                    <select
-                      className="form-input"
-                      value={selectedExcelSheet}
+                <h2 className="wq-dialog__title">{t('questions.excelImportTitle')}</h2>
+                <p className="wq-dialog__lead">{t('questions.excelHint')}</p>
+                <div className="staff-form wq-dialog__form">
+                  <div className="staff-field">
+                    <label className="staff-field__label" htmlFor="question-import-excel-file">
+                      {t('questions.chooseExcel')}
+                    </label>
+                    <input
+                      id="question-import-excel-file"
+                      type="file"
+                      accept=".xlsx,.xls"
                       disabled={importParsing}
-                      onChange={(e) => setSelectedExcelSheet(e.target.value)}
-                    >
-                      {excelSheetNames.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={handleExcelUpload}
+                    />
+                    {importFile}
                   </div>
-                )}
-                {importError && <div className="alert alert-danger mb-md">{importError}</div>}
+                  {excelSheetNames.length > 1 && (
+                    <div className="staff-field">
+                      <label className="staff-field__label" htmlFor="question-import-sheet">
+                        {t('questions.chooseSheet')}
+                      </label>
+                      <select
+                        id="question-import-sheet"
+                        className="form-input"
+                        value={selectedExcelSheet}
+                        disabled={importParsing}
+                        onChange={(e) => setSelectedExcelSheet(e.target.value)}
+                      >
+                        {excelSheetNames.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  {importAlert}
+                </div>
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    {locale === 'en' ? 'Back' : '返回'}
-                  </button>
-                  <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    {t('questions.cancel')}
-                  </button>
+                  {importBack}
+                  {importCancel}
                   {excelSheetNames.length > 1 && (
                     <button
                       type="button"
@@ -1553,32 +1778,31 @@ const QuestionManagement: React.FC = () => {
               </>
             ) : (
               <>
-                <h3 className="mb-md">{t('questions.wordImportTitle')}</h3>
-                <p className="text-sm text-secondary mb-md">
-                  {t('questions.wordHint')}
-                </p>
-                <div className="form-group">
-                  <label className="form-label">{t('questions.chooseWord')}</label>
-                  <input
-                    type="file"
-                    className="form-input"
-                    accept=".doc,.docx"
-                    disabled={importParsing}
-                    onChange={handleWordUpload}
-                  />
+                <h2 className="wq-dialog__title">{t('questions.wordImportTitle')}</h2>
+                <p className="wq-dialog__lead">{t('questions.wordHint')}</p>
+                <div className="staff-form wq-dialog__form">
+                  <div className="staff-field">
+                    <label className="staff-field__label" htmlFor="question-import-word-file">
+                      {t('questions.chooseWord')}
+                    </label>
+                    <input
+                      id="question-import-word-file"
+                      type="file"
+                      accept=".doc,.docx"
+                      disabled={importParsing}
+                      onChange={handleWordUpload}
+                    />
+                    {importFile}
+                  </div>
+                  {importAlert}
                 </div>
-                {importFileName && <p className="text-sm text-secondary mb-md">{t('questions.fileSelected', { name: importFileName })}</p>}
-                {importError && <div className="alert alert-danger mb-md">{importError}</div>}
                 <div className="modal-actions">
-                  <button type="button" className="btn btn-secondary" onClick={() => setImportMode(null)}>
-                    {locale === 'en' ? 'Back' : '返回'}
-                  </button>
-                  <button type="button" className="btn btn-secondary" onClick={closeImportModal}>
-                    {t('questions.cancel')}
-                  </button>
+                  {importBack}
+                  {importCancel}
                 </div>
               </>
             )}
+            {closeButton(closeImportModal, importSubmitting)}
           </div>
         </div>
       )}
@@ -1587,7 +1811,7 @@ const QuestionManagement: React.FC = () => {
         <div ref={materialPanel} tabIndex={-1} className="card modal-card modal-card--lg modal-card--relative material-dialog" role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
           <div className="material-dialog__head">
             <h2 id="material-dialog-title">{materialLabels(locale).title}</h2>
-            <button type="button" className="btn btn-sm btn-ghost" aria-label={materialLabels(locale).close} title={materialLabels(locale).close} onClick={() => setMaterialQuestionId(null)}><X size={18} aria-hidden="true" /></button>
+            <button type="button" className="staff-dialog__close" aria-label={materialLabels(locale).close} title={materialLabels(locale).close} onClick={() => setMaterialQuestionId(null)}><X size={18} aria-hidden="true" /></button>
           </div>
           <div className="material-dialog__body">
             <QuestionLearningMaterial key={materialQuestionId} questionId={materialQuestionId} locale={locale} editable={canManageSelected} />
@@ -1595,27 +1819,34 @@ const QuestionManagement: React.FC = () => {
         </div>
       </div>}
       <QuestionStudentPreviewModal
-        open={studentPreviewOpen}
-        onClose={() => setStudentPreviewOpen(false)}
-        data={{
-          type,
-          options,
-          content,
-          contentHtml,
-          imageUrl,
-          imageAlt,
-          getImageSrc: getQuestionImageSrc,
-          word1,
-          word2,
-          directionsHtml,
-          writingPointsHtml,
-          emailTo,
-          emailSubject,
-          student1Name,
-          student1ResponseHtml,
-          student2Name,
-          student2ResponseHtml,
+        open={studentPreviewOpen || previewQuestion !== null}
+        onClose={() => {
+          setStudentPreviewOpen(false);
+          setPreviewQuestion(null);
         }}
+        data={
+          previewQuestion
+            ? rowPreviewData(previewQuestion)
+            : {
+                type,
+                options,
+                content,
+                contentHtml,
+                imageUrl,
+                imageAlt,
+                getImageSrc: getQuestionImageSrc,
+                word1,
+                word2,
+                directionsHtml,
+                writingPointsHtml,
+                emailTo,
+                emailSubject,
+                student1Name,
+                student1ResponseHtml,
+                student2Name,
+                student2ResponseHtml,
+              }
+        }
       />
     </div>
   );

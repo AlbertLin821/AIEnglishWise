@@ -1,0 +1,222 @@
+/*
+ * The Writing question editor: the form, the rich text box, the writing-type fields, the image
+ * field, and the look the question dialogs share (.wq-dialog). Imported by the components that
+ * render these pieces, so it loads after the staff foundation sheets. Tokens only.
+ */
+
+/* ---------- The form: one calm column, 720px, every control the same width ---------- */
+html .staff-main .question-editor-form.staff-form {
+  max-width: 720px;
+  gap: var(--aew-space-5);
+}
+/* The foundation caps a control at 640px; in this form the column is the cap. */
+html .staff-main .question-editor-form.staff-form :is(input, select, textarea) {
+  max-width: 100%;
+}
+html .staff-main .question-editor-form.staff-form :is(input, select).writing-question-fields__short,
+html .staff-main .question-editor-form.staff-form input.wq-answer {
+  max-width: 240px;
+}
+/* A field that scrolls into view stays clear of the top bar and of the sticky save bar. */
+html .question-editor-form :is(input, textarea, select, [contenteditable]) {
+  scroll-margin-block: 6rem 6rem;
+}
+/* The save bar sticks to the bottom of the screen while the form is longer than the screen. */
+html .admin-workspace .question-editor-form > .staff-formbar.staff-editor-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 0;
+}
+html .question-editor-form .wq-formbar__exam {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 0;
+}
+
+/* ---------- Writing-type fields ---------- */
+html .writing-question-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+/* Fields that belong together (fixed e-mail fields, the two student posts): one tinted block, no
+   second border inside the panel. */
+html .writing-question-fields__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-3);
+  min-width: 0;
+  padding: var(--aew-space-4);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-paper);
+}
+html .writing-question-fields__group-title {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .writing-question-fields__student {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-3);
+  min-width: 0;
+}
+html .writing-question-fields__student + .writing-question-fields__student {
+  padding-top: var(--aew-space-3);
+  border-top: 1px solid var(--aew-line);
+}
+
+/* ---------- Rich text box ---------- */
+html .staff-main .rich-editor {
+  border: 1px solid var(--aew-line-strong);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+}
+html .staff-main .rich-editor:focus-within {
+  border-color: var(--aew-teal);
+  outline: 1px solid var(--aew-teal);
+}
+html .staff-main .rich-editor__toolbar {
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--aew-line);
+  background: var(--aew-paper);
+}
+html .staff-main .rich-editor__btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aew-ink);
+}
+html .staff-main .rich-editor__btn:has(.rich-editor__btn-text) {
+  width: auto;
+  padding: 0 8px;
+}
+html .staff-main .rich-editor__btn:hover {
+  border: 0;
+  background: var(--aew-line);
+  color: var(--aew-ink);
+}
+html .staff-main .rich-editor__btn.rich-editor__btn--active {
+  background: var(--aew-mint);
+  color: var(--aew-deep);
+}
+html .staff-main .rich-editor__content {
+  min-height: 11rem;
+  padding: 10px 12px;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-field);
+  line-height: 1.6;
+}
+html .staff-main .rich-editor__placeholder {
+  top: 10px;
+  right: 12px;
+  left: 12px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-field);
+  line-height: 1.6;
+}
+html .staff-main .rich-editor__loading {
+  min-height: 11rem;
+  color: var(--aew-muted);
+}
+
+/* ---------- Question image ---------- */
+html .question-image-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-2);
+  min-width: 0;
+}
+html .question-image-upload__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2);
+}
+html .question-image-upload__status {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .question-image-upload .question-image-editor img {
+  display: block;
+  width: auto;
+  max-width: min(100%, 20rem);
+  max-height: 12rem;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+}
+html .question-image-upload__alt {
+  margin-top: var(--aew-space-2);
+}
+
+/* ---------- Question dialogs: title, close button beside it, one lead line ---------- */
+/* The close button is last in the markup (the keyboard starts in the dialog's content); the grid
+   puts it at the right of the title. */
+html .modal-overlay .modal-card.wq-dialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  column-gap: var(--aew-space-3);
+}
+html .modal-overlay .modal-card.wq-dialog > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+html .modal-overlay .modal-card.wq-dialog > .wq-dialog__title {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html .modal-overlay .modal-card.wq-dialog > .staff-dialog__close {
+  grid-column: 2;
+  grid-row: 1;
+  /* line up with the 24px padding of the card the way the shared dialog header does */
+  margin: -6px -10px -6px 0;
+}
+html .modal-overlay .modal-card.wq-dialog > .wq-dialog__lead {
+  margin: var(--aew-space-1) 0 var(--aew-space-4);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .modal-overlay .modal-card.wq-dialog > .modal-actions > .wq-dialog__back {
+  margin-right: auto;
+}
+
+/* ---------- Student view preview ---------- */
+html .modal-overlay .question-student-preview-modal__body {
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+}
+
+@media (max-width: 719.98px) {
+  html .question-editor-form .wq-formbar__exam {
+    display: none;
+  }
+  html .admin-workspace .question-editor-form > .staff-formbar.staff-editor-actions > .staff-btn {
+    flex: 1 1 auto;
+  }
+  html .staff-main .rich-editor__btn {
+    width: 40px;
+    height: 40px;
+  }
+}

@@ -1,0 +1,231 @@
+/*
+ * Admin monitor pages of the Writing app: AI grading (AiQueueMonitor), exam incidents
+ * (AntiCheatMonitor) and announcements (SystemManagement).
+ * Buttons, fields, tables, badges, dialogs and empty states come from the shared staff patterns
+ * (staff-patterns.css). This sheet only holds what is special to these three pages.
+ */
+
+/* The connection note under the title: a small dot and muted text while everything is fine. */
+html .staff-main .wadmin-live {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--aew-space-2);
+  color: var(--aew-muted);
+}
+html .staff-main .wadmin-live::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--aew-radius-pill);
+  background: var(--aew-success);
+  content: '';
+}
+/* Not connected: the same line, in the warning colour, so it is seen without shouting. */
+html .staff-main .wadmin-live:not([data-state='connected']) {
+  color: var(--aew-warn);
+  font-weight: 600;
+}
+html .staff-main .wadmin-live:not([data-state='connected'])::before {
+  background: var(--aew-warn);
+}
+
+/* A notice that sits between the title and the content (the queue could not refresh). */
+html .staff-main .wadmin-notice {
+  margin-bottom: var(--aew-space-4);
+}
+
+/* The number after a tab name. */
+html .staff-main .wadmin-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--aew-radius-pill);
+  background: var(--aew-neutral-tint);
+  color: var(--aew-neutral);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-align: center;
+}
+html .staff-main .wadmin-count[data-alert='true'] {
+  background: var(--aew-warn-tint);
+  color: var(--aew-warn);
+}
+
+/* One muted sentence under a section heading. */
+html .staff-main .wadmin-section-note {
+  max-width: 72ch;
+  margin: calc(var(--aew-space-2) * -1) 0 var(--aew-space-3);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  line-height: 1.5;
+}
+
+/* Two sections on one page (queue, then papers that need review): the second keeps its distance. */
+html .staff-main .wadmin-page > section + section {
+  margin-top: var(--aew-space-5);
+}
+
+/* A row whose menu is open: mint cells like the shared lists, without the older outline around the row. */
+html .staff-main .wadmin-table tbody tr:has(.action-menu__trigger[aria-expanded='true']) {
+  outline: 0;
+  background: transparent;
+}
+html .staff-main .wadmin-table tbody tr:has(.action-menu__trigger[aria-expanded='true']) > td {
+  background: var(--aew-mint);
+}
+@media (max-width: 719.98px) {
+  /* In the two-line row form the row itself is the block, so the row carries the tint. */
+  html .staff-main .wadmin-table[data-narrow='rows'] > tbody > tr:has(.action-menu__trigger[aria-expanded='true']) {
+    background: var(--aew-mint);
+  }
+  html
+    .staff-main
+    .wadmin-table[data-narrow='rows']
+    > tbody
+    > tr:has(.action-menu__trigger[aria-expanded='true'])
+    > td {
+    background: transparent;
+  }
+}
+
+html .staff-main .wadmin-table :is(.wadmin-col-time, .wadmin-col-wait) {
+  white-space: nowrap;
+}
+
+/*
+ * Column widths. With room to spare the tables use a fixed layout, so the status and time columns
+ * sit at the same place in every row, in both tables of a page and on both tabs. In the two tight
+ * ranges (a phone-sized tablet, and a small laptop with the sidebar open) the browser lays the
+ * columns out by content instead.
+ */
+@media (min-width: 900px) and (max-width: 1023.98px), (min-width: 1180px) {
+  html .staff-main .wadmin-table {
+    table-layout: fixed;
+  }
+  html .staff-main .wadmin-table .wadmin-col-student {
+    width: 18%;
+  }
+  html .staff-main .wadmin-table .wadmin-col-class {
+    width: 14%;
+  }
+  html .staff-main .wadmin-table .wadmin-col-event {
+    width: 15%;
+  }
+  html .staff-main .wadmin-table .wadmin-col-status {
+    width: 120px;
+  }
+  html .staff-main .wadmin-table .wadmin-col-time {
+    width: 160px;
+  }
+  html .staff-main .wadmin-table .wadmin-col-position {
+    width: 88px;
+  }
+  html .staff-main .wadmin-table .wadmin-col-wait {
+    width: 112px;
+  }
+  /* The last column of the review table is as wide as time + position + wait of the queue table above it. */
+  html .staff-main .wadmin-table .wadmin-col-tail {
+    width: 360px;
+  }
+  /* Incidents: the action cell and the 處理者 cell share one width, so nothing moves between the tabs. */
+  html .staff-main .wadmin-table .wadmin-col-end {
+    width: 176px;
+  }
+}
+
+/*
+ * The two tight ranges: the least needed column of the queue (交卷時間) and the quick row button of
+ * the incidents (it is in the row menu too) step aside, so names and titles are not broken up.
+ */
+@media (min-width: 720px) and (max-width: 899.98px), (min-width: 1024px) and (max-width: 1179.98px) {
+  html .staff-main .wadmin-table .wadmin-hide-tight {
+    display: none;
+  }
+}
+
+/* Announcements: the body of a notice is one muted line under its title; the dialog shows all of it. */
+@media (min-width: 720px) {
+  html .staff-main .wadmin-notices {
+    table-layout: fixed;
+  }
+  html .staff-main .wadmin-notices .wadmin-col-status {
+    width: 112px;
+  }
+  html .staff-main .wadmin-notices .wadmin-col-time {
+    width: 160px;
+  }
+  html .staff-main .wadmin-notices .wadmin-col-end {
+    width: 128px;
+  }
+  html .staff-main .wadmin-notices :is(.wadmin-notice-title, .wadmin-notice-text) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 719.98px) {
+  /* Two-line row form: the body is cut after two lines. */
+  html .staff-main .wadmin-notices .wadmin-notice-text {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* A checkbox with a help line: the help sits directly under the label text. */
+html .wadmin-check {
+  gap: 0;
+}
+html .wadmin-check > .staff-field__help {
+  padding-inline-start: calc(16px + var(--aew-space-2));
+}
+@media (max-width: 767.98px) {
+  html .wadmin-check > .staff-field__help {
+    padding-inline-start: calc(20px + var(--aew-space-2));
+  }
+}
+
+/* The trailing "view" link of a row that opens a paper: right-aligned like an actions cell. */
+html .staff-main .wadmin-table td.wadmin-cell-open {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* An announcement title opens its editor: it reads as the row name (ink, 600) and behaves like the name links of other tables. */
+html .staff-main .wadmin-notices button.wadmin-notice-title {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--aew-ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html .staff-main .wadmin-notices button.wadmin-notice-title:hover {
+  color: var(--aew-teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A second line under a name that only the two-line row form (under 720px) shows. */
+html .staff-main .wadmin-table td .wadmin-narrow-sub {
+  display: none;
+}
+@media (max-width: 719.98px) {
+  html .staff-main .wadmin-table td .wadmin-narrow-sub {
+    display: block;
+  }
+}

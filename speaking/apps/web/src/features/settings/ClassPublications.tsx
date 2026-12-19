@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { speakingExamName } from '@speakingwise/shared';
-import { Button, EmptyState, ErrorState, Field, LoadingState } from '@speakingwise/ui';
+import { Button, ErrorState, LoadingState, StaffBadge, StaffDialog, StaffEmpty, StaffField } from '@speakingwise/ui';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
+import { StaffHeaderActions, staffDateTime } from './resultsKit';
+import './staff-results.css';
 
 interface Publication {
   snapshot?: { adviceLimit?: number; publishedAt?: string; rubricVersion?: string; tasks?: unknown[] };
@@ -55,10 +57,7 @@ export function ClassPublications({
   const selected = available?.find((e) => e.id === examId);
   const taskCount = selected?.sections?.reduce((count, s) => count + s.taskCount, 0);
   const previous = publications.data?.find((item) => item.examId === examId);
-  const version = (item?: Publication) =>
-    item?.snapshot?.publishedAt
-      ? new Date(item.snapshot.publishedAt).toLocaleString(i18n.language, { timeZone: 'Asia/Taipei' })
-      : '';
+  const version = (item?: Publication) => staffDateTime(item?.snapshot?.publishedAt);
   const scope = [
     taskCount !== undefined ? text('題數', 'Questions', 'Số câu') + ' ' + taskCount : '',
     previous && version(previous)
@@ -93,27 +92,7 @@ export function ClassPublications({
   }, [initialExamId, exams.isSuccess, publications.isSuccess, disabled]);
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (
-      !selected ||
-      busy ||
-      !publications.isSuccess ||
-      !exams.isSuccess ||
-      !window.confirm(
-        [
-          className,
-          speakingExamName(selected.name, i18n.resolvedLanguage),
-          scope,
-          t(active ? 'publication.active' : 'publication.closed'),
-          t('publication.maxRuns') + ' ' + maxRuns,
-          t('sw.examPolicy'),
-          t('publication.feedbackLocale') + ' ' + (feedbackLocale || t('publication.studentPreference')),
-          t('publication.help'),
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      )
-    )
-      return;
+    if (!selected || busy || !publications.isSuccess || !exams.isSuccess) return;
     setBusy(true);
     setMessage('');
     setFailed(false);
@@ -135,10 +114,25 @@ export function ClassPublications({
       setBusy(false);
     }
   }
+  const locale = i18n.resolvedLanguage;
+  const languages: Record<string, string> = { ZH_TW: '繁體中文', EN: 'English', VI: 'Tiếng Việt' };
+  const ready = publications.isSuccess && exams.isSuccess;
+  const close = () => {
+    setMessage('');
+    setEditing(false);
+  };
+  const add = !disabled && (
+    <Button disabled={!ready} onClick={() => choose('')}>
+      {text('新增發布', 'Publish assessment', 'Công bố bài thi')}
+    </Button>
+  );
+  const rows = publications.data ?? [];
   return (
-    <section className="border-t border-line pt-5">
-      <h3 className="text-lg font-semibold">{t('publication.title')}</h3>
-      <p className="mt-2 text-sm text-ink-soft">{t('publication.help')}</p>
+    <section className="sr-pubs">
+      <div className="sr-pubs__head">
+        <p className="sr-note">{t('publication.help')}</p>
+        {add && <StaffHeaderActions only="publications">{add}</StaffHeaderActions>}
+      </div>
       {publications.isPending && <LoadingState label={t('common.loading')} />}
       {(publications.isError || exams.isError) && (
         <ErrorState
@@ -150,50 +144,105 @@ export function ClassPublications({
           }}
         />
       )}
-      {message && <p role={failed ? 'alert' : 'status'}>{message}</p>}
-      {!editing && !disabled && (
-        <Button className="mt-4" disabled={!publications.isSuccess || !exams.isSuccess} onClick={() => choose('')}>
-          {text('新增發布', 'Publish assessment', 'Công bố bài thi')}
-        </Button>
+      {message && !editing && (
+        <p role={failed ? 'alert' : 'status'} className="sr-notice" data-tone={failed ? 'danger' : 'success'}>
+          {message}
+        </p>
       )}
-      {!editing && publications.data?.length === 0 && <EmptyState title={t('publication.empty')} />}
-      {!editing && (
-        <ul className="my-4 divide-y divide-line">
-          {publications.data?.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+      {publications.isSuccess && rows.length === 0 && (
+        <StaffEmpty
+          title={text('這個班級還沒有發布測驗', 'Nothing published for this class yet', 'Lớp này chưa có bài thi được công bố')}
+          description={disabled
+            ? text('這個班級已停用，無法發布新的測驗。', 'This class is inactive, so nothing new can be published.', 'Lớp này đã ngừng hoạt động nên không thể công bố bài thi mới.')
+            : text('發布後，本班學生就能在首頁開始測驗。', 'Once published, students of this class can start it from their home page.', 'Sau khi công bố, học sinh của lớp có thể bắt đầu từ trang chủ.')}
+          action={!disabled && (
+            <Button variant="outline" disabled={!ready} onClick={() => choose('')}>
+              {text('新增發布', 'Publish assessment', 'Công bố bài thi')}
+            </Button>
+          )}
+        />
+      )}
+      {rows.length > 0 && (
+        <div className="staff-table-wrap">
+          <table className="staff-table" data-narrow="rows">
+            <thead>
+              <tr>
+                <th>{text('考卷', 'Assessment', 'Bài thi')}</th>
+                <th>{text('狀態', 'Status', 'Trạng thái')}</th>
+                <th>{text('發布時間', 'Published', 'Thời điểm công bố')}</th>
+                <th className="staff-table__num">{text('可作答場次', 'Sessions', 'Số lượt')}</th>
+                <th>{t('publication.feedbackLocale')}</th>
+                {!disabled && <th><span className="staff-sr">{text('操作', 'Actions', 'Thao tác')}</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((item) => {
+                const name = speakingExamName(item.exam.name, locale);
+                return (
+                  <tr key={item.id}>
+                    <td data-cell="name">{name}</td>
+                    <td data-cell="status">
+                      <StaffBadge tone={item.active ? 'success' : 'neutral'}>
+                        {item.active ? text('開放中', 'Open', 'Đang mở') : text('已關閉', 'Closed', 'Đã đóng')}
+                      </StaffBadge>
+                    </td>
+                    <td data-cell="fact" data-label={text('發布', 'Published', 'Công bố')} className="staff-num">{version(item)}</td>
+                    <td data-cell="fact" data-label={text('場次', 'Sessions', 'Lượt')} className="staff-table__num">{item.maxRuns}</td>
+                    <td>{item.feedbackLocale ? languages[item.feedbackLocale] : text('依學生偏好', 'Student preference', 'Theo học sinh')}</td>
+                    {!disabled && (
+                      <td data-cell="actions">
+                        <button
+                          type="button"
+                          className="staff-btn staff-btn--quiet staff-btn--compact"
+                          aria-label={t('manage.edit') + ' · ' + name}
+                          onClick={() => choose(item.examId)}
+                        >
+                          {t('manage.edit')}
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <StaffDialog
+        open={editing && !disabled}
+        title={previous
+          ? text('編輯發布', 'Edit publication', 'Sửa công bố')
+          : text('新增發布', 'Publish assessment', 'Công bố bài thi')}
+        onClose={close}
+        busy={busy}
+        locale={locale}
+        onSubmit={save}
+        footer={
+          <>
+            <button type="button" className="staff-btn" disabled={busy} onClick={close}>
+              {t('common.cancel')}
+            </button>
+            <button type="submit" className="staff-btn staff-btn--primary" disabled={busy || !selected || !ready}>
+              {previous
+                ? text('儲存變更', 'Save changes', 'Lưu thay đổi')
+                : text('發布給本班', 'Publish to this class', 'Công bố cho lớp này')}
+            </button>
+          </>
+        }
+      >
+        <div className="staff-form">
+          {className && (
+            <dl className="staff-facts sr-pubs__facts">
               <div>
-                <h3 className="text-base font-semibold text-ink">{speakingExamName(item.exam.name, i18n.resolvedLanguage)}</h3>
-                {version(item) && (
-                  <small>{[version(item), item.snapshot?.rubricVersion].filter(Boolean).join(' · ')}</small>
-                )}
-                <p className="text-sm text-ink-soft">
-                  {t('publication.maxRuns')}: {item.maxRuns} ·{' '}
-                  <span className={'inline-block rounded-md px-2 py-1 text-sm font-medium ' +
-                      (item.active ? 'bg-brand-light text-brand' : 'bg-slate-050 text-ink-soft')}>
-                      {t(item.active ? 'publication.active' : 'publication.closed')}
-                    </span>
-                </p>
+                <dt>{text('班級', 'Class', 'Lớp')}</dt>
+                <dd>{className}</dd>
               </div>
-              {!disabled && (
-                <Button variant="outline" onClick={() => choose(item.examId)}>
-                  {t('manage.edit')}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing && !disabled && (
-        <form onSubmit={save} className="flex flex-col gap-4">
-          <h3 className="mt-4 font-semibold">
-            {className} · {selected ? speakingExamName(selected.name, i18n.resolvedLanguage) : t('publication.choose')}
-          </h3>
-          {scope && <p>{scope}</p>}
-          <label className="flex flex-col gap-2 text-sm">
-            {t('publication.exam')}
+            </dl>
+          )}
+          <StaffField label={text('考卷', 'Assessment', 'Bài thi')} htmlFor="publication-exam" required help={scope || undefined} locale={locale}>
             <select
-              aria-label={t('publication.exam')}
-              className="h-11 rounded-md border border-line bg-white px-3"
+              id="publication-exam"
+              className="staff-input"
               required
               value={examId}
               disabled={busy}
@@ -202,28 +251,30 @@ export function ClassPublications({
               <option value="">{t('publication.choose')}</option>
               {available?.map((exam) => (
                 <option key={exam.id} value={exam.id}>
-                  {speakingExamName(exam.name, i18n.resolvedLanguage)}
+                  {speakingExamName(exam.name, locale)}
                 </option>
               ))}
             </select>
-          </label>
-          <div className="grid gap-4 md:grid-cols-2">
-            <p className="text-sm text-ink-soft md:col-span-2">{t('sw.examPolicy')}</p>
-            <Field
-              label={t('publication.maxRuns')}
-              type="number"
-              required
-              min={1}
-              max={100}
-              value={maxRuns}
-              disabled={busy}
-              onChange={(event) => setMaxRuns(Number(event.target.value))}
-            />
-            <label className="flex flex-col gap-2 text-sm">
-              {t('publication.feedbackLocale')}
+          </StaffField>
+          <div className="staff-form__row">
+            <StaffField label={t('publication.maxRuns')} htmlFor="publication-runs" required locale={locale}>
+              <input
+                id="publication-runs"
+                className="staff-input"
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                max={100}
+                value={maxRuns}
+                disabled={busy}
+                onChange={(event) => setMaxRuns(Number(event.target.value))}
+              />
+            </StaffField>
+            <StaffField label={t('publication.feedbackLocale')} htmlFor="publication-language" locale={locale}>
               <select
-                aria-label={t('publication.feedbackLocale')}
-                className="h-11 rounded-md border border-line bg-white px-3"
+                id="publication-language"
+                className="staff-input"
                 value={feedbackLocale}
                 disabled={busy}
                 onChange={(event) => setFeedbackLocale(event.target.value)}
@@ -233,34 +284,28 @@ export function ClassPublications({
                 <option value="EN">English</option>
                 <option value="VI">Tiếng Việt</option>
               </select>
-            </label>
+            </StaffField>
           </div>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="staff-field staff-field--inline">
             <input
               type="checkbox"
+              className="staff-check"
               checked={active}
               disabled={busy}
               onChange={(event) => setActive(event.target.checked)}
             />
             {t('publication.active')}
           </label>
-          <div className="staff-actions">
-            <Button type="submit" disabled={busy || !selected || !publications.isSuccess || !exams.isSuccess}>
-              {t('publication.save')}
-            </Button>
-            <Button
-              disabled={busy}
-              variant="outline"
-              onClick={() => {
-                setMessage('');
-                setEditing(false);
-              }}
-            >
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </form>
-      )}
+          <p className="staff-field__help">
+            {t('sw.examPolicy')} {t('publication.help')}
+          </p>
+          {message && failed && (
+            <p role="alert" className="staff-field__error">
+              {message}
+            </p>
+          )}
+        </div>
+      </StaffDialog>
     </section>
   );
 }

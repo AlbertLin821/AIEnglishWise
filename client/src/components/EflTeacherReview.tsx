@@ -2,12 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { writingApi } from '../api';
 import { axes, axisName, type EflRecord, type Scores } from '../utils/efl';
 import { EflScores } from './EflPracticePanel';
+import { staffDateTime } from '../pages/teacher/resultsFormat';
 import type { ActivityItem, ActivityState } from './PracticeScaffoldPanel';
 
 const statusText = {
   new: ['尚未開始', 'Not started'],
   ready: ['已提供提示', 'Hint given'],
-  review: ['等待複核', 'Needs review'],
+  review: ['等待覆核', 'Needs review'],
   retest: ['請學生重答', 'Retry requested'],
   independent: ['自主完成', 'Independent'],
   completed: ['已完成', 'Complete'],
@@ -19,7 +20,7 @@ function Round({ entry, en }: { entry: EflRecord; en: boolean }) {
     : source === 'baseline' ? (en ? 'Pre-test planning' : '前測規劃') : 'AI';
   return <article>
     <p className="efl-caption">
-      <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString(en ? 'en-US' : 'zh-TW')}</time>
+      <time dateTime={entry.createdAt}>{staffDateTime(entry.createdAt)}</time>
       {' · '}{origin}{status && ' · ' + statusText[status][en ? 1 : 0]}
     </p>
     {answer && <blockquote lang="en">{answer}</blockquote>}
@@ -62,7 +63,7 @@ export function TeacherDecision({ questionId, sessionId, en, onChange, formal }:
     const form = new FormData(event.currentTarget);
     const reason = String(form.get('reason') ?? '').trim();
     if (!reason) {
-      setError(en ? 'Enter a review note.' : '請填寫複核說明。');
+      setError(en ? 'Enter a review note.' : '請填寫覆核說明。');
       return;
     }
     const scores = approve ? Object.fromEntries(axes.map(key => [key, Number(form.get(key))])) as Scores : undefined;
@@ -72,12 +73,12 @@ export function TeacherDecision({ questionId, sessionId, en, onChange, formal }:
       const response = await writingApi.reviewActivity(sessionId, questionId, { scores, reason });
       onChange(response.data);
     } catch {
-      setError(en ? 'Review not saved. Reload to check the latest status.' : '未能儲存複核結果，請重新載入確認最新狀態。');
+      setError(en ? 'Review not saved. Reload to check the latest status.' : '未能儲存覆核結果，請重新載入確認最新狀態。');
     } finally { setBusy(false); }
   }
 
   return <form onSubmit={submit}>
-    {formal ? <p>{en ? 'Confirm the four scores if this response has enough evidence. Otherwise arrange a separate retest.' : '若原稿足以評量，可核定四項分數。若仍缺乏證據，請另行安排補測。'}</p> : <label>{en ? 'Review decision' : '複核決定'}
+    {formal ? <p>{en ? 'Confirm the four scores if this response has enough evidence. Otherwise arrange a separate retest.' : '若原稿足以評量，可核定四項分數。若仍缺乏證據，請另行安排補測。'}</p> : <label>{en ? 'Review decision' : '覆核決定'}
       <select className="form-input" value={approve ? 'complete' : 'retry'} disabled={busy}
         onChange={e => setApprove(e.target.value === 'complete')}>
         <option value="complete">{en ? 'Confirm scores and complete task' : '核定分數，完成本題'}</option>
@@ -93,7 +94,7 @@ export function TeacherDecision({ questionId, sessionId, en, onChange, formal }:
         </select>
       </label>)}
     </fieldset>}
-    <label className="mt-md">{en ? 'Reason or revision guidance' : '複核說明或重答方向'}
+    <label className="mt-md">{en ? 'Reason or revision guidance' : '覆核說明或重答方向'}
       <textarea name="reason" className="form-input" rows={2} required maxLength={1500} disabled={busy} />
     </label>
     {error && <p className="text-danger" role="alert">{error}</p>}
@@ -128,7 +129,7 @@ export default function EflTeacherReview({ review, canReview, ...props }: Props 
         {canReview && item.status === 'review' && <TeacherDecision {...props} questionId={item.questionId}
           onChange={data => {
             props.onChange(data);
-            setSaved(title(item, index) + (en ? ' · Review saved.' : ' · 複核結果已儲存。'));
+            setSaved(title(item, index) + (en ? ' · Review saved.' : ' · 覆核結果已儲存。'));
           }} />}
       </details>
     ))}

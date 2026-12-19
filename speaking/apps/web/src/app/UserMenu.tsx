@@ -3,9 +3,22 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { LogOutIcon, SettingsIcon, cn, useDismiss, useMenuPosition } from '@speakingwise/ui';
+import { LogOutIcon, SettingsIcon, useDismiss, useMenuPosition } from '@speakingwise/ui';
 
 import { useSession } from '../lib/session';
+
+/** The same 16px line icon style as SettingsIcon and LogOutIcon, so the three items line up. */
+function LockIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+/* Students use this menu on tablets too: every item keeps a 44px target at any width. */
+const TOUCH = { minHeight: 44 };
 
 export function UserMenu() {
   const { t } = useTranslation();
@@ -90,9 +103,9 @@ export function UserMenu() {
               buttonRef.current?.focus();
             }
           }}
-          className="fixed z-50 w-60 overflow-y-auto overscroll-contain rounded-md border border-line bg-white shadow-md"
+          className="staff-menu fixed z-50 w-60 overflow-y-auto overscroll-contain"
         >
-          <div className="flex items-center gap-3 border-b border-line px-3 py-3">
+          <div className="flex items-center gap-3 px-2.5 py-2">
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-light text-sm font-semibold text-brand">
               {initial}
             </span>
@@ -101,16 +114,14 @@ export function UserMenu() {
               <span className="block truncate text-xs text-ink-soft">{user.email}</span>
             </span>
           </div>
+          <hr className="staff-menu__sep" />
 
           <Link
             to="/settings"
             role="menuitem"
             tabIndex={-1}
             onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
-            className={cn(
-              'flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-ink',
-              'min-h-12 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
-            )}
+            className="staff-menu__item" style={TOUCH}
           >
             <SettingsIcon size={16} />
             {t('nav.settings')}
@@ -118,9 +129,11 @@ export function UserMenu() {
 
           <Link to="/account-security" role="menuitem" tabIndex={-1}
             onClick={() => { setOpen(false); buttonRef.current?.focus(); }}
-            className="flex min-h-12 w-full items-center px-3 py-2.5 text-left text-sm text-ink hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
+            className="staff-menu__item" style={TOUCH}>
+            <LockIcon />
             {t('security.title')}
           </Link>
+          <hr className="staff-menu__sep" />
 
           <button
             type="button"
@@ -131,10 +144,7 @@ export function UserMenu() {
               buttonRef.current?.focus();
               void signOut();
             }}
-            className={cn(
-              'flex w-full items-center gap-2.5 border-t border-line px-3 py-2.5 text-left text-sm text-ink',
-              'min-h-12 hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand',
-            )}
+            className="staff-menu__item" style={TOUCH}
           >
             <LogOutIcon size={16} />
             {t('auth.logout')}

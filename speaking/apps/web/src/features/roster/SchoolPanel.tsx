@@ -8,7 +8,7 @@ import { AssignTeacherDialog } from './AssignTeacherDialog';
 import type { FolderAction } from './folders';
 import { FormDialog, type FormValues } from './FormDialog';
 import { RosterError, rosterApi, rosterErrorKey, type Platform, type SchoolTeacher, type Staff, type TreeSchool } from './roster-api';
-import { TeacherStrip } from './RosterFolders';
+import { RosterHeader, TeacherStrip } from './RosterFolders';
 
 interface Props {
   school: TreeSchool;
@@ -22,8 +22,10 @@ interface Props {
   onRequestTaken?: () => void;
   /** A choice from a teacher's menu; the page owns the confirmations. */
   onAction: (action: FolderAction) => void;
-  /** The school's classes, shown under its teachers. */
+  /** The school's classes, shown above its teachers. */
   children?: ReactNode;
+  /** The breadcrumb above the school name. Without one this school is the viewer's first page. */
+  crumbs?: ReactNode;
 }
 
 interface Pending {
@@ -33,7 +35,7 @@ interface Pending {
   missing: Platform[];
 }
 
-export function SchoolPanel({ school, admin, actorId, onClassCreated, request, onRequestTaken, onAction, children }: Props) {
+export function SchoolPanel({ school, admin, actorId, onClassCreated, request, onRequestTaken, onAction, children, crumbs }: Props) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [dialog, setDialog] = useState<'class' | 'teacher' | null>(null);
@@ -175,27 +177,27 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-xl font-semibold text-ink">{school.name}</h2>
-          <p className="text-sm text-ink-soft">{t('roster.school.code', { code: school.code })}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {admin && <Button variant="outline" size="sm" disabled={busy} onClick={() => setDialog('teacher')}>{t('roster.school.addTeacher')}</Button>}
-          <Button size="sm" disabled={busy} onClick={() => { setLeadId(''); setDialog('class'); }}>{t('roster.school.addClass')}</Button>
-        </div>
-      </header>
-      {error && !dialog && !pending && <p role="alert" className="rounded-md border border-danger/40 bg-danger-light px-4 py-3 text-sm text-ink">{error}</p>}
+    <>
+      {/* A teacher with one school lands here: the page keeps the menu's name and says which school it is. */}
+      <RosterHeader
+        crumbs={crumbs}
+        title={crumbs ? school.name : t('roster.title')}
+        description={crumbs ? t('roster.school.code', { code: school.code }) : `${school.name} · ${t('roster.school.code', { code: school.code })}`}
+        actions={<>
+          {admin && <Button variant="outline" disabled={busy} onClick={() => setDialog('teacher')}>{t('roster.school.addTeacher')}</Button>}
+          <Button disabled={busy} onClick={() => { setLeadId(''); setDialog('class'); }}>{t('roster.school.addClass')}</Button>
+        </>}
+      />
+      {error && !dialog && !pending && <div role="alert" className="staff-error roster-alert"><p className="staff-error__text">{error}</p></div>}
 
-      <TeacherStrip school={school} canManage={admin} onAction={onAction} />
       {children}
+      <TeacherStrip school={school} canManage={admin} onAction={onAction} />
 
       <FormDialog
         open={dialog === 'class'}
         title={t('roster.school.addClass')}
         description={newLead ? t('roster.school.newLead', { name: newLead }) : undefined}
-                fields={[
+        fields={[
           { name: 'name', label: t('roster.class.name'), type: 'text' },
           ...(admin ? [{ name: 'teacher', label: t('roster.class.leadTeacher'), type: 'combo' as const, initial: leadPool.filter((x) => x.id === leadId).map(leadLabel)[0] ?? '', options: leadPool.map(leadLabel), placeholder: t('roster.school.noLead'), hint: t('roster.school.leadHint') }] : []),
           ...(newLead ? [
@@ -230,6 +232,6 @@ export function SchoolPanel({ school, admin, actorId, onClassCreated, request, o
         <AssignTeacherDialog open teacher={pending.teacher} missing={pending.missing} admin={admin} busy={busy} error={error}
           onEnableAndAssign={() => void enableAndAssign()} onClose={() => { setPending(null); setError(null); }} />
       )}
-    </div>
+    </>
   );
 }

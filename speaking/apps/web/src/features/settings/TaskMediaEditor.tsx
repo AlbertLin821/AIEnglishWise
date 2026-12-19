@@ -7,9 +7,9 @@ import { TaskImage } from '../speaking/TaskImage';
 import { QuestionAudioBar } from '../speaking/QuestionAudioBar';
 
 const labels = {
-  'zh-TW': { title: '題目圖片與音檔', hint: '圖片限 PNG、JPG、WebP，12 MB。音檔限 20 MB、10 分鐘。上傳後自動套用到題目。示範解答音檔請在下方另行上傳。移出素材庫不會刪除已發布試卷的素材。', file: '選擇素材檔案', upload: '上傳素材', none: '不使用', image: '題目圖片', audio: '題目音檔', question: '第幾題', private: '教師評分參考', privateHint: '僅用於伺服器評分，不會傳送給學生。這裡與交卷後開放的範例／解析分開。', groundTruth: '標準答案／Ground Truth', factSheet: '事實資料／Fact Sheet', checks: '檢核點（每行一項）', points: '參考要點（每行一項）', strategy: '動態討論策略', remove: '移出素材庫', tts: '用文字產生音檔', ttsHint: '貼上英文文字，由 Fish Audio 產生真人感語音，完成後自動套用到目前選的題號。最多 5000 字元。', ttsText: '英文文字', ttsName: '音檔名稱（選填）', ttsGenerate: '產生音檔', ttsOff: '伺服器尚未設定 Fish Audio API key，暫時無法用文字產生音檔。', ttsVoice: '聲音', voices: { 'us-female': '美式女聲', 'us-male': '美式男聲', 'uk-female': '英式女聲', 'uk-male': '英式男聲' } },
-  en: { title: 'Question images and audio', hint: 'PNG, JPG or WebP images: 12 MB. Audio: 20 MB and 10 minutes. Uploads are selected automatically. Add model audio below. Removing a library item preserves published copies.', file: 'Choose media file', upload: 'Upload media', none: 'None', image: 'Question image', audio: 'Question audio', question: 'Question number', private: 'Teacher grading references', privateHint: 'Used for server grading only. Students do not receive these references. Post-submission examples are edited separately.', groundTruth: 'Ground truth', factSheet: 'Fact sheet', checks: 'Checkpoints (one per line)', points: 'Reference points (one per line)', strategy: 'Discussion strategy', remove: 'Remove from library', tts: 'Generate audio from text', ttsHint: 'Paste English text and Fish Audio creates natural speech. The audio is applied to the selected question. Up to 5000 characters.', ttsText: 'English text', ttsName: 'Audio name (optional)', ttsGenerate: 'Generate audio', ttsOff: 'The server has no Fish Audio API key yet, so text to audio is unavailable.', ttsVoice: 'Voice', voices: { 'us-female': 'American female', 'us-male': 'American male', 'uk-female': 'British female', 'uk-male': 'British male' } },
-  vi: { title: 'Ảnh và âm thanh câu hỏi', hint: 'Ảnh PNG, JPG, WebP: 12 MB. Âm thanh: 20 MB, 10 phút. Tự chọn sau khi tải lên. Thêm âm thanh bài mẫu bên dưới. Xóa khỏi thư viện vẫn giữ bản đã phát hành.', file: 'Chọn tệp tư liệu', upload: 'Tải tư liệu', none: 'Không dùng', image: 'Ảnh câu hỏi', audio: 'Âm thanh câu hỏi', question: 'Số câu hỏi', private: 'Tài liệu chấm điểm của giáo viên', privateHint: 'Chỉ dùng để chấm điểm trên máy chủ, không gửi cho học sinh. Ví dụ sau khi nộp bài được chỉnh sửa riêng.', groundTruth: 'Đáp án chuẩn', factSheet: 'Dữ kiện', checks: 'Điểm kiểm tra (mỗi dòng một ý)', points: 'Ý tham khảo (mỗi dòng một ý)', strategy: 'Chiến lược thảo luận', remove: 'Bỏ khỏi thư viện', tts: 'Tạo âm thanh từ văn bản', ttsHint: 'Dán văn bản tiếng Anh, Fish Audio sẽ tạo giọng đọc tự nhiên và gán cho câu hỏi đang chọn. Tối đa 5000 ký tự.', ttsText: 'Văn bản tiếng Anh', ttsName: 'Tên tệp (không bắt buộc)', ttsGenerate: 'Tạo âm thanh', ttsOff: 'Máy chủ chưa cấu hình khóa API Fish Audio nên chưa thể tạo âm thanh từ văn bản.', ttsVoice: 'Giọng đọc', voices: { 'us-female': 'Nữ giọng Mỹ', 'us-male': 'Nam giọng Mỹ', 'uk-female': 'Nữ giọng Anh', 'uk-male': 'Nam giọng Anh' } },
+  'zh-TW': { title: '題目圖片與音檔', hint: '圖片限 PNG、JPG、WebP，12 MB。音檔限 20 MB、10 分鐘。上傳後自動套用到題目。示範解答音檔請在下方另行上傳。移出素材庫不會刪除已發布試卷的素材。', library: '素材庫', chooseFirst: '選擇檔案後即可上傳。', currentImage: '目前的圖片', currentAudio: '目前的音檔', file: '選擇素材檔案', upload: '上傳素材', none: '不使用', image: '題目圖片', audio: '題目音檔', question: '第幾題', private: '教師評分參考', privateHint: '僅用於伺服器評分，不會傳送給學生。這裡與交卷後開放的範例／解析分開。', groundTruth: '標準答案／Ground Truth', factSheet: '事實資料／Fact Sheet', checks: '檢核點（每行一項）', points: '參考要點（每行一項）', strategy: '動態討論策略', remove: '移出素材庫', tts: '用文字產生音檔', ttsHint: '貼上英文文字，由 Fish Audio 產生真人感語音，完成後自動套用到目前選的題號。最多 5000 字元。', ttsText: '英文文字', ttsName: '音檔名稱（選填）', ttsGenerate: '產生音檔', ttsOff: '伺服器尚未設定 Fish Audio API key，暫時無法用文字產生音檔。', ttsVoice: '聲音', voices: { 'us-female': '美式女聲', 'us-male': '美式男聲', 'uk-female': '英式女聲', 'uk-male': '英式男聲' } },
+  en: { title: 'Question images and audio', hint: 'PNG, JPG or WebP images: 12 MB. Audio: 20 MB and 10 minutes. Uploads are selected automatically. Add model audio below. Removing a library item preserves published copies.', library: 'Media library', chooseFirst: 'Choose a file to enable upload.', currentImage: 'Current image', currentAudio: 'Current audio', file: 'Choose media file', upload: 'Upload media', none: 'None', image: 'Question image', audio: 'Question audio', question: 'Question number', private: 'Teacher grading references', privateHint: 'Used for server grading only. Students do not receive these references. Post-submission examples are edited separately.', groundTruth: 'Ground truth', factSheet: 'Fact sheet', checks: 'Checkpoints (one per line)', points: 'Reference points (one per line)', strategy: 'Discussion strategy', remove: 'Remove from library', tts: 'Generate audio from text', ttsHint: 'Paste English text and Fish Audio creates natural speech. The audio is applied to the selected question. Up to 5000 characters.', ttsText: 'English text', ttsName: 'Audio name (optional)', ttsGenerate: 'Generate audio', ttsOff: 'The server has no Fish Audio API key yet, so text to audio is unavailable.', ttsVoice: 'Voice', voices: { 'us-female': 'American female', 'us-male': 'American male', 'uk-female': 'British female', 'uk-male': 'British male' } },
+  vi: { title: 'Ảnh và âm thanh câu hỏi', hint: 'Ảnh PNG, JPG, WebP: 12 MB. Âm thanh: 20 MB, 10 phút. Tự chọn sau khi tải lên. Thêm âm thanh bài mẫu bên dưới. Xóa khỏi thư viện vẫn giữ bản đã phát hành.', library: 'Thư viện tư liệu', chooseFirst: 'Chọn tệp để bật nút tải lên.', currentImage: 'Ảnh hiện tại', currentAudio: 'Âm thanh hiện tại', file: 'Chọn tệp tư liệu', upload: 'Tải tư liệu', none: 'Không dùng', image: 'Ảnh câu hỏi', audio: 'Âm thanh câu hỏi', question: 'Số câu hỏi', private: 'Tài liệu chấm điểm của giáo viên', privateHint: 'Chỉ dùng để chấm điểm trên máy chủ, không gửi cho học sinh. Ví dụ sau khi nộp bài được chỉnh sửa riêng.', groundTruth: 'Đáp án chuẩn', factSheet: 'Dữ kiện', checks: 'Điểm kiểm tra (mỗi dòng một ý)', points: 'Ý tham khảo (mỗi dòng một ý)', strategy: 'Chiến lược thảo luận', remove: 'Bỏ khỏi thư viện', tts: 'Tạo âm thanh từ văn bản', ttsHint: 'Dán văn bản tiếng Anh, Fish Audio sẽ tạo giọng đọc tự nhiên và gán cho câu hỏi đang chọn. Tối đa 5000 ký tự.', ttsText: 'Văn bản tiếng Anh', ttsName: 'Tên tệp (không bắt buộc)', ttsGenerate: 'Tạo âm thanh', ttsOff: 'Máy chủ chưa cấu hình khóa API Fish Audio nên chưa thể tạo âm thanh từ văn bản.', ttsVoice: 'Giọng đọc', voices: { 'us-female': 'Nữ giọng Mỹ', 'us-male': 'Nam giọng Mỹ', 'uk-female': 'Nữ giọng Anh', 'uk-male': 'Nam giọng Anh' } },
 };
 export type TeacherReference = { groundTruth: string; factSheet: string; referencePoints: string[]; checkpoints: string[]; discussionStrategy: string };
 export const emptyReference: TeacherReference = { groundTruth: '', factSheet: '', referencePoints: [], checkpoints: [], discussionStrategy: '' };
@@ -54,37 +54,142 @@ export function TaskMediaEditor({ examId, content, onChange, questionCount, allo
     finally { setBusy(false); }
   }
   const selected = content.audio?.find(audio => audio.index === index)?.url ?? '';
-  const selectClass = 'h-11 min-w-0 rounded-md border border-line bg-white px-3 text-ink';
-  return <fieldset className="flex min-w-0 flex-col gap-4 rounded-lg border border-line p-4"><legend className="px-2 font-medium">{copy.title}</legend><p className="text-sm leading-relaxed text-ink-soft">{copy.hint}</p>
-    <label className="flex min-w-0 flex-col gap-2 text-sm">{copy.file}<input ref={input} type="file" onChange={event => setChosen(Boolean(event.target.files?.length))} accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/webm" className="min-h-11 min-w-0 max-w-full" disabled={busy} /></label>
-    {!chosen && <p className="text-sm text-ink-soft">{i18n.language === 'vi' ? 'Chọn tệp để bật nút tải lên.' : i18n.language === 'en' ? 'Choose a file to enable upload.' : '選擇檔案後即可上傳。'}</p>}
-    <Button type="button" variant="outline" disabled={busy || !chosen} onClick={() => void upload()}>{busy ? t('common.loading') : copy.upload}</Button>
-    <details className="rounded-md border border-line p-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">{copy.tts}</summary><div className="flex flex-col gap-3">
-      <p className="text-sm leading-relaxed text-ink-soft">{copy.ttsHint}</p>
-      {ttsStatus.isPending && <LoadingState label={t('common.loading')} />}
-      {ttsStatus.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void ttsStatus.refetch()} />}
-      {ttsStatus.data?.enabled === false && <p className="text-sm text-ink-soft">{copy.ttsOff}</p>}
-      {ttsStatus.data?.enabled && <>
-        <label className="flex flex-col gap-2 text-sm">{copy.ttsText}<textarea lang="en" maxLength={5000} className="min-h-32 rounded-md border border-line bg-white p-3 text-ink" value={ttsText} disabled={busy} onChange={event => setTtsText(event.target.value)} /></label>
-        <p className="text-right text-xs text-ink-soft">{ttsText.length} / 5000</p>
-        <label className="flex flex-col gap-2 text-sm">{copy.ttsVoice}<select className={selectClass} value={ttsVoice} disabled={busy} onChange={event => setTtsVoice(event.target.value as VoiceKey)}>{(ttsStatus.data.voices ?? []).map(voice => <option key={voice} value={voice}>{copy.voices[voice]}</option>)}</select></label>
-        <label className="flex flex-col gap-2 text-sm">{copy.ttsName}<input maxLength={120} className={selectClass} value={ttsName} disabled={busy} onChange={event => setTtsName(event.target.value)} /></label>
-        <p className="text-sm text-ink-soft">{copy.question}: {index + 1}</p>
-        <Button type="button" variant="outline" disabled={busy || !ttsText.trim()} onClick={() => void generate()}>{busy ? t('common.loading') : copy.ttsGenerate}</Button>
-      </>}
-    </div></details>
-    {query.isPending && <LoadingState label={t('common.loading')} />}{query.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />}
-    {error && <p role="alert" className="break-words text-sm text-danger">{error}</p>}
-    {allowImage && <label className="flex flex-col gap-2 text-sm">{copy.image}<select className={selectClass} value={content.imageUrl ?? ''} onChange={event => onChange({ ...content, imageUrl: event.target.value })}><option value="">{copy.none}</option>{content.imageUrl && !query.data?.some(asset => asset.url === content.imageUrl) && <option value={content.imageUrl}>{content.imageUrl}</option>}{query.data?.filter(asset => asset.kind === 'image').map(asset => <option key={asset.id} value={asset.url}>{asset.name}</option>)}</select></label>}
-    {allowImage && content.imageUrl && <TaskImage src={content.imageUrl} alt="" />}
-    <div className="grid gap-4 md:grid-cols-2"><label className="flex flex-col gap-2 text-sm">{copy.question}<select className={selectClass} value={index} onChange={event => setIndex(Number(event.target.value))}>{Array.from({ length: Math.max(1, questionCount) }, (_, number) => <option key={number} value={number}>{number + 1}</option>)}</select></label><label className="flex flex-col gap-2 text-sm">{copy.audio}<select className={selectClass} value={selected} onChange={event => onChange({ ...content, audio: [...(content.audio ?? []).filter(audio => audio.index !== index), ...(event.target.value ? [{ index, url: event.target.value, segments: [] }] : [])] })}><option value="">{copy.none}</option>{selected && !query.data?.some(asset => asset.url === selected) && <option value={selected}>{selected}</option>}{query.data?.filter(asset => asset.kind === 'audio').map(asset => <option key={asset.id} value={asset.url}>{asset.name} · {Math.ceil(asset.durationSeconds ?? 0)}s</option>)}</select></label></div>
-    {selected && <QuestionAudioBar text={copy.audio} audioUrl={selected} playCount={null} />}
-    {Boolean(query.data?.length) && <details><summary className="min-h-11 cursor-pointer py-3 text-sm">{copy.title} ({query.data?.length})</summary><ul className="divide-y divide-line">{query.data?.map(asset => <li key={asset.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span className="min-w-0 break-all text-sm">{asset.name}</span><Button type="button" variant="outline" disabled={busy} onClick={() => setRemoving(asset)}>{copy.remove}</Button></li>)}</ul></details>}
-    <ConfirmDialog open={Boolean(removing)} title={copy.remove} confirmLabel={copy.remove} cancelLabel={t('common.cancel')} busy={busy} onConfirm={() => void archive()} onCancel={() => setRemoving(null)}><p>{removing?.name}</p><p className="mt-3">{copy.hint}</p></ConfirmDialog>
-  </fieldset>;
+  const several = Math.max(1, questionCount) > 1;
+  return (
+    <section className="staff-form__section teaching-media">
+      <h2 className="staff-form__title">{copy.title}</h2>
+      <p className="staff-field__help">{copy.hint}</p>
+      <div className="staff-field">
+        <label className="staff-field__label" htmlFor="task-media-file">{copy.file}</label>
+        <div className="teaching-media__upload">
+          <input
+            id="task-media-file"
+            ref={input}
+            type="file"
+            onChange={event => setChosen(Boolean(event.target.files?.length))}
+            accept="image/png,image/jpeg,image/webp,audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/webm"
+            aria-describedby={chosen ? undefined : 'task-media-file-help'}
+            disabled={busy}
+          />
+          <Button type="button" variant="outline" disabled={busy || !chosen} onClick={() => void upload()}>{busy ? t('common.loading') : copy.upload}</Button>
+        </div>
+        {!chosen && <p id="task-media-file-help" className="staff-field__help">{copy.chooseFirst}</p>}
+      </div>
+      {query.isPending && <LoadingState label={t('common.loading')} />}
+      {query.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void query.refetch()} />}
+      {error && <p role="alert" className="staff-field__error teaching-media__error">{error}</p>}
+      {allowImage && (
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor="task-media-image">{copy.image}</label>
+          <select id="task-media-image" className="staff-input" value={content.imageUrl ?? ''} onChange={event => onChange({ ...content, imageUrl: event.target.value })}>
+            <option value="">{copy.none}</option>
+            {content.imageUrl && !query.data?.some(asset => asset.url === content.imageUrl) && <option value={content.imageUrl}>{copy.currentImage}</option>}
+            {query.data?.filter(asset => asset.kind === 'image').map(asset => <option key={asset.id} value={asset.url}>{asset.name}</option>)}
+          </select>
+        </div>
+      )}
+      {allowImage && content.imageUrl && <TaskImage src={content.imageUrl} alt="" />}
+      <div className={several ? 'teaching-media__audio' : undefined}>
+        {several && (
+          <div className="staff-field">
+            <label className="staff-field__label" htmlFor="task-media-index">{copy.question}</label>
+            <select id="task-media-index" className="staff-input" value={index} onChange={event => setIndex(Number(event.target.value))}>
+              {Array.from({ length: Math.max(1, questionCount) }, (_, number) => <option key={number} value={number}>{number + 1}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor="task-media-audio">{copy.audio}</label>
+          <select
+            id="task-media-audio"
+            className="staff-input"
+            value={selected}
+            onChange={event => onChange({ ...content, audio: [...(content.audio ?? []).filter(audio => audio.index !== index), ...(event.target.value ? [{ index, url: event.target.value, segments: [] }] : [])] })}
+          >
+            <option value="">{copy.none}</option>
+            {selected && !query.data?.some(asset => asset.url === selected) && <option value={selected}>{copy.currentAudio}</option>}
+            {query.data?.filter(asset => asset.kind === 'audio').map(asset => <option key={asset.id} value={asset.url}>{asset.name} · {Math.ceil(asset.durationSeconds ?? 0)}s</option>)}
+          </select>
+        </div>
+      </div>
+      {selected && <QuestionAudioBar text={copy.audio} audioUrl={selected} playCount={null} />}
+      <div className="teaching-folds">
+        <details className="staff-collapse">
+          <summary>{copy.tts}</summary>
+          <div className="staff-collapse__body teaching-fold__body">
+            <p className="staff-field__help">{copy.ttsHint}</p>
+            {ttsStatus.isPending && <LoadingState label={t('common.loading')} />}
+            {ttsStatus.isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void ttsStatus.refetch()} />}
+            {ttsStatus.data?.enabled === false && <p className="staff-field__help">{copy.ttsOff}</p>}
+            {ttsStatus.data?.enabled && <>
+              <div className="staff-field">
+                <label className="staff-field__label" htmlFor="task-media-tts">{copy.ttsText}</label>
+                <textarea id="task-media-tts" lang="en" maxLength={5000} className="staff-input teaching-textarea" aria-describedby="task-media-tts-count" value={ttsText} disabled={busy} onChange={event => setTtsText(event.target.value)} />
+                <p id="task-media-tts-count" className="staff-field__help teaching-media__count">{ttsText.length} / 5000</p>
+              </div>
+              <div className="staff-form__row">
+                <div className="staff-field">
+                  <label className="staff-field__label" htmlFor="task-media-voice">{copy.ttsVoice}</label>
+                  <select id="task-media-voice" className="staff-input" value={ttsVoice} disabled={busy} onChange={event => setTtsVoice(event.target.value as VoiceKey)}>
+                    {(ttsStatus.data.voices ?? []).map(voice => <option key={voice} value={voice}>{copy.voices[voice]}</option>)}
+                  </select>
+                </div>
+                <div className="staff-field">
+                  <label className="staff-field__label" htmlFor="task-media-name">{copy.ttsName}</label>
+                  <input id="task-media-name" maxLength={120} className="staff-input" value={ttsName} disabled={busy} onChange={event => setTtsName(event.target.value)} />
+                </div>
+              </div>
+              <div className="teaching-media__run">
+                <Button type="button" variant="outline" disabled={busy || !ttsText.trim()} onClick={() => void generate()}>{busy ? t('common.loading') : copy.ttsGenerate}</Button>
+                {several && <span className="staff-field__help">{copy.question}: {index + 1}</span>}
+              </div>
+            </>}
+          </div>
+        </details>
+        {Boolean(query.data?.length) && (
+          <details className="staff-collapse">
+            <summary>{copy.library} ({query.data?.length})</summary>
+            <div className="staff-collapse__body">
+              <ul className="staff-list teaching-media__assets">
+                {query.data?.map(asset => (
+                  <li key={asset.id}>
+                    <span className="teaching-media__name">{asset.name}</span>
+                    <span className="staff-list__actions">
+                      <button type="button" className="staff-btn staff-btn--quiet staff-btn--compact" disabled={busy} onClick={() => setRemoving(asset)}>{copy.remove}</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        )}
+      </div>
+      <ConfirmDialog open={Boolean(removing)} title={copy.remove} confirmLabel={copy.remove} cancelLabel={t('common.cancel')} busy={busy} onConfirm={() => void archive()} onCancel={() => setRemoving(null)}><p>{removing?.name}</p><p className="mt-3">{copy.hint}</p></ConfirmDialog>
+    </section>
+  );
 }
 
 export function TeacherReferenceEditor({ value, onChange }: { value?: TeacherReference | null; onChange: (value: TeacherReference) => void }) {
   const { i18n } = useTranslation(); const copy = labels[i18n.language as keyof typeof labels] ?? labels.en; const reference = { ...emptyReference, ...value };
-  return <details><summary className="min-h-11 cursor-pointer py-3 font-medium">{copy.private}</summary><p className="mb-4 text-sm text-ink-soft">{copy.privateHint}</p><div className="grid gap-4 md:grid-cols-2">{(['groundTruth', 'factSheet', 'points', 'checks', 'strategy'] as const).map(key => <label key={key} className="flex flex-col gap-2 text-sm">{copy[key]}<textarea aria-label={copy[key]} className="min-h-28 rounded-md border border-line bg-white p-3 text-ink" value={key === 'points' ? reference.referencePoints.join('\n') : key === 'checks' ? reference.checkpoints.join('\n') : key === 'strategy' ? reference.discussionStrategy : reference[key]} onChange={event => onChange({ ...reference, ...(key === 'points' ? { referencePoints: event.target.value.split('\n') } : key === 'checks' ? { checkpoints: event.target.value.split('\n') } : key === 'strategy' ? { discussionStrategy: event.target.value } : { [key]: event.target.value }) })} /></label>)}</div></details>;
+  return (
+    <details className="staff-collapse teaching-reference">
+      <summary>{copy.private}</summary>
+      <div className="staff-collapse__body teaching-fold__body">
+        <p className="staff-field__help">{copy.privateHint}</p>
+        <div className="staff-form__row">
+          {(['groundTruth', 'factSheet', 'points', 'checks', 'strategy'] as const).map(key => (
+            <label key={key} className="staff-field">
+              <span className="staff-field__label">{copy[key]}</span>
+              <textarea
+                aria-label={copy[key]}
+                className="staff-input teaching-textarea"
+                value={key === 'points' ? reference.referencePoints.join('\n') : key === 'checks' ? reference.checkpoints.join('\n') : key === 'strategy' ? reference.discussionStrategy : reference[key]}
+                onChange={event => onChange({ ...reference, ...(key === 'points' ? { referencePoints: event.target.value.split('\n') } : key === 'checks' ? { checkpoints: event.target.value.split('\n') } : key === 'strategy' ? { discussionStrategy: event.target.value } : { [key]: event.target.value }) })}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    </details>
+  );
 }

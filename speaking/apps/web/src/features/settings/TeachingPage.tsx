@@ -1,6 +1,6 @@
 import { SpeakingOutcomes } from '../outcomes/SpeakingOutcomes';
 import { ClassCredits } from './ClassCredits';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { managementNav, managementSection } from '../../app/managementNav';
 import { Link, useLocation, useHref, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,6 +16,13 @@ import {
   Field,
   LoadingState,
   Panel,
+  StaffBadge,
+  StaffDialog,
+  StaffEmpty,
+  StaffField,
+  StaffPageHeader,
+  StaffPager,
+  usePagination,
 } from '@speakingwise/ui';
 import {
   AUTHORING_TASK_TYPES,
@@ -29,7 +36,9 @@ import { api } from '../../lib/api';
 import { reconcileTaskLines } from '../../lib/task-editing';
 import { useLocale } from '../../lib/locale';
 import { useSession } from '../../lib/session';
-import { BankActions } from './BankActions';
+import { BankActions, type BankAction, type ManagedBank } from './BankActions';
+import { TeachingMenu } from './TeachingMenu';
+import { staffDateTime } from './resultsKit';
 import { LearningMaterialsEditor, type MaterialHandle } from '../speaking/LearningMaterials';
 import { ClassPublications } from './ClassPublications';
 import { ClassAttemptDetail } from './ClassAttemptDetail';
@@ -171,6 +180,30 @@ export function TeachingPage() {
     setMessage('');
   }
   const room = query.data?.find((row) => row.id === selected);
+  // Results also cover classes that were deleted; a test can only be published to an active class.
+  const picking = section === 'results' || section === 'publications';
+  const classRows = !picking ? undefined : section === 'results' ? query.data : query.data?.filter((row) => !row.deletedAt);
+  const picked = classRows?.find((row) => row.id === selected);
+  const onlyClass = classRows?.length === 1 ? classRows[0]!.id : '';
+  useEffect(() => {
+    // One class to choose from: open it, there is nothing to pick.
+    if (!onlyClass || selected === onlyClass) return;
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set('class', onlyClass);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [onlyClass, selected, setParams]);
+  const fromExamId = section === 'publications' ? (params.get('examId') ?? '') : '';
+  const fromExams = useQuery({
+    queryKey: ['manage-exams', user?.id, user?.role],
+    queryFn: () => api.get<Array<{ id: string; name: string }>>('/teaching/exams'),
+    enabled: allowed && !!fromExamId,
+  });
+  const fromExam = fromExams.data?.find((exam) => exam.id === fromExamId);
   useEffect(() => {
     setEditing(undefined);
     
@@ -197,25 +230,43 @@ export function TeachingPage() {
   };
   const showClassForm = ['classes','students'].includes(section) && (!!editing);
   const chooseClass = (
-    <label className="staff-select">
-      {t('manage.classes')}
-      <select
-        className="h-11 rounded-md border border-line bg-white px-3"
-        disabled={!query.data || query.isError}
-        value={selected}
-        onChange={(e) => setSelected(e.target.value)}
-      >
-        <option value="">
-          {section === 'students' ? label('全部班級', 'All classes', 'Tất cả lớp') : t('security.chooseClass')}
-        </option>
-        {(section === 'results' ? query.data : query.data?.filter((row) => !row.deletedAt))?.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.name} · {item.teacher.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="staff-toolbar teaching-class">
+      <label className="staff-toolbar__field">
+        {t('manage.classes')}
+        <select
+          className="staff-input"
+          disabled={!query.data || query.isError}
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          {!picking && (
+            <option value="">
+              {section === 'students' ? label('全部班級', 'All classes', 'Tất cả lớp') : t('security.chooseClass')}
+            </option>
+          )}
+          {(section === 'results' ? query.data : query.data?.filter((row) => !row.deletedAt))?.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}{item.deletedAt ? `（${t('security.deleted')}）` : ''} · {item.teacher.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {picking && (
+        <Link className="staff-btn staff-btn--quiet" to={'?' + new URLSearchParams({ section, ...(fromExamId ? { examId: fromExamId } : {}) })}>
+          {label('班級列表', 'Class list', 'Danh sách lớp')}
+        </Link>
+      )}
+    </div>
   );
+  const fromExamName = fromExam ? speakingExamName(fromExam.name, locale) : '';
+  // The line under the title: what to do on the pick-a-class screen, and which test is being published.
+  const pickHint = !picking || !query.isSuccess || picked || !classRows?.length
+    ? ''
+    : section === 'results'
+      ? label('選擇班級查看成績。', 'Choose a class to see its results.', 'Chọn lớp để xem kết quả.')
+      : fromExamName
+        ? label(`選擇要發布「${fromExamName}」的班級。`, `Choose the class to publish "${fromExamName}" to.`, `Chọn lớp để công bố "${fromExamName}".`)
+        : label('選擇班級查看發布紀錄。', 'Choose a class to see what is published.', 'Chọn lớp để xem lịch sử công bố.');
   async function mutate(action: () => Promise<unknown>, target = 'classes') {
     setBusy(true);
     setMessage('');
@@ -262,7 +313,6 @@ export function TeachingPage() {
   );
   const preview = query.data?.find(row => row.id === previewId) ?? query.data?.[0];
   const roster = preview?.members.filter(m => !m.removedAt && !m.user.deletedAt) ?? [];
-  const activeClasses = query.data?.filter((row) => !row.deletedAt);
   return (
     <div
       data-teaching-section={section}
@@ -270,15 +320,18 @@ export function TeachingPage() {
         ['students', 'password-requests'].includes(section) ? 'student-workspace' : 'flex min-w-0 flex-col gap-4'
       }
     >
-      {section !== 'exams' && (
+      {!['exams', 'tasks'].includes(section) && (
         <div className="staff-heading">
-          <h1 className="text-2xl font-semibold">
-            {room && ['students', 'classes'].includes(section)
-              ? room.name
-              : section === 'classes'
-                ? label('班級管理', 'Classes', 'Lớp học')
-                : items.find(([key]) => key === section)?.[1]}
-          </h1>
+          <div className="staff-heading__text">
+            <h1>
+              {room && ['students', 'classes'].includes(section)
+                ? room.name
+                : section === 'classes'
+                  ? label('班級管理', 'Classes', 'Lớp học')
+                  : items.find(([key]) => key === section)?.[1]}
+            </h1>
+            {pickHint && <p className="staff-heading__desc">{pickHint}</p>}
+          </div>
           {section==='roles'&&user?.role==='ADMIN'&&(
             <StaffPoints busy={grantBusy} locale={locale} open={points!==null} show={()=>setPoints('')} close={()=>setPoints(null)}>
               <SpeakingCredits onBusy={setGrantBusy} target={points??''} userId={user.id} admin />
@@ -394,54 +447,79 @@ export function TeachingPage() {
               <i />
             </div>
           )}
-          {!overview && query.isSuccess && chooseClass}
-          {selected && section === 'results' && query.data?.some((row) => row.id === selected) && (
-            <ClassResults
-              key={selected}
-              id={selected}
-              classroom={query.data.find((row) => row.id === selected)}
-              resultsOnly
-            />
+          {/* The class switcher shows once a class is open and there is another one to switch to. */}
+          {picked && classRows!.length > 1 && !(section === 'results' && params.get('attempt')) && chooseClass}
+          {picked && section === 'results' && (
+            <ClassResults key={picked.id} id={picked.id} classroom={picked} resultsOnly />
           )}
-          {selected && section === 'publications' && activeClasses?.some((row) => row.id === selected) && (
+          {picked && section === 'publications' && (
             <ClassPublications
-              key={selected + '-' + params.get('examId')}
-              className={room?.name}
+              key={picked.id + '-' + params.get('examId')}
+              className={picked.name}
               initialExamId={params.get('examId') ?? ''}
-              classId={selected}
+              classId={picked.id}
               disabled={false}
             />
           )}
-          {activeClasses && !overview && !selected && (
-            <Panel title={section === 'results'
-              ? label('選擇班級查看成績', 'Choose a class to view results', 'Chọn lớp để xem kết quả')
-              : label('選擇班級查看發布紀錄', 'Choose a class to view publications', 'Chọn lớp để xem lịch sử công bố')} headerVariant="band">
-              {activeClasses.length === 0 && <EmptyState title={t('common.empty')} description={label(
-                '請先建立班級，或聯絡管理員指派班級。', 'Create a class or ask an administrator for access.', 'Tạo lớp hoặc liên hệ quản trị viên để được phân lớp.'
-              )} />}
-              <ul className="divide-y divide-line">
-                {activeClasses.map((row) => (
-                  <li key={row.id}>
-                    <Link
-                      className="flex min-h-11 flex-wrap items-center gap-x-5 gap-y-1 py-2 text-brand"
-                      to={
-                        '?' +
-                        new URLSearchParams({
-                          section: overview ? 'classes' : section,
-                          class: row.id,
-                          ...(section === 'publications' && params.get('examId')
-                            ? { examId: params.get('examId')! }
-                            : {}),
-                        })
-                      }
-                    >
-                      <span className="wrap-anywhere font-medium underline">{label('班級', 'Class', 'Lớp')} · {row.name}</span>
-                      <span className="text-sm text-ink-soft">{t('security.teacher')} · {row.teacher.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
+          {classRows && !picked && classRows.length === 0 && (
+            <StaffEmpty
+              title={label('還沒有班級', 'No classes yet', 'Chưa có lớp')}
+              description={label(
+                '請先建立班級，或聯絡管理員指派班級。',
+                'Create a class or ask an administrator for access.',
+                'Tạo lớp hoặc liên hệ quản trị viên để được phân lớp.',
+              )}
+              action={
+                <Link className="staff-btn" to="/roster">
+                  {label('前往班級與學生', 'Go to classes and students', 'Đến lớp và học sinh')}
+                </Link>
+              }
+            />
+          )}
+          {classRows && !picked && classRows.length > 1 && (
+            <div className="staff-table-wrap">
+              <table className="staff-table teaching-classes" data-narrow="rows">
+                <thead>
+                  <tr>
+                    <th>{t('manage.classes')}</th>
+                    {classRows.some((row) => row.deletedAt) && <th>{label('狀態', 'Status', 'Trạng thái')}</th>}
+                    <th>{t('security.teacher')}</th>
+                    <th className="staff-table__num">{label('學生數', 'Students', 'Số học sinh')}</th>
+                    <th><span className="staff-sr">{label('操作', 'Actions', 'Thao tác')}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {classRows.map((row) => {
+                    const to = '?' + new URLSearchParams({ section, class: row.id, ...(fromExamId ? { examId: fromExamId } : {}) });
+                    return (
+                      <tr key={row.id}>
+                        <td data-cell="name">
+                          <Link to={to}>{row.name}</Link>
+                        </td>
+                        {classRows.some((item) => item.deletedAt) && (
+                          <td data-cell="status">
+                            {row.deletedAt && <StaffBadge tone="neutral">{t('security.deleted')}</StaffBadge>}
+                          </td>
+                        )}
+                        <td data-cell="fact" data-label={t('security.teacher')}>{row.teacher.name}</td>
+                        <td data-cell="fact" data-label={label('學生', 'Students', 'Học sinh')} className="staff-table__num">
+                          {row.members.filter((member) => !member.removedAt && !member.user.deletedAt).length}
+                        </td>
+                        <td className="teaching-classes__go">
+                          <Link className="staff-btn staff-btn--quiet staff-btn--compact" to={to}>
+                            {section === 'results'
+                              ? label('查看成績', 'View results', 'Xem kết quả')
+                              : fromExamId
+                                ? label('發布到這個班級', 'Publish to this class', 'Công bố cho lớp này')
+                                : label('查看發布紀錄', 'View publications', 'Xem lịch sử công bố')}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       )}
@@ -766,6 +844,7 @@ function ClassResults({
             questions: 'Chi tiết từng câu',
           }
         : { students: '學生', publications: '發布測驗', results: '成績', runs: '整卷摘要', questions: '逐題明細' };
+  const label = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
   const user = useSession((state) => state.user);
   const [params, setParams] = useSearchParams();
   const page = Math.min(100000, Math.max(0, Math.floor(Number(params.get('classPage')) || 0)));
@@ -869,26 +948,33 @@ function ClassResults({
           />
         )}
       </div>
-      <div hidden={tab !== 'results' || !!attemptId}>
+      <div hidden={tab !== 'results' || !!attemptId} className="teaching-results">
         {tab === 'results' && <ClassResultFilters classId={id} />}
-        <details className="staff-fold">
-          <summary>{locale === 'vi' ? 'Xuất kết quả' : locale === 'en' ? 'Export results' : '匯出成績'}</summary>
-          <div className="staff-actions" aria-busy={exporting}>
+        <div className="teaching-results__bar" aria-busy={exporting}>
+          <p role="status" className="teaching-results__count">
+            {query.data ? t('manage.resultCount', { count: query.data.total }) : ''}
+          </p>
+          <TeachingMenu
+            text={exporting ? label('匯出中', 'Exporting', 'Đang xuất') : label('匯出', 'Export', 'Xuất')}
+            label={label('匯出成績', 'Export results', 'Xuất kết quả')}
+            disabled={exporting}
+          >
             {(['runs', 'questions'] as const).map((view) =>
               (['CSV', 'Excel'] as const).map((format) => (
-                <Button
+                <button
                   key={view + format}
-                  variant="outline"
-                  disabled={exporting}
+                  type="button"
+                  role="menuitem"
+                  className="staff-menu__item"
                   onClick={() => void download(view, format)}
                 >
                   {labels[view]} {format}
-                </Button>
+                </button>
               )),
             )}
-          </div>
-        </details>
-        {error && <p role="alert">{error}</p>}
+          </TeachingMenu>
+        </div>
+        {error && <p role="alert" className="staff-field__error">{error}</p>}
         {query.isPending && <LoadingState label={t('common.loading')} />}
         {query.isError && (
           <ErrorState
@@ -897,37 +983,53 @@ function ClassResults({
             onRetry={() => void query.refetch()}
           />
         )}
-        {query.data?.items.length === 0 && <EmptyState title={t('common.empty')} />}
-        {query.data && (
-          <p role="status" className="text-sm text-ink-soft">
-            {t('manage.resultCount', { count: query.data.total })}
-          </p>
+        {query.data?.items.length === 0 && (
+          <StaffEmpty
+            title={filters
+              ? label('沒有符合篩選條件的成績', 'No results match these filters', 'Không có kết quả khớp bộ lọc')
+              : label('這個班級還沒有成績', 'No results for this class yet', 'Lớp này chưa có kết quả')}
+            description={filters
+              ? label('調整或清除篩選條件後再試一次。', 'Change or clear the filters and try again.', 'Hãy đổi hoặc xóa bộ lọc rồi thử lại.')
+              : label('學生完成練習或測驗後，成績會列在這裡。', 'Results appear here after students finish a practice or a test.', 'Kết quả hiện ở đây sau khi học sinh hoàn thành bài luyện tập hoặc bài thi.')}
+            action={filters ? (
+              <button
+                type="button"
+                className="staff-btn"
+                onClick={() =>
+                  setParams((previous) => {
+                    const next = new URLSearchParams(previous);
+                    clearResultParams(next);
+                    return next;
+                  })
+                }
+              >
+                {label('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+              </button>
+            ) : undefined}
+          />
         )}
-        <ul aria-label={t('manage.results')} className="divide-y divide-line">
-          {query.data?.items.map((run) => (
-            <ClassResultRow
-              key={run.id}
-              run={run}
-              locale={locale}
-              attemptId={attemptId}
-              onView={setAttempt}
-              statusText={statusText}
-            />
-          ))}
-        </ul>
-        {query.data && query.data.total > 50 && (
-          <div className="flex justify-between">
-            <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>
-              {t('progress.previous')}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={(page + 1) * 50 >= query.data.total}
-              onClick={() => setPage(page + 1)}
-            >
-              {t('progress.next')}
-            </Button>
-          </div>
+        {!!query.data?.items.length && (
+          <ul aria-label={t('manage.results')} className="divide-y divide-line">
+            {query.data.items.map((run) => (
+              <ClassResultRow
+                key={run.id}
+                run={run}
+                locale={locale}
+                attemptId={attemptId}
+                onView={setAttempt}
+                statusText={statusText}
+              />
+            ))}
+          </ul>
+        )}
+        {query.data && (
+          <StaffPager
+            page={page + 1}
+            pageSize={50}
+            total={query.data.total}
+            onPage={(next) => setPage(next - 1)}
+            locale={locale}
+          />
         )}
       </div>
     </section>
@@ -1004,24 +1106,18 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
   const exams = useQuery({
     queryKey: ['manage-exams', actor?.id, actor?.role],
     queryFn: () =>
-      api.get<
-        Array<{
-          id: string;
-          name: string;
-          type: string;
-          classId: string | null;
-          schoolName: string;
-          folderName: string;
-          scopeClass?: { name: string } | null;
-        }>
-      >('/teaching/exams'),
+      api.get<Array<ManagedBank & { createdAt?: string }>>('/teaching/exams'),
   });
   const [task, setTask] = useState<Task | null>(null);
   const [routeParams, setRouteParams] = useSearchParams();
   const targetId = routeParams.get('examId') ?? '';
   const [questionTerm, setQuestionTerm] = useState('');
   const [bankId, setBankId] = useState(targetId);
-  const [configure, setConfigure] = useState('');
+  // The dialog opened from the "⋯" menu of an assessment row: edit its details, copy it, archive it.
+  const [bankAction, setBankAction] = useState<{ bank: ManagedBank; action: BankAction } | null>(null);
+  // 新增題目 without an assessment chosen asks which assessment the question goes into.
+  const [choosingExam, setChoosingExam] = useState(false);
+  const [newTaskExam, setNewTaskExam] = useState('');
   const [creatingExam, setCreatingExam] = useState(false);
   const chosen = exams.data?.find((e) => e.id === bankId);
   const label = (zh: string, en: string, vi: string) => (locale === 'vi' ? vi : locale === 'en' ? en : zh);
@@ -1035,6 +1131,15 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
         next.delete('focus');
         if (value) next.set(key, value);
         else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  const clearScope = () =>
+    setRouteParams(
+      () => {
+        const next = new URLSearchParams(window.location.search);
+        ['focus', 'q', 'room'].forEach((key) => next.delete(key));
         return next;
       },
       { replace: true },
@@ -1057,12 +1162,18 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
     initialized.current = true;
     if (examsOnly) {
       const focus = routeParams.get('focus');
-      if (focus)
-        requestAnimationFrame(() => {
-          const el = document.getElementById('exam-row-' + focus);
-          el?.focus({ preventScroll: true });
-          el?.scrollIntoView({ block: 'center' });
-        });
+      if (focus) {
+        // The row may be on a later page of the list: show that page first.
+        const at = examList.findIndex((e) => e.id === focus);
+        if (at >= 0 && examList.length > 30) examPages.setPage(Math.floor(at / 25) + 1);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const el = document.getElementById('exam-row-' + focus);
+            el?.focus({ preventScroll: true });
+            el?.scrollIntoView({ block: 'center' });
+          }),
+        );
+      }
     } else if (routeParams.get('add') === '1' && chosen) openTask(blankTask(chosen.id, chosen.type));
   }, [chosen, exams.data, exams.isError, examsOnly, routeParams]);
   const assessment = exams.data?.find((e) => e.id === task?.examId);
@@ -1081,6 +1192,15 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
         .toLowerCase()
         .includes(term.toLowerCase().trim()),
   );
+  const questionCount = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const item of tasks.data ?? []) count.set(item.examId, (count.get(item.examId) ?? 0) + 1);
+    return count;
+  }, [tasks.data]);
+  // Lists longer than about 30 rows are shown 25 at a time.
+  const examList = filtered ?? [];
+  const examPages = usePagination(examList, examList.length > 30 ? 25 : Math.max(1, examList.length));
+  const questionPages = usePagination(questionRows, questionRows.length > 30 ? 25 : Math.max(1, questionRows.length));
   const [uploading, setUploading] = useState(false);
   const materialRef = useRef<MaterialHandle>(null);
   const [editorKey, setEditorKey] = useState(0);
@@ -1160,6 +1280,8 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
   }, [dirty]);
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
+  // The last message that reports a finished action (a copy, an archive), so it is shown as a status.
+  const [doneMessage, setDoneMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const notice = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -1225,57 +1347,140 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
   }
   // Teachers cannot type a Tab into a text box, so table cells may also be separated with |.
   const cells = (line: string) => line.split(/\t|\|/);
-  const textarea = (field: string, value: string, onChange: (value: string) => void, required = false, hint?: string) => (
-    <label className="flex min-w-0 flex-col gap-2 text-sm">
-      {field}{required && label('（必填）', ' (required)', ' (bắt buộc)')}
-      {hint && <span className="text-ink-soft">{hint}</span>}
-      <textarea
-        required={required}
-        placeholder={required ? 'Read the instructions and answer in English.'
-          : field === t('manage.columns') ? 'Time | Activity | Location'
-          : field === t('manage.rows') ? '09:30 | Welcome talk | Room A'
-          : field === t('manage.sentences') ? 'Welcome to our campus.\nThe library is on your right.'
-          : undefined}
-        className="min-h-28 rounded-md border border-line bg-white p-3 text-ink"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+  const textarea = (id: string, field: string, value: string, onChange: (value: string) => void, required = false, hint?: string) => {
+    return (
+      <StaffField label={field} htmlFor={id} required={required} help={hint} locale={locale}>
+        <textarea
+          id={id}
+          aria-label={field}
+          aria-describedby={hint ? id + '-help' : undefined}
+          required={required}
+          placeholder={required ? 'Read the instructions and answer in English.'
+            : field === t('manage.columns') ? 'Time | Activity | Location'
+            : field === t('manage.rows') ? '09:30 | Welcome talk | Room A'
+            : field === t('manage.sentences') ? 'Welcome to our campus.\nThe library is on your right.'
+            : undefined}
+          className="staff-input teaching-textarea"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </StaffField>
+    );
+  };
+  const admin = actor?.role === 'ADMIN';
+  const okMessage = message === t('manage.saved') || (!!doneMessage && message === doneMessage);
+  const pageTitle = managementNav(locale, admin).find(([key]) => key === 'tasks')?.[1] ?? label('題庫', 'Question bank', 'Ngân hàng câu hỏi');
+  const examsTitle = label('考卷管理', 'Assessments', 'Quản lý bài thi');
+  // Name first, so the closed select shows which assessment it is.
+  const examOption = (e: ManagedBank) =>
+    [speakingExamName(e.name, locale), e.scopeClass?.name, e.schoolName, e.folderName].filter(Boolean).join(' · ');
+  const publishQuery = (e: ManagedBank) =>
+    '?section=publications&examId=' + encodeURIComponent(e.id) + (e.classId ? '&class=' + encodeURIComponent(e.classId) : '');
+  const seconds = (value: number) => label(`${value} 秒`, `${value} s`, `${value} giây`);
+  function closeExamForm() {
+    setCreatingExam(false);
+    setMessage('');
+  }
+  function startTask() {
+    const only = chosen ?? (exams.data?.length === 1 ? exams.data[0] : undefined);
+    if (only) {
+      selectTask(blankTask(only.id, only.type));
+      return;
+    }
+    setNewTaskExam('');
+    setChoosingExam(true);
+  }
+  const taskListQuery = () => {
+    const next = new URLSearchParams(routeParams);
+    next.set('section', 'tasks');
+    next.delete('add');
+    return '?' + next.toString();
+  };
+  const filtering = !!(bankId || questionTerm.trim());
+  const notes = message && !task && !(examsOnly && creatingExam) && (
+    <p
+      ref={notice}
+      tabIndex={-1}
+      role={okMessage ? 'status' : 'alert'}
+      className={okMessage ? 'teaching-notice' : 'staff-error teaching-flat'}
+    >
+      {message}
+    </p>
   );
   return (
     <section>
       <div className="flex flex-col gap-4">
-        {message && (
-          <p
-            ref={notice}
-            tabIndex={-1}
-            role={message === t('manage.saved') ? 'status' : 'alert'}
-            className="text-sm"
-          >
-            {message}
-          </p>
-        )}
         {examsOnly && (
-          <div className="staff-heading">
-            <h1 className="text-2xl font-semibold">{label('考卷管理', 'Assessments', 'Quản lý bài thi')}</h1>
-            <Button
-              disabled={!exams.isSuccess || !classes.isSuccess || busy}
-              variant={creatingExam ? 'outline' : 'primary'}
-              onClick={() => {
-                setCreatingExam(!creatingExam);
-                setConfigure('');
-                setMessage('');
-              }}
-            >
-              {creatingExam ? t('common.cancel') : t('manage.createExam')}
-            </Button>
-          </div>
+          <StaffPageHeader
+            locale={locale}
+            title={creatingExam ? t('manage.createExam') : examsTitle}
+            breadcrumb={creatingExam ? [{ label: examsTitle, href: '?section=exams' }, { label: t('manage.createExam') }] : undefined}
+            link={(href, text) => (
+              <a
+                href={href}
+                onClick={(event) => {
+                  event.preventDefault();
+                  closeExamForm();
+                }}
+              >
+                {text}
+              </a>
+            )}
+            actions={!creatingExam && (
+              <Button
+                disabled={!exams.isSuccess || !classes.isSuccess || busy}
+                onClick={() => {
+                  setCreatingExam(true);
+                  setMessage('');
+                  requestAnimationFrame(() => document.getElementById('exam-name')?.focus());
+                }}
+              >
+                {t('manage.createExam')}
+              </Button>
+            )}
+          />
         )}
+        {!examsOnly && !task && (
+          <StaffPageHeader
+            locale={locale}
+            title={pageTitle}
+            actions={
+              <Button
+                disabled={busy || !exams.isSuccess || !tasks.isSuccess || !exams.data.length}
+                onClick={startTask}
+              >
+                {t('manage.createTask')}
+              </Button>
+            }
+          />
+        )}
+        {!examsOnly && task && (
+          <StaffPageHeader
+            locale={locale}
+            title={task.id ? label('編輯題目', 'Edit question', 'Sửa câu hỏi') : t('manage.createTask')}
+            breadcrumb={[
+              { label: pageTitle, href: taskListQuery() },
+              { label: task.id ? label('編輯題目', 'Edit question', 'Sửa câu hỏi') : t('manage.createTask') },
+            ]}
+            link={(href, text) => (
+              <a
+                href={href}
+                onClick={(event) => {
+                  event.preventDefault();
+                  selectTask(null);
+                }}
+              >
+                {text}
+              </a>
+            )}
+          />
+        )}
+        {notes}
         {examsOnly && exams.isSuccess && classes.isSuccess && (
           <>
             {creatingExam ? (
               <form
-                className="grid items-end gap-4 sm:grid-cols-2 [&>button]:justify-self-end sm:[&>button]:col-span-2"
+                className="staff-form teaching-form"
                 onSubmit={(event) => {
                   event.preventDefault();
                   setBusy(true);
@@ -1296,27 +1501,36 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                 }}
               >
                 <Field
+                  id="exam-name"
                   label={t('manage.name')}
                   value={name}
                   required
+                  maxLength={120}
                   onChange={(event) => setName(event.target.value)}
                 />
-                <label className="flex min-w-0 flex-col gap-2 text-sm">
-                  {t('bank.class')}
+                <StaffField
+                  label={t('bank.class')}
+                  htmlFor="exam-class"
+                  required={!admin}
+                  locale={locale}
+                  help={!admin && !classes.data.length ? copy.classes : undefined}
+                >
                   <select
-                    className="h-11 rounded-md border border-line bg-white px-3"
+                    id="exam-class"
+                    className="staff-input"
+                    aria-describedby={!admin && !classes.data.length ? 'exam-class-help' : undefined}
                     value={bankClass}
-                    required={actor?.role !== 'ADMIN'}
+                    required={!admin}
                     onChange={(event) => setBankClass(event.target.value)}
                   >
-                    <option value="">{actor?.role === 'ADMIN' ? t('bank.shared') : t('bank.chooseClass')}</option>
+                    <option value="">{admin ? t('bank.shared') : t('bank.chooseClass')}</option>
                     {classes.data?.map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
                       </option>
                     ))}
                   </select>
-                </label>
+                </StaffField>
                 <Field
                   label={t('bank.school')}
                   value={schoolName}
@@ -1327,89 +1541,210 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                   label={t('bank.folder')}
                   value={folderName}
                   maxLength={120}
+                  hint={t('bank.aclHelp')}
                   onChange={(event) => setFolderName(event.target.value)}
                 />
-                <Button
-                  type="submit"
-                  disabled={
-                    busy ||
-                    classes.isPending ||
-                    classes.isError ||
-                    (actor?.role !== 'ADMIN' && !classes.data?.length)
-                  }
-                >
-                  {label('儲存並新增題目', 'Save and add question', 'Lưu và thêm câu hỏi')}
-                </Button>
+                {message && (
+                  <p ref={notice} tabIndex={-1} role="alert" className="staff-error teaching-flat">
+                    {message}
+                  </p>
+                )}
+                <div className="staff-formbar">
+                  <Button variant="outline" disabled={busy} onClick={closeExamForm}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={
+                      busy ||
+                      classes.isPending ||
+                      classes.isError ||
+                      (!admin && !classes.data?.length)
+                    }
+                  >
+                    {label('儲存並新增題目', 'Save and add question', 'Lưu và thêm câu hỏi')}
+                  </Button>
+                </div>
               </form>
             ) : (
               <>
-                <div className="staff-filters">
-                  <label className="staff-select">
-                    {label('搜尋考卷', 'Find an assessment', 'Tìm bài thi')}
-                    <input
-                      type="search"
-                      className="h-11 rounded-md border border-line px-3"
-                      value={term}
-                      placeholder={label('考卷名稱、校名或資料夾', 'Assessment, school or folder', 'Tên bài thi, trường hoặc thư mục')}
-                      onChange={(e) => updateScope('q', e.target.value)}
-                    />
-                  </label>
-                  <label className="staff-select">
-                    {t('manage.classes')}
-                    <select value={roomFilter} onChange={(e) => updateScope('room', e.target.value)}>
-                      <option value="">{label('全部班級', 'All classes', 'Tất cả lớp')}</option>
-                      {classes.data.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {!filtered?.length ? (
-                  <EmptyState title={t('common.empty')} />
-                ) : (
-                  <ul className="staff-list">
-                    {filtered.map((e) => (
-                      <li key={e.id} tabIndex={-1} id={'exam-row-' + e.id}>
-                        <div>
-                          <strong>{speakingExamName(e.name, locale)}</strong>
-                          <small>
-                            {[e.schoolName, e.folderName, e.scopeClass?.name].filter(Boolean).join(' / ')}
-                          </small>
-                        </div>
-                        <div className="staff-actions">
-                          <Link to={bankQuery(e.id)}>{label('管理題目', 'Questions', 'Câu hỏi')}</Link>
-                          <Link to={bankQuery(e.id, true)}>{t('manage.createTask')}</Link>
-                          <Link
-                            to={
-                              '?section=publications&examId=' +
-                              encodeURIComponent(e.id) +
-                              (e.classId ? '&class=' + encodeURIComponent(e.classId) : '')
-                            }
-                          >
-                            {label('發布測驗', 'Publish', 'Công bố')}
-                          </Link>
-                          <Button
-                            variant="outline"
-                            aria-expanded={configure === e.id}
-                            onClick={() => setConfigure(configure === e.id ? '' : e.id)}
-                          >
-                            {label('更多', 'More', 'Thêm')}
-                          </Button>
-                        </div>
-                        {configure === e.id && (
-                          <div className="w-full">
-                            <BankActions initial={e} banks={exams.data} />
-                          </div>
+                {exams.data.length > 0 && (
+                  <div className="staff-toolbar">
+                    <label className="staff-toolbar__field staff-toolbar__field--search">
+                      {label('搜尋考卷', 'Find an assessment', 'Tìm bài thi')}
+                      <input
+                        type="search"
+                        className="staff-input"
+                        value={term}
+                        placeholder={label('考卷名稱、校名或資料夾', 'Assessment, school or folder', 'Tên bài thi, trường hoặc thư mục')}
+                        onChange={(e) => {
+                          examPages.setPage(1);
+                          updateScope('q', e.target.value);
+                        }}
+                      />
+                    </label>
+                    <label className="staff-toolbar__field">
+                      {t('manage.classes')}
+                      <select
+                        className="staff-input"
+                        value={roomFilter}
+                        onChange={(e) => {
+                          examPages.setPage(1);
+                          updateScope('room', e.target.value);
+                        }}
+                      >
+                        <option value="">{label('全部班級', 'All classes', 'Tất cả lớp')}</option>
+                        {classes.data.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {(term || roomFilter) && (
+                      <button type="button" className="staff-btn staff-btn--quiet" onClick={clearScope}>
+                        {label('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {exams.data.length === 0 ? (
+                  <StaffEmpty
+                    title={label('還沒有考卷', 'No assessments yet', 'Chưa có bài thi')}
+                    description={!admin && !classes.data.length
+                      ? copy.classes
+                      : label(
+                          '按右上角的「新增考卷」建立第一份考卷，再加入題目。',
+                          'Use "New assessment" at the top right to create the first one, then add questions.',
+                          'Bấm "Tạo bài thi" ở góc trên bên phải để tạo bài thi đầu tiên, rồi thêm câu hỏi.',
                         )}
-                      </li>
-                    ))}
-                  </ul>
+                  />
+                ) : examList.length === 0 ? (
+                  <StaffEmpty
+                    title={label('沒有符合的考卷', 'No assessment matches', 'Không có bài thi phù hợp')}
+                    description={label('換個關鍵字或班級再試一次。', 'Try another keyword or class.', 'Hãy thử từ khóa hoặc lớp khác.')}
+                    action={
+                      <button type="button" className="staff-btn" onClick={clearScope}>
+                        {label('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+                      </button>
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="staff-table-wrap">
+                      <table className="staff-table teaching-exams" data-narrow="rows">
+                        <thead>
+                          <tr>
+                            <th>{label('考卷', 'Assessment', 'Bài thi')}</th>
+                            <th>{t('manage.classes')}</th>
+                            <th className="staff-table__num">{label('題數', 'Questions', 'Số câu')}</th>
+                            <th>{label('建立時間', 'Created', 'Ngày tạo')}</th>
+                            <th>{label('狀態', 'Status', 'Trạng thái')}</th>
+                            <th data-cell="actions">
+                              <span className="staff-sr">{label('操作', 'Actions', 'Thao tác')}</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {examPages.pageItems.map((e) => {
+                            const examName = speakingExamName(e.name, locale);
+                            const count = questionCount.get(e.id) ?? 0;
+                            const manage = label('管理題目', 'Questions', 'Câu hỏi');
+                            const publish = label('發布測驗', 'Publish', 'Công bố');
+                            return (
+                              <tr key={e.id} tabIndex={-1} id={'exam-row-' + e.id}>
+                                <td data-cell="name">
+                                  <Link to={bankQuery(e.id)}>{examName}</Link>
+                                  {(e.schoolName || e.folderName) && (
+                                    <span className="staff-table__sub">
+                                      {[e.schoolName, e.folderName].filter(Boolean).join(' / ')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td data-cell="fact" data-label={t('manage.classes')}>
+                                  {e.scopeClass?.name ?? label('共用題庫', 'Shared bank', 'Ngân hàng chung')}
+                                </td>
+                                <td data-cell="fact" data-label={label('題數', 'Questions', 'Số câu')} className="staff-table__num">
+                                  {tasks.isSuccess ? count : ''}
+                                </td>
+                                <td>{staffDateTime(e.createdAt)}</td>
+                                <td data-cell="status">
+                                  {tasks.isSuccess && (count > 0 ? (
+                                    <StaffBadge tone="success">{label('可發布', 'Ready', 'Sẵn sàng')}</StaffBadge>
+                                  ) : (
+                                    <StaffBadge tone="warn">{label('尚無題目', 'No questions', 'Chưa có câu hỏi')}</StaffBadge>
+                                  ))}
+                                </td>
+                                <td data-cell="actions">
+                                  <Link className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide" to={bankQuery(e.id)}>
+                                    {manage}
+                                  </Link>
+                                  <Link className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide" to={publishQuery(e)}>
+                                    {publish}
+                                  </Link>
+                                  <TeachingMenu label={label(`${examName} 的更多操作`, `More actions for ${examName}`, `Thao tác khác cho ${examName}`)}>
+                                    <Link role="menuitem" className="staff-menu__item teaching-menu__narrow" to={bankQuery(e.id)}>
+                                      {manage}
+                                    </Link>
+                                    <Link role="menuitem" className="staff-menu__item teaching-menu__narrow" to={publishQuery(e)}>
+                                      {publish}
+                                    </Link>
+                                    <Link role="menuitem" className="staff-menu__item" to={bankQuery(e.id, true)}>
+                                      {t('manage.createTask')}
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="staff-menu__item"
+                                      onClick={() => setBankAction({ bank: e, action: 'edit' })}
+                                    >
+                                      {label('編輯考卷資訊', 'Edit details', 'Sửa thông tin')}
+                                    </button>
+                                    {admin && (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="staff-menu__item"
+                                        onClick={() => setBankAction({ bank: e, action: 'copy' })}
+                                      >
+                                        {label('複製考卷', 'Copy assessment', 'Sao chép bài thi')}
+                                      </button>
+                                    )}
+                                    <div className="staff-menu__sep" role="separator" />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      className="staff-menu__item staff-menu__item--danger text-danger"
+                                      onClick={() => setBankAction({ bank: e, action: 'archive' })}
+                                    >
+                                      {t('bank.archive')}
+                                    </button>
+                                  </TeachingMenu>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <StaffPager {...examPages.pager} locale={locale} />
+                  </>
                 )}
               </>
             )}
           </>
+        )}
+        {bankAction && (
+          <BankActions
+            key={bankAction.bank.id + ':' + bankAction.action}
+            bank={bankAction.bank}
+            action={bankAction.action}
+            onClose={() => setBankAction(null)}
+            onDone={(text) => {
+              setDoneMessage(text);
+              setMessage(text);
+            }}
+          />
         )}
         {(tasks.isPending || exams.isPending || classes.isPending) && <LoadingState label={t('common.loading')} />}
         {(tasks.isError || exams.isError || classes.isError) && (
@@ -1425,15 +1760,8 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
         )}
         {!examsOnly && (
           <>
-            {targetId && !task && (
-              <div className="staff-actions">
-                <Link to={'?' + backQuery.toString()}>
-                  {label('返回考卷列表', 'Back to assessments', 'Quay lại danh sách')}
-                </Link>
-              </div>
-            )}
             {exams.isSuccess && targetId && !exams.data.some((e) => e.id === targetId) && (
-              <p role="alert">
+              <p role="alert" className="staff-error teaching-flat">
                 {label(
                   '找不到可編輯的考卷，請重新選擇。',
                   'Assessment unavailable. Choose another.',
@@ -1441,112 +1769,203 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                 )}
               </p>
             )}
-            {!task && (
-              <div className="staff-filters">
-                <label className="staff-select">
+            {!task && exams.isSuccess && exams.data.length > 0 && (
+              <div className="staff-toolbar">
+                <label className="staff-toolbar__field teaching-toolbar__wide">
                   {label('選擇考卷', 'Assessment', 'Bài thi')}
                   <select
-                    disabled={busy || !exams.isSuccess}
+                    className="staff-input"
+                    aria-label={label('選擇考卷', 'Assessment', 'Bài thi')}
+                    disabled={busy}
                     value={chosen?.id ?? ''}
                     onChange={(e) => {
                       if (dirty && !window.confirm(copy.discard)) return;
                       openTask(null);
+                      questionPages.setPage(1);
                       setBankId(e.target.value);
                     }}
                   >
-                    <option value="">{t('publication.choose')}</option>
-                    {exams.data?.map((e) => (
+                    <option value="">{label('全部考卷', 'All assessments', 'Tất cả bài thi')}</option>
+                    {exams.data.map((e) => (
                       <option key={e.id} value={e.id}>
-                        {[e.schoolName, e.folderName, e.scopeClass?.name, speakingExamName(e.name, locale)].filter(Boolean).join(' / ')}
+                        {examOption(e)}
                       </option>
                     ))}
                   </select>
                 </label>
-                <label className="staff-select">
+                <label className="staff-toolbar__field staff-toolbar__field--search">
                   {label('搜尋題目', 'Search questions', 'Tìm câu hỏi')}
                   <input
                     type="search"
-                    className="h-11 rounded-md border border-line px-3"
+                    className="staff-input"
                     value={questionTerm}
                     placeholder={label('題名、題型或英文題目', 'Title, type or prompt', 'Tên, dạng hoặc nội dung câu hỏi')}
-                    onChange={(e) => setQuestionTerm(e.target.value)}
+                    onChange={(e) => {
+                      questionPages.setPage(1);
+                      setQuestionTerm(e.target.value);
+                    }}
                   />
                 </label>
+                {filtering && (
+                  <button
+                    type="button"
+                    className="staff-btn staff-btn--quiet"
+                    onClick={() => {
+                      questionPages.setPage(1);
+                      setQuestionTerm('');
+                      setBankId('');
+                    }}
+                  >
+                    {label('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+                  </button>
+                )}
+                {(targetId || chosen) && (
+                  <div className="staff-toolbar__end">
+                    {targetId && (
+                      <Link className="staff-btn staff-btn--quiet" to={'?' + backQuery.toString()}>
+                        {label('返回考卷列表', 'Back to assessments', 'Quay lại danh sách')}
+                      </Link>
+                    )}
+                    {chosen && (
+                      <Link className="staff-btn staff-btn--quiet" to={publishQuery(chosen)}>
+                        {label('發布測驗', 'Publish', 'Công bố')}
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
             )}
-            <div className={task ? 'staff-actions speaking-editor-nav' : 'staff-actions'}>
-              {!task ? (
-                <Button
-                  disabled={busy || !chosen || !exams.isSuccess || !tasks.isSuccess}
-                  onClick={() => {
-                    if (chosen) selectTask(blankTask(chosen.id, chosen.type));
-                  }}
-                >
-                  {t('manage.createTask')}
-                </Button>
-              ) : (
-                <Button variant="outline" disabled={busy} onClick={() => selectTask(null)}>
-                  {label('返回題目列表', 'Back to questions', 'Về danh sách câu hỏi')}
-                </Button>
-              )}
-              {!task && !chosen && exams.isSuccess && classes.isSuccess && (
-                <span className="text-ink-soft">
-                  {!classes.data.length && actor?.role !== 'ADMIN'
+            {!task && exams.isSuccess && classes.isSuccess && tasks.isSuccess && (
+              exams.data.length === 0 ? (
+                <StaffEmpty
+                  title={label('還沒有考卷', 'No assessments yet', 'Chưa có bài thi')}
+                  description={!classes.data.length && !admin
                     ? copy.classes
-                    : !exams.data.length
-                      ? <>
-                          {label('需先建立考卷，才能新增題目。', 'Create an assessment before adding questions.', 'Hãy tạo bài thi trước khi thêm câu hỏi.')}{' '}
-                          <Link to="?section=exams">{label('前往建立考卷', 'Create an assessment', 'Tạo bài thi')}</Link>
-                        </>
-                      : label('先選擇考卷，即可新增題目。', 'Choose an assessment to add a question.', 'Chọn bài thi để thêm câu hỏi.')}
-                </span>
-              )}
-              {assessment && (
-                <strong>{[assessment.scopeClass?.name, speakingExamName(assessment.name, locale)].filter(Boolean).join(' / ')}</strong>
-              )}
-              {chosen && !task && (
-                <Link
-                  to={
-                    '?section=publications&examId=' +
-                    encodeURIComponent(chosen.id) +
-                    (chosen.classId ? '&class=' + encodeURIComponent(chosen.classId) : '')
-                  }
-                >
-                  {label('發布測驗', 'Publish', 'Công bố')}
-                </Link>
-              )}
-            </div>
-            {!task && chosen && tasks.isSuccess && !tasks.data.length && <EmptyState title={copy.empty} />}
-            {!task &&
-              tasks.isSuccess &&
-              tasks.data.length > 0 &&
-              (questionRows.length ? (
-                <ul className="staff-list">
-                  {questionRows.map((q) => (
-                    <li key={q.id}>
-                      <div>
-                        <strong>{speakingTaskTitle(q.title, locale)}</strong>
-                        <small>
-                          {[speakingExamName(exams.data?.find((e) => e.id === q.examId)?.name ?? '', locale),
-                            t('task.' + q.taskType) !== speakingTaskTitle(q.title, locale) && t('task.' + q.taskType),
-                            q.timing?.prepareSec != null && label('準備', 'Prepare', 'Chuẩn bị') + ' ' + q.timing.prepareSec + ' s',
-                            q.timing?.answerSec != null && label('作答', 'Answer', 'Trả lời') + ' ' + q.timing.answerSec + ' s']
-                            .filter(Boolean).join(' · ')}
-                        </small>
-                      </div>
-                      <Button
-                        variant="outline"
-                        disabled={busy || !exams.data?.some((e) => e.id === q.examId)}
-                        onClick={() => selectTask(q)}
+                    : label('需先建立考卷，才能新增題目。', 'Create an assessment before adding questions.', 'Hãy tạo bài thi trước khi thêm câu hỏi.')}
+                  action={(classes.data.length > 0 || admin) && (
+                    <Link className="staff-btn" to="?section=exams">
+                      {label('前往建立考卷', 'Create an assessment', 'Tạo bài thi')}
+                    </Link>
+                  )}
+                />
+              ) : questionRows.length === 0 ? (
+                questionTerm.trim() ? (
+                  <StaffEmpty
+                    title={label('沒有符合的題目', 'No question matches', 'Không có câu hỏi phù hợp')}
+                    description={label('換個關鍵字或考卷再試一次。', 'Try another keyword or assessment.', 'Hãy thử từ khóa hoặc bài thi khác.')}
+                    action={
+                      <button
+                        type="button"
+                        className="staff-btn"
+                        onClick={() => {
+                          setQuestionTerm('');
+                          setBankId('');
+                        }}
                       >
-                        {t('manage.edit')}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                        {label('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+                      </button>
+                    }
+                  />
+                ) : (
+                  <StaffEmpty
+                    title={chosen
+                      ? label('這份考卷還沒有題目', 'This assessment has no questions yet', 'Bài thi này chưa có câu hỏi')
+                      : copy.empty}
+                    description={label(
+                      '按右上角的「新增題目」加入第一題。',
+                      'Use "New question" at the top right to add the first one.',
+                      'Bấm "Thêm câu hỏi" ở góc trên bên phải để thêm câu đầu tiên.',
+                    )}
+                  />
+                )
               ) : (
-                <EmptyState title={t('common.empty')} />
-              ))}
+                <>
+                  <ul className="staff-list teaching-questions">
+                    {questionPages.pageItems.map((q) => {
+                      const title = speakingTaskTitle(q.title, locale);
+                      const exam = exams.data.find((e) => e.id === q.examId);
+                      return (
+                        <li key={q.id}>
+                          <div className="teaching-questions__text">
+                            <strong>{title}</strong>
+                            <small>
+                              {[!chosen && speakingExamName(exam?.name ?? '', locale),
+                                t('task.' + q.taskType) !== title && t('task.' + q.taskType),
+                                q.timing?.prepareSec != null && label('準備', 'Prepare', 'Chuẩn bị') + ' ' + seconds(q.timing.prepareSec),
+                                q.timing?.answerSec != null && label('作答', 'Answer', 'Trả lời') + ' ' + seconds(q.timing.answerSec)]
+                                .filter(Boolean).join(' · ')}
+                            </small>
+                          </div>
+                          <div className="staff-list__actions">
+                            <button
+                              type="button"
+                              className="staff-btn staff-btn--quiet staff-btn--compact"
+                              disabled={busy || !exam}
+                              onClick={() => selectTask(q)}
+                            >
+                              {t('manage.edit')}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <StaffPager {...questionPages.pager} locale={locale} />
+                </>
+              )
+            )}
+            <StaffDialog
+              open={choosingExam}
+              locale={locale}
+              title={t('manage.createTask')}
+              onClose={() => setChoosingExam(false)}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const exam = exams.data?.find((e) => e.id === newTaskExam);
+                if (!exam) return;
+                setChoosingExam(false);
+                selectTask(blankTask(exam.id, exam.type));
+              }}
+              footer={
+                <>
+                  <Button variant="outline" onClick={() => setChoosingExam(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button type="submit" disabled={!newTaskExam}>
+                    {label('繼續', 'Continue', 'Tiếp tục')}
+                  </Button>
+                </>
+              }
+            >
+              <div className="staff-form">
+                <StaffField
+                  label={label('加入哪一份考卷', 'Add it to which assessment', 'Thêm vào bài thi nào')}
+                  htmlFor="new-task-exam"
+                  locale={locale}
+                  help={label(
+                    '題目會加入這份考卷，之後仍可在編輯畫面更換。',
+                    'The question goes into this assessment. You can still change it in the editor.',
+                    'Câu hỏi sẽ được thêm vào bài thi này. Bạn vẫn có thể đổi trong trình sửa.',
+                  )}
+                >
+                  <select
+                    id="new-task-exam"
+                    className="staff-input"
+                    aria-describedby="new-task-exam-help"
+                    required
+                    value={newTaskExam}
+                    onChange={(event) => setNewTaskExam(event.target.value)}
+                  >
+                    <option value="">{label('請選擇考卷', 'Choose an assessment', 'Chọn bài thi')}</option>
+                    {exams.data?.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {examOption(e)}
+                      </option>
+                    ))}
+                  </select>
+                </StaffField>
+              </div>
+            </StaffDialog>
             <ConfirmDialog
               open={!!pendingSwitch || !!pendingHref}
               busy={busy}
@@ -1583,222 +2002,235 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
             </ConfirmDialog>
             {task && (
               <form
+                className="teaching-editor"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void save();
                 }}
               >
-                <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <label className="flex min-w-0 flex-col gap-2 text-sm">
-                      {label('目標考卷', 'Target assessment', 'Bài thi đích')}
-                      <select
-                        className="h-11 w-full min-w-0 rounded-md border border-line bg-white px-3"
-                        value={task.examId}
-                        onChange={(event) => {
-                          setBankId(event.target.value);
-                          setTask({ ...task, examId: event.target.value });
-                        }}
-                      >
-                        {exams.data?.map((exam) => (
-                          <option key={exam.id} value={exam.id}>
-                            {[exam.schoolName, exam.folderName, exam.scopeClass?.name, speakingExamName(exam.name, locale)]
-                              .filter(Boolean)
-                              .join(' / ')}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="flex min-w-0 flex-col gap-2 text-sm">
-                      {label('題型', 'Question type', 'Dạng câu hỏi')}
-                      <select
-                        disabled={busy}
-                        aria-describedby="task-type-drafts"
-                        className="h-11 w-full min-w-0 rounded-md border border-line bg-white px-3"
-                        value={task.taskType}
-                        onChange={(event) => selectType(event.target.value as Task['taskType'])}
-                      >
-                        {typeOptions.map((type) => (
-                          <option key={type} value={type}>
-                            {t(`task.${type}`)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <p id="task-type-drafts" className="text-sm text-ink-soft">
-                    {examType
-                      ? label(`只列出 ${examType} 的題型。`, `Only ${examType} question types are listed.`, `Chỉ liệt kê các dạng câu hỏi ${examType}.`)
-                      : copy.types}
-                  </p>
-                  <SpeakingTaskGenerator
-                    key={task.examId + ':' + task.id + ':' + task.taskType}
-                    examId={task.examId}
-                    taskType={task.taskType}
-                    locale={locale}
-                    hasDraft={Boolean(task.title.trim() || task.prompt.trim())}
-                    onBusyChange={setGenerating}
-                    onDraft={applyDraft}
-                  />
-                  <Field
-                    id="question-name"
-                    required
-                    label={t('manage.name')}
-                    hint={label('老師在題庫裡辨認用，學生也會看到。', 'Shown in the question bank and to students.', 'Hiển thị trong ngân hàng câu hỏi và cho học sinh.')}
-                    value={task.id && task.title === tasks.data?.find(q => q.id === task.id)?.title
-                      ? speakingTaskTitle(task.title, locale) : task.title}
-                    onChange={(event) => setTask({ ...task, title: event.target.value })}
-                  />
-                  {textarea(t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }), true,
-                    label('學生作答前看到的英文指示，例如要他們做什麼、說多久。', 'The English instruction students read first: what to do and for how long.', 'Hướng dẫn tiếng Anh học sinh đọc trước: làm gì và nói bao lâu.'))}
-                  {task.taskType === 'READ_ALOUD' &&
-                    textarea(t('manage.readAloudText'), task.content.text ?? task.prompt, (text) =>
-                      setTask({ ...task, content: { ...task.content, text, chunks: [] } }), false,
-                      label('學生要念出來的整段英文。', 'The English passage students read aloud.', 'Đoạn tiếng Anh học sinh đọc to.'),
-                    )}
-                  {['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType) && (
-                    <>
+                <fieldset disabled={busy} className="staff-form teaching-form">
+                  <section className="staff-form__section">
+                    <h2 className="staff-form__title">{label('基本設定', 'Basics', 'Thiết lập cơ bản')}</h2>
+                    <div className="staff-form__row">
+                      <StaffField label={label('目標考卷', 'Target assessment', 'Bài thi đích')} htmlFor="task-exam" locale={locale}>
+                        <select
+                          id="task-exam"
+                          className="staff-input"
+                          value={task.examId}
+                          onChange={(event) => {
+                            setBankId(event.target.value);
+                            setTask({ ...task, examId: event.target.value });
+                          }}
+                        >
+                          {exams.data?.map((exam) => (
+                            <option key={exam.id} value={exam.id}>
+                              {examOption(exam)}
+                            </option>
+                          ))}
+                        </select>
+                      </StaffField>
+                      <StaffField label={label('題型', 'Question type', 'Dạng câu hỏi')} htmlFor="task-type" locale={locale}>
+                        <select
+                          id="task-type"
+                          disabled={busy}
+                          aria-describedby="task-type-drafts"
+                          className="staff-input"
+                          value={task.taskType}
+                          onChange={(event) => selectType(event.target.value as Task['taskType'])}
+                        >
+                          {typeOptions.map((type) => (
+                            <option key={type} value={type}>
+                              {t(`task.${type}`)}
+                            </option>
+                          ))}
+                        </select>
+                      </StaffField>
+                    </div>
+                    <p id="task-type-drafts" className="staff-field__help">
+                      {examType
+                        ? label(`只列出 ${examType} 的題型。`, `Only ${examType} question types are listed.`, `Chỉ liệt kê các dạng câu hỏi ${examType}.`)
+                        : copy.types}
+                    </p>
+                    <SpeakingTaskGenerator
+                      key={task.examId + ':' + task.id + ':' + task.taskType}
+                      examId={task.examId}
+                      taskType={task.taskType}
+                      locale={locale}
+                      hasDraft={Boolean(task.title.trim() || task.prompt.trim())}
+                      onBusyChange={setGenerating}
+                      onDraft={applyDraft}
+                    />
+                  </section>
+                  <section className="staff-form__section">
+                    <h2 className="staff-form__title">{label('題目內容', 'Question', 'Nội dung câu hỏi')}</h2>
+                    <Field
+                      id="question-name"
+                      required
+                      label={t('manage.name')}
+                      hint={label('老師在題庫裡辨認用，學生也會看到。', 'Shown in the question bank and to students.', 'Hiển thị trong ngân hàng câu hỏi và cho học sinh.')}
+                      value={task.id && task.title === tasks.data?.find(q => q.id === task.id)?.title
+                        ? speakingTaskTitle(task.title, locale) : task.title}
+                      onChange={(event) => setTask({ ...task, title: event.target.value })}
+                    />
+                    {textarea('task-prompt', t('manage.prompt'), task.prompt, (value) => setTask({ ...task, prompt: value }), true,
+                      label('學生作答前看到的英文指示，例如要他們做什麼、說多久。', 'The English instruction students read first: what to do and for how long.', 'Hướng dẫn tiếng Anh học sinh đọc trước: làm gì và nói bao lâu.'))}
+                    {task.taskType === 'READ_ALOUD' &&
+                      textarea('task-read-aloud', t('manage.readAloudText'), task.content.text ?? task.prompt, (text) =>
+                        setTask({ ...task, content: { ...task.content, text, chunks: [] } }), false,
+                        label('學生要念出來的整段英文。', 'The English passage students read aloud.', 'Đoạn tiếng Anh học sinh đọc to.'),
+                      )}
+                    {['DESCRIBE_PICTURE', 'RESPOND_USING_INFORMATION'].includes(task.taskType) && (
                       <Field
                         label={t('manage.imageAlt')}
                         hint={label('用一句話描述圖片內容，給看不到圖片的學生（例如使用螢幕閱讀器）。圖片請在下方上傳。', 'One sentence describing the picture for students who cannot see it. Upload the picture below.', 'Một câu mô tả ảnh cho học sinh không xem được ảnh. Tải ảnh lên ở bên dưới.')}
                         value={task.content.imageAlt ?? ''}
                         onChange={(event) => content('imageAlt', event.target.value)}
                       />
-                    </>
-                  )}
-                  {['RESPOND_QUESTIONS', 'RESPOND_USING_INFORMATION', 'TAKE_INTERVIEW', 'IELTS_PART_1'].includes(
-                    task.taskType,
-                  ) &&
-                    textarea(
-                      t('manage.questions'),
-                      task.content.questions?.map((item) => item.text).join('\n') ?? '',
-                      (value) =>
-                        content(
-                          'questions',
-                          reconcileTaskLines(
-                            task.content.questions ?? [],
-                            value,
-                            (text, position) => ({
-                              no: position + 1,
-                              text,
-                              answerSec: task.timing.answerSec ?? DEFAULT_TIMING[task.taskType].answerSec,
-                            }),
-                            (item, position) => ({ ...item, no: position + 1 }),
-                          ),
-                        ),
-                      false,
-                      label('每一行是一題，學生會一題一題回答。', 'Each line is one question. Students answer them one at a time.', 'Mỗi dòng là một câu hỏi. Học sinh trả lời lần lượt.'),
                     )}
-                  {task.taskType === 'TAKE_INTERVIEW' && (
-                    <p className="text-sm text-ink-soft">
-                      {t('manage.interviewCount', {
-                        count: task.content.questions?.filter((question) => question.text.trim()).length ?? 0,
-                      })}
-                    </p>
-                  )}
-                  {task.taskType === 'LISTEN_AND_REPEAT' &&
-                    textarea(
-                      t('manage.sentences'),
-                      task.content.sentences?.map((item) => item.text).join('\n') ?? '',
-                      (value) =>
-                        setTask({
-                          ...task,
-                          content: {
-                            ...task.content,
-                            sentences: reconcileTaskLines(
-                              task.content.sentences ?? [],
+                    {['RESPOND_QUESTIONS', 'RESPOND_USING_INFORMATION', 'TAKE_INTERVIEW', 'IELTS_PART_1'].includes(
+                      task.taskType,
+                    ) &&
+                      textarea(
+                        'task-questions',
+                        t('manage.questions'),
+                        task.content.questions?.map((item) => item.text).join('\n') ?? '',
+                        (value) =>
+                          content(
+                            'questions',
+                            reconcileTaskLines(
+                              task.content.questions ?? [],
                               value,
                               (text, position) => ({
-                                index: position + 1,
+                                no: position + 1,
                                 text,
-                                answerSec: task.timing.answerSec ?? 12,
+                                answerSec: task.timing.answerSec ?? DEFAULT_TIMING[task.taskType].answerSec,
                               }),
-                              (item, position) => ({ ...item, index: position + 1 }),
+                              (item, position) => ({ ...item, no: position + 1 }),
                             ),
-                            totalSentences: value.split('\n').length,
-                          },
-                        }),
-                      false,
-                      label('每一行是一句，學生聽完後要照著說一次。', 'Each line is one sentence. Students hear it, then repeat it.', 'Mỗi dòng là một câu. Học sinh nghe rồi nói lại.'),
-                    )}
-                  {task.taskType === 'RESPOND_USING_INFORMATION' && (
-                    <>
-                      {textarea(t('manage.columns'), task.content.material?.columns.join('|') ?? '', (value) =>
-                        content('material', {
-                          type: 'table',
-                          columns: cells(value),
-                          rows: task.content.material?.rows ?? [],
-                        }), false,
-                        label('表格的標題列，欄位之間用 | 隔開；從 Excel 貼上也可以。', 'The table header. Separate columns with |, or paste from Excel.', 'Hàng tiêu đề của bảng. Ngăn cột bằng |, hoặc dán từ Excel.'),
+                          ),
+                        false,
+                        label('每一行是一題，學生會一題一題回答。', 'Each line is one question. Students answer them one at a time.', 'Mỗi dòng là một câu hỏi. Học sinh trả lời lần lượt.'),
                       )}
-                      {textarea(
-                        t('manage.rows'),
-                        task.content.material?.rows.map((row) => row.join('|')).join('\n') ?? '',
+                    {task.taskType === 'TAKE_INTERVIEW' && (
+                      <p className="staff-field__help">
+                        {t('manage.interviewCount', {
+                          count: task.content.questions?.filter((question) => question.text.trim()).length ?? 0,
+                        })}
+                      </p>
+                    )}
+                    {task.taskType === 'LISTEN_AND_REPEAT' &&
+                      textarea(
+                        'task-sentences',
+                        t('manage.sentences'),
+                        task.content.sentences?.map((item) => item.text).join('\n') ?? '',
                         (value) =>
+                          setTask({
+                            ...task,
+                            content: {
+                              ...task.content,
+                              sentences: reconcileTaskLines(
+                                task.content.sentences ?? [],
+                                value,
+                                (text, position) => ({
+                                  index: position + 1,
+                                  text,
+                                  answerSec: task.timing.answerSec ?? 12,
+                                }),
+                                (item, position) => ({ ...item, index: position + 1 }),
+                              ),
+                              totalSentences: value.split('\n').length,
+                            },
+                          }),
+                        false,
+                        label('每一行是一句，學生聽完後要照著說一次。', 'Each line is one sentence. Students hear it, then repeat it.', 'Mỗi dòng là một câu. Học sinh nghe rồi nói lại.'),
+                      )}
+                    {task.taskType === 'RESPOND_USING_INFORMATION' && (
+                      <>
+                        {textarea('task-columns', t('manage.columns'), task.content.material?.columns.join('|') ?? '', (value) =>
                           content('material', {
                             type: 'table',
-                            columns: task.content.material?.columns ?? [],
-                            rows: value
-                              .split('\n')
-                              .filter(Boolean)
-                              .map(cells),
+                            columns: cells(value),
+                            rows: task.content.material?.rows ?? [],
                           }), false,
-                        label('一行是一列，欄位之間用 | 隔開。', 'One line per row. Separate cells with |.', 'Mỗi dòng một hàng. Ngăn ô bằng |.'),
-                      )}
-                    </>
-                  )}
-                  {task.taskType === 'IELTS_PART_2' && (
-                    <>
-                      <Field
-                        label={t('speak.cueCard')}
-                        value={task.content.card?.title ?? ''}
-                        onChange={(event) =>
-                          content('card', { title: event.target.value, bullets: task.content.card?.bullets ?? [] })
-                        }
-                      />
-                      {textarea(t('manage.bullets'), task.content.card?.bullets.join('\n') ?? '', (value) =>
-                        content('card', {
-                          title: task.content.card?.title ?? '',
-                          bullets: value.split('\n').filter(Boolean),
-                        }),
-                      )}
-                    </>
-                  )}
-                  {task.taskType === 'IELTS_PART_3' && (
-                    <>
-                      <Field
-                        label={t('speak.question')}
-                        placeholder="How could local parks improve daily life?"
-                        value={task.content.question ?? task.prompt}
-                        onChange={(event) => content('question', event.target.value)}
-                      />
-                      <Field
-                        label={t('speak.followUp')}
-                        placeholder="Can you give a specific example?"
-                        value={task.content.followUp ?? ''}
-                        onChange={(event) => content('followUp', event.target.value)}
-                      />
-                    </>
-                  )}
-                    <TaskMediaEditor
-                      key={task.examId + ':' + task.id}
-                      examId={task.examId}
-                      allowImage
-                      onUploading={setUploading}
-                      content={task.content}
-                      onChange={value => setTask(current => current && current.examId === task.examId && current.id === task.id && current.taskType === task.taskType ? { ...current, content: { ...current.content, ...value } } : current)}
-                      questionCount={task.content.sentences?.length ?? task.content.questions?.length ?? 1}
-                    />
-                  <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4">
-                    <legend className="px-2 font-medium">{t('sw.guide')}</legend>
+                          label('表格的標題列，欄位之間用 | 隔開；從 Excel 貼上也可以。', 'The table header. Separate columns with |, or paste from Excel.', 'Hàng tiêu đề của bảng. Ngăn cột bằng |, hoặc dán từ Excel.'),
+                        )}
+                        {textarea(
+                          'task-rows',
+                          t('manage.rows'),
+                          task.content.material?.rows.map((row) => row.join('|')).join('\n') ?? '',
+                          (value) =>
+                            content('material', {
+                              type: 'table',
+                              columns: task.content.material?.columns ?? [],
+                              rows: value
+                                .split('\n')
+                                .filter(Boolean)
+                                .map(cells),
+                            }), false,
+                          label('一行是一列，欄位之間用 | 隔開。', 'One line per row. Separate cells with |.', 'Mỗi dòng một hàng. Ngăn ô bằng |.'),
+                        )}
+                      </>
+                    )}
+                    {task.taskType === 'IELTS_PART_2' && (
+                      <>
+                        <Field
+                          label={t('speak.cueCard')}
+                          value={task.content.card?.title ?? ''}
+                          onChange={(event) =>
+                            content('card', { title: event.target.value, bullets: task.content.card?.bullets ?? [] })
+                          }
+                        />
+                        {textarea('task-bullets', t('manage.bullets'), task.content.card?.bullets.join('\n') ?? '', (value) =>
+                          content('card', {
+                            title: task.content.card?.title ?? '',
+                            bullets: value.split('\n').filter(Boolean),
+                          }),
+                        )}
+                      </>
+                    )}
+                    {task.taskType === 'IELTS_PART_3' && (
+                      <>
+                        <Field
+                          label={t('speak.question')}
+                          placeholder="How could local parks improve daily life?"
+                          value={task.content.question ?? task.prompt}
+                          onChange={(event) => content('question', event.target.value)}
+                        />
+                        <Field
+                          label={t('speak.followUp')}
+                          placeholder="Can you give a specific example?"
+                          value={task.content.followUp ?? ''}
+                          onChange={(event) => content('followUp', event.target.value)}
+                        />
+                      </>
+                    )}
+                  </section>
+                  <TaskMediaEditor
+                    key={task.examId + ':' + task.id}
+                    examId={task.examId}
+                    allowImage
+                    onUploading={setUploading}
+                    content={task.content}
+                    onChange={value => setTask(current => current && current.examId === task.examId && current.id === task.id && current.taskType === task.taskType ? { ...current, content: { ...current.content, ...value } } : current)}
+                    questionCount={task.content.sentences?.length ?? task.content.questions?.length ?? 1}
+                  />
+                  <section className="staff-form__section">
+                    <h2 className="staff-form__title">{t('sw.guide')}</h2>
                     {task.taskType === 'READ_ALOUD' || task.taskType === 'LISTEN_AND_REPEAT' ? (
-                      <p>{t('sw.matchPolicy')}</p>
+                      <p className="teaching-form__text">{t('sw.matchPolicy')}</p>
                     ) : <>
-                      <p>{t('sw.policy')}</p>
-                      <p className="text-sm text-ink-soft">{t('sw.scoreInfo')} {t('sw.taskPolicy')}</p>
-                      <label className="flex flex-wrap items-center gap-3">
-                        {t('sw.band')}
-                        <select className="min-h-11 rounded-md border border-line bg-surface px-3"
+                      <p className="teaching-form__text">{t('sw.policy')}</p>
+                      <StaffField
+                        className="teaching-form__short"
+                        label={t('sw.band')}
+                        htmlFor="task-band"
+                        locale={locale}
+                        help={<>{t('sw.scoreInfo')} {t('sw.taskPolicy')}</>}
+                      >
+                        <select
+                          id="task-band"
+                          className="staff-input"
+                          aria-describedby="task-band-help"
                           value={task.aiSettings?.levelBand ?? 'A2'}
                           onChange={event => setTask({ ...task, aiSettings: {
                             adviceLimit: 3, scoreLimit: 1, advicePrompt: '', scorePrompt: '', advicePlan: [],
@@ -1806,52 +2238,70 @@ function TaskManager({ examsOnly }: { examsOnly: boolean }) {
                           } })}>
                           {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(band => <option key={band}>{band}</option>)}
                         </select>
-                      </label>
+                      </StaffField>
                     </>}
-                    <a className="inline-flex min-h-11 items-center self-start text-brand underline" target="_blank" rel="noopener noreferrer" href="/speaking/efl-toolkit/index.html">{t('sw.preview')}</a>
-                    <p className="text-sm text-ink-soft">{t('sw.examPolicy')}</p>
-                  </fieldset>
-                  <fieldset className="min-w-0 rounded-lg border border-line p-4">
-                    <legend className="px-2 font-medium">{label('示範解答', 'Model answer', 'Bài mẫu')}</legend>
+                    <p className="staff-field__help">
+                      {t('sw.examPolicy')}{' '}
+                      <a className="staff-link" target="_blank" rel="noopener noreferrer" href="/speaking/efl-toolkit/index.html">{t('sw.preview')}</a>
+                    </p>
+                  </section>
+                  <section className="staff-form__section">
+                    <h2 className="staff-form__title">{label('示範解答', 'Model answer', 'Bài mẫu')}</h2>
                     <LearningMaterialsEditor ref={materialRef} key={editorKey} taskId={task.id} onDirty={setMaterialDirty} />
-                  </fieldset>
-                  <details className="staff-fold">
+                  </section>
+                  <details className="staff-collapse teaching-advanced">
                     <summary>{label('進階設定（選填）', 'Advanced settings (optional)', 'Cài đặt nâng cao (tùy chọn)')}</summary>
-                    <div className="flex min-w-0 flex-col gap-4">
-                    <TeacherReferenceEditor
-                      value={task.teacherReference}
-                      onChange={(value) => setTask({ ...task, teacherReference: value })}
-                    />
-                  <label className="flex min-w-0 flex-col gap-2 text-sm">
-                    {t('aiSettings.scorePrompt')}
-                    <textarea maxLength={4000} className="min-h-28 rounded-md border border-line bg-white p-3"
-                      value={task.aiSettings?.scorePrompt ?? ''}
-                      onChange={event => setTask({ ...task, aiSettings: {
-                        adviceLimit: 3, scoreLimit: 1, advicePrompt: '', advicePlan: [],
-                        ...task.aiSettings, scorePrompt: event.target.value,
-                      } })} />
-                  </label>
-                  <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                    {(['prepareSec', 'answerSec', 'materialReadSec', 'bufferSec'] as const).map((key) => (
-                      <Field
-                        key={key}
-                        type="number"
-                        min={key === 'answerSec' ? 1 : 0}
-                        max={key === 'bufferSec' ? 60 : 600}
-                        label={t(`manage.${key}`)}
-                        value={task.timing[key] ?? 0}
-                        onChange={(event) =>
-                          setTask({ ...task, timing: { ...task.timing, [key]: Number(event.target.value) } })
-                        }
+                    <div className="staff-collapse__body teaching-advanced__body">
+                      <div className="teaching-timing">
+                        {(['prepareSec', 'answerSec', 'materialReadSec', 'bufferSec'] as const).map((key) => (
+                          <Field
+                            key={key}
+                            type="number"
+                            min={key === 'answerSec' ? 1 : 0}
+                            max={key === 'bufferSec' ? 60 : 600}
+                            label={t(`manage.${key}`)}
+                            value={task.timing[key] ?? 0}
+                            onChange={(event) =>
+                              setTask({ ...task, timing: { ...task.timing, [key]: Number(event.target.value) } })
+                            }
+                          />
+                        ))}
+                      </div>
+                      <StaffField label={t('aiSettings.scorePrompt')} htmlFor="task-score-prompt" locale={locale}>
+                        <textarea
+                          id="task-score-prompt"
+                          maxLength={4000}
+                          className="staff-input teaching-textarea"
+                          value={task.aiSettings?.scorePrompt ?? ''}
+                          onChange={event => setTask({ ...task, aiSettings: {
+                            adviceLimit: 3, scoreLimit: 1, advicePrompt: '', advicePlan: [],
+                            ...task.aiSettings, scorePrompt: event.target.value,
+                          } })} />
+                      </StaffField>
+                      <TeacherReferenceEditor
+                        value={task.teacherReference}
+                        onChange={(value) => setTask({ ...task, teacherReference: value })}
                       />
-                    ))}
-                  </div>
                     </div>
                   </details>
-                  <div className="staff-editor-actions staff-actions static! px-3">
-                    <span role="status" className={dirty ? 'speaking-unsaved' : undefined}>
-                      {dirty ? label('變更尚未儲存', 'Unsaved changes', 'Chưa lưu thay đổi') : speakingExamName(assessment?.name ?? '', locale)}
-                    </span>
+                  <div className="staff-formbar">
+                    {message && (!okMessage || !dirty) ? (
+                      <p
+                        ref={notice}
+                        tabIndex={-1}
+                        role={okMessage ? 'status' : 'alert'}
+                        className={okMessage ? 'teaching-saved' : 'teaching-failed'}
+                      >
+                        {message}
+                      </p>
+                    ) : (
+                      <p role="status" className={dirty ? 'teaching-unsaved' : undefined}>
+                        {dirty ? label('變更尚未儲存', 'Unsaved changes', 'Chưa lưu thay đổi') : speakingExamName(assessment?.name ?? '', locale)}
+                      </p>
+                    )}
+                    <Button variant="outline" disabled={busy} onClick={() => selectTask(null)}>
+                      {t('common.cancel')}
+                    </Button>
                     <Button type="submit" disabled={busy || uploading || generating || !assessment || !exams.isSuccess}>
                       {label('儲存題目', 'Save question', 'Lưu câu hỏi')}
                     </Button>

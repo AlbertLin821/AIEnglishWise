@@ -1,7 +1,10 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button, EmptyState } from '@speakingwise/ui';
+import { Button, StaffBadge, StaffEmpty, StaffPager, usePagination } from '@speakingwise/ui';
 
+import { useItemMenu } from './FolderCard';
+import { RosterHeader } from './RosterFolders';
 import type { ClassDetail, PasswordRequest, Platform } from './roster-api';
 
 export interface StudentRef {
@@ -32,38 +35,90 @@ interface Props {
   requests: PasswordRequest[];
   busy?: boolean;
   actions?: Partial<ClassActions>;
+  /** The breadcrumb above the class name. */
+  crumbs?: ReactNode;
+  /** A message under the header, such as an action that failed. */
+  notice?: ReactNode;
+  /** The class's points, as one more settings row (admins only). */
+  points?: ReactNode;
 }
 
 const PLATFORMS: Platform[] = ['speaking', 'writing'];
-/** Green is on, red is off. */
-const PLATFORM_TONE = {
-  on: 'border-success bg-success/15 text-ink',
-  off: 'border-danger bg-danger-light text-danger',
-} as const;
-const chip ='inline-flex min-h-7 items-center rounded-md bg-brand-light px-2 text-xs font-semibold text-brand';
-const link = 'inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand underline disabled:opacity-50';
+/** Students per page; a class longer than this gets the pager. */
+const PAGE_SIZE = 25;
+const quiet = 'staff-btn staff-btn--quiet staff-btn--compact';
 
-export function ClassDetailView({ detail, admin, viewerId, requests, busy = false, actions = {} }: Props) {
+type Student = ClassDetail['students'][number];
+
+/** One student: name, account, platforms, the most used action and a menu with the rest. */
+function StudentRow({ student, busy, actions }: { student: Student; busy: boolean; actions: Partial<ClassActions> }) {
   const { t } = useTranslation();
+  const ref: StudentRef = { id: student.id, account: student.account, name: student.name };
+  const more = useItemMenu(`student:${student.id}`, student.name, [
+    { key: 'rename', label: t('roster.student.rename'), onSelect: () => actions.renameStudent?.(ref) },
+    // Also in the menu, because the row's own button is hidden on a phone.
+    { key: 'reset', label: t('roster.student.resetPassword'), onSelect: () => actions.resetPassword?.(ref) },
+    { key: 'remove', label: t('roster.student.remove'), danger: true, onSelect: () => actions.removeStudent?.(ref) },
+  ]);
+  return (
+    <tr data-student={student.id} onContextMenu={more.onContextMenu}>
+      <td data-cell="name">
+        {student.name}
+        {/* The menu is fixed to the viewport, so it must not sit in the actions cell, which a phone moves with a transform. */}
+        {more.menu}
+      </td>
+      <td data-cell="fact">{student.account}</td>
+      <td data-cell="fact">
+        <span className="roster-platforms">
+          {PLATFORMS.map((platform) => (student.platforms.includes(platform)
+            ? <StaffBadge key={platform} tone="success">{t(`platform.${platform}`)}</StaffBadge>
+            : <StaffBadge key={platform} tone="neutral">{t('roster.student.platformOff', { platform: t(`platform.${platform}`) })}</StaffBadge>))}
+        </span>
+      </td>
+      <td data-cell="actions">
+        <button type="button" className={`${quiet} staff-only-wide`} disabled={busy} onClick={() => actions.resetPassword?.(ref)}>{t('roster.student.resetPassword')}</button>
+        {more.button}
+      </td>
+    </tr>
+  );
+}
+
+export function ClassDetailView({ detail, admin, viewerId, requests, busy = false, actions = {}, crumbs, notice, points }: Props) {
+  const { t, i18n } = useTranslation();
   // Deleting the class, lead changes and removing another teacher are for an admin or a lead.
   const canLead = admin || detail.teachers.some((teacher) => teacher.id === viewerId && teacher.lead);
 
-  return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-ink">{detail.name}</h2>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={busy} onClick={actions.rename}>{t('roster.class.rename')}</Button>
-          {canLead && <Button variant="danger" size="sm" disabled={busy} onClick={actions.remove}>{t('roster.class.delete')}</Button>}
-        </div>
-      </header>
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const shown = useMemo(
+    () => (needle ? detail.students.filter((s) => s.name.toLowerCase().includes(needle) || s.account.toLowerCase().includes(needle)) : detail.students),
+    [detail.students, needle],
+  );
+  const paging = usePagination(shown, PAGE_SIZE);
+  const { setPage } = paging;
+  // A new search starts from its first page.
+  useEffect(() => setPage(1), [needle, setPage]);
 
-      <section aria-labelledby="class-platforms" className="flex flex-col gap-2">
-        <h3 id="class-platforms" className="text-sm font-semibold text-ink">{t('roster.class.platforms')}</h3>
-        {admin ? (
-          <div className="flex flex-wrap gap-2">
-            {PLATFORMS.map((platform) => {
-              // A class that was never set follows its school; the button shows what is in effect, and a press sets the opposite.
+  return (
+    <>
+      <RosterHeader
+        crumbs={crumbs}
+        title={detail.name}
+        description={t('roster.class.summary', { students: detail.students.length, teachers: detail.teachers.length })}
+        actions={<>
+          <Button variant="ghost" disabled={busy} onClick={actions.rename}>{t('roster.class.rename')}</Button>
+          <Button variant="outline" disabled={busy} onClick={actions.addStudent}>{t('roster.student.add')}</Button>
+          <Button disabled={busy} onClick={actions.importStudents}>{t('roster.import.open')}</Button>
+        </>}
+      />
+      {notice}
+
+      <div role="group" aria-label={t('roster.class.settings')} className="staff-panel roster-rows roster-section">
+        <section aria-labelledby="class-platforms" className="roster-row">
+          <h2 id="class-platforms" className="roster-row__label">{t('roster.class.platforms')}</h2>
+          <div className="roster-row__body">
+            {admin ? PLATFORMS.map((platform) => {
+              // A class that was never set follows its school; the switch shows what is in effect, and a press sets the opposite.
               const on = detail.platforms.includes(platform);
               return (
                 <button
@@ -73,112 +128,132 @@ export function ClassDetailView({ detail, admin, viewerId, requests, busy = fals
                   data-platform={platform}
                   data-state={on ? 'on' : 'off'}
                   disabled={busy}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-semibold disabled:opacity-50 ${PLATFORM_TONE[on ? 'on' : 'off']}`}
+                  className="roster-switch"
                   onClick={() => actions.setPlatform?.(platform, !on)}
                 >
                   <span>{t(`platform.${platform}`)}</span>
-                  <span className="font-normal">{t(on ? 'roster.platform.on' : 'roster.platform.closed')}</span>
+                  <span className="roster-switch__state">{t(on ? 'roster.platform.on' : 'roster.platform.closed')}</span>
                 </button>
               );
-            })}
+            }) : detail.platforms.length ? detail.platforms.map((platform) => (
+              <span key={platform} data-chip={platform} className="staff-badge" data-tone="success">{t(`platform.${platform}`)}</span>
+            )) : <span className="staff-muted">{t('roster.platform.none')}</span>}
           </div>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {detail.platforms.length ? detail.platforms.map((platform) => (
-              <span key={platform} data-chip={platform} className={chip}>{t(`platform.${platform}`)}</span>
-            )) : <span className="text-sm text-ink-soft">{t('roster.platform.none')}</span>}
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="class-teachers" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="class-teachers" className="text-sm font-semibold text-ink">{t('roster.class.teachers')}</h3>
-          {actions.addTeacher && <Button variant="outline" size="sm" disabled={busy} onClick={actions.addTeacher}>{t('roster.class.addCoTeacher')}</Button>}
-        </div>
-        <ul className="m-0 divide-y divide-line rounded-md border border-line p-0">
-          {detail.teachers.map((teacher) => (
-            <li key={teacher.id} className="flex min-h-11 flex-wrap items-center gap-2 px-3 text-sm text-ink">
-              <span className="font-medium">{teacher.name}</span>
-              {teacher.lead && <span className={chip}>{t('roster.class.lead')}</span>}
-              <span className="ms-auto flex gap-1">
-                {canLead && (
-                  <button type="button" className={link} disabled={busy} onClick={() => actions.toggleLead?.(teacher)}>
-                    {teacher.lead ? t('roster.class.unsetLead') : t('roster.class.setLead')}
-                  </button>
-                )}
-                {(canLead || teacher.id === viewerId) && (
-                  <button type="button" className={link} data-remove-teacher={teacher.id} disabled={busy} onClick={() => actions.removeTeacher?.(teacher.id)}>{teacher.id === viewerId ? t('roster.class.leave') : t('roster.remove')}</button>
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {requests.length > 0 && (
-        <section aria-labelledby="class-requests" className="flex flex-col gap-2">
-          <h3 id="class-requests" className="text-sm font-semibold text-ink">{t('roster.class.requests', { count: requests.length })}</h3>
-          <ul className="m-0 divide-y divide-line rounded-md border border-line bg-brand-lighter p-0">
-            {requests.map((request) => (
-              <li key={request.id} className="flex min-h-11 flex-wrap items-center gap-2 px-3 text-sm text-ink">
-                <span>{request.account}</span>
-                <span className="text-ink-soft">{request.name}</span>
-                <button type="button" className={`${link} ms-auto`} disabled={busy} onClick={() => actions.resetPassword?.({ id: request.studentId, account: request.account, name: request.name })}>
-                  {t('roster.student.resetPassword')}
-                </button>
-              </li>
-            ))}
-          </ul>
         </section>
-      )}
 
-      <section aria-labelledby="class-students" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="class-students" className="text-sm font-semibold text-ink">{t('roster.class.students', { count: detail.students.length })}</h3>
-          <span className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={actions.importStudents}>{t('roster.import.open')}</Button>
-            <Button variant="outline" size="sm" disabled={busy} onClick={actions.addStudent}>{t('roster.student.add')}</Button>
-          </span>
-        </div>
-        {detail.students.length === 0 ? (
-          <EmptyState title={t('roster.class.noStudents')} description={t('roster.class.noStudentsHint')} />
-        ) : (
-          <div data-student-scroll tabIndex={0} role="region" aria-labelledby="class-students" className="max-h-[min(26rem,55vh)] overflow-auto rounded-md border border-line">
-            {/* A long class scrolls inside this box, so the page keeps its height; the header row stays in view. */}
-            <table className="w-full min-w-[32rem] border-collapse text-start text-sm">
-              <caption className="sr-only">{t('roster.class.students', { count: detail.students.length })}</caption>
-              <thead className="sticky top-0 z-10 bg-slate-050 text-ink-soft">
-                <tr>
-                  <th scope="col" className="px-3 py-2 text-start">{t('roster.student.account')}</th>
-                  <th scope="col" className="px-3 py-2 text-start">{t('roster.student.name')}</th>
-                  <th scope="col" className="px-3 py-2 text-start">{t('platform.speaking')}</th>
-                  <th scope="col" className="px-3 py-2 text-start">{t('platform.writing')}</th>
-                  <th scope="col" className="px-3 py-2 text-start"><span className="sr-only">{t('roster.student.actions')}</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.students.map((student) => (
-                  <tr key={student.id} className="border-t border-line text-ink">
-                    <td className="px-3 py-1 font-mono">{student.account}</td>
-                    <td className="px-3 py-1">{student.name}</td>
-                    {PLATFORMS.map((platform) => (
-                      <td key={platform} className="px-3 py-1 text-ink-soft">
-                        {student.platforms.includes(platform) ? t('roster.platform.on') : t('roster.platform.off')}
-                      </td>
-                    ))}
-                    <td className="px-3 py-1 text-end">
-                      <button type="button" className={link} disabled={busy} onClick={() => actions.renameStudent?.(student)}>{t('roster.student.rename')}</button>
-                      <button type="button" className={link} disabled={busy} onClick={() => actions.resetPassword?.(student)}>{t('roster.student.resetPassword')}</button>
-                      <button type="button" className={link} disabled={busy} onClick={() => actions.removeStudent?.(student)}>{t('roster.remove')}</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <section aria-labelledby="class-teachers" className="roster-row">
+          <h2 id="class-teachers" className="roster-row__label">{t('roster.class.teachers')}</h2>
+          <div className="roster-row__body">
+            <ul className="roster-people roster-row__main">
+              {detail.teachers.map((teacher) => (
+                <li key={teacher.id} className="roster-person">
+                  <span className="roster-person__who">
+                    <span className="roster-person__name">{teacher.name}</span>
+                    {teacher.lead && <StaffBadge tone="info">{t('roster.class.lead')}</StaffBadge>}
+                  </span>
+                  <span className="roster-person__actions">
+                    {canLead && (
+                      <button type="button" className={quiet} disabled={busy} onClick={() => actions.toggleLead?.(teacher)}>
+                        {teacher.lead ? t('roster.class.unsetLead') : t('roster.class.setLead')}
+                      </button>
+                    )}
+                    {(canLead || teacher.id === viewerId) && (
+                      <button type="button" className="staff-btn staff-btn--danger staff-btn--compact" data-remove-teacher={teacher.id} disabled={busy} onClick={() => actions.removeTeacher?.(teacher.id)}>{teacher.id === viewerId ? t('roster.class.leave') : t('roster.remove')}</button>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {actions.addTeacher && (
+              <button type="button" className="staff-btn staff-btn--compact roster-row__end" disabled={busy} onClick={actions.addTeacher}>{t('roster.class.addCoTeacher')}</button>
+            )}
           </div>
+        </section>
+
+        {requests.length > 0 && (
+          <section aria-labelledby="class-requests" className="roster-row">
+            <h2 id="class-requests" className="roster-row__label" aria-label={t('roster.class.requests', { count: requests.length })}>
+              {t('roster.class.requestsLabel')}
+              <StaffBadge tone="warn">{requests.length}</StaffBadge>
+            </h2>
+            <div className="roster-row__body">
+              <ul className="roster-people roster-row__main">
+                {requests.map((request) => (
+                  <li key={request.id} className="roster-person">
+                    <span className="roster-person__who">
+                      <span className="roster-person__name">{request.name}</span>
+                      <span className="roster-person__sub">{request.account}</span>
+                    </span>
+                    <span className="roster-person__actions">
+                      <button type="button" className={quiet} disabled={busy} onClick={() => actions.resetPassword?.({ id: request.studentId, account: request.account, name: request.name })}>
+                        {t('roster.student.resetPassword')}
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {points}
+      </div>
+
+      <section aria-labelledby="class-students" className="roster-section">
+        <h2 id="class-students" className="staff-section-title">{t('roster.class.students', { count: detail.students.length })}</h2>
+        {detail.students.length === 0 ? (
+          <StaffEmpty
+            title={t('roster.class.noStudents')}
+            description={t('roster.class.noStudentsHint')}
+            action={<Button variant="outline" disabled={busy} onClick={actions.importStudents}>{t('roster.import.open')}</Button>}
+          />
+        ) : (
+          <>
+            <div className="staff-toolbar">
+              <label className="staff-toolbar__field staff-toolbar__field--search">
+                {t('roster.student.search')}
+                <input type="search" className="staff-input" value={query} placeholder={t('roster.student.searchHint')} autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
+              </label>
+            </div>
+            <div className="staff-table-wrap" data-student-table>
+              <table className="staff-table roster-students" data-narrow="rows">
+                <caption className="staff-sr">{t('roster.class.students', { count: detail.students.length })}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('roster.student.name')}</th>
+                    <th scope="col">{t('roster.student.account')}</th>
+                    <th scope="col">{t('roster.class.platforms')}</th>
+                    <th scope="col" data-cell="actions"><span className="staff-sr">{t('roster.student.actions')}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paging.pageItems.map((student) => <StudentRow key={student.id} student={student} busy={busy} actions={actions} />)}
+                  {shown.length === 0 && (
+                    <tr className="staff-table__empty">
+                      <td colSpan={4}>
+                        <StaffEmpty
+                          plain
+                          title={t('roster.student.searchEmpty')}
+                          description={t('roster.searchEmptyHint')}
+                          action={<button type="button" className="staff-btn" onClick={() => setQuery('')}>{t('roster.searchClear')}</button>}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <StaffPager {...paging.pager} locale={i18n.language} />
+          </>
         )}
       </section>
-    </div>
+
+      {canLead && (
+        <div className="roster-danger">
+          <p>{t('roster.class.deleteBody')}</p>
+          <Button variant="danger" disabled={busy} onClick={actions.remove}>{t('roster.class.delete')}</Button>
+        </div>
+      )}
+    </>
   );
 }

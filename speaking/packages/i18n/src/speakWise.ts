@@ -56,7 +56,7 @@ export const speakWise = {
     'sw.band': '英文提示難度',
     'sw.examPolicy': '正式測驗不提供提示，交卷後才評分。',
     'sw.taskPolicy': '請說明情境、對象及溝通目的。圖片題請在評分參考填入畫面事實。',
-    'sw.assessor': '教師複核會另存分數及理由，保留原始前測紀錄。',
+    'sw.assessor': '教師覆核會另存分數及理由，保留原始前測紀錄。',
     'sw.scoreInfo': '每項 0～5 分，滿分 20 分。錄音流暢度另列。',
     'sw.repeat': '請聽原音，再完整覆誦。',
     'sw.retryConfirm': '開始下一輪錄音？送評新一輪會另計一次口說活動。',

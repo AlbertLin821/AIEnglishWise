@@ -1,12 +1,12 @@
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
-import { ImagePlus, X } from 'lucide-react';
+import { ImagePlus } from 'lucide-react';
+import './QuestionEditor.css';
 
 type QuestionImageUploadFieldProps = {
   imageUrl: string;
   imageAlt: string;
   uploading: boolean;
-  compact?: boolean;
   getImageSrc: (url: string) => string;
   onUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onAltChange: (value: string) => void;
@@ -17,7 +17,6 @@ export default function QuestionImageUploadField({
   imageUrl,
   imageAlt,
   uploading,
-  compact = false,
   getImageSrc,
   onUpload,
   onAltChange,
@@ -26,10 +25,16 @@ export default function QuestionImageUploadField({
   const { locale } = useTeacherLocale();
   const en = locale === 'en';
   const inputRef = useRef<HTMLInputElement>(null);
-  const inputClass = compact ? 'form-input text-sm' : 'form-input';
+  const id = useId();
 
   return (
     <div className="question-image-upload">
+      {imageUrl ? (
+        <div className="question-image-editor">
+          <img src={getImageSrc(imageUrl)} alt={imageAlt.trim() || (en ? 'Question image' : '題目圖片')} />
+        </div>
+      ) : null}
+
       <div className="question-image-upload__row">
         <input
           ref={inputRef}
@@ -41,43 +46,37 @@ export default function QuestionImageUploadField({
           tabIndex={-1}
           aria-hidden="true"
         />
-        <button
-          type="button"
-          className={`btn btn-secondary btn-square${compact ? ' btn-xs' : ' btn-sm'}`}
-          disabled={uploading}
-          aria-label={en ? 'Upload image' : '上傳圖片'}
-          title={en ? 'Upload image' : '上傳圖片'}
-          onClick={() => inputRef.current?.click()}
-        >
-          <ImagePlus size={compact ? 16 : 18} aria-hidden="true" />
+        <button type="button" className="staff-btn" disabled={uploading} onClick={() => inputRef.current?.click()}>
+          <ImagePlus size={16} aria-hidden="true" />
+          {imageUrl ? (en ? 'Replace image' : '更換圖片') : en ? 'Upload image' : '上傳圖片'}
         </button>
-        {uploading ? <span className="text-xs text-secondary">{en ? 'Uploading image…' : '圖片上傳中…'}</span> : null}
-      </div>
-
-      <label className="form-hint-label mt-sm">{en ? 'Image description (optional)' : '圖片說明（選填）'}</label>
-      <input
-        className={inputClass}
-        placeholder={en ? 'Optional description' : '可留白'}
-        value={imageAlt}
-        onChange={(e) => onAltChange(e.target.value)}
-      />
-
-      {imageUrl ? (
-        <div className="question-image-editor mt-sm">
-          <img src={getImageSrc(imageUrl)} alt={imageAlt.trim() || '題目圖片'} />
-          <button
-            type="button"
-            className="btn btn-xs btn-secondary"
-            aria-label={en ? 'Remove image' : '移除圖片'}
-            title={en ? 'Remove image' : '移除圖片'}
-            onClick={onRemove}
-          >
-            <X size={14} aria-hidden="true" />
+        {imageUrl ? (
+          <button type="button" className="staff-btn staff-btn--quiet" disabled={uploading} onClick={onRemove}>
+            {en ? 'Remove image' : '移除圖片'}
           </button>
-        </div>
-      ) : null}
+        ) : null}
+        {uploading ? (
+          <span className="question-image-upload__status" role="status">
+            {en ? 'Uploading image…' : '圖片上傳中…'}
+          </span>
+        ) : null}
+      </div>
+      <p className="staff-field__help">
+        {en ? 'JPG, PNG, WebP or GIF, up to 12 MB per image.' : '支援 JPG、PNG、WEBP、GIF，單張最多 12MB。'}
+      </p>
 
-      <p className="text-xs text-secondary mt-sm">{en ? 'JPG, PNG, WebP or GIF, up to 12 MB per image.' : '支援 JPG、PNG、WEBP、GIF，單張最多 12MB。'}</p>
+      <div className="staff-field question-image-upload__alt">
+        <label className="staff-field__label" htmlFor={`${id}-alt`}>
+          {en ? 'Image description (optional)' : '圖片說明（選填）'}
+        </label>
+        <input
+          id={`${id}-alt`}
+          className="staff-input"
+          placeholder={en ? 'Optional description' : '可留白'}
+          value={imageAlt}
+          onChange={(e) => onAltChange(e.target.value)}
+        />
+      </div>
     </div>
   );
 }

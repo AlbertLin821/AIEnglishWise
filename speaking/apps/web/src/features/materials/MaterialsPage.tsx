@@ -1,14 +1,15 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { Button, EmptyState, ErrorState, Field, LoadingState, Panel } from '@speakingwise/ui';
-import { speakingExamName, type TaskType } from '@speakingwise/shared';
+import { Button, EmptyState, ErrorState, Field, LoadingState, Panel, StaffEmpty, StaffPageHeader, StaffPager, usePagination } from '@speakingwise/ui';
+import { TASK_LABELS, speakingExamName, type TaskType } from '@speakingwise/shared';
 import { api } from '../../lib/api';
 import {useSession} from '../../lib/session';
 import { useLocale } from '../../lib/locale';
 import { taskLabels } from '../speaking/taskLabels';
+import '../settings/staff-results.css';
 
 interface Material {
   id: string;
@@ -49,6 +50,130 @@ export function MaterialsPage() {
       .toLocaleLowerCase()
       .includes(search.trim().toLocaleLowerCase()),
   );
+
+  // Staff: one list, a row per task, filtered by search and task type.
+  const [type, setType] = useState('');
+  const types = [...new Set((data ?? []).map((item) => item.taskType))];
+  const staffRows = isStaff ? (filtered ?? []).filter((item) => !type || item.taskType === type) : [];
+  const paging = usePagination(staffRows, 25);
+  useEffect(() => paging.setPage(1), [search, type]);
+  const text = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
+  if (isStaff) {
+    const clear = () => {
+      setSearch('');
+      setType('');
+    };
+    const anyHints = staffRows.some((item) => item.hints.length);
+    return (
+      <div ref={list} className="sr-materials">
+        <StaffPageHeader
+          title={t('materials.title')}
+          description={text(
+            '學生練習時會看到的提示，依題目列出。這一頁只供查閱，要修改請到題庫編輯題目。',
+            'The hints students see while practising, listed by task. This page is for reference; edit a task in the question bank to change them.',
+            'Các gợi ý học sinh thấy khi luyện tập, liệt kê theo câu hỏi. Trang này chỉ để tra cứu; hãy sửa câu hỏi trong ngân hàng câu hỏi để thay đổi.',
+          )}
+          locale={locale}
+        />
+        <div className="staff-toolbar">
+          <label className="staff-toolbar__field staff-toolbar__field--search">
+            {text('搜尋教材', 'Search materials', 'Tìm tài liệu')}
+            <input
+              type="search"
+              className="staff-input"
+              placeholder={text('題名、題型或提示內容', 'Title, task type or hint text', 'Tên, dạng bài hoặc nội dung gợi ý')}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          <label className="staff-toolbar__field">
+            {text('題型', 'Task type', 'Dạng bài')}
+            <select className="staff-input" value={type} onChange={(event) => setType(event.target.value)}>
+              <option value="">{text('全部', 'All', 'Tất cả')}</option>
+              {types.map((key) => (
+                <option key={key} value={key}>{TASK_LABELS[locale][key]}</option>
+              ))}
+            </select>
+          </label>
+          {(search || type) && (
+            <button type="button" className="staff-btn staff-btn--quiet" onClick={clear}>
+              {text('清除篩選', 'Clear filters', 'Xóa bộ lọc')}
+            </button>
+          )}
+          {anyHints && (
+            <div className="staff-toolbar__end">
+              <button type="button" className="staff-btn staff-btn--quiet" aria-pressed={expanded} onClick={() => toggleHints(!expanded)}>
+                {expanded ? text('收合所有提示', 'Collapse all hints', 'Thu gọn mọi gợi ý') : text('展開所有提示', 'Expand all hints', 'Mở mọi gợi ý')}
+              </button>
+            </div>
+          )}
+        </div>
+        {isPending && <LoadingState label={t('common.loading')} />}
+        {isError && <ErrorState title={t('common.error')} retryLabel={t('common.retry')} onRetry={() => void refetch()} />}
+        {!isPending && !isError && data?.length === 0 && (
+          <StaffEmpty
+            title={text('還沒有教材', 'No materials yet', 'Chưa có tài liệu')}
+            description={text(
+              '在題庫為題目加上提示後，會列在這裡。',
+              'Hints added to a task in the question bank are listed here.',
+              'Gợi ý được thêm cho câu hỏi trong ngân hàng câu hỏi sẽ hiện ở đây.',
+            )}
+          />
+        )}
+        {!isPending && !isError && data && data.length > 0 && staffRows.length === 0 && (
+          <StaffEmpty
+            title={text('沒有符合條件的教材', 'No matching materials', 'Không có tài liệu phù hợp')}
+            description={text('換個關鍵字，或清除篩選。', 'Try another keyword, or clear the filters.', 'Hãy thử từ khóa khác hoặc xóa bộ lọc.')}
+            action={<button type="button" className="staff-btn" onClick={clear}>{text('清除篩選', 'Clear filters', 'Xóa bộ lọc')}</button>}
+          />
+        )}
+        {!isError && staffRows.length > 0 && (
+          <ul className="staff-list sr-materials__list">
+            {paging.pageItems.map((item) => (
+              <li key={item.id}>
+                <details
+                  className="sr-material"
+                  open={expanded}
+                  onToggle={() => {
+                    if (list.current && !list.current.querySelector('details[open]')) setExpanded(false);
+                  }}
+                >
+                  <summary>
+                    <span className="sr-material__title">{item.title}</span>
+                    <span className="sr-material__meta">
+                      {[TASK_LABELS[locale][item.taskType], item.exam ? speakingExamName(item.exam, locale) : '']
+                        .filter((part) => part && part !== item.title)
+                        .join(' · ')}
+                    </span>
+                    <span className="sr-material__count">
+                      {item.hints.length
+                        ? text(`${item.hints.length} 則提示`, `${item.hints.length} ${item.hints.length === 1 ? 'hint' : 'hints'}`, `${item.hints.length} gợi ý`)
+                        : text('沒有提示', 'No hints', 'Không có gợi ý')}
+                    </span>
+                  </summary>
+                  <div className="sr-material__hints">
+                    {item.hints.length === 0 && (
+                      <p className="sr-detail__muted">{text('這個題目還沒有提示內容。', 'This task has no hints yet.', 'Câu hỏi này chưa có gợi ý.')}</p>
+                    )}
+                    {item.hints.map((hint) => (
+                      <div key={hint.level} className="sr-material__hint">
+                        <h2>
+                          {t('task.hintLevel', { level: hint.level })}
+                          {hint.locale !== locale ? ` (${hint.locale})` : ''}
+                        </h2>
+                        <p lang={hint.locale}>{hint.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+        <StaffPager {...paging.pager} locale={locale} />
+      </div>
+    );
+  }
 
   return (
     <div ref={list} className="flex flex-col gap-6">

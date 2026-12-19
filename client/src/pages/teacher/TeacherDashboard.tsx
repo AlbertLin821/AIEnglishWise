@@ -20,6 +20,11 @@ import { useSidebar } from '../../components/SidebarContext';
 import { externalLink, ROSTER_URL, STAFF_URL } from './rosterLinks';
 
 import { StaffOverview, OverviewSkeleton } from '../../../../speaking/packages/ui/src/components/StaffOverview';
+import { StaffEmpty, StaffField } from '../../../../speaking/packages/ui/src/components/StaffPatterns';
+import ActionMenu from '../../components/ActionMenu';
+// The account pages of both apps share one sheet; the workbench sections that only Writing has follow.
+import '../../../../speaking/packages/ui/src/staff-account.css';
+import '../../styles/account-security.css';
 const ExamManagement = React.lazy(() => import('./ExamManagement'));
 const QuestionManagement = React.lazy(() => import('./QuestionManagement'));
 const ResultsView = React.lazy(() => import('./ResultsView'));
@@ -34,10 +39,25 @@ function ExternalRedirect({ to }: { to: string }) {
   React.useEffect(() => { window.location.replace(to); }, [to]);
   return <div className="spinner" role="status" aria-label="Loading" />;
 }
+/** 2026/12/18 18:58, in the reader's own time zone. */
+function stamp(value: unknown): string {
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '';
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}/${two(date.getMonth() + 1)}/${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+/** Picks the wording for the interface language; Vietnamese falls back to the page language. */
+function useSay() {
+  const { locale, interfaceLocale } = useTeacherLocale();
+  return (zh: string, en: string, vi?: string) => (interfaceLocale === 'vi' && vi ? vi : locale === 'en' ? en : zh);
+}
+
 const DashboardOverview = () => {
   const navigate = useNavigate();
   const role = getTeacherRole();
-  const { t, locale, interfaceLocale } = useTeacherLocale();
+  const { interfaceLocale } = useTeacherLocale();
+  const say = useSay();
   const { notify } = useToast();
   const confirm = useConfirm();
   const [credits, setCredits] = React.useState<number | null>(null);
@@ -67,9 +87,11 @@ const DashboardOverview = () => {
     return () => clearInterval(interval);
   }, [fetchStats]);
 
+  const title = say('工作台', 'Dashboard', 'Tổng quan');
+
   if (loading) return <div className="flex flex-col gap-lg">
-    <h1>{interfaceLocale==='vi'?'Tổng quan':locale==='en'?'Dashboard':'工作台'}</h1>
-    <OverviewSkeleton locale={locale} />
+    <h1>{title}</h1>
+    <OverviewSkeleton locale={interfaceLocale} />
   </div>;
 
   const handleResolveReviewLog = async (log: any) => {
@@ -80,7 +102,7 @@ const DashboardOverview = () => {
     ) {
       return;
     }
-    if (!(await confirm('確認此學生回報的批改疑慮已處理完成？'))) {
+    if (!(await confirm(say('確認此學生回報的批改疑慮已處理完成？', 'Mark this appeal as handled?')))) {
       return;
     }
     setResolvingReviewId(log.id);
@@ -89,7 +111,7 @@ const DashboardOverview = () => {
       await dashboardApi.getStats().then((res) => setStats(res.data));
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '標記失敗，請稍後再試。', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || say('標記失敗，請稍後再試。', 'The appeal was not marked. Try again later.'), 'error');
     } finally {
       setResolvingReviewId(null);
     }
@@ -100,8 +122,11 @@ const DashboardOverview = () => {
       return;
     }
     if (!(await confirm({
-      message: '確定要重新送出此學生考卷給 AI 批改？原有 AI 分數與評語可能會被更新。',
-      confirmLabel: '重新批改',
+      message: say(
+        '確定要重新送出此學生考卷給 AI 批改？原有 AI 分數與評語可能會被更新。',
+        'Send this paper to AI grading again? The current AI score and comments may change.',
+      ),
+      confirmLabel: say('重新批改', 'Grade again'),
     }))) {
       return;
     }
@@ -109,101 +134,105 @@ const DashboardOverview = () => {
     try {
       await scoringApi.scoreSession(log.sessionId);
       await dashboardApi.getStats().then((res) => setStats(res.data));
-      notify('已重新送入 AI 批改佇列。', 'success');
+      notify(say('已重新送入 AI 批改佇列。', 'Sent to AI grading again.'), 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message;
-      notify(Array.isArray(msg) ? msg.join('；') : msg || '重新批改失敗，請稍後再試。', 'error');
+      notify(Array.isArray(msg) ? msg.join('；') : msg || say('重新批改失敗，請稍後再試。', 'The paper was not sent. Try again later.'), 'error');
     } finally {
       setRegradingReviewId(null);
     }
   };
 
-  if (statsFailed) return <section className="card"><h1>{interfaceLocale==='vi'?'Tổng quan':locale==='en'?'Dashboard':'工作台'}</h1>
-    <p role="alert">{locale === 'en' ? 'Could not load dashboard statistics.' : '無法載入儀表板統計。'}</p>
-    <button className="btn btn-secondary" onClick={fetchStats}>{locale === 'en' ? 'Retry' : '重試'}</button></section>;
+  if (statsFailed) return <div className="flex flex-col gap-lg">
+    <h1>{title}</h1>
+    <div className="staff-error" role="alert">
+      <p className="staff-error__title">{say('無法載入工作台', 'The dashboard could not be loaded', 'Không tải được tổng quan')}</p>
+      <p className="staff-error__text">{say('請檢查網路後再試一次。', 'Check your connection and try again.', 'Hãy kiểm tra kết nối rồi thử lại.')}</p>
+      <button type="button" className="staff-btn" onClick={fetchStats}>{say('重新載入', 'Reload', 'Tải lại')}</button>
+    </div>
+  </div>;
+
+  // Students' appeals against a grade: the only entries the server puts in recentLogs.
+  const appeals: any[] = Array.isArray(stats?.recentLogs) ? stats.recentLogs : [];
   return (
   <div className="flex flex-col gap-lg">
-    <h1>{interfaceLocale==='vi'?'Tổng quan':locale==='en'?'Dashboard':'工作台'}</h1>
-    {role === 'teacher' && credits != null && (
-      <div className="dash-bar">
-        <p className="credit-chip"><span>{interfaceLocale === 'vi' ? 'Lượt AI còn lại' : locale === 'en' ? 'Remaining AI credits' : 'AI 批改與建議剩餘次數'}</span><strong>{credits}</strong></p>
-      </div>
-    )}
+    <h1>{title}</h1>
     <StaffOverview locale={interfaceLocale} writing={stats} initialData={dashboardApi.cachedOverview()}
+      points={role === 'teacher' ? credits : undefined}
       refresh={() => { dashboardApi.refresh(); fetchStats(); }}
       load={() => dashboardApi.getOverview().then(res => res.data)}
       go={target => target === 'logs'
         ? document.getElementById('writing-reviews')?.scrollIntoView({block:'center'})
         : navigate('/teacher/' + target)} />
-      <div className="card" id="writing-reviews">
-        <h2 className="mb-md">{t('dashboard.logs')}</h2>
-        {Array.isArray(stats?.recentLogs) && stats.recentLogs.length > 0 ? (
-          <div className="flex flex-col gap-sm">
-            {stats.recentLogs.map((log: any) => (
-              <div
-                key={`${log.type}-${log.id}`}
-                className="flex flex-wrap justify-between items-center gap-sm p-sm rounded-md"
-                style={{ background: 'var(--color-bg-alt)' }}
-              >
-                <div className="text-sm">
-                  <span className={`badge ${log.type === 'review_request' ? 'badge-warning' : 'badge-secondary'} mr-sm`}>
-                    {log.type === 'review_request' ? '批改疑慮' : '系統'}
-                  </span>
-                  {log.message}
-                  {log.time ? (
-                    <time className="text-sm text-secondary" style={{ display: 'block', marginTop: '0.3rem' }}>
-                      {new Date(log.time).toLocaleString(locale === 'en' ? 'en-US' : 'zh-TW')}
-                    </time>
-                  ) : null}
+    {appeals.length > 0 && (
+      <section className="wb-appeals" id="writing-reviews" aria-labelledby="writing-reviews-title">
+        <div className="staff-section-head">
+          <div className="staff-row">
+            <h2 className="staff-section-title" id="writing-reviews-title">{say('學生提出的批改疑慮', 'Student appeals')}</h2>
+            <span className="staff-badge" data-tone="warn">{appeals.length} {say('件', appeals.length === 1 ? 'request' : 'requests')}</span>
+          </div>
+        </div>
+        <ul className="staff-list">
+          {appeals.map((log: any) => {
+            const actionable = log.type === 'review_request' && typeof log.studentId === 'number';
+            return (
+              <li key={`${log.type}-${log.id}`}>
+                <div className="wb-appeals__text">
+                  <span>{log.message}</span>
+                  {log.time ? <small><time dateTime={String(log.time)}>{stamp(log.time)}</time></small> : null}
                 </div>
-                {log.type === 'review_request' && typeof log.studentId === 'number' ? (
-                  <div className="table-actions">
+                {log.status === 'regrading' && <span className="staff-badge" data-tone="info">{say('重新批改中', 'Regrading')}</span>}
+                {actionable ? (
+                  <div className="staff-list__actions staff-row wb-appeals__actions">
                     <button
                       type="button"
-                      className="btn btn-xs btn-secondary"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => navigate(`/teacher/result/${log.studentId}`)}
                     >
-                      查看
+                      {say('查看', 'View')}
                     </button>
                     <button
                       type="button"
-                      className="btn btn-xs btn-secondary"
-                      disabled={regradingReviewId === log.id}
-                      onClick={() => void handleRegradeReviewLog(log)}
-                    >
-                      {regradingReviewId === log.id ? '送出中…' : '重新AI批改'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-xs btn-secondary"
+                      className="btn btn-ghost btn-sm"
                       disabled={resolvingReviewId === log.id}
                       onClick={() => void handleResolveReviewLog(log)}
                     >
-                      {resolvingReviewId === log.id ? '處理中…' : '標記已完成'}
+                      {resolvingReviewId === log.id ? say('處理中…', 'Working…') : say('標記已完成', 'Mark handled')}
                     </button>
+                    <ActionMenu label={say('更多操作', 'More actions')} context={String(log.message ?? '')}>
+                      <button
+                        type="button"
+                        className="action-menu__item"
+                        disabled={regradingReviewId === log.id}
+                        onClick={() => void handleRegradeReviewLog(log)}
+                      >
+                        {regradingReviewId === log.id ? say('送出中…', 'Sending…') : say('重新 AI 批改', 'Grade again with AI')}
+                      </button>
+                    </ActionMenu>
                   </div>
                 ) : null}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-secondary">{t('dashboard.logsEmpty')}</p>
-        )}
-      </div>
-
-    </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
+  </div>
   );
 };
+
+type FormMessage = { kind: 'status' | 'alert'; text: string } | null;
 
 /** Staff may sign in with a name of their own besides the email. */
 const StaffLoginName = () => {
   const { interfaceLocale: locale } = useTeacherLocale();
-  const { notify } = useToast();
   const say = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
   const [email, setEmail] = React.useState('');
   const [saved, setSaved] = React.useState('');
   const [value, setValue] = React.useState('');
   const [state, setState] = React.useState<'loading' | 'ready' | 'failed' | 'saving'>('loading');
+  const [fieldError, setFieldError] = React.useState('');
+  const [message, setMessage] = React.useState<FormMessage>(null);
   const load = React.useCallback(() => {
     setState('loading');
     fetchLoginName(localStorage.getItem('token') ?? '').then(
@@ -221,8 +250,10 @@ const StaffLoginName = () => {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (state !== 'ready') return;
+    setFieldError('');
+    setMessage(null);
     if (name && !/^[a-z0-9][a-z0-9._]{2,29}$/.test(name)) {
-      notify(invalid, 'error');
+      setFieldError(invalid);
       return;
     }
     setState('saving');
@@ -230,64 +261,79 @@ const StaffLoginName = () => {
       const result = (await saveLoginName(localStorage.getItem('token') ?? '', name || null)) ?? '';
       setSaved(result);
       setValue(result);
-      notify(result
+      setMessage({ kind: 'status', text: result
         ? say(`已儲存。現在可以用 ${result} 登入。`, `Saved. You can now sign in with ${result}.`, `Đã lưu. Giờ bạn có thể đăng nhập bằng ${result}.`)
-        : say('已取消登入名稱，之後請用電子郵件登入。', 'Login name removed. Sign in with your email.', 'Đã bỏ tên đăng nhập. Hãy đăng nhập bằng email.'), 'success');
+        : say('已取消登入名稱，之後請用電子郵件登入。', 'Login name removed. Sign in with your email.', 'Đã bỏ tên đăng nhập. Hãy đăng nhập bằng email.') });
     } catch (err: any) {
-      notify(err.code === 'LOGIN_NAME_TAKEN'
-        ? say('這個名稱已經有人使用，請換一個。', 'That name is already in use. Try another.', 'Tên này đã có người dùng. Hãy chọn tên khác.')
-        : err.code === 'INVALID_LOGIN_NAME' ? invalid
-        : say('登入名稱沒有儲存，請再試一次。', 'The login name was not saved. Try again.', 'Chưa lưu được tên đăng nhập. Hãy thử lại.'), 'error');
+      if (err.code === 'LOGIN_NAME_TAKEN') setFieldError(say('這個名稱已經有人使用，請換一個。', 'That name is already in use. Try another.', 'Tên này đã có người dùng. Hãy chọn tên khác.'));
+      else if (err.code === 'INVALID_LOGIN_NAME') setFieldError(invalid);
+      else setMessage({ kind: 'alert', text: say('登入名稱沒有儲存，請再試一次。', 'The login name was not saved. Try again.', 'Chưa lưu được tên đăng nhập. Hãy thử lại.') });
     } finally {
       setState('ready');
     }
   };
+  const title = say('登入名稱', 'Login name', 'Tên đăng nhập');
+  const idle = state === 'saving' || name === saved;
   return (
-    <div className="card mb-lg">
-      <h2 className="mb-md">{say('登入名稱', 'Login name', 'Tên đăng nhập')}</h2>
-      {state === 'loading' ? <p role="status">{say('載入中…', 'Loading…', 'Đang tải…')}</p> : state === 'failed' ? (
-        <div className="flex flex-col gap-md max-w-md">
-          <p role="alert">{say('無法載入登入名稱。', 'The login name could not be loaded.', 'Không tải được tên đăng nhập.')}</p>
-          <div className="action-group"><button type="button" className="btn btn-secondary" onClick={load}>{say('重試', 'Retry', 'Thử lại')}</button></div>
+    <section className="staff-panel" aria-labelledby="security-loginName-title">
+      <div className="staff-panel__header"><h2 className="staff-panel__title" id="security-loginName-title">{title}</h2></div>
+      {state === 'loading' ? (
+        <div className="staff-loading" role="status"><span className="staff-spinner" aria-hidden="true" />{say('載入中', 'Loading', 'Đang tải')}</div>
+      ) : state === 'failed' ? (
+        <div className="staff-error" role="alert">
+          <p className="staff-error__title">{say('無法載入登入名稱', 'The login name could not be loaded', 'Không tải được tên đăng nhập')}</p>
+          <p className="staff-error__text">{say('請檢查網路後再試一次。', 'Check your connection and try again.', 'Hãy kiểm tra kết nối rồi thử lại.')}</p>
+          <button type="button" className="staff-btn" onClick={load}>{say('重新載入', 'Reload', 'Tải lại')}</button>
         </div>
       ) : (
-        <form className="flex flex-col gap-md max-w-md" onSubmit={submit}>
-          <p>{say(
+        <form className="staff-form" onSubmit={submit}>
+          <StaffField label={title} htmlFor="security-loginName" locale={locale} error={fieldError || undefined} help={say(
             `除了電子郵件 ${email}，也可以用這個名稱登入。3 到 30 個字元，只能用英文字母、數字、句點和底線。留空就是不使用。`,
             `You can sign in with this name as well as your email ${email}. Use 3 to 30 letters, digits, dots or underscores. Leave it empty to turn it off.`,
             `Ngoài email ${email}, bạn có thể đăng nhập bằng tên này. Dùng 3 đến 30 chữ cái, chữ số, dấu chấm hoặc gạch dưới. Để trống nếu không dùng.`,
-          )}</p>
-          <div>
-            <label className="form-label" htmlFor="security-loginName">{say('登入名稱', 'Login name', 'Tên đăng nhập')}</label>
+          )}>
             <input id="security-loginName" className="form-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30}
-              value={value} onChange={(e) => setValue(e.target.value)} />
-          </div>
-          <div className="action-group">
-            <button type="submit" className="btn btn-primary" disabled={state === 'saving' || name === saved}>
-              {say('儲存登入名稱', 'Save login name', 'Lưu tên đăng nhập')}
+              aria-invalid={fieldError ? true : undefined} aria-describedby={fieldError ? 'security-loginName-error' : 'security-loginName-help'}
+              value={value} onChange={(e) => { setValue(e.target.value); setFieldError(''); setMessage(null); }} />
+          </StaffField>
+          <div className="staff-formbar">
+            {message && <span className="staff-acct__msg" data-kind={message.kind} role={message.kind}>{message.text}</span>}
+            <button type="button" className="btn btn-secondary" disabled={idle} onClick={() => { setValue(saved); setFieldError(''); setMessage(null); }}>
+              {say('取消', 'Cancel', 'Hủy')}
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={idle}>
+              {state === 'saving' ? say('處理中', 'Working', 'Đang xử lý') : say('儲存登入名稱', 'Save login name', 'Lưu tên đăng nhập')}
             </button>
           </div>
         </form>
       )}
-    </div>
+    </section>
   );
 };
 
+/* The same page as Speaking's AccountSecurityPage: one width, one field layout, one set of words. */
 const StaffAccountSecurity = () => {
-  const { t, locale } = useTeacherLocale();
+  const { interfaceLocale: locale } = useTeacherLocale();
+  const say = (zh: string, en: string, vi: string) => (locale === 'en' ? en : locale === 'vi' ? vi : zh);
   const { notify } = useToast();
   const [currentPassword, setCurrentPassword] = React.useState('');
   const [newPassword, setNewPassword] = React.useState('');
   const [confirmPassword, setConfirmPassword] = React.useState('');
   const [savingPassword, setSavingPassword] = React.useState(false);
+  const [errors, setErrors] = React.useState<{ current?: string; next?: string; confirm?: string }>({});
+  const [message, setMessage] = React.useState<FormMessage>(null);
+  const clear = () => { setErrors({}); setMessage(null); };
+  const failed = say('操作失敗，請確認輸入或稍後再試。', 'The operation failed. Check your input or try again later.', 'Thao tác thất bại. Hãy kiểm tra thông tin hoặc thử lại sau.');
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingPassword) return;
+    clear();
     if (newPassword.trim().length < 8) {
-      notify(t('dashboard.passwordTooShort'), 'error');
+      setErrors({ next: say('新密碼至少要八個字元。', 'Use at least eight characters.', 'Mật khẩu mới cần ít nhất tám ký tự.') });
       return;
     }
     if (newPassword !== confirmPassword) {
-      notify(t('dashboard.passwordMismatch'), 'error');
+      setErrors({ confirm: say('兩次輸入的新密碼不一致。', 'The new passwords do not match.', 'Hai mật khẩu mới không khớp.') });
       return;
     }
     setSavingPassword(true);
@@ -296,43 +342,69 @@ const StaffAccountSecurity = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      notify(t('dashboard.passwordUpdated'), 'success');
+      notify(say('密碼已更新，請使用新密碼重新登入。', 'Password updated. Sign in again with your new password.', 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.'), 'success');
       clearWritingSession();
       window.location.replace(LOGIN_URL);
     } catch (err: any) {
-      notify(err.status === 403 ? (t('dashboard.passwordUpdateFailed')) : err.message || t('dashboard.passwordUpdateFailed'), 'error');
+      if (err.status === 403) setErrors({ current: say('目前密碼不正確。', 'The current password is incorrect.', 'Mật khẩu hiện tại không đúng.') });
+      else setMessage({ kind: 'alert', text: err.message || failed });
     } finally {
       setSavingPassword(false);
     }
   };
+  const describe = (id: string, error?: string, help?: boolean) => (error ? `${id}-error` : help ? `${id}-help` : undefined);
+  const empty = !currentPassword && !newPassword && !confirmPassword;
 
-  return <section ><h1>{locale === "en" ? "Account security" : "帳號安全"}</h1>      <StaffLoginName />
-      <div className="card">
-        <h2 className="mb-md">{t('dashboard.changePassword')}</h2>
-        <form className="flex flex-col gap-md max-w-md" onSubmit={handleChangePassword}>
-          <p>{locale==='en'?'Use at least 8 characters.':'新密碼至少 8 個字元。'}</p>
-          <div>
-            <label className="form-label" htmlFor="security-currentPassword">{t('dashboard.currentPassword')}</label>
-            <PasswordInput id="security-currentPassword" autoComplete="current-password" className="form-input" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="security-newPassword">{t('dashboard.newPassword')}</label>
-            <PasswordInput id="security-newPassword" autoComplete="new-password" className="form-input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required />
-          </div>
-          <div>
-            <label className="form-label" htmlFor="security-confirmPassword">{t('dashboard.confirmPassword')}</label>
-            <PasswordInput id="security-confirmPassword" autoComplete="new-password" className="form-input" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
-          </div>
-          <div className="action-group">
+  return <section>
+    <h1>{say('帳號安全', 'Account security', 'Bảo mật tài khoản')}</h1>
+    <div className="staff-acct">
+      <StaffLoginName />
+      <section className="staff-panel" aria-labelledby="security-password-title">
+        <div className="staff-panel__header"><h2 className="staff-panel__title" id="security-password-title">{say('修改密碼', 'Change password', 'Đổi mật khẩu')}</h2></div>
+        <form className="staff-form" onSubmit={handleChangePassword}>
+          <StaffField label={say('目前密碼', 'Current password', 'Mật khẩu hiện tại')} htmlFor="security-currentPassword" locale={locale} error={errors.current}>
+            <PasswordInput id="security-currentPassword" autoComplete="current-password" className="form-input" required
+              aria-invalid={errors.current ? true : undefined} aria-describedby={describe('security-currentPassword', errors.current)}
+              value={currentPassword} onChange={(e) => { setCurrentPassword(e.target.value); clear(); }} />
+          </StaffField>
+          <StaffField label={say('新密碼', 'New password', 'Mật khẩu mới')} htmlFor="security-newPassword" locale={locale} error={errors.next}
+            help={say('至少八個字元。修改成功後，所有舊登入將失效。', 'Use at least eight characters. Changing your password ends all previous sessions.', 'Dùng ít nhất tám ký tự. Sau khi đổi mật khẩu, mọi phiên đăng nhập cũ sẽ hết hiệu lực.')}>
+            <PasswordInput id="security-newPassword" autoComplete="new-password" className="form-input" required
+              aria-invalid={errors.next ? true : undefined} aria-describedby={describe('security-newPassword', errors.next, true)}
+              value={newPassword} onChange={(e) => { setNewPassword(e.target.value); clear(); }} />
+          </StaffField>
+          <StaffField label={say('再次輸入新密碼', 'Confirm new password', 'Nhập lại mật khẩu mới')} htmlFor="security-confirmPassword" locale={locale} error={errors.confirm}>
+            <PasswordInput id="security-confirmPassword" autoComplete="new-password" className="form-input" required
+              aria-invalid={errors.confirm ? true : undefined} aria-describedby={describe('security-confirmPassword', errors.confirm)}
+              value={confirmPassword} onChange={(e) => { setConfirmPassword(e.target.value); clear(); }} />
+          </StaffField>
+          <div className="staff-formbar">
+            {message && <span className="staff-acct__msg" data-kind={message.kind} role={message.kind}>{message.text}</span>}
+            <button type="button" className="btn btn-secondary" disabled={savingPassword || empty}
+              onClick={() => { setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); clear(); }}>
+              {say('取消', 'Cancel', 'Hủy')}
+            </button>
             <button type="submit" className="btn btn-primary" disabled={savingPassword}>
-              {savingPassword
-                ? (t('dashboard.savingPassword'))
-                : (t('dashboard.savePassword'))}
+              {savingPassword ? say('處理中', 'Working', 'Đang xử lý') : say('儲存新密碼', 'Save new password', 'Lưu mật khẩu mới')}
             </button>
           </div>
         </form>
-      </div>
-</section>;
+      </section>
+    </div>
+  </section>;
+};
+
+/** An address under /teacher that is no page: say so, and offer the way back. */
+const StaffNotFound = () => {
+  const say = useSay();
+  return <section role="status">
+    <h1>{say('找不到頁面', 'Page not found', 'Không tìm thấy trang')}</h1>
+    <StaffEmpty
+      title={say('這個網址沒有對應的頁面', 'This address does not lead to a page', 'Địa chỉ này không dẫn đến trang nào')}
+      description={say('網址可能打錯了，或頁面已經搬移。請從選單選擇功能，或回到工作台。', 'The address may be mistyped, or the page may have moved. Pick a destination from the menu, or go back to the dashboard.', 'Địa chỉ có thể bị gõ sai hoặc trang đã được chuyển đi. Hãy chọn chức năng trong menu hoặc quay lại trang tổng quan.')}
+      action={<Link className="staff-btn staff-btn--primary" to="/teacher/overview">{say('返回工作台', 'Back to the dashboard', 'Về trang tổng quan')}</Link>}
+    />
+  </section>;
 };
 
 function LegacyCredits(){
@@ -480,7 +552,7 @@ const TeacherDashboard: React.FC = () => {
             <Route path="ai-queue" element={role==='admin'?<AiQueueMonitor />:<DashboardOverview />} />
             <Route path="system" element={role === 'admin' ? <SystemManagement /> : <DashboardOverview />} />
             <Route path="/" element={<DashboardOverview />} />
-            <Route path="*" element={<section className="card" role="status"><h3>{locale === 'en' ? 'Page not found' : '找不到管理頁面'}</h3><p className="my-lg">{locale === 'en' ? 'This address is unavailable. Return to your dashboard to continue.' : '這個管理網址不存在。請返回儀表板繼續操作。'}</p><Link className="btn btn-primary" to="/teacher/overview">{locale === 'en' ? 'Return to dashboard' : '返回儀表板'}</Link></section>} />
+            <Route path="*" element={<StaffNotFound />} />
           </Routes>
           </React.Suspense>
         </div>

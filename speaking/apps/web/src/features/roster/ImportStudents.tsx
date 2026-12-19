@@ -1,7 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button, DEFAULT_STUDENT_PASSWORD } from '@speakingwise/ui';
+import { Button, DEFAULT_STUDENT_PASSWORD, StaffDialog } from '@speakingwise/ui';
 
 import { rosterApi, rosterErrorKey, type ImportResult } from './roster-api';
 
@@ -34,10 +34,10 @@ export function parseImportRows(text: string): ParsedRows {
 export function ImportSummary({ result }: { result: ImportResult }) {
   const { t } = useTranslation();
   return (
-    <div role="status" className="flex flex-col gap-2 rounded-md border border-line bg-brand-lighter p-4 text-sm text-ink">
-      <p className="font-semibold">{t('roster.import.summary', { created: result.created, updated: result.updated, rejected: result.rejected.length })}</p>
+    <div role="status" className="roster-import__summary">
+      <p>{t('roster.import.summary', { created: result.created, updated: result.updated, rejected: result.rejected.length })}</p>
       {result.rejected.length > 0 && (
-        <ul className="m-0 list-disc ps-5">
+        <ul>
           {result.rejected.map((item) => (
             <li key={`${item.row}-${item.code}`}>{t('roster.import.rejectedRow', { row: item.row, reason: t(`roster.error.${item.code}`) })}</li>
           ))}
@@ -53,8 +53,10 @@ interface Props {
   onClose: () => void;
 }
 
+/** The import dialog: paste the list or load a file, then import. It stays open to show what happened. */
 export function ImportStudents({ classId, onImported, onClose }: Props) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const id = useId();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,30 +95,32 @@ export function ImportStudents({ classId, onImported, onClose }: Props) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 rounded-lg border border-line p-4">
-      <h3 className="text-base font-semibold text-ink">{t('roster.import.title')}</h3>
-      <p className="text-sm text-ink-soft">{t('roster.import.format')}</p>
-      <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-        {t('roster.import.rows')}
-        <textarea
-          rows={8}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={'1301,王小明\n1302,李小華'}
-          className="rounded-md border border-line bg-white p-3 font-mono text-sm font-normal text-ink focus-visible:outline-2 focus-visible:outline-brand"
-        />
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm font-semibold text-ink">
-        {t('roster.import.upload')}
-        <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => void load(e)} className="min-h-11 text-sm font-normal" />
-      </label>
-      <p className="text-sm text-ink-soft">{t('roster.import.passwordHint', { password: DEFAULT_STUDENT_PASSWORD })}</p>
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {result && <ImportSummary result={result} />}
-      <div className="flex flex-wrap justify-end gap-3">
-        <Button variant="outline" onClick={onClose}>{t('roster.close')}</Button>
+    <StaffDialog
+      open
+      title={t('roster.import.title')}
+      busy={busy}
+      locale={i18n.language}
+      onClose={onClose}
+      onSubmit={(event) => void submit(event)}
+      footer={<>
+        <Button variant="outline" disabled={busy} onClick={onClose}>{t('roster.close')}</Button>
         <Button type="submit" disabled={busy}>{busy ? t('roster.working') : t('roster.import.submit')}</Button>
+      </>}
+    >
+      <div className="roster-form">
+        <p className="roster-form__text">{t('roster.import.format')}</p>
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor={`${id}-rows`}>{t('roster.import.rows')}</label>
+          <textarea id={`${id}-rows`} className="staff-input" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'1301,王小明\n1302,李小華'} />
+        </div>
+        <div className="staff-field">
+          <label className="staff-field__label" htmlFor={`${id}-file`}>{t('roster.import.upload')}</label>
+          <input id={`${id}-file`} type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(e) => void load(e)} />
+          <p className="staff-field__help">{t('roster.import.passwordHint', { password: DEFAULT_STUDENT_PASSWORD })}</p>
+        </div>
+        {error && <p role="alert" className="staff-field__error">{error}</p>}
+        {result && <ImportSummary result={result} />}
       </div>
-    </form>
+    </StaffDialog>
   );
 }

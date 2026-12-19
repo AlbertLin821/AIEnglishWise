@@ -123,6 +123,22 @@
     return { level: level, path: clean, node: node, school: school, teacher: teacher, cls: cls, practice: practice, crumbs: crumbs, children: children, items: items, agg: aggregate(items) };
   }
 
+  /* 只有一個選項的層級直接往下走：一所學校、一位老師、一個班級、一份練習都不必再選。
+     回傳實際要顯示的路徑；路徑上找不到的 id 視為沒有選。 */
+  function settle(D, path) {
+    path = path || {};
+    var out = {};
+    function pick(list, id) {
+      var found = id != null ? list.filter(function (x) { return x.id === id; })[0] : null;
+      return found || (list.length === 1 ? list[0] : null);
+    }
+    var s = pick(D.schools || [], path.s); if (!s) return out; out.s = s.id;
+    var t = pick(s.teachers || [], path.s === s.id || path.s == null ? path.t : null); if (!t) return out; out.t = t.id;
+    var c = pick(t.classes || [], path.t === t.id || path.t == null ? path.c : null); if (!c) return out; out.c = c.id;
+    var p = pick(c.practices || [], path.c === c.id || path.c == null ? path.p : null); if (!p) return out; out.p = p.id;
+    return out;
+  }
+
   /* 學生名單：班級層以學生彙整，練習層逐筆 */
   function studentRows(sc) {
     if (sc.level === 'practice') {
@@ -152,5 +168,5 @@
     return [];
   }
 
-  root.AEWAgg = { CRIT: CRIT, BANDS: BANDS, score: score, recordsOf: recordsOf, aggregate: aggregate, scope: scope, studentRows: studentRows };
+  root.AEWAgg = { CRIT: CRIT, BANDS: BANDS, score: score, recordsOf: recordsOf, aggregate: aggregate, scope: scope, settle: settle, studentRows: studentRows };
 })(typeof window !== 'undefined' ? window : globalThis);

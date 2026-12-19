@@ -31,7 +31,7 @@ export const zhTW = {
   'nav.mock': '模擬測驗',
   'nav.progress': '學習記錄',
   'nav.materials': '教材資源',
-  'nav.settings': '設定',
+  'nav.settings': '個人資料與偏好',
 
   'common.loading': '載入中',
   'common.empty': '目前沒有資料',
@@ -127,8 +127,8 @@ export const zhTW = {
   'materials.empty': '教材還在整理中。',
   'materials.emptyBody': '第一批題庫素材完成後會放在這裡。',
 
-  'settings.title': '設定',
-  'settings.subtitle': '調整介面語言與個人資料。',
+  'settings.title': '個人資料與偏好',
+  'settings.subtitle': '修改顯示的姓名與 AI 回饋語言。',
   'settings.language': '介面語言',
   'settings.languageHint': '英文題目與你的作答內容不會隨語言改變。',
   'settings.profile': '個人資料',

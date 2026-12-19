@@ -39,10 +39,7 @@ export function useItemMenu(key: string, name: string, items: TreeMenuItem[], bu
         aria-haspopup="menu"
         aria-expanded={at !== null}
         aria-label={t('roster.folder.more', { name })}
-        className={cn(
-          'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-soft hover:bg-brand-light hover:text-brand focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-          buttonClassName,
-        )}
+        className={cn('staff-menu-trigger', buttonClassName)}
         onClick={(event) => {
           // The menu leaves presses on this button alone (`owner` below), so the button is what closes it.
           if (at) {
@@ -78,29 +75,21 @@ interface Props {
 }
 
 /**
- * A folder: a plain card with a border a little stronger than the page's other lines, so a
- * screen full of schools reads as separate things. No tab and no icon, at the owner's request.
+ * A folder: a plain white card on the page, so a screen full of schools reads as separate things.
+ * No tab and no icon, at the owner's request.
  */
 export function FolderCard({ id, to, state, title, subtitle, meta, badge, menu = [] }: Props) {
-  const more = useItemMenu(id, title, menu, 'absolute end-1 top-1');
+  const more = useItemMenu(id, title, menu, 'roster-folder__more');
   return (
-    <li data-folder={id} className="relative list-none" onContextMenu={more.onContextMenu}>
-      <Link
-        to={to}
-        state={state}
-        title={title}
-        className={cn(
-          'flex h-28 flex-col gap-1 rounded-md border border-line-strong/60 bg-white p-3 text-ink no-underline',
-          'hover:border-brand hover:bg-brand-lighter focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-        )}
-      >
-        {/* Every folder is the same size: each line is one line, cut short with an ellipsis, and the link's
-            title shows the whole name when the pointer rests on it. Only the name makes room for the menu button. */}
-        <span className={cn('block min-h-8 truncate text-base leading-8 font-semibold', menu.length > 0 && 'pe-9')}>{title}</span>
-        {subtitle && <span className="truncate text-sm leading-7 text-ink-soft">{subtitle}</span>}
-        {/* The site's own status badge (aienglishwise-theme.css), the same one Writing uses for states that need attention. */}
-        {badge && <span className="flex h-7 min-w-0 items-center"><span data-badge className="badge badge-warning max-w-full truncate font-semibold">{badge}</span></span>}
-        {meta && <span className="mt-auto pt-1 text-sm text-ink-soft tabular-nums">{meta}</span>}
+    <li data-folder={id} className={cn('roster-folder', menu.length > 0 && 'roster-folder--menu')} onContextMenu={more.onContextMenu}>
+      {/* Every folder in a row is the same size: each line is one line, cut short with an ellipsis, and the
+          link's title shows the whole name when the pointer rests on it. */}
+      <Link to={to} state={state} title={title} className="roster-folder__link">
+        <span className="roster-folder__title">{title}</span>
+        {subtitle && <span className="roster-folder__line">{subtitle}</span>}
+        {/* The shared status badge, for a state that needs attention. */}
+        {badge && <span className="roster-folder__badge"><span data-badge className="staff-badge" data-tone="warn">{badge}</span></span>}
+        {meta && <span className="roster-folder__meta">{meta}</span>}
       </Link>
       {more.button}
       {more.menu}

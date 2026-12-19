@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, EmptyState, ErrorState, LoadingState, Panel } from '@speakingwise/ui';
+import { Button, ConfirmDialog, EmptyState, ErrorState, LoadingState } from '@speakingwise/ui';
 
 import { useSession } from '../../lib/session';
 import { ClassPanel } from './ClassPanel';
@@ -13,25 +13,23 @@ import {
 } from './folders';
 import { FormDialog } from './FormDialog';
 import { RosterError, rosterApi, rosterErrorKey } from './roster-api';
-import { ClassGrid, RosterCrumbs, SchoolGrid } from './RosterFolders';
+import { ClassGrid, RosterCrumbs, RosterHeader, SchoolGrid } from './RosterFolders';
 import { SchoolPanel } from './SchoolPanel';
+
+import './roster.css';
 
 type MoveAction = Extract<FolderAction, { kind: 'moveClass' | 'moveTeacher' }>;
 type Removal = Extract<FolderAction, { kind: 'removeTeacher' | 'deleteSchool' }>;
 
-function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
+/** The toolbar of a folder page: one search field with its label above it. */
+function SearchBar({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
   return (
-    <label className="flex min-w-0 grow sm:grow-0">
-      <span className="sr-only">{label}</span>
-      <input
-        type="search"
-        value={value}
-        placeholder={label}
-        autoComplete="off"
-        className="h-11 w-full min-w-0 rounded-md border border-line-strong bg-white px-3 text-base text-ink placeholder:text-ink-soft sm:w-64"
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
+    <div className="staff-toolbar">
+      <label className="staff-toolbar__field staff-toolbar__field--search">
+        {label}
+        <input type="search" className="staff-input" value={value} autoComplete="off" onChange={(event) => onChange(event.target.value)} />
+      </label>
+    </div>
   );
 }
 
@@ -208,33 +206,48 @@ export function RosterPage() {
     }
   };
 
+  // The first step is the page the menu opens: the schools, or the one school of a teacher who has no list to choose from.
   const steps = [
-    ...(where.showRoot ? [{ label: t('roster.school.panel'), to: rosterHref(params) }] : []),
-    ...(school ? [{ label: school.name, to: rosterHref(params, school.id) }] : []),
+    { label: t('roster.title'), to: rosterHref(params) },
+    ...(school && where.showRoot ? [{ label: school.name, to: rosterHref(params, school.id) }] : []),
     ...(school && cls ? [{ label: cls.name, to: rosterHref(params, school.id, cls.id) }] : []),
   ];
+  // A single step is the page itself, which its title already says.
+  const crumbs = steps.length > 1 ? <RosterCrumbs steps={steps} /> : undefined;
   const classHref = (schoolId: string, classId: string) => rosterHref(params, schoolId, classId);
   const noMatch = (title: string) => (
-    <EmptyState title={title} action={<Button variant="outline" size="sm" onClick={() => setText('')}>{t('roster.searchClear')}</Button>} />
+    <EmptyState title={title} description={t('roster.searchEmptyHint')} action={<Button variant="outline" onClick={() => setText('')}>{t('roster.searchClear')}</Button>} />
   );
+  const addSchool = admin ? <Button onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button> : undefined;
 
   let body;
-  if (tree.isPending) body = <LoadingState label={t('roster.loading')} />;
+  if (tree.isPending) body = <><RosterHeader title={t('roster.title')} /><LoadingState label={t('roster.loading')} /></>;
   // A reload in the background that fails keeps what is on screen; only a first load with nothing to show is an error page.
-  else if (tree.isError && !tree.data) body = <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(tree.error))} retryLabel={t('roster.retry')} onRetry={() => void tree.refetch()} />;
-  else if (!schools.length) {
+  else if (tree.isError && !tree.data) {
     body = (
-      <EmptyState
-        title={t('roster.empty')}
-        description={admin ? t('roster.emptyAdmin') : t('roster.emptyTeacher')}
-        action={admin ? <Button size="sm" onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button> : undefined}
-      />
+      <>
+        <RosterHeader title={t('roster.title')} />
+        <ErrorState title={t('roster.loadFailed')} description={t(rosterErrorKey(tree.error))} retryLabel={t('roster.retry')} onRetry={() => void tree.refetch()} />
+      </>
+    );
+  } else if (!schools.length) {
+    body = (
+      <>
+        <RosterHeader title={t('roster.title')} actions={addSchool} />
+        <EmptyState
+          title={t('roster.empty')}
+          description={admin ? t('roster.emptyAdmin') : t('roster.emptyTeacher')}
+          action={admin ? <Button variant="outline" onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button> : undefined}
+        />
+      </>
     );
   } else if (school && cls) {
     body = (
       <ClassPanel
         key={cls.id}
         classId={cls.id}
+        name={cls.name}
+        crumbs={crumbs}
         admin={admin}
         // Back to the school. When that page is one step back, go back to it instead of adding it again,
         // so the next Back leaves the school.
@@ -255,16 +268,16 @@ export function RosterPage() {
         request={askAt(location.state, 'school')}
         onRequestTaken={askTaken}
         onAction={act}
+        crumbs={crumbs}
       >
-        <section aria-labelledby="school-classes" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id="school-classes" className="text-sm font-semibold text-ink">{t('roster.school.classes', { count: classes.length })}</h3>
-            {classes.length > 0 && <SearchBox label={t('roster.searchClasses')} value={text} onChange={setText} />}
-          </div>
+        <section aria-labelledby="school-classes" className="roster-section">
+          {classes.length > 0 && <SearchBar label={t('roster.searchClasses')} value={text} onChange={setText} />}
+          <h2 id="school-classes" className="staff-section-title">{t('roster.school.classes', { count: classes.length })}</h2>
           {classes.length === 0 ? (
             <EmptyState
               title={t('roster.school.noClasses')}
-              action={<Button size="sm" onClick={() => go(school.id, undefined, { level: 'school', kind: 'class' })}>{t('roster.school.addClass')}</Button>}
+              description={t('roster.school.noClassesHint')}
+              action={<Button variant="outline" onClick={() => go(school.id, undefined, { level: 'school', kind: 'class' })}>{t('roster.school.addClass')}</Button>}
             />
           ) : shown.length === 0 ? (
             noMatch(t('roster.searchClassesEmpty'))
@@ -278,10 +291,16 @@ export function RosterPage() {
     const found = searchRoster(schools, text);
     body = (
       <>
-        {found.schools.length > 0 && <SchoolGrid schools={found.schools} canManage={admin} hrefFor={(schoolId) => rosterHref(params, schoolId)} onAction={act} />}
+        <RosterHeader title={t('roster.title')} actions={addSchool} />
+        <SearchBar label={t('roster.search')} value={text} onChange={setText} />
+        {found.schools.length > 0 && (
+          <div className="roster-section">
+            <SchoolGrid schools={found.schools} canManage={admin} hrefFor={(schoolId) => rosterHref(params, schoolId)} onAction={act} />
+          </div>
+        )}
         {found.classes.length > 0 && (
-          <section aria-labelledby="matched-classes" className="flex flex-col gap-3">
-            <h2 id="matched-classes" className="text-sm font-semibold text-ink">{t('roster.folder.matchedClasses')}</h2>
+          <section aria-labelledby="matched-classes" className="roster-section">
+            <h2 id="matched-classes" className="staff-section-title">{t('roster.folder.matchedClasses')}</h2>
             <ClassGrid items={found.classes} canManage={admin} hrefFor={classHref} onAction={act} showSchool />
           </section>
         )}
@@ -291,25 +310,8 @@ export function RosterPage() {
   }
 
   return (
-    <div data-roster-page className="flex w-full flex-col gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold text-ink">{t('roster.title')}</h1>
-      </header>
-      <Panel bodyClassName="flex flex-col gap-5 p-4">
-        {/* A teacher with one school has a single step, the school's own name, which its heading already says. */}
-        {schools.length > 0 && (!school || steps.length > 1) && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line pb-3">
-            <RosterCrumbs steps={steps} />
-            {!school && (
-              <div className="flex min-w-0 grow flex-wrap items-center justify-end gap-3">
-                <SearchBox label={t('roster.search')} value={text} onChange={setText} />
-                {admin && <Button size="sm" onClick={() => setCreating(true)}>{t('roster.addSchool')}</Button>}
-              </div>
-            )}
-          </div>
-        )}
-        {body}
-      </Panel>
+    <div data-roster-page className="roster-page">
+      {body}
       <FormDialog
         open={creating}
         title={t('roster.addSchool')}
@@ -344,17 +346,19 @@ export function RosterPage() {
         onCancel={() => { setMove(null); setMoveError(null); }}
         onSubmit={() => void runMove()}
       />
-      <FormDialog
+      {/* Deleting a school and taking a teacher out of it: the one filled red button, and 取消 has the focus. */}
+      <ConfirmDialog
         open={removal !== null}
         title={removal ? t(removal.kind === 'deleteSchool' ? 'roster.confirm.deleteSchoolTitle' : 'roster.confirm.removeTeacherTitle', { school: removal.school.name, teacher: removal.kind === 'removeTeacher' ? removal.teacher.name : '' }) : ''}
-        description={removal ? t(removal.kind === 'deleteSchool' ? 'roster.confirm.deleteSchoolBody' : 'roster.confirm.removeTeacherBody') : undefined}
-        fields={[]}
-        submitLabel={removal?.kind === 'deleteSchool' ? t('roster.menu.deleteSchool') : t('roster.menu.removeTeacher')}
+        confirmLabel={removal?.kind === 'deleteSchool' ? t('roster.menu.deleteSchool') : t('roster.menu.removeTeacher')}
+        cancelLabel={t('roster.cancel')}
         busy={busy}
-        error={removalError}
         onCancel={() => { setRemoval(null); setRemovalError(null); }}
-        onSubmit={() => void runRemoval()}
-      />
+        onConfirm={() => void runRemoval()}
+      >
+        {removal ? t(removal.kind === 'deleteSchool' ? 'roster.confirm.deleteSchoolBody' : 'roster.confirm.removeTeacherBody') : ''}
+        {removalError && <p role="alert" className="staff-field__error">{removalError}</p>}
+      </ConfirmDialog>
     </div>
   );
 }

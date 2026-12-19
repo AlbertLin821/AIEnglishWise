@@ -33,7 +33,7 @@ export const en: Dictionary = {
   'nav.mock': 'Mock exam',
   'nav.progress': 'Progress',
   'nav.materials': 'Materials',
-  'nav.settings': 'Settings',
+  'nav.settings': 'Profile & preferences',
 
   'common.loading': 'Loading',
   'common.empty': 'Nothing here yet',
@@ -132,8 +132,8 @@ export const en: Dictionary = {
   'materials.empty': 'Materials are still being prepared.',
   'materials.emptyBody': 'The first batch of task assets will appear here.',
 
-  'settings.title': 'Settings',
-  'settings.subtitle': 'Set your interface language and profile.',
+  'settings.title': 'Profile & preferences',
+  'settings.subtitle': 'Change your display name and the AI feedback language.',
   'settings.language': 'Interface language',
   'settings.languageHint': 'English questions and your own answers stay in English.',
   'settings.profile': 'Profile',

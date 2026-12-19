@@ -89,7 +89,8 @@ export default function SearchMultiSelect({ label, options, selected, onChange }
       onClick={() => setOpen(!open)}>
       <span>{selected.length ? options.filter(o => selected.includes(o.id)).map(o => o.label).join(locale === 'en' ? ', ' : '、') : copy.choose}</span><ChevronDown size={16} aria-hidden="true" />
     </button>
-    <span id={countId} className="text-secondary text-sm" role="status">{copy.count}</span>
+    {/* The button already shows what is selected; the count is for screen readers. */}
+    <span id={countId} className="staff-sr" role="status">{copy.count}</span>
     {open && createPortal(<div ref={panel} id={menuId} className="search-multi__menu" role="dialog" aria-label={label} onKeyDown={handlePanelKey}>
       <div className="search-multi__tools">
         <input type="search" className="form-input" aria-controls={listId} aria-label={copy.search} placeholder={copy.search} value={query} onChange={e => setQuery(e.target.value)} />

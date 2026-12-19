@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
-import { ChevronDownIcon } from '@speakingwise/ui';
+import { Button, StaffEmpty } from '@speakingwise/ui';
 
 import { FolderCard, useItemMenu } from './FolderCard';
 import { classMenu, schoolMenu, teacherLabel, teacherMenu, visitState, type FolderAction, type FolderClass } from './folders';
@@ -37,10 +37,30 @@ function useMenuItems(onAction: (action: FolderAction) => void) {
 
 /** Two columns on a phone, then as many as fit. */
 function Grid({ label, children }: { label: string; children: ReactNode }) {
+  return <ul aria-label={label} className="roster-grid">{children}</ul>;
+}
+
+interface HeaderProps {
+  /** The breadcrumb of a drill-in page; left out on the first page. */
+  crumbs?: ReactNode;
+  title: string;
+  /** One muted line under the title. */
+  description?: ReactNode;
+  /** Buttons at the right, the main one last. */
+  actions?: ReactNode;
+}
+
+/** The page header of every roster page: breadcrumb, title, one line about it, actions at the right. */
+export function RosterHeader({ crumbs, title, description, actions }: HeaderProps) {
   return (
-    <ul aria-label={label} className="m-0 grid grid-cols-2 gap-3 p-0 min-[30rem]:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
-      {children}
-    </ul>
+    <div className="staff-heading">
+      <div className="staff-heading__text">
+        {crumbs}
+        <h1>{title}</h1>
+        {description && <p className="staff-heading__desc">{description}</p>}
+      </div>
+      {actions && <div className="staff-heading__actions">{actions}</div>}
+    </div>
   );
 }
 
@@ -113,20 +133,16 @@ export function ClassGrid({ items, canManage, hrefFor, onAction, showSchool = fa
   );
 }
 
-/** 學校 › 校名 › 班名. Every step but the last is a link back up. */
+/** 班級與學生 › 校名 › 班名, above the page title. Every step but the last is a link back up. */
 export function RosterCrumbs({ steps }: { steps: { label: string; to: string }[] }) {
   const { t } = useTranslation();
   return (
-    <nav aria-label={t('roster.crumbs')} className="min-w-0">
-      <ol className="m-0 flex flex-wrap items-center gap-x-1 p-0 text-base">
+    <nav aria-label={t('roster.crumbs')}>
+      <ol className="staff-crumbs roster-crumbs">
         {steps.map((step, index) => (
-          <li key={step.to} className="flex min-w-0 list-none items-center gap-1">
-            {index > 0 && <ChevronDownIcon aria-hidden="true" className="h-4 w-4 shrink-0 -rotate-90 text-ink-soft" />}
-            {index === steps.length - 1 ? (
-              <span aria-current="page" className="inline-flex min-h-11 min-w-0 items-center font-semibold break-words text-ink">{step.label}</span>
-            ) : (
-              <Link to={step.to} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm font-semibold break-words text-brand underline">{step.label}</Link>
-            )}
+          <li key={step.to}>
+            {index > 0 && <span aria-hidden="true">›</span>}
+            {index === steps.length - 1 ? <span aria-current="page">{step.label}</span> : <Link to={step.to}>{step.label}</Link>}
           </li>
         ))}
       </ol>
@@ -139,15 +155,11 @@ function TeacherChip({ school, teacher, menu }: { school: TreeSchool; teacher: T
   const label = teacherLabel(school, teacher, (name, account) => t('roster.node.namesake', { name, account }));
   const more = useItemMenu(`teacher:${teacher.id}`, label, menu);
   return (
-    <li
-      data-teacher={teacher.id}
-      className={`flex min-h-11 min-w-0 list-none items-center rounded-md border border-line bg-white ps-3 text-sm text-ink ${menu.length ? '' : 'pe-3'}`}
-      onContextMenu={more.onContextMenu}
-    >
+    <li data-teacher={teacher.id} className={menu.length ? 'roster-chip' : 'roster-chip roster-chip--plain'} onContextMenu={more.onContextMenu}>
       {/* Every block is one grid cell wide, so a long name is cut short; resting the pointer on it shows all of it. */}
-      <span title={label} className="flex min-w-0 grow items-center gap-2">
-        <span className="min-w-0 truncate font-medium">{label}</span>
-        <span className="ms-auto shrink-0 text-ink-soft tabular-nums">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>
+      <span title={label} className="roster-chip__text">
+        <span className="roster-chip__name">{label}</span>
+        <span className="roster-chip__meta">{t('roster.node.teacher', { classes: teacher.classes.length })}</span>
       </span>
       {more.button}
       {more.menu}
@@ -161,17 +173,21 @@ interface TeacherStripProps {
   onAction: (action: FolderAction) => void;
 }
 
-/** The school's teachers in one row above its classes. Admins get a menu on each. */
+/** The school's teachers, under its classes. Admins get a menu on each. */
 export function TeacherStrip({ school, canManage, onAction }: TeacherStripProps) {
   const { t } = useTranslation();
   const items = useMenuItems(onAction);
   return (
-    <section aria-labelledby="school-teachers" className="flex flex-col gap-2">
-      <h3 id="school-teachers" className="text-sm font-semibold text-ink">{t('roster.school.teachers', { count: school.teachers.length })}</h3>
+    <section aria-labelledby="school-teachers" className="roster-section">
+      <h2 id="school-teachers" className="staff-section-title">{t('roster.school.teachers', { count: school.teachers.length })}</h2>
       {school.teachers.length === 0 ? (
-        <p className="text-sm text-ink-soft">{t('roster.school.noTeachers')}</p>
+        <StaffEmpty
+          title={t('roster.school.noTeachers')}
+          description={t('roster.school.noTeachersHint')}
+          action={canManage ? <Button variant="outline" onClick={() => onAction({ kind: 'addTeacher', school })}>{t('roster.school.addTeacher')}</Button> : undefined}
+        />
       ) : (
-        <ul className="m-0 grid grid-cols-1 gap-2 p-0 min-[30rem]:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
+        <ul className="roster-chips">
           {school.teachers.map((teacher) => (
             <TeacherChip key={teacher.id} school={school} teacher={teacher} menu={items(teacherMenu(school, teacher, canManage))} />
           ))}

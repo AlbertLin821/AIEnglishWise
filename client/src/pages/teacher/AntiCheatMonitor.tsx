@@ -1,17 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CheckCircle } from 'lucide-react';
 import { io, Socket } from 'socket.io-client';
 import { cheatApi, getServerOrigin } from '../../api';
 import { cheatSocketStatusMessage, useCheatSocketStatus } from '../../hooks/useCheatSocketStatus';
 import { useTeacherLocale } from '../../i18n/TeacherLocaleContext';
 import { useToast } from '../../components/ToastProvider';
-
 import { useConfirm } from '../../components/ConfirmProvider';
+import ActionMenu from '../../components/ActionMenu';
+import {
+  StaffBadge,
+  StaffEmpty,
+  StaffPageHeader,
+  StaffPager,
+  type StaffTone,
+} from '../../../../speaking/packages/ui/src/components/StaffPatterns';
+import { staffLabel } from '../../../../speaking/packages/ui/src/components/StaffWorkspace';
+import { staffNavigation } from '../../../../speaking/packages/ui/src/staff-navigation';
+import { getTeacherRole } from '../../utils/teacherRole';
+import { formatStaffDateTime } from './monitorFormat';
+import './StaffAdminPages.css';
+
+/** Rows per page, for both lists (the spec paginates at 25). */
+const PAGE_SIZE = 25;
+
+type View = 'pending' | 'history';
 
 const AntiCheatMonitor: React.FC = () => {
-  const { locale, t } = useTeacherLocale();
-  const confirm=useConfirm();
+  const { locale, interfaceLocale, t } = useTeacherLocale();
+  const confirm = useConfirm();
   const { notify } = useToast();
+  const [view, setView] = useState<View>('pending');
   const [alerts, setAlerts] = useState<any[]>([]);
   const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
   const [totalAlerts, setTotalAlerts] = useState(0);
@@ -32,8 +49,8 @@ const AntiCheatMonitor: React.FC = () => {
     fetchingRef.current = true;
     try {
       const [pendingRes, recentRes] = await Promise.all([
-        cheatApi.getAlerts(pagesRef.current.page, 10),
-        cheatApi.getAlerts(pagesRef.current.recentPage, 10, 'recent'),
+        cheatApi.getAlerts(pagesRef.current.page, PAGE_SIZE),
+        cheatApi.getAlerts(pagesRef.current.recentPage, PAGE_SIZE, 'recent'),
       ]);
       const pendingData = pendingRes.data;
       const recentData = recentRes.data;
@@ -51,6 +68,16 @@ const AntiCheatMonitor: React.FC = () => {
   };
 
   useEffect(() => { void fetchAlerts(); }, [page, recentPage]);
+
+  // When the last row of the last page is handled, step back to the page that still has rows.
+  useEffect(() => {
+    const last = Math.max(1, Math.ceil(totalAlerts / PAGE_SIZE));
+    if (!loading && page > last) setPage(last);
+  }, [loading, page, totalAlerts]);
+  useEffect(() => {
+    const last = Math.max(1, Math.ceil(recentTotal / PAGE_SIZE));
+    if (!loading && recentPage > last) setRecentPage(last);
+  }, [loading, recentPage, recentTotal]);
 
   useEffect(() => {
     fetchAlerts();
@@ -85,9 +112,18 @@ const AntiCheatMonitor: React.FC = () => {
 
   const handleResolve = async (logId: number, type: 'unlock' | 'terminate') => {
     if (resolvingIds.has(logId)) return;
-    const row=alerts.find(item=>item.id===logId);
-    const label=t(type==='unlock'?'cheat.unlock':'cheat.terminate');
-    if(!row||!await confirm({title:label,message:[row.session.student.name,row.session.student.studentId,row.session.exam.title,label].join(' · '),confirmLabel:label}))return;
+    const row = alerts.find((item) => item.id === logId);
+    if (!row) return;
+    const label = t(type === 'unlock' ? 'cheat.unlock' : 'cheat.terminate');
+    const subject = { name: row.session.student.name, studentId: row.session.student.studentId, exam: row.session.exam.title };
+    const confirmed = await confirm({
+      title: label,
+      message: t(type === 'unlock' ? 'cheat.wadminUnlockMessage' : 'cheat.wadminTerminateMessage', subject),
+      confirmLabel: label,
+      // Ending an exam cannot be undone: the confirmation starts on 取消 and its button is the red one.
+      tone: type === 'terminate' ? 'danger' : 'default',
+    });
+    if (!confirmed) return;
     setResolvingIds((prev) => new Set(prev).add(logId));
     try {
       if (type === 'unlock') {
@@ -124,112 +160,131 @@ const AntiCheatMonitor: React.FC = () => {
     return t(key);
   };
 
-  const formatResolution = (resolution: string | null | undefined) => {
-    if (!resolution) return { text: t('cheat.pending'), className: 'badge-danger' };
-    if (resolution === 'warning') return { text: t('cheat.warningRecord'), className: 'badge-warning' };
-    if (resolution === 'unlocked') return { text: t('cheat.unlocked'), className: 'badge-success' };
-    if (resolution === 'terminated') return { text: t('cheat.terminated'), className: 'badge-danger' };
-    return { text: resolution, className: 'badge-secondary' };
+  const formatResolution = (resolution: string | null | undefined): { text: string; tone: StaffTone } => {
+    if (!resolution) return { text: t('cheat.pending'), tone: 'warn' };
+    if (resolution === 'warning') return { text: t('cheat.warningRecord'), tone: 'warn' };
+    if (resolution === 'unlocked') return { text: t('cheat.unlocked'), tone: 'success' };
+    if (resolution === 'terminated') return { text: t('cheat.terminated'), tone: 'danger' };
+    return { text: resolution, tone: 'neutral' };
   };
 
+  // The h1 is the sidebar label of this page, so the title, the menu and the browser tab agree.
+  const title = staffLabel(staffNavigation(interfaceLocale, getTeacherRole(), 'writing'), 'cheat')
+    ?? (locale === 'en' ? 'Exam incidents' : '考場異常');
+  const history = view === 'history';
+  const rows = history ? recentAlerts : alerts;
+
   return (
-    <div>
-      {/* The page title comes first on every staff page; the connection status follows it. */}
-      <div className="mb-lg">
-        <h1>{locale==='en'?'Exam incidents':'考場異常'}</h1>
-        {totalAlerts > alerts.length ? (
-          <p className="text-secondary text-xs mt-xs">
-            {t('cheat.showingPartial', { shown: alerts.length, total: totalAlerts })}
-          </p>
-        ) : null}
-      </div>
-      <div
-        role="status"
-        data-testid="monitor-ws-status"
-        className={`text-sm mb-md ${wsStatus === 'connected' ? 'text-secondary' : 'alert alert-warning'}`}
-      >
-        {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
+    <div className="wadmin-page">
+      {/* The page title comes first on every staff page; the connection status is the quiet line under it. */}
+      <StaffPageHeader
+        title={title}
+        description={
+          <span role="status" data-testid="monitor-ws-status" className="wadmin-live" data-state={wsStatus}>
+            {cheatSocketStatusMessage(wsStatus, 'monitor', locale)}
+          </span>
+        }
+      />
+
+      <div className="staff-subtabs" role="tablist" aria-label={t('cheat.wadminTabsLabel')}>
+        <button type="button" role="tab" id="wadmin-tab-pending" aria-selected={!history} aria-controls="wadmin-incidents" onClick={() => setView('pending')}>
+          {t('cheat.wadminTabPending')}
+          <span className="wadmin-count" data-alert={totalAlerts > 0 ? 'true' : undefined}>{totalAlerts}</span>
+        </button>
+        <button type="button" role="tab" id="wadmin-tab-history" aria-selected={history} aria-controls="wadmin-incidents" onClick={() => setView('history')}>
+          {t('cheat.wadminTabHistory')}
+          <span className="wadmin-count">{recentTotal}</span>
+        </button>
       </div>
 
-      {loading ? <div className="spinner"></div> : alerts.length === 0 ? (
-        <div className="card text-center py-3xl">
-          <div className="flex justify-center text-success mb-md">
-            <CheckCircle size={48} />
+      <div role="tabpanel" id="wadmin-incidents" aria-labelledby={history ? 'wadmin-tab-history' : 'wadmin-tab-pending'}>
+        {loading ? (
+          <div className="staff-loading" role="status">
+            <span className="staff-spinner" aria-hidden="true" />
+            {t('cheat.wadminLoading')}
           </div>
-          <p className="text-secondary mt-md">{t('cheat.empty')}</p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-md">
-          {alerts.map((alert) => (
-            <details key={alert.id} className="staff-fold monitor-event">
-              <summary>{alert.session.student.name} ({alert.session.student.studentId}) · {alert.session.exam.title}
-                <span className="badge badge-danger ml-xs">{formatEventType(alert.eventType)}</span>
-                <small className="ml-xs">{new Date(alert.createdAt).toLocaleString()}</small>
-              </summary>
-              <div className="staff-actions">
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    disabled={resolvingIds.has(alert.id)}
-                    onClick={() => handleResolve(alert.id, 'unlock')}
-                  >{resolvingIds.has(alert.id) ? t('cheat.processing') : t('cheat.unlock')}</button>
-                  <button
-                    className="btn btn-danger btn-sm"
-                    disabled={resolvingIds.has(alert.id)}
-                    onClick={() => handleResolve(alert.id, 'terminate')}
-                  >{t('cheat.terminate')}</button>
-              </div>
-            </details>
-          ))}
-        </div>
-      )}
-
-      {(totalAlerts > 10 || page > 1) && <div className="action-group mt-md" aria-label="待處理紀錄分頁">
-        <button className="btn btn-secondary" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</button>
-        <span>第 {page} / {Math.max(1, Math.ceil(totalAlerts / 10))} 頁</span>
-        <button className="btn btn-secondary" disabled={page * 10 >= totalAlerts} onClick={() => setPage(p => p + 1)}>下一頁</button>
-      </div>}
-      <details className="mt-xl staff-fold">
-        <summary>{t('cheat.recentTitle')} ({recentTotal})</summary>
-        <div className="mb-md">
-          <p className="text-secondary text-sm">{t('cheat.recentHint')}</p>
-        </div>
-        {recentAlerts.length === 0 ? (
-          <div className="card text-center py-xl">
-            <p className="text-secondary">{t('cheat.recentEmpty')}</p>
-          </div>
+        ) : rows.length === 0 ? (
+          <StaffEmpty
+            title={t(history ? 'cheat.wadminHistoryEmptyTitle' : 'cheat.wadminEmptyTitle')}
+            description={t(history ? 'cheat.wadminHistoryEmptyText' : 'cheat.wadminEmptyText')}
+          />
         ) : (
-          <div className="flex flex-col gap-sm">
-            {recentAlerts.map((alert) => {
-              const resolution = formatResolution(alert.resolution);
-              return (
-                <div key={`recent-${alert.id}`} className="card p-md">
-                  <div className="flex justify-between items-start flex-wrap gap-md">
-                    <div className="min-w-0">
-                      <div className="action-group mb-xs">
-                        <span className={`badge ${resolution.className}`}>{resolution.text}</span>
-                        <span className="badge badge-secondary">{formatEventType(alert.eventType)}</span>
-                        <span className="text-xs text-secondary">{new Date(alert.createdAt).toLocaleTimeString()}</span>
-                      </div>
-                      <div className="font-medium">{alert.session.student.name} ({alert.session.student.studentId})</div>
-                      <div className="text-sm text-secondary">{alert.session.exam.title}</div>
-                      {alert.resolver ? (
-                        <div className="text-xs text-secondary mt-xs">
-                          {t('cheat.handledBy')}：{alert.resolver.name || alert.resolver.email}
-                        </div>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="staff-table-wrap">
+            <table className="staff-table wadmin-table" data-narrow="rows">
+              <thead>
+                <tr>
+                  <th className="wadmin-col-student">{t('cheat.wadminStudent')}</th>
+                  <th>{t('cheat.exam')}</th>
+                  <th className="wadmin-col-event">{t('cheat.wadminEvent')}</th>
+                  <th className="wadmin-col-status">{t('cheat.wadminStatus')}</th>
+                  <th className="wadmin-col-time">{t('cheat.wadminTime')}</th>
+                  {history ? (
+                    <th className="wadmin-col-end">{t('cheat.handledBy')}</th>
+                  ) : (
+                    <th className="wadmin-col-end">
+                      <span className="staff-sr">{t('cheat.wadminActions')}</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((alert) => {
+                  const status = formatResolution(history ? alert.resolution : null);
+                  const busy = resolvingIds.has(alert.id);
+                  return (
+                    <tr key={`${view}-${alert.id}`} data-incident={alert.id}>
+                      <td data-cell="name">
+                        {alert.session.student.name}
+                        <span className="staff-table__sub">{alert.session.student.studentId}</span>
+                        {/* On a phone the exam column is folded away, so the exam is repeated under the student. */}
+                        <span className="staff-table__sub wadmin-narrow-sub">{alert.session.exam.title}</span>
+                      </td>
+                      <td>{alert.session.exam.title}</td>
+                      <td data-cell="fact">{formatEventType(alert.eventType)}</td>
+                      <td data-cell="status" className="wadmin-col-status">
+                        <StaffBadge tone={status.tone}>{status.text}</StaffBadge>
+                      </td>
+                      <td data-cell="fact" className="wadmin-col-time staff-num">{formatStaffDateTime(alert.createdAt)}</td>
+                      {history ? (
+                        <td>{alert.resolver ? alert.resolver.name || alert.resolver.email : ''}</td>
+                      ) : (
+                        <td data-cell="actions">
+                          <button
+                            type="button"
+                            className="staff-btn staff-btn--quiet staff-btn--compact staff-only-wide wadmin-hide-tight"
+                            disabled={busy}
+                            onClick={() => handleResolve(alert.id, 'unlock')}
+                          >
+                            {busy ? t('cheat.processing') : t('cheat.wadminResume')}
+                          </button>
+                          <ActionMenu label={t('cheat.wadminRowMenu', { name: alert.session.student.name })}>
+                            <button type="button" className="action-menu__item" disabled={busy} onClick={() => handleResolve(alert.id, 'unlock')}>
+                              {t('cheat.unlock')}
+                            </button>
+                            <button
+                              type="button"
+                              className="action-menu__item action-menu__item--danger"
+                              disabled={busy}
+                              onClick={() => handleResolve(alert.id, 'terminate')}
+                            >
+                              {t('cheat.terminate')}
+                            </button>
+                          </ActionMenu>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-        {(recentTotal > 10 || recentPage > 1) && <div className="action-group mt-md" aria-label="已處理紀錄分頁">
-          <button className="btn btn-secondary" disabled={recentPage === 1} onClick={() => setRecentPage(p => p - 1)}>上一頁</button>
-          <span>第 {recentPage} / {Math.max(1, Math.ceil(recentTotal / 10))} 頁</span>
-          <button className="btn btn-secondary" disabled={recentPage * 10 >= recentTotal} onClick={() => setRecentPage(p => p + 1)}>下一頁</button>
-        </div>}
-      </details>
+        {history ? (
+          <StaffPager page={recentPage} pageSize={PAGE_SIZE} total={recentTotal} onPage={setRecentPage} locale={interfaceLocale} />
+        ) : (
+          <StaffPager page={page} pageSize={PAGE_SIZE} total={totalAlerts} onPage={setPage} locale={interfaceLocale} />
+        )}
+      </div>
     </div>
   );
 };

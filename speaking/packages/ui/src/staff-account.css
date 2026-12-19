@@ -1,0 +1,160 @@
+/*
+ * Account pages of both apps: 帳號安全 (Writing /teacher/security, Speaking /account-security) and
+ * 個人資料與偏好 (Speaking /settings). Each page imports this sheet itself, so it loads after the
+ * shared staff sheets.
+ *
+ * One layout for all of them: a column of panels 688px wide (a 640px form plus the panel padding,
+ * inside the 720px the spec allows); in each panel a one-column form
+ * (.staff-form, .staff-field from staff-patterns.css) with the help under the field and a bar at
+ * the bottom that holds 取消 and the save button, right-aligned.
+ *
+ * Students open the two Speaking pages too, outside the staff workspace, so nothing here depends
+ * on .staff-main.
+ */
+html .staff-acct {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  width: 100%;
+  max-width: 688px;
+  min-width: 0;
+}
+/* The form bar brings its own 12px under the buttons: together with this it makes the panel's 24px. */
+html .staff-acct > .staff-panel {
+  padding-bottom: var(--aew-space-3);
+}
+html .staff-acct .staff-panel__header {
+  margin-bottom: var(--aew-space-4);
+}
+html .staff-acct .staff-formbar {
+  margin-top: var(--aew-space-2);
+}
+html .staff-acct :is(.staff-error, .staff-loading) {
+  margin: 0 0 var(--aew-space-3);
+}
+html .staff-acct .staff-loading {
+  padding: 0;
+}
+
+/* The line at the left of the bar that says what happened. */
+html .staff-acct .staff-formbar > .staff-acct__msg {
+  flex: 1 1 12em;
+  min-width: 0;
+  margin: 0 auto 0 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+html .staff-acct .staff-formbar > .staff-acct__msg[data-kind='alert'] {
+  color: var(--aew-danger);
+  font-weight: 600;
+}
+
+/*
+ * In the student shell (no .staff-main) controls are 44px tall everywhere, and the page heading has
+ * no rule of the staff shell to take its bottom margin off.
+ */
+html .staff-acct[data-shell='student'] .staff-input {
+  height: 44px;
+  min-height: 44px;
+}
+html .staff-acct__head.staff-heading {
+  margin-bottom: 0;
+}
+
+/* A value that can only be read keeps the size of a field and steps back. */
+html .staff-acct .staff-input[readonly] {
+  background: var(--aew-paper);
+  color: var(--aew-muted);
+  text-overflow: ellipsis;
+}
+
+/*
+ * Password fields. Writing renders .password-input (client/src/components/PasswordInput.tsx),
+ * Speaking renders PasswordField (features/auth/PasswordField.tsx): label, a box holding the input
+ * and the show / hide button, and the error line. Both get the same measurements here.
+ */
+html .staff-acct .password-input,
+html .staff-acct .staff-acct__password > div > .relative {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+html .staff-acct .password-input > input,
+html .staff-acct .staff-acct__password input {
+  width: 100%;
+  max-width: none;
+  padding-right: 44px;
+}
+html .staff-acct .password-input__toggle,
+html .staff-acct .staff-acct__password input + button {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  bottom: auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 28px;
+  min-width: 0;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--aew-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+html .staff-acct .password-input__toggle:hover,
+html .staff-acct .staff-acct__password input + button:hover {
+  background: var(--aew-paper);
+  color: var(--aew-ink);
+}
+html .staff-acct .password-input__toggle svg,
+html .staff-acct .staff-acct__password input + button svg {
+  width: 18px;
+  height: 18px;
+}
+/* PasswordField writes its own label and error line: give them the words' sizes of .staff-field. */
+html .staff-acct .staff-acct__password > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+html .staff-acct .staff-acct__password label {
+  display: block;
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-acct .staff-acct__password [role='alert'] {
+  margin: 0;
+  color: var(--aew-danger);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@media (max-width: 767.98px) {
+  /* The show / hide button takes a touch over the height of the field. */
+  html .staff-acct .password-input__toggle,
+  html .staff-acct .staff-acct__password input + button {
+    right: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--aew-radius-control);
+  }
+  /* 取消 and the save button share the row, like the footer of a dialog. */
+  html .staff-acct .staff-formbar > :is(.btn, .staff-btn, .sw-astryx-button) {
+    flex: 1 1 120px;
+  }
+  html .staff-acct .staff-formbar > .staff-acct__msg {
+    flex-basis: 100%;
+  }
+}

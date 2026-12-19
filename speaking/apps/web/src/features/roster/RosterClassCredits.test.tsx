@@ -21,18 +21,21 @@ function view(detail: ClassDetail, balances: { speaking: number | null | undefin
 }
 
 describe('RosterClassCredits', () => {
-  it('shows each platform balance, a grant form for synced platforms and 尚未同步 for a missing local id', () => {
+  // The redesign shows points as a short summary in the word 點數; the grant forms moved into the dialog that 加點 opens.
+  it('shows each platform balance in points, 尚未同步 for a missing local id, and keeps the grant forms behind 加點', () => {
     const html = view(base, { speaking: 12, writing: undefined });
-    expect(html).toContain('班級活動點數');
-    expect(html).toContain('班級餘額 12 份');
+    expect(html).toContain('班級點數');
+    expect(html).toContain('12 點');
+    expect(html).not.toContain('份');
     expect(html).toContain('尚未同步');
-    expect(html.match(/<form/g)).toHaveLength(1);
+    expect(html).not.toContain('<form');
+    expect(html).toMatch(/aria-haspopup="dialog"[^>]*>加點</);
   });
 
   it('explains a class still on teacher credits and a platform closed for the class', () => {
     const html = view({ ...base, platforms: ['speaking'] }, { speaking: null, writing: undefined });
     expect(html).toContain('目前沿用老師的點數');
-    expect(html).toContain('這個平台未對本班開放');
+    expect(html).toContain('未對本班開放');
   });
 });
 

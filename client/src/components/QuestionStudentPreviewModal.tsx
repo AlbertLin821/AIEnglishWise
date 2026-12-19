@@ -6,6 +6,8 @@ import AcademicDiscussionStudentResponses from './AcademicDiscussionStudentRespo
 import { structuredPlainTextToHtml } from '../utils/questionRichText';
 import { resolveTargetWordPair } from '../utils/writingQuestionMeta';
 import { useTeacherLocale } from '../i18n/TeacherLocaleContext';
+import { X } from 'lucide-react';
+import './QuestionEditor.css';
 
 export type QuestionStudentPreviewData = {
   type: string;
@@ -79,18 +81,11 @@ export default function QuestionStudentPreviewModal({
       onClick={onClose}
     >
       <div
-        className="card modal-card modal-card--lg question-student-preview-modal"
+        className="card modal-card modal-card--lg question-student-preview-modal wq-dialog"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex justify-between items-center gap-md mb-lg">
-          <div className="min-w-0">
-            <h3 className="mb-0">{copy.title}</h3>
-            <p className="text-secondary text-sm mb-0 mt-xs">{copy.description}</p>
-          </div>
-          <button type="button" className="btn btn-secondary shrink-0" onClick={onClose}>
-            {copy.close}
-          </button>
-        </div>
+        <h2 className="wq-dialog__title">{copy.title}</h2>
+        <p className="wq-dialog__lead">{copy.description}</p>
 
         <div className={`question-student-preview-modal__body${isWriting ? ' exam-question-zone' : ''}`}>
           {isWriting ? (
@@ -233,6 +228,11 @@ export default function QuestionStudentPreviewModal({
             </div>
           )}
         </div>
+        {/* Last in the markup so the keyboard starts in the preview; the grid puts it beside the title. */}
+        <button type="button" className="staff-dialog__close" onClick={onClose}>
+          <X size={18} aria-hidden="true" />
+          <span className="staff-sr">{copy.close}</span>
+        </button>
       </div>
     </div>,
     document.body,

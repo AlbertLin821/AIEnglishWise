@@ -1,0 +1,737 @@
+/* Page layout of the Speaking results, answer page, publications, recording review, monitors,
+   materials and announcements. Controls, tables, badges, dialogs and menus come from the shared
+   staff patterns; this sheet only arranges them. Class prefix: sr-. */
+
+/* ---------- Shared small pieces ---------- */
+
+/* One muted line under the page title: what the page is for. */
+html .staff-main .sr-note {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+
+/* Header buttons that had no header to move into stay at the right of their own row. */
+html .staff-main .sr-actions-fallback {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--aew-space-2);
+  margin-left: auto;
+}
+
+/* A short message about the last action, or a note with a title (data-tone: danger | success). */
+html .staff-main .sr-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  margin: 0;
+  padding: 10px var(--aew-space-4);
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-surface);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-main .sr-notice[data-tone='danger'] {
+  border-color: transparent;
+  background: var(--aew-danger-tint);
+}
+html .staff-main .sr-notice[data-tone='success'] {
+  border-color: transparent;
+  background: var(--aew-success-tint);
+}
+html .staff-main .sr-notice--block {
+  display: block;
+}
+html .staff-main .sr-notice p {
+  margin: 0;
+  font-size: var(--aew-font-base);
+}
+html .staff-main .sr-notice .sr-notice__title {
+  color: var(--aew-danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A name that opens something: reads as the row's name, behaves as a button. */
+html .staff-main .sr-row__open {
+  display: inline;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--aew-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+html .staff-main .sr-row__open:hover:not(:disabled) {
+  color: var(--aew-teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Sections of one page keep the 16px rhythm of the shell. */
+html .staff-main :is(.sr-pubs, .sr-review, .sr-mon, .sr-notices, .sr-materials, .sr-detail) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+html .staff-main :is(.sr-pubs, .sr-review, .sr-mon, .sr-notices, .sr-materials, .sr-detail) > :is(.staff-toolbar, .staff-table-wrap, .staff-list, .staff-pager, .staff-empty, .staff-heading) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* ---------- Results: the filter bar ---------- */
+
+html .staff-main .sr-filters {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html .staff-main .sr-filters .staff-toolbar {
+  margin: 0;
+}
+html .staff-main .sr-filters .staff-toolbar[hidden] {
+  display: none;
+}
+html .staff-main .sr-filters__more {
+  margin-top: var(--aew-space-3);
+  padding-top: var(--aew-space-3);
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .sr-filters__wide {
+  flex-basis: 280px;
+  max-width: 360px;
+}
+html .staff-main .sr-filters__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: var(--aew-radius-pill);
+  background: var(--aew-mint);
+  color: var(--aew-deep);
+  font-size: var(--aew-font-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .sr-filters__note {
+  margin: var(--aew-space-2) 0 0;
+  color: var(--aew-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+html .staff-main .sr-filters__note--row {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* ---------- Results: the list ----------
+   The list element belongs to the page that renders the rows; each row is an <li>. The list is a
+   grid and every row takes its columns from it (subgrid), so name, status, time and score line up
+   down the page like a table. */
+html .staff-main :is(ul, ol):has(> li.sr-row) {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(160px, 1.7fr) auto auto minmax(64px, auto) auto;
+  column-gap: var(--aew-space-4);
+  margin: 0;
+  padding: 0;
+  overflow: clip;
+  border: 1px solid var(--aew-line);
+  border-radius: var(--aew-radius-surface);
+  background: var(--aew-surface);
+  list-style: none;
+}
+html .staff-main :is(ul, ol):has(> li.sr-row) > li.sr-row.sr-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px var(--aew-space-4);
+  border: 0;
+  border-top: 1px solid var(--aew-line);
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.45;
+}
+html .staff-main :is(ul, ol):has(> li.sr-row) > li.sr-row.sr-row:first-child {
+  border-top: 0;
+}
+@media (hover: hover) {
+  html .staff-main :is(ul, ol):has(> li.sr-row) > li.sr-row.sr-row:hover {
+    background: var(--aew-paper);
+  }
+}
+html .staff-main .sr-row[data-open] {
+  background: var(--aew-paper);
+}
+html .staff-main .sr-row__name {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-row__flag {
+  margin-left: var(--aew-space-2);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-caption);
+  font-weight: 400;
+}
+html .staff-main .sr-row__exam {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-row__kind {
+  margin-left: var(--aew-space-2);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  white-space: nowrap;
+}
+html .staff-main .sr-row__status {
+  justify-self: start;
+}
+html .staff-main .sr-row__time {
+  color: var(--aew-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-main .sr-row__time small {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-row__score {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+html .staff-main .sr-row__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--aew-space-1);
+}
+/* The questions of one assessment, under its row. */
+html .staff-main .sr-row__questions {
+  grid-column: 1 / -1;
+  margin: 6px 0 var(--aew-space-2);
+  padding: 0 0 0 var(--aew-space-4);
+  border-left: 2px solid var(--aew-line);
+  list-style: none;
+}
+html .staff-main .sr-row__questions[hidden] {
+  display: none;
+}
+html .staff-main .sr-row__questions > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto) auto;
+  align-items: center;
+  column-gap: var(--aew-space-4);
+  min-height: 40px;
+  padding: 2px 0;
+  border-top: 1px solid var(--aew-line);
+}
+html .staff-main .sr-row__questions > li:first-child {
+  border-top: 0;
+}
+html .staff-main .sr-row__qtitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-row__qaction {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 48px;
+}
+
+@media (max-width: 719.98px) {
+  /* A row is a small block: name and status, then the task, then time, score and the menu. */
+  html .staff-main :is(ul, ol):has(> li.sr-row) {
+    display: block;
+  }
+  html .staff-main :is(ul, ol):has(> li.sr-row) > li.sr-row.sr-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name name status'
+      'exam exam menu'
+      'time score menu';
+    gap: 2px var(--aew-space-3);
+    padding: 10px var(--aew-space-3) 10px var(--aew-space-4);
+  }
+  html .staff-main .sr-row__name { grid-area: name; }
+  html .staff-main .sr-row__status { grid-area: status; justify-self: end; }
+  html .staff-main .sr-row__exam { grid-area: exam; }
+  html .staff-main .sr-row__time { grid-area: time; color: var(--aew-muted); font-size: var(--aew-font-small); }
+  html .staff-main .sr-row__score { grid-area: score; align-self: center; font-size: var(--aew-font-small); }
+  html .staff-main .sr-row__actions { grid-area: menu; align-self: center; }
+  html .staff-main .sr-row__kind {
+    display: block;
+    margin-left: 0;
+    white-space: normal;
+  }
+  html .staff-main .sr-row__questions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    padding-left: var(--aew-space-3);
+  }
+  html .staff-main .sr-row__questions > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'title title action'
+      'badge score action';
+    row-gap: 2px;
+    padding: 6px 0;
+  }
+  html .staff-main .sr-row__questions > li > .sr-row__qtitle { grid-area: title; }
+  html .staff-main .sr-row__questions > li > .staff-badge { grid-area: badge; justify-self: start; }
+  html .staff-main .sr-row__questions > li > .sr-row__score { grid-area: score; }
+  html .staff-main .sr-row__questions > li > .sr-row__qaction { grid-area: action; align-self: center; }
+}
+
+/* ---------- The answer page ---------- */
+
+html .staff-main .sr-detail__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-3);
+}
+html .staff-main .sr-detail__back {
+  margin-left: calc(var(--aew-space-3) * -1);
+}
+html .staff-main .sr-detail__step {
+  display: flex;
+  align-items: center;
+  gap: var(--aew-space-2);
+}
+html .staff-main .sr-detail__count {
+  margin-right: var(--aew-space-1);
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .sr-detail__head {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+html .staff-main .sr-detail__title {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-detail__title:focus-visible {
+  outline: none;
+}
+html .staff-main .sr-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .sr-detail__score {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-weight: 600;
+}
+html .staff-main .sr-detail__grid {
+  display: grid;
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+html .staff-main :is(.sr-detail__answer, .sr-detail__review) {
+  display: grid;
+  align-content: start;
+  gap: var(--aew-space-4);
+  min-width: 0;
+}
+@media (min-width: 1024px) {
+  html .staff-main .sr-detail__grid {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: start;
+  }
+}
+@media (min-width: 1024px) and (min-height: 720px) {
+  /* The recording and its transcript stay in view while the scores and the review scroll past. */
+  html .staff-main .sr-detail__answer {
+    position: sticky;
+    top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+  }
+}
+html .staff-main .sr-detail .staff-panel {
+  display: grid;
+  gap: var(--aew-space-3);
+  padding: var(--aew-space-4) var(--aew-space-5);
+}
+html .staff-main .sr-detail .staff-panel > .staff-panel__header {
+  margin: 0;
+}
+html .staff-main .sr-detail__label {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main :is(.sr-detail__prompt, .sr-detail__transcript) {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-detail__transcript {
+  padding: var(--aew-space-3) var(--aew-space-4);
+  border-radius: var(--aew-radius-control);
+  background: var(--aew-paper);
+}
+html .staff-main .sr-detail__muted {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-base);
+  line-height: var(--aew-leading-base);
+}
+html .staff-main .sr-detail__duration {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .sr-audio {
+  display: grid;
+  gap: var(--aew-space-2);
+  min-width: 0;
+}
+html .staff-main .sr-audio audio {
+  width: 100%;
+}
+html .staff-main .sr-audio__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-2);
+  margin: 0;
+  color: var(--aew-danger);
+  font-size: var(--aew-font-small);
+}
+/* The score view, the review form and the discussion log are shared with the student pages and
+   bring their own dividers and headings; inside a panel they sit flush. */
+html .staff-main .sr-detail__teacher > section,
+html .staff-main .sr-detail__scores section {
+  padding-top: 0;
+  border-top: 0;
+}
+html .staff-main .sr-detail__teacher > section > h3 {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-section);
+  font-weight: var(--aew-weight-section);
+  line-height: 1.4;
+}
+html .staff-main .sr-detail__teacher form select {
+  width: 100%;
+  max-width: none;
+}
+html .staff-main .sr-detail__teacher form textarea {
+  width: 100%;
+  max-width: none;
+  min-height: 96px;
+}
+html .staff-main .sr-detail__teacher form > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+}
+html .staff-main .sr-detail__teacher article {
+  padding-top: var(--aew-space-3);
+}
+html .staff-main .sr-detail__teacher dl {
+  margin: var(--aew-space-2) 0;
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-detail__teacher dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--aew-space-3);
+}
+html .staff-main .sr-detail__teacher dt {
+  color: var(--aew-muted);
+}
+html .staff-main .sr-detail__teacher dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .sr-detail__tech {
+  margin: 0;
+}
+html .staff-main .sr-detail__tech dd {
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-detail__discussion {
+  padding-block: var(--aew-space-2);
+}
+html .staff-main .sr-detail__discussion > details > summary {
+  padding-block: var(--aew-space-2);
+}
+
+/* ---------- Publications ---------- */
+
+html .staff-main .sr-pubs__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--aew-space-2) var(--aew-space-4);
+}
+html .sr-pubs__facts {
+  margin: 0;
+}
+
+/* ---------- Recording review ---------- */
+
+html .staff-main .sr-cases > li {
+  display: block;
+  padding: 0;
+}
+html .staff-main .sr-cases__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--aew-space-2) var(--aew-space-4);
+  min-height: 48px;
+  padding: 6px var(--aew-space-4);
+  box-sizing: border-box;
+}
+html .staff-main .sr-cases__name {
+  justify-self: start;
+}
+html .staff-main .sr-cases__time {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-main .sr-cases__panel {
+  display: grid;
+  gap: var(--aew-space-3);
+  max-width: 720px;
+  padding: var(--aew-space-2) var(--aew-space-4) var(--aew-space-4);
+}
+html .staff-main .sr-cases > li[data-open] {
+  background: var(--aew-paper);
+}
+html .staff-main .sr-cases__events {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--aew-font-base);
+}
+html .staff-main .sr-cases__events > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--aew-space-4);
+  padding: 2px 0;
+}
+html .staff-main .sr-cases__events time {
+  color: var(--aew-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-main .sr-cases__events small {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-cases__panel :is(.staff-field, input) {
+  width: 100%;
+  max-width: none;
+}
+html .staff-main .sr-cases__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--aew-space-2);
+}
+@media (max-width: 719.98px) {
+  html .staff-main .sr-cases__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 10px;
+  }
+  html .staff-main .sr-cases__time {
+    grid-column: 1 / -1;
+    color: var(--aew-muted);
+    font-size: var(--aew-font-small);
+  }
+  html .staff-main .sr-cases__actions > * {
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- Monitors ---------- */
+
+html .staff-main .sr-mon__list > li.sr-mon__row {
+  min-height: 48px;
+  padding-block: 6px;
+  box-sizing: border-box;
+}
+html .staff-main .sr-mon__name strong {
+  font-weight: 600;
+}
+html .staff-main .sr-mon__name small {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-mon__time {
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+}
+html .staff-main .sr-mon__reason {
+  margin: 0;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-mon__answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  font-size: var(--aew-font-small);
+}
+html .staff-main .sr-mon__answer p {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-small);
+}
+@media (max-width: 639.98px) {
+  /* Status on the left and time on the right share one line under the name. */
+  html .staff-main .sr-mon__time {
+    color: var(--aew-muted);
+    font-size: var(--aew-font-small);
+  }
+  html .staff-main .sr-mon__list > li.sr-mon__row {
+    padding-block: 10px;
+  }
+}
+
+/* ---------- Announcements ---------- */
+
+@media (min-width: 720px) {
+  /* The text column takes what the status and the actions leave, and wraps inside it. */
+  html .staff-main .sr-notices__table td[data-cell='name'] {
+    max-width: 0;
+    width: 100%;
+  }
+}
+html .staff-main .sr-notices__table td[data-cell='actions'] .result-options {
+  display: inline-block;
+}
+html .staff-main .sr-notices__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Materials ---------- */
+
+html .staff-main .sr-materials__list > li {
+  display: block;
+  padding: 0;
+}
+/* Three classes on the element: the shared rule for every summary is 0,3,3 and sets flex. */
+html .staff-main details.sr-material.sr-material.sr-material > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1.6fr) auto;
+  align-items: center;
+  gap: var(--aew-space-1) var(--aew-space-3);
+  min-height: 48px;
+  margin: 0;
+  padding: 6px var(--aew-space-4);
+  box-sizing: border-box;
+  border-radius: 0;
+  font-size: var(--aew-font-base);
+  cursor: pointer;
+}
+html .staff-main .sr-material__title {
+  min-width: 0;
+  color: var(--aew-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-material__meta {
+  min-width: 0;
+  color: var(--aew-muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+html .staff-main .sr-material__count {
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html .staff-main .sr-material__hints {
+  display: grid;
+  gap: var(--aew-space-3);
+  max-width: 80ch;
+  padding: var(--aew-space-1) var(--aew-space-4) var(--aew-space-4) 41px;
+}
+html .staff-main .sr-material__hint h2 {
+  margin: 0 0 2px;
+  color: var(--aew-muted);
+  font-size: var(--aew-font-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+html .staff-main .sr-material__hint p {
+  margin: 0;
+  color: var(--aew-ink);
+  font-size: var(--aew-font-base);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 719.98px) {
+  html .staff-main details.sr-material.sr-material.sr-material > summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-block: 10px;
+  }
+  html .staff-main .sr-material__meta {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    font-size: var(--aew-font-small);
+  }
+  html .staff-main .sr-material__hints {
+    padding-left: var(--aew-space-4);
+  }
+}

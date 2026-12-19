@@ -105,7 +105,7 @@ export function TreeMenu({ at, label, onClose, owner }: {
         event.preventDefault();
         event.stopPropagation();
       }}
-      className="fixed z-50 min-w-44 rounded-md border border-line bg-white py-1 shadow-md"
+      className="staff-menu roster-menu"
       style={{ left: at.x, top: at.y }}
     >
       {at.items.map((item) => (
@@ -113,10 +113,8 @@ export function TreeMenu({ at, label, onClose, owner }: {
           key={item.key}
           type="button"
           role="menuitem"
-          className={cn(
-            'flex min-h-11 w-full items-center px-3 text-start text-sm hover:bg-slate-050 focus-visible:bg-slate-050 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            item.danger ? 'text-danger' : 'text-ink',
-          )}
+          // text-danger is one of the spellings the shared menu style reads as destructive.
+          className={cn('staff-menu__item', item.danger && 'staff-menu__item--danger text-danger')}
           onClick={() => {
             onClose(false);
             item.onSelect();
@@ -245,17 +243,14 @@ export function TreeBox({ label, nodes, selectedKey, onSelect, drag, menu, menuL
           aria-expanded={expandable ? open : undefined}
           tabIndex={node.key === tabKey ? 0 : -1}
           onKeyDown={(event) => onKeyDown(event, node)}
-          className="list-none outline-none [&:focus-visible>div]:outline-2 [&:focus-visible>div]:outline-brand"
         >
           <div
-            className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm',
-              selected ? 'bg-brand-light font-semibold text-brand' : 'text-ink hover:bg-slate-050',
-              draggable && 'cursor-grab',
-              dragKey === node.key && 'opacity-50',
-              overKey === node.key && 'bg-brand-light outline-2 outline-dashed outline-brand',
-              menuAt?.key === node.key && !selected && 'bg-slate-050',
-            )}
+            className="roster-tree__row"
+            data-kind={node.selectable ? 'leaf' : 'group'}
+            data-drag={draggable || undefined}
+            data-dragging={dragKey === node.key || undefined}
+            data-over={overKey === node.key || undefined}
+            data-menu={(menuAt?.key === node.key && !selected) || undefined}
             style={{ paddingInlineStart: `${(level - 1) * 16 + 8}px` }}
             onClick={() => activate(node)}
             onContextMenu={menu ? (event) => {
@@ -282,20 +277,20 @@ export function TreeBox({ label, nodes, selectedKey, onSelect, drag, menu, menuL
               if (source && droppable(source)) drag.onDrop(source, node);
             } : undefined}
           >
-            <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center" onClick={(event) => { if (expandable) { event.stopPropagation(); toggle(node.key, !open); } }}>
-              {expandable && <ChevronDownIcon className={cn('h-4 w-4 transition-transform', !open && '-rotate-90')} />}
+            <span aria-hidden="true" className="roster-tree__twist" data-open={open} onClick={(event) => { if (expandable) { event.stopPropagation(); toggle(node.key, !open); } }}>
+              {expandable && <ChevronDownIcon />}
             </span>
-            <span className="min-w-0 flex-1 truncate">{node.label}</span>
-            {node.meta && <span className="shrink-0 text-xs text-ink-soft">{node.meta}</span>}
+            <span className="roster-tree__label">{node.label}</span>
+            {node.meta && <span className="roster-tree__meta">{node.meta}</span>}
           </div>
-          {expandable && open && <ul role="group" className="m-0 p-0">{render(node.children ?? [], level + 1)}</ul>}
+          {expandable && open && <ul role="group">{render(node.children ?? [], level + 1)}</ul>}
         </li>
       );
     });
 
   return (
     <>
-      <ul ref={root} role="tree" aria-label={label} className="m-0 p-0">
+      <ul ref={root} role="tree" aria-label={label} className="roster-tree">
         {render(nodes, 1)}
       </ul>
       {menuAt && <TreeMenu at={menuAt} label={menuLabel} onClose={closeMenu} />}

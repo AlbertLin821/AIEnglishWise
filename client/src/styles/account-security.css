@@ -1,13 +1,40 @@
-.password-reset-list { list-style: none; padding: 0; margin: 0; }
-.password-reset-request { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-lg); padding-block: var(--space-lg); }
-.password-reset-request + .password-reset-request { border-top: 1px solid var(--color-border); }
-.password-reset-request h2 { font-size: 1.125rem; }
-.password-reset-request dl { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }
-.password-reset-request dl > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: var(--space-sm); }
-.password-reset-request dt { color: var(--color-text-secondary); }
-.password-reset-request dd { margin: 0; overflow-wrap: anywhere; }
-.password-reset-request > button { min-height: 44px; }
-@media (max-width: 640px) {
-  .password-reset-request { grid-template-columns: minmax(0, 1fr); }
-  .password-reset-request > button { width: 100%; }
+/*
+ * Writing only, imported by pages/teacher/TeacherDashboard.tsx: the list of students' appeals under
+ * the workbench. The account security form itself is styled by the sheet both apps share,
+ * speaking/packages/ui/src/staff-account.css.
+ */
+html .staff-main .wb-appeals {
+  min-width: 0;
+  scroll-margin-top: calc(var(--aew-topbar-h) + var(--aew-space-4));
+}
+html .staff-main .wb-appeals .staff-section-head {
+  margin-top: 0;
+}
+html .staff-main .wb-appeals .staff-list > li {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+html .staff-main .wb-appeals__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+html .staff-main .wb-appeals__text small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+html .staff-main .wb-appeals__actions {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: var(--aew-space-1);
+}
+@media (max-width: 719.98px) {
+  html .staff-main .wb-appeals .staff-list > li {
+    flex-wrap: wrap;
+  }
+  html .staff-main .wb-appeals__actions {
+    margin-left: -10px;
+  }
 }
