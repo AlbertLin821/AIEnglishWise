@@ -179,6 +179,17 @@ export class PracticeActivitiesService {
     return questions[0]?.id === questionId;
   }
 
+  /** True while the pre-test (the first activity) of a non-EFL run has no grade yet. EFL runs always answer false. */
+  async preTestPending(sessionId: number, examId: number) {
+    const session = await this.prisma.examSession.findUnique({ where: { id: sessionId }, select: { aiSettingsSnapshot: true } });
+    if (isEfl(session?.aiSettingsSnapshot)) return false;
+    const questions = await runQuestions(this.prisma, sessionId, await this.prisma.question.findMany({ where: { examId }, orderBy: { orderNum: 'asc' }, select: { id: true } }));
+    const first = questions[0];
+    if (!first) return false;
+    const grades = await this.prisma.practiceActivityGrade.findMany({ where: { sessionId, questionId: first.id }, select: { questionId: true } });
+    return !grades.some((grade) => grade.questionId === first.id);
+  }
+
 
   /** Teacher view of one student's practice set: each activity's scores and the scaffolds it showed. */
   async review(sessionId: number, actor: TeacherActor) {

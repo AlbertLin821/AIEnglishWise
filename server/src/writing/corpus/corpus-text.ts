@@ -33,6 +33,8 @@ function endsCvc(w: string): boolean {
 function endsDouble(w: string): boolean { const n = w.length; return n >= 2 && w[n - 1] === w[n - 2] && isCons(w, n - 1); }
 const yOrI = (base: string) => base + (hasVowel(base) ? 'i' : 'y');
 
+// Stems are stored when a text is saved and compared with stems computed from the query at search time,
+// so any change to these rules needs every corpus text re-saved or re-indexed.
 /** Folds inflections only (plural, -s, -ed, -ing, final y, silent e). Derived words such as apology stay apart. */
 export function normalizeWord(input: string): string {
   let w = input.toLowerCase().replace(/’/g, "'").replace(/'s?$/, '');
@@ -110,7 +112,7 @@ function capLength(piece: string): string[] {
 }
 
 export function splitSentences(text: string): string[] {
-  const clean = text.replace(/\r\n/g, '\n').replace(/\u00a0/g, ' ');
+  const clean = text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
   const result: string[] = [];
   for (const line of clean.split('\n')) {
     for (const part of splitLine(line)) {

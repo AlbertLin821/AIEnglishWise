@@ -27,9 +27,11 @@ export class CorpusService {
 
   /** Validates and splits one document before anything is written. */
   private prepare(input: CorpusDocumentInput): PreparedDocument {
-    const title = (input.title ?? '').trim();
-    const category = (input.category ?? '').trim();
-    const content = input.content ?? '';
+    // PostgreSQL text columns refuse NUL characters (for example a UTF-16 file read as UTF-8), so they are dropped first.
+    const dropNul = (value: string | undefined) => (value ?? '').replace(/\u0000/g, '');
+    const title = dropNul(input.title).trim();
+    const category = dropNul(input.category).trim();
+    const content = dropNul(input.content);
     if (!title) throw new BadRequestException('請輸入標題');
     if (title.length > CORPUS_LIMITS.titleChars) throw new BadRequestException(`標題不可超過 ${CORPUS_LIMITS.titleChars} 字`);
     if (category.length > CORPUS_LIMITS.categoryChars) throw new BadRequestException(`分類不可超過 ${CORPUS_LIMITS.categoryChars} 字`);
@@ -111,6 +113,7 @@ export class CorpusService {
     if (!question) throw new ForbiddenException('這一題不屬於這份練習卷');
     if (question.type === 'chinese_writing') throw new ForbiddenException('中文寫作題不能使用語料庫');
     if (await this.activities.isPreTest(sessionId, session.examId, questionId)) throw new ForbiddenException('前測不能使用語料庫');
+    if (await this.activities.preTestPending(sessionId, session.examId)) throw new ForbiddenException('前測完成後才能使用語料庫');
     if (!(await corpusAvailable(this.prisma, session))) throw new ForbiddenException('這份練習卷沒有開放語料庫');
     const result = await this.searchOwners(await corpusOwnerIds(this.prisma, session), q);
     try {

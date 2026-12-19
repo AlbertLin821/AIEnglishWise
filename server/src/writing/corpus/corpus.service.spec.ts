@@ -58,6 +58,13 @@ describe('CorpusService documents', () => {
     expect(calls).toEqual([]);
   });
 
+  it('drops NUL characters from the content, title and category before saving', async () => {
+    const { service, docs, sentences } = setup();
+    await service.create(teacher, { title: 'T\u0000itle', category: 'C\u0000at', content: 'H\u0000ello there.\u0000 Good bye.' });
+    expect(docs[0]).toMatchObject({ title: 'Title', category: 'Cat', content: 'Hello there. Good bye.' });
+    expect(sentences.map((s) => s.text)).toEqual(['Hello there.', 'Good bye.']);
+  });
+
   it('hides another teacher’s documents', async () => {
     const { service } = setup();
     await service.create(teacher, { title: 'Mine', category: 'B', content: 'One sentence here.' });
@@ -113,8 +120,17 @@ describe('CorpusService studentSearch', () => {
       writingEvent: { create: jest.fn(async ({ data }: any) => { events.push(data); }) },
     };
     const isPreTest = jest.fn(async () => over.preTest ?? false);
-    return { service: new CorpusService(db, { isPreTest } as any), db, events, isPreTest };
+    const preTestPending = jest.fn(async () => over.preTestPending ?? false);
+    return { service: new CorpusService(db, { isPreTest, preTestPending } as any), db, events, isPreTest, preTestPending };
   }
+
+  it('refuses with 403 while the pre-test is still unanswered, even for another question id', async () => {
+    const { service, db, events, preTestPending } = student({ preTestPending: true });
+    await expect(service.studentSearch(9, 5, 22, 'apologize')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(preTestPending).toHaveBeenCalledWith(9, 4);
+    expect(db.corpusSentence.findMany).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
 
   it('searches the class teachers\u2019 and the creator\u2019s documents and logs the search', async () => {
     const { service, db, events, isPreTest } = student();

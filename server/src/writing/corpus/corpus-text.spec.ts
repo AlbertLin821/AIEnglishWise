@@ -59,6 +59,9 @@ describe('splitSentences', () => {
   it('keeps a closing quote with its sentence and turns non-breaking spaces into spaces', () => {
     expect(splitSentences('He said, “Thank you.” Then he\u00a0left.')).toEqual(['He said, “Thank you.”', 'Then he left.']);
   });
+  it('splits on a lone carriage return', () => {
+    expect(splitSentences('Best regards\rAnna')).toEqual(['Best regards', 'Anna']);
+  });
   it('drops pieces with no English word', () => {
     expect(splitSentences('   \n這是中文。\n12345\n---\nOK.')).toEqual(['OK.']);
   });

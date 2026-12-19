@@ -106,4 +106,21 @@ describe('PracticeActivitiesService', () => {
     const { service } = setup();
     await expect(service.activities(9, 6)).rejects.toThrow('無權');
   });
+
+  it('reports the pre-test as pending while its first activity has no grade', async () => {
+    const { service } = setup();
+    await expect(service.preTestPending(9, 7)).resolves.toBe(true);
+  });
+
+  it('reports the pre-test as done once its first activity is graded', async () => {
+    const { service, grades } = setup();
+    grades.push({ sessionId: 9, questionId: 1 });
+    await expect(service.preTestPending(9, 7)).resolves.toBe(false);
+  });
+
+  it('never reports a pending pre-test for an EFL run', async () => {
+    const { service, db } = setup();
+    db.examSession.findUnique.mockResolvedValue({ id: 9, studentId: 5, examId: 7, status: 'in_progress', aiSettingsSnapshot: { policy: 'efl-v2' }, exam: { id: 7, kind: 'practice', aiSettings: null } });
+    await expect(service.preTestPending(9, 7)).resolves.toBe(false);
+  });
 });

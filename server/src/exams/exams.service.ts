@@ -6,7 +6,7 @@ import { selectWritingRuns, type RunSelection } from './run-selection';
 import { applyRunDefinition, runQuestions, createRunDefinition } from './run-definition';
 import { resultDateWhere } from './result-date.util';
 import { adviceLimitFor, parseAiSettings, resolveRunAiSettings } from '../writing/ai-settings';
-import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Inject, forwardRef, Logger } from '@nestjs/common';
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -540,7 +540,12 @@ export class ExamsService {
       throw new BadRequestException('作答時間已結束，系統已自動交卷');
     }
     const settings = parseAiSettings(session.aiSettingsSnapshot ?? exam.aiSettings);
-    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage, corpusAvailable: await corpusAvailable(this.prisma, session) } };
+    // A corpus lookup failure (for example the table not migrated yet) must never block a practice start.
+    const corpusOffered = await corpusAvailable(this.prisma, session).catch((error: unknown) => {
+      new Logger(ExamsService.name).warn(`Could not check the corpus for session ${session.id}: ${error instanceof Error ? error.message : error}`);
+      return false;
+    });
+    const studentSession = { ...session, exam: { ...session.exam, aiSettings: undefined }, aiSettingsSnapshot: { revisionLimit: adviceLimitFor(session.exam.kind, settings), scoreLimit: settings.scoreLimit, feedbackLanguage: settings.feedbackLanguage, corpusAvailable: corpusOffered } };
     // Teacher scaffolds are released one activity at a time by /writing/sessions/:id/activities, never in bulk.
     const questions = definitionQuestions.map(({ answer: _referenceAnswer, learningMaterial: _learningMaterial, ...question }) =>
       withoutScaffolds(question, isEfl(session.aiSettingsSnapshot) && ENGLISH.has(question.type)));

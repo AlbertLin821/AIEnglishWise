@@ -27,8 +27,9 @@ export class CorpusController {
   // Declared before ':id' so "search" is never read as a document id.
   @Get('search')
   @Header('Cache-Control', 'private, no-store')
-  search(@Query('q') q: string | undefined, @Request() req: any) {
-    return this.corpus.teacherSearch(req.user, q ?? '');
+  search(@Query('q') q: unknown, @Request() req: any) {
+    // A repeated q arrives as an array; anything but one string is treated as empty.
+    return this.corpus.teacherSearch(req.user, typeof q === 'string' ? q : '');
   }
 
   @Get(':id')
@@ -68,9 +69,9 @@ export class CorpusStudentController {
   search(
     @Param('sessionId', ParseIntPipe) sessionId: number,
     @Query('questionId', ParseIntPipe) questionId: number,
-    @Query('q') q: string | undefined,
+    @Query('q') q: unknown,
     @Request() req: any,
   ) {
-    return this.corpus.studentSearch(sessionId, req.user.id, questionId, q ?? '');
+    return this.corpus.studentSearch(sessionId, req.user.id, questionId, typeof q === 'string' ? q : '');
   }
 }
